@@ -87,12 +87,14 @@ export async function checkForUpdates(currentVersion: string, rawUrl: string): P
   }
 }
 
-export function cleanupOldUpdates(): void {
+export function cleanupOldUpdates(keepFile?: string): void {
   const dir = dataPath('updates')
   if (!fs.existsSync(dir)) return
+  const keepName = keepFile ? path.basename(keepFile).toLowerCase() : null
   try {
     for (const name of fs.readdirSync(dir)) {
-      if (!/\.(exe|part)$/i.test(name)) continue
+      if (!/\.(exe|part|cmd)$/i.test(name)) continue
+      if (keepName && name.toLowerCase() === keepName) continue
       try {
         fs.rmSync(path.join(dir, name), { force: true })
       } catch {
@@ -104,16 +106,46 @@ export function cleanupOldUpdates(): void {
   }
 }
 
-export async function downloadAndInstallUpdate(
+async function fileSha256(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256')
+    const stream = fs.createReadStream(filePath)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('end', () => resolve(hash.digest('hex').toLowerCase()))
+    stream.on('error', reject)
+  })
+}
+
+export async function downloadUpdateFile(
   manifest: UpdateManifest,
   onProgress: (p: UpdateDownloadProgress) => void
 ): Promise<{ ok: boolean; filePath?: string; error?: string }> {
-  cleanupOldUpdates()
   const safeVersion = manifest.version.replace(/[^0-9a-zA-Z._-]/g, '') || 'latest'
   const dir = dataPath('updates')
   fs.mkdirSync(dir, { recursive: true })
   const dest = path.join(dir, `SoundHub Setup ${safeVersion}.exe`)
   const tmp = `${dest}.part`
+
+  // Reuse already-downloaded verified installer if present
+  if (fs.existsSync(dest)) {
+    try {
+      if (!manifest.sha256) {
+        cleanupOldUpdates(dest)
+        onProgress({ phase: 'ready', received: 0, total: 0, percent: 100 })
+        return { ok: true, filePath: dest }
+      }
+      const actual = await fileSha256(dest)
+      if (actual === manifest.sha256.trim().toLowerCase()) {
+        cleanupOldUpdates(dest)
+        onProgress({ phase: 'ready', received: 0, total: 0, percent: 100 })
+        return { ok: true, filePath: dest }
+      }
+    } catch {
+      /* re-download */
+    }
+  }
+
+  cleanupOldUpdates()
 
   try {
     const res = await fetch(manifest.downloadUrl, { redirect: 'follow' })
@@ -136,7 +168,7 @@ export async function downloadAndInstallUpdate(
           await new Promise<void>((resolve) => out.once('drain', resolve))
         }
         const now = Date.now()
-        if (now - lastEmit > 120) {
+        if (now - lastEmit > 150) {
           lastEmit = now
           onProgress({
             phase: 'downloading',
@@ -165,12 +197,6 @@ export async function downloadAndInstallUpdate(
 
     fs.renameSync(tmp, dest)
     onProgress({ phase: 'ready', received, total: total || received, percent: 100 })
-
-    const openErr = await shell.openPath(dest)
-    if (openErr) {
-      const child = spawn(dest, [], { detached: true, stdio: 'ignore' })
-      child.unref()
-    }
     return { ok: true, filePath: dest }
   } catch (err) {
     fs.rmSync(tmp, { force: true })
@@ -178,4 +204,47 @@ export async function downloadAndInstallUpdate(
     onProgress({ phase: 'error', received: 0, total: 0, percent: 0, error: message })
     return { ok: false, error: message }
   }
+}
+
+export function launchSilentInstaller(filePath: string, relaunch: boolean): { ok: boolean; error?: string } {
+  try {
+    if (!fs.existsSync(filePath)) return { ok: false, error: 'Installer file not found' }
+    const dir = dataPath('updates')
+    fs.mkdirSync(dir, { recursive: true })
+    const scriptPath = path.join(dir, 'apply-update.cmd')
+    const lines = [
+      '@echo off',
+      'ping -n 3 127.0.0.1 >nul',
+      `"${filePath}" /S`,
+      relaunch ? `start "" "${process.execPath}"` : 'rem no relaunch',
+      'del /f /q "%~f0"'
+    ]
+    fs.writeFileSync(scriptPath, lines.join('\r\n') + '\r\n', 'utf8')
+    const child = spawn('cmd.exe', ['/c', scriptPath], {
+      detached: true,
+      windowsHide: true,
+      stdio: 'ignore'
+    })
+    child.unref()
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: (err as Error).message }
+  }
+}
+
+export async function downloadAndInstallUpdate(
+  manifest: UpdateManifest,
+  onProgress: (p: UpdateDownloadProgress) => void
+): Promise<{ ok: boolean; filePath?: string; error?: string }> {
+  const res = await downloadUpdateFile(manifest, onProgress)
+  if (!res.ok || !res.filePath) return res
+  const launch = launchSilentInstaller(res.filePath, true)
+  if (!launch.ok) {
+    const openErr = await shell.openPath(res.filePath)
+    if (openErr) {
+      const child = spawn(res.filePath, ['/S'], { detached: true, stdio: 'ignore' })
+      child.unref()
+    }
+  }
+  return { ok: true, filePath: res.filePath }
 }

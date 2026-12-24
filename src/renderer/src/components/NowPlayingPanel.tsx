@@ -1,4 +1,5 @@
 import { Heart, Maximize2, X } from 'lucide-react'
+import { ArtistLinks } from './ArtistLinks'
 import { Cover, SourceBadge } from './ui'
 import { LyricsView } from './LyricsView'
 import { cx } from '@renderer/lib/format'
@@ -14,7 +15,6 @@ export function NowPlayingPanel(): JSX.Element | null {
   const open = useUI((s) => s.nowPlayingOpen)
   const toggleNowPlaying = useUI((s) => s.toggleNowPlaying)
   const toggleFullscreen = useUI((s) => s.toggleFullscreen)
-  const navigate = useUI((s) => s.navigate)
   const track = useCurrentTrack()
   const playing = usePlayer((s) => s.playing)
   const coverPulse = useTheme((s) => s.coverPulse)
@@ -74,14 +74,7 @@ export function NowPlayingPanel(): JSX.Element | null {
           <div className="mt-4 flex shrink-0 items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="truncate text-lg font-black leading-tight text-fg">{track.title}</div>
-              <button
-                onClick={() =>
-                  navigate({ name: 'artist', artistId: track.artistId, artistName: track.artist || 'Unknown Artist' })
-                }
-                className="mt-0.5 block truncate text-sm text-muted transition hover:text-fg hover:underline"
-              >
-                {track.artist}
-              </button>
+              <ArtistLinks artist={track.artist} artistId={track.artistId} className="mt-0.5 text-sm text-muted" />
             </div>
             <button
               onClick={() => {

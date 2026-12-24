@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import type { Track } from '@shared/types'
+import { ArtistLinks } from './ArtistLinks'
 import { Cover, IconButton, Slider, SourceBadge } from './ui'
 import { useAudioTime } from '@renderer/hooks/useAudioTime'
 import { cx, fmtTime } from '@renderer/lib/format'
@@ -55,7 +56,6 @@ export function PlayerBar(): JSX.Element {
   const toggleQueue = useUI((s) => s.toggleQueue)
   const toggleNowPlaying = useUI((s) => s.toggleNowPlaying)
   const toggleFullscreen = useUI((s) => s.toggleFullscreen)
-  const navigate = useUI((s) => s.navigate)
   const liked = useLibrary((s) => (track ? s.likedIds.includes(track.id) : false))
   const toggleLike = useLibrary((s) => s.toggleLike)
 
@@ -87,14 +87,7 @@ export function PlayerBar(): JSX.Element {
               </button>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold">{track.title}</div>
-                <button
-                  onClick={() =>
-                    navigate({ name: 'artist', artistId: track.artistId, artistName: track.artist || 'Unknown Artist' })
-                  }
-                  className="block max-w-full truncate text-left text-xs text-muted transition hover:text-fg hover:underline"
-                >
-                  {track.artist}
-                </button>
+                <ArtistLinks artist={track.artist} artistId={track.artistId} className="text-xs text-muted" />
                 <div className="mt-1">
                   <SourceBadge source={track.source} />
                 </div>

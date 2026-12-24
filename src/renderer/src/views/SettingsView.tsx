@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import type {
   AppBehaviorSettings,
+  AutoUpdateState,
   CookieBrowser,
   MatchPreference,
   UpdateCheckResult,
@@ -132,8 +133,10 @@ export function SettingsView(): JSX.Element {
     closeToTray: true,
     globalHotkeys: true,
     autoCheckUpdates: true,
+    autoInstallUpdates: true,
     updateUrl: DEFAULT_UPDATE_URL
   })
+  const [autoUpdateState, setAutoUpdateState] = useState<AutoUpdateState>({ phase: 'idle' })
   const [urlDraft, setUrlDraft] = useState(DEFAULT_UPDATE_URL)
   const [appVersion, setAppVersion] = useState('1.2.2')
   const [updateChecking, setUpdateChecking] = useState(false)
@@ -158,8 +161,16 @@ export function SettingsView(): JSX.Element {
       .getVersion()
       .then((v) => setAppVersion(v))
       .catch(() => undefined)
+    window.soundhub.updater
+      .getState()
+      .then((s) => setAutoUpdateState(s))
+      .catch(() => undefined)
     const off = window.soundhub.updater.onProgress((p) => setUpdateProgress(p))
-    return off
+    const offState = window.soundhub.updater.onState((s) => setAutoUpdateState(s))
+    return () => {
+      off()
+      offState()
+    }
   }, [])
 
   const updateBehavior = async (patch: Partial<AppBehaviorSettings>): Promise<void> => {
@@ -757,19 +768,16 @@ export function SettingsView(): JSX.Element {
         {tab === 'updates' && (() => {
           const highlights = ru
             ? [
-                'Добавлены профили, друзья, «Друзья слушают» и личный чат со сквозным шифрованием E2EE (ECDH P-256 + AES-256-GCM). Вход строго по желанию.',
-                'Ключи шифрования и сессия хранятся в защищённом хранилище Windows (DPAPI), аватарки сжимаются в WebP без EXIF, а сервер защищён FORCE RLS и антиспам-лимитом.',
-                'Жёсткий фильтр свежести в «Новинках по пятницам»: только релизы не старше 14 дней с датой выхода и расписанием четверг 22:00 Варшава / 00:00 МСК.',
-                'Автоудаление старых скачанных установщиков из %APPDATA%\\soundhub\\updates при каждом запуске и перед новым обновлением.',
-                'Возвращены альбомы и дискография на страницах исполнителей, персональные миксы «Микс дня #1–#4», «Открытия недели» и «THIS IS <Артист>».',
-                'Автосинхронизация плейлистов из YouTube Music и SoundCloud прямо в Медиатеке и на Главной.'
+                'Поддержка фитов и совместных треков: все артисты трека сохраняются из YouTube Music и Deezer, каждый кликабелен, а на странице артиста появился раздел «Фиты и совместные треки».',
+                'Автообновление как в Spotify: новые версии тихо скачиваются в фоне с проверкой SHA-256 и устанавливаются без мастера установки (/S) — по кнопке «Перезапустить» или автоматически при закрытии SoundHub.',
+                'Профили, друзья, «Друзья слушают» и личный чат со сквозным шифрованием E2EE (ECDH P-256 + AES-256-GCM) и Windows DPAPI.',
+                'Жёсткий фильтр свежести в «Новинках по пятницам»: только релизы не старше 14 дней с датой выхода (четверг 22:00 Варшава / 00:00 МСК).'
               ]
             : [
-                'Added optional Profiles, Friends, live Friend Activity ("Now Playing"), and End-to-End Encrypted Chat (ECDH P-256 + AES-256-GCM) with one-click track sharing.',
-                'Keys & sessions protected by Windows DPAPI (safeStorage), avatars compressed to WebP with EXIF stripped, plus FORCE RLS & message rate limits on the server.',
-                'Strict 14-day freshness filter for Release Radar with visible release dates aligned to Thursday 22:00 Warsaw / 00:00 Moscow drops.',
-                'Automatic cleanup of old update installers in %APPDATA%\\soundhub\\updates on startup and before downloading updates.',
-                'Restored artist albums, Spotify-style Daily Mixes / Discover Weekly / THIS IS cards, and auto-synced YT Music & SoundCloud playlists.'
+                'Full feats & collaborations support: all collaborating artists are preserved from YouTube Music & Deezer, individually clickable, with a dedicated Features & Collabs section on every artist page.',
+                'Spotify-style silent auto-updates: updates download silently in the background, verify SHA-256, and install silently (/S) on Restart click or automatically when closing SoundHub.',
+                'Optional Profiles, Friends, live Friend Activity, and E2EE encrypted chat (ECDH P-256 + AES-256-GCM) with Windows DPAPI.',
+                'Strict 14-day freshness filter for Release Radar with visible release dates.'
               ]
           const statusLabel = updateResult?.updateAvailable
             ? ru
@@ -902,6 +910,30 @@ export function SettingsView(): JSX.Element {
                   </div>
                 )}
 
+                {autoUpdateState.phase === 'ready' && (
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/15 p-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold text-emerald-300">
+                        {ru
+                          ? `Версия v${autoUpdateState.version} уже скачана и готова`
+                          : `Version v${autoUpdateState.version} is downloaded and ready`}
+                      </div>
+                      <p className="mt-0.5 text-xs text-fg/80">
+                        {ru
+                          ? 'Обновится тихо без мастера установки при перезапуске или автоматически при закрытии приложения.'
+                          : 'Installs silently with no wizard on restart or automatically when you close SoundHub.'}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => void window.soundhub.updater.installNow()}
+                      className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold"
+                    >
+                      <RefreshCw size={14} />
+                      {ru ? 'Перезапустить' : 'Restart now'}
+                    </button>
+                  </div>
+                )}
+
                 {/* Friendly Not Configured Info */}
                 {updateResult?.notConfigured && (
                   <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-fg/10 bg-surface2/45 px-4 py-3 text-xs">
@@ -963,6 +995,16 @@ export function SettingsView(): JSX.Element {
                       ru
                         ? 'Тихо проверять наличие новой версии при старте приложения'
                         : 'Silently check for new releases when SoundHub starts'
+                    }
+                  />
+                  <Toggle
+                    checked={behavior.autoInstallUpdates}
+                    onChange={(v) => void updateBehavior({ autoInstallUpdates: v })}
+                    label={ru ? 'Автозагрузка и тихая установка (как в Spotify)' : 'Auto-download & silent install (Spotify-style)'}
+                    description={
+                      ru
+                        ? 'Сам скачивает обновления в фоне и тихо ставит их при закрытии или по кнопке «Перезапустить»'
+                        : 'Automatically downloads updates in background and installs silently on exit or restart'
                     }
                   />
                 </div>

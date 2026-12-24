@@ -77,15 +77,30 @@ function upgradeThumb(thumbs?: YtThumb[], videoId?: string): string | undefined 
 }
 
 function isNoiseMeta(part: string): boolean {
-  return /^(Song|Video|Podcast|Episode|Album|Single|EP)$/i.test(part) || /\b(?:views|plays)$/i.test(part)
+  return (
+    /^(Song|Video|Podcast|Episode|Album|Single|EP|Песня|Видео|Трек|Альбом|Сингл|Подкаст)$/i.test(part) ||
+    /\b(?:views|plays)$/i.test(part) ||
+    /просмотр/i.test(part)
+  )
+}
+
+function cleanArtistSegment(seg: string): string {
+  return seg
+    .replace(/\s*,\s*/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 function parseMetaRuns(runs: YtRun[], extraDurationRuns: YtRun[] = []): { artist: string; album?: string; duration: number } {
   let duration = 0
   const metaParts: string[] = []
-  const cleaned = runs.map((r) => (r.text ?? '').trim()).filter((t) => t && t !== '•' && t !== '·')
+  const fullText = runs.map((r) => r.text ?? '').join('')
+  const segments = fullText
+    .split(/\s*[•·]\s*/)
+    .map((s) => cleanArtistSegment(s))
+    .filter(Boolean)
 
-  for (const part of cleaned) {
+  for (const part of segments) {
     const d = parseDuration(part)
     if (d > 0) {
       duration = d
@@ -378,8 +393,11 @@ export async function getYouTubeMusicRadio(videoId: string, limit = 20): Promise
     const artistRuns = m.longBylineText?.runs ?? m.shortBylineText?.runs ?? []
     const artist =
       artistRuns
-        .map((r) => (r.text ?? '').trim())
-        .find((t) => t && t !== '•' && t !== '·' && !isNoiseMeta(t)) || 'YouTube Music'
+        .map((r) => r.text ?? '')
+        .join('')
+        .split(/\s*[•·]\s*/)
+        .map((s) => cleanArtistSegment(s))
+        .find((t) => t && !isNoiseMeta(t)) || 'YouTube Music'
     const durText = (m.lengthText?.runs ?? []).map((r) => r.text ?? '').join('')
     out.push({
       id: `yt:${m.videoId}`,
@@ -805,8 +823,11 @@ export async function getYouTubeMusicNewReleases(
         seenAlb.add(browseId)
         const cardArtist =
           subRuns
-            .map((r) => (r.text ?? '').trim())
-            .find((t) => t && t !== '•' && t !== '·' && !isTypeMeta(t)) || 'YouTube Music'
+            .map((r) => r.text ?? '')
+            .join('')
+            .split(/\s*[•·]\s*/)
+            .map((s) => cleanArtistSegment(s))
+            .find((t) => t && !isTypeMeta(t)) || 'YouTube Music'
         albumCards.push({
           browseId,
           albumTitle: title,
@@ -822,14 +843,12 @@ export async function getYouTubeMusicNewReleases(
         seenVid.add(videoId)
         const artist =
           subRuns
-            .map((r) => (r.text ?? '').trim())
-            .find(
-              (t) =>
-                t &&
-                t !== '•' &&
-                t !== '·' &&
-                !/просмотр|views|plays|альбом|сингл|album|single|видео|video/i.test(t)
-            ) || 'YouTube Music'
+            .map((r) => r.text ?? '')
+            .join('')
+            .split(/\s*[•·]\s*/)
+            .map((s) => cleanArtistSegment(s))
+            .find((t) => t && !/просмотр|views|plays|альбом|сингл|album|single|видео|video/i.test(t)) ||
+          'YouTube Music'
         videoCards.push({
           videoId,
           title,

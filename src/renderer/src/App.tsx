@@ -23,7 +23,7 @@ import { useImporter } from './store/importer'
 import { initPlayer, usePlayer } from './store/player'
 import { useSocial } from './store/social'
 import { useSpotify } from './store/spotify'
-import { toast, useView } from './store/ui'
+import { useView } from './store/ui'
 import { useYouTube } from './store/youtube'
 import { useYtDlp } from './store/ytdlp'
 import { ArtistView } from './views/ArtistView'
@@ -85,19 +85,6 @@ export default function App(): JSX.Element {
         useSocial.getState().syncPlayerActivity(cur, state.playing)
       }
     })
-    const updateTimer = window.setTimeout(() => {
-      window.soundhub.app
-        .getSettings()
-        .then((s) => {
-          if (!s.autoCheckUpdates || !s.updateUrl) return
-          return window.soundhub.updater.check(s.updateUrl).then((res) => {
-            if (res.updateAvailable) {
-              toast(`Доступно обновление SoundHub v${res.latestVersion} — Настройки → Обновления`, 'success')
-            }
-          })
-        })
-        .catch(() => undefined)
-    }, 4000)
     const offScan = window.soundhub.library.onScanProgress((p) => useLibrary.setState({ scan: p.phase === 'done' ? null : p }))
     const offDl = window.soundhub.ytdlp.onDownloadProgress((p) =>
       useYtDlp.getState().setProgress(p.phase === 'done' ? null : p)
@@ -190,7 +177,6 @@ export default function App(): JSX.Element {
       }
     }
     return () => {
-      window.clearTimeout(updateTimer)
       unsubActivity()
       offScan()
       offDl()

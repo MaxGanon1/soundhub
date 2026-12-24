@@ -11,7 +11,13 @@ import { SocialService } from './social'
 import { SoundCloudService } from './soundcloud'
 import { SpotifyService } from './spotify'
 import { dataPath, readJson, writeJson } from './store'
-import { checkForUpdates, cleanupOldUpdates, downloadAndInstallUpdate } from './updater'
+import {
+  checkForUpdates,
+  cleanupOldUpdates,
+  downloadAndInstallUpdate,
+  downloadUpdateFile,
+  launchSilentInstaller
+} from './updater'
 import { isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
 import {
   findYouTubeMusicMatches,
@@ -26,6 +32,7 @@ import {
 import type {
   AppBehaviorSettings,
   ArtistSummary,
+  AutoUpdateState,
   DiscoverMixRequest,
   MatchCandidate,
   MatchPreference,
@@ -68,7 +75,58 @@ let appSettings: AppBehaviorSettings = {
   closeToTray: true,
   globalHotkeys: true,
   autoCheckUpdates: true,
+  autoInstallUpdates: true,
   updateUrl: DEFAULT_UPDATE_URL
+}
+
+let autoUpdateState: AutoUpdateState = { phase: 'idle' }
+let silentInstallLaunched = false
+
+function setAutoUpdateState(next: AutoUpdateState): void {
+  autoUpdateState = next
+  mainWindow?.webContents.send('updater:state', next)
+}
+
+async function runBackgroundAutoUpdate(): Promise<void> {
+  if (SMOKE || !appSettings.autoCheckUpdates || !appSettings.updateUrl) return
+  if (autoUpdateState.phase === 'downloading' || autoUpdateState.phase === 'verifying' || autoUpdateState.phase === 'ready') return
+  setAutoUpdateState({ phase: 'checking' })
+  try {
+    const res = await checkForUpdates(app.getVersion(), appSettings.updateUrl)
+    if (res.manifest && typeof res.manifest.socialEnabled === 'boolean') {
+      social?.applyRemoteFlags(res.manifest.socialEnabled, res.manifest.socialDisabledReason)
+    }
+    if (!res.updateAvailable || !res.manifest) {
+      setAutoUpdateState({ phase: 'idle' })
+      return
+    }
+    if (!appSettings.autoInstallUpdates) {
+      setAutoUpdateState({ phase: 'idle', version: res.latestVersion, manifest: res.manifest })
+      return
+    }
+    const manifest = res.manifest
+    setAutoUpdateState({ phase: 'downloading', version: manifest.version, percent: 0, manifest })
+    const dl = await downloadUpdateFile(manifest, (p) => {
+      if (p.phase === 'downloading') {
+        setAutoUpdateState({ phase: 'downloading', version: manifest.version, percent: p.percent, manifest })
+      } else if (p.phase === 'verifying') {
+        setAutoUpdateState({ phase: 'verifying', version: manifest.version, percent: 100, manifest })
+      }
+    })
+    if (dl.ok && dl.filePath) {
+      setAutoUpdateState({
+        phase: 'ready',
+        version: manifest.version,
+        percent: 100,
+        filePath: dl.filePath,
+        manifest
+      })
+    } else {
+      setAutoUpdateState({ phase: 'error', version: manifest.version, error: dl.error })
+    }
+  } catch (e) {
+    setAutoUpdateState({ phase: 'error', error: (e as Error).message })
+  }
 }
 
 // --- Minimal programmatic 32x32 PNG icon for Windows system tray ----------------------------
@@ -842,6 +900,8 @@ function registerIpc(): void {
       globalHotkeys: typeof patch.globalHotkeys === 'boolean' ? patch.globalHotkeys : appSettings.globalHotkeys,
       autoCheckUpdates:
         typeof patch.autoCheckUpdates === 'boolean' ? patch.autoCheckUpdates : appSettings.autoCheckUpdates,
+      autoInstallUpdates:
+        typeof patch.autoInstallUpdates === 'boolean' ? patch.autoInstallUpdates : appSettings.autoInstallUpdates,
       updateUrl: typeof patch.updateUrl === 'string' ? patch.updateUrl.trim() : appSettings.updateUrl
     }
     writeJson(dataPath('app-settings.json'), appSettings)
@@ -857,15 +917,32 @@ function registerIpc(): void {
     }
     return res
   })
+  ipcMain.handle('updater:state', () => autoUpdateState)
+  ipcMain.handle('updater:install-now', () => {
+    if (autoUpdateState.phase !== 'ready' || !autoUpdateState.filePath) {
+      return { ok: false, error: 'No update ready to install' }
+    }
+    silentInstallLaunched = true
+    setAutoUpdateState({ ...autoUpdateState, phase: 'installing' })
+    const res = launchSilentInstaller(autoUpdateState.filePath, true)
+    if (res.ok) {
+      setTimeout(() => {
+        isQuitting = true
+        app.quit()
+      }, 300)
+    }
+    return res
+  })
   ipcMain.handle('updater:download-install', async (_e, manifest: UpdateManifest) => {
     const res = await downloadAndInstallUpdate(manifest, (p) => {
       mainWindow?.webContents.send('updater:progress', p)
     })
     if (res.ok) {
+      silentInstallLaunched = true
       setTimeout(() => {
         isQuitting = true
         app.quit()
-      }, 600)
+      }, 300)
     }
     return res
   })
@@ -1278,6 +1355,10 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
   app.on('second-instance', showMainWindow)
   app.on('before-quit', () => {
     isQuitting = true
+    if (!SMOKE && !silentInstallLaunched && autoUpdateState.phase === 'ready' && autoUpdateState.filePath) {
+      silentInstallLaunched = true
+      launchSilentInstaller(autoUpdateState.filePath, false)
+    }
     void social?.dispose()
   })
   app.on('will-quit', () => {
@@ -1291,6 +1372,8 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
       closeToTray: typeof loadedSettings.closeToTray === 'boolean' ? loadedSettings.closeToTray : true,
       globalHotkeys: typeof loadedSettings.globalHotkeys === 'boolean' ? loadedSettings.globalHotkeys : true,
       autoCheckUpdates: typeof loadedSettings.autoCheckUpdates === 'boolean' ? loadedSettings.autoCheckUpdates : true,
+      autoInstallUpdates:
+        typeof loadedSettings.autoInstallUpdates === 'boolean' ? loadedSettings.autoInstallUpdates : true,
       updateUrl:
         typeof loadedSettings.updateUrl === 'string' && loadedSettings.updateUrl.trim()
           ? loadedSettings.updateUrl.trim()
@@ -1307,6 +1390,7 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
       mainWindow?.webContents.send('social:event', ev)
     })
     if (!SMOKE) cleanupOldUpdates()
+    if (!SMOKE) setTimeout(() => void runBackgroundAutoUpdate(), 3000)
     soundcloud.ensureClientId().catch(() => undefined)
     handleMediaProtocol((p) => library.isAllowed(p) || ytdlp.isCacheFile(p))
     registerIpc()

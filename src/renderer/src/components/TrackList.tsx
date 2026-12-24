@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react'
 import { Heart, MoreHorizontal, Pause, Play } from 'lucide-react'
 import type { Track } from '@shared/types'
+import { ArtistLinks } from './ArtistLinks'
 import { Cover, Eq, SourceBadge } from './ui'
 import { cx, fmtTime } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -91,7 +92,6 @@ function TrackRow({ track: tr, index, cols, showAlbum, active, playing, liked, p
   const { t, lang } = useT()
   const toggle = usePlayer((s) => s.toggle)
   const openMenu = useUI((s) => s.openMenu)
-  const navigate = useUI((s) => s.navigate)
   const toggleLike = useLibrary((s) => s.toggleLike)
   const menu = (e: MouseEvent): void => {
     e.preventDefault()
@@ -125,16 +125,7 @@ function TrackRow({ track: tr, index, cols, showAlbum, active, playing, liked, p
         <div className="min-w-0">
           <div className={cx('truncate text-[15px] font-medium', active && 'text-accent')}>{tr.title}</div>
           <div className="flex min-w-0 items-center gap-2">
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                navigate({ name: 'artist', artistId: tr.artistId, artistName: tr.artist || 'Unknown Artist' })
-              }}
-              onDoubleClick={(e) => e.stopPropagation()}
-              className="min-w-0 truncate text-left text-sm text-muted transition hover:text-fg hover:underline"
-            >
-              {tr.artist}
-            </button>
+            <ArtistLinks artist={tr.artist} artistId={tr.artistId} className="text-sm text-muted" />
             {tr.releaseDate && (
               <span className="shrink-0 rounded-md bg-fg/[0.08] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-fg/75">
                 {fmtReleaseDate(tr.releaseDate, lang)}

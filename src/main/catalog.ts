@@ -40,6 +40,7 @@ interface DzTrack {
   duration: number
   link?: string
   artist?: { id?: number; name?: string }
+  contributors?: { id?: number; name?: string }[]
   album?: { id?: number; title?: string; cover_medium?: string; cover_big?: string }
 }
 
@@ -66,11 +67,27 @@ function parseYear(date?: string): number | undefined {
 
 function mapDzTrack(t: DzTrack, fallbackAlbum?: string, fallbackCover?: string, fallbackArtist?: string): Track {
   const coverUrl = t.album?.cover_big || t.album?.cover_medium
+  let artistStr = t.artist?.name || fallbackArtist || 'Unknown Artist'
+  if (t.contributors && t.contributors.length > 1) {
+    const seen = new Set<string>()
+    const names: string[] = []
+    if (t.artist?.name) {
+      seen.add(t.artist.name.toLowerCase())
+      names.push(t.artist.name)
+    }
+    for (const c of t.contributors) {
+      const n = c.name?.trim()
+      if (!n || seen.has(n.toLowerCase())) continue
+      seen.add(n.toLowerCase())
+      names.push(n)
+    }
+    if (names.length > 1) artistStr = names.join(', ')
+  }
   return {
     id: `sp:dz:${t.id}`,
     source: 'spotify',
     title: t.title,
-    artist: t.artist?.name || fallbackArtist || 'Unknown Artist',
+    artist: artistStr,
     artistId: t.artist?.id ? String(t.artist.id) : undefined,
     album: t.album?.title || fallbackAlbum,
     albumId: t.album?.id ? String(t.album.id) : undefined,

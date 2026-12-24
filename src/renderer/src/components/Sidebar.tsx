@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
-import { Heart, Home, Layers, Library, Link2, Plus, Search, Settings, Users, Volume2 } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Download, Heart, Home, Layers, Library, Link2, Plus, RefreshCw, Search, Settings, Users, Volume2 } from 'lucide-react'
+import type { AutoUpdateState } from '@shared/types'
 import { Cover } from './ui'
 import { SourceIcon } from './SourceIcon'
 import { useCollections } from '@renderer/hooks/useCollections'
@@ -57,6 +58,15 @@ export function Sidebar(): JSX.Element {
   const unreadTotal = useSocial((s) =>
     Object.values(s.unreadByPeer).reduce((a, b) => a + b, 0) + s.incoming.length
   )
+  const [updateState, setUpdateState] = useState<AutoUpdateState>({ phase: 'idle' })
+
+  useEffect(() => {
+    window.soundhub.updater
+      .getState()
+      .then((s) => setUpdateState(s))
+      .catch(() => undefined)
+    return window.soundhub.updater.onState((s) => setUpdateState(s))
+  }, [])
   const { get } = useCollections()
   const go = (v: View) => () => navigate(v)
   const items = pinned
@@ -178,6 +188,39 @@ export function Sidebar(): JSX.Element {
       </div>
 
       <div className="mx-2 my-2 h-px bg-fg/10" />
+      {(updateState.phase === 'downloading' || updateState.phase === 'verifying') && (
+        <div className="mb-1.5 rounded-xl border border-accent/25 bg-accent/[0.08] px-3 py-2 text-xs">
+          <div className="flex items-center justify-between gap-2 font-semibold text-fg">
+            <span className="flex items-center gap-1.5 truncate">
+              <Download size={13} className="shrink-0 text-accent" />
+              {ru ? `Обновление v${updateState.version}` : `Updating v${updateState.version}`}
+            </span>
+            <span className="tabular-nums text-[11px] text-muted">{updateState.percent ?? 0}%</span>
+          </div>
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-fg/10">
+            <div
+              className="slider-fill h-full rounded-full bg-accent transition-all"
+              style={{ width: `${Math.max(5, updateState.percent ?? 0)}%` }}
+            />
+          </div>
+        </div>
+      )}
+      {updateState.phase === 'ready' && (
+        <button
+          onClick={() => void window.soundhub.updater.installNow()}
+          className="mb-1.5 flex w-full items-center gap-2.5 rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-2 text-left transition hover:bg-emerald-500/25"
+        >
+          <RefreshCw size={15} className="shrink-0 text-emerald-400" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xs font-bold text-emerald-300">
+              {ru ? `v${updateState.version} готова` : `v${updateState.version} ready`}
+            </div>
+            <div className="truncate text-[10px] text-fg/75">
+              {ru ? 'Нажми для перезапуска' : 'Click to restart'}
+            </div>
+          </div>
+        </button>
+      )}
       <NavItem
         icon={<Settings size={20} />}
         label={t('nav.settings')}

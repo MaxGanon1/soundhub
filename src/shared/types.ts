@@ -246,7 +246,17 @@ export interface AppBehaviorSettings {
   closeToTray: boolean
   globalHotkeys: boolean
   autoCheckUpdates: boolean
+  autoInstallUpdates: boolean
   updateUrl: string
+}
+
+export interface AutoUpdateState {
+  phase: 'idle' | 'checking' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'error'
+  version?: string
+  percent?: number
+  filePath?: string
+  manifest?: UpdateManifest
+  error?: string
 }
 
 export interface UpdateHistoryEntry {
@@ -502,6 +512,9 @@ export interface SoundHubApi {
     check(customUrl?: string): Promise<UpdateCheckResult>
     downloadAndInstall(manifest: UpdateManifest): Promise<{ ok: boolean; filePath?: string; error?: string }>
     onProgress(cb: (p: UpdateDownloadProgress) => void): () => void
+    getState(): Promise<AutoUpdateState>
+    installNow(): Promise<{ ok: boolean; error?: string }>
+    onState(cb: (s: AutoUpdateState) => void): () => void
   }
   social: {
     getStatus(): Promise<SocialStatus>

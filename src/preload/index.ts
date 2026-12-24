@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type {
+  AutoUpdateState,
   DownloadProgress,
   MediaKeyAction,
   ScanProgress,
@@ -101,6 +102,15 @@ const api: SoundHubApi = {
       ipcRenderer.on('updater:progress', handler)
       return () => {
         ipcRenderer.removeListener('updater:progress', handler)
+      }
+    },
+    getState: () => ipcRenderer.invoke('updater:state'),
+    installNow: () => ipcRenderer.invoke('updater:install-now'),
+    onState: (cb) => {
+      const handler = (_e: IpcRendererEvent, s: AutoUpdateState): void => cb(s)
+      ipcRenderer.on('updater:state', handler)
+      return () => {
+        ipcRenderer.removeListener('updater:state', handler)
       }
     }
   },

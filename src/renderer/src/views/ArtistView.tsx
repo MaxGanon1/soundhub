@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Pause, Play, Radio, Shuffle } from 'lucide-react'
 import type { AlbumSummary, ArtistProfile, Track } from '@shared/types'
+import { splitArtists } from '@renderer/components/ArtistLinks'
 import { SourceIcon } from '@renderer/components/SourceIcon'
 import { TrackList } from '@renderer/components/TrackList'
 import { Cover, HScroll, IconButton, Section } from '@renderer/components/ui'
@@ -15,7 +16,8 @@ import { useUI } from '@renderer/store/ui'
 type ArtistTab = 'youtube' | 'soundcloud' | 'local'
 
 export function ArtistView({ artistId, artistName }: { artistId?: string; artistName: string }): JSX.Element {
-  const { t } = useT()
+  const { t, lang } = useT()
+  const ru = lang === 'ru'
   const navigate = useUI((s) => s.navigate)
   const localTracks = useLibrary((s) => s.tracks)
   const playing = usePlayer((s) => s.playing)
@@ -31,6 +33,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
   const [scError, setScError] = useState<string | null>(null)
   const scLoadedForRef = useRef<string>('')
   const [sourceTab, setSourceTab] = useState<ArtistTab>('youtube')
+  const [featSearchTracks, setFeatSearchTracks] = useState<Track[]>([])
   const [tint, setTint] = useState<Rgb | null>(null)
 
   const matchingLocal = useMemo(() => {
@@ -49,6 +52,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
     setYtError(null)
     setYtLoading(false)
     ytLoadedForRef.current = ''
+    setFeatSearchTracks([])
     setSourceTab('youtube')
     window.soundhub.catalog
       .getArtist({ id: artistId, name: artistName })
@@ -86,6 +90,13 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
       .finally(() => {
         if (alive) setYtLoading(false)
       })
+    window.soundhub.search
+      .online({ query: `${queryName} feat`, sources: ['youtube'], limit: 15 })
+      .then((res) => {
+        if (!alive) return
+        setFeatSearchTracks(res.tracks)
+      })
+      .catch(() => undefined)
     return () => {
       alive = false
     }
@@ -138,6 +149,36 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
   const displayName = meta?.name ?? artistName
   const shownTracks =
     sourceTab === 'youtube' ? (ytTracks ?? []) : sourceTab === 'soundcloud' ? (scTracks ?? []) : matchingLocal
+  const featTracks = useMemo(() => {
+    const target = displayName.toLowerCase().trim()
+    if (!target) return []
+    const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '')
+    const normTarget = norm(target)
+    const seenIds = new Set<string>()
+    const seenTitles = new Set<string>()
+    const out: Track[] = []
+    const pool = [...(ytTracks ?? []), ...featSearchTracks, ...(scTracks ?? [])]
+    for (const tr of pool) {
+      if (!tr?.id || seenIds.has(tr.id)) continue
+      const titleLow = tr.title.toLowerCase()
+      const artistLow = tr.artist.toLowerCase()
+      const mentionsArtist =
+        norm(artistLow).includes(normTarget) || norm(titleLow).includes(normTarget)
+      if (!mentionsArtist) continue
+      const isCollab =
+        splitArtists(tr.artist).length > 1 ||
+        (/\b(?:feat\.?|ft\.?|featuring|при уч\.?|×)\b|\s+x\s+/i.test(`${tr.title} ${tr.artist}`) &&
+          artistLow !== target)
+      if (!isCollab) continue
+      const tKey = norm(tr.title)
+      if (seenTitles.has(tKey)) continue
+      seenIds.add(tr.id)
+      seenTitles.add(tKey)
+      out.push(tr)
+      if (out.length >= 16) break
+    }
+    return out
+  }, [displayName, ytTracks, featSearchTracks, scTracks])
   const contextLabel = `${displayName} (${SOURCES[sourceTab].label})`
   const live = ctxName === contextLabel && playing
   const color = tint ? rgbCss(tint, 0.58) : 'rgb(var(--accent) / 0.25)'
@@ -249,6 +290,16 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
           </div>
         ) : (
           <div className="py-12 text-sm text-muted">{t('artist.noTracks')}</div>
+        )}
+
+        {featTracks.length > 0 && (
+          <Section title={ru ? 'Фиты и совместные треки' : 'Features & Collabs'}>
+            <TrackList
+              tracks={featTracks}
+              context={{ name: `${displayName} • ${ru ? 'Фиты' : 'Features'}` }}
+              showAlbum={false}
+            />
+          </Section>
         )}
 
         {meta && meta.albums.length > 0 && (
