@@ -154,6 +154,27 @@ export interface SoundCloudAuthStatus {
   user?: SoundCloudUserProfile
 }
 
+export type MixKind = 'daily' | 'discover' | 'this-is' | 'friday'
+
+export interface MixCardData {
+  id: string
+  kind: MixKind
+  title: string
+  subtitle: string
+  badge?: string
+  color: string
+  cover?: string
+  seedArtists: string[]
+  seedTrackIds?: string[]
+}
+
+export interface DiscoverMixRequest {
+  kind: MixKind
+  seedArtists: string[]
+  seedTrackIds?: string[]
+  limit?: number
+}
+
 export interface SpotifyImportResult {
   kind: 'playlist' | 'album' | 'artist' | 'track'
   id: string
@@ -373,6 +394,10 @@ export interface SoundHubApi {
     getArtist(req: { id?: string; name: string }): Promise<ArtistProfile>
     getAlbum(albumId: string): Promise<OnlineAlbum>
     getRadio(req: RadioRequest): Promise<Track[]>
+  }
+  discover: {
+    getMixTracks(req: DiscoverMixRequest): Promise<Track[]>
+    getFridayDrops(limit?: number): Promise<Track[]>
   }
   lyrics: {
     get(req: { artist: string; title: string; album?: string; duration?: number }): Promise<LyricsResult>

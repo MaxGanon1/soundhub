@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ListPlus, Loader2, Pause, Play, Shuffle } from 'lucide-react'
+import { Disc3, ListPlus, Loader2, Pause, Play, Shuffle } from 'lucide-react'
 import type { OnlineAlbum } from '@shared/types'
-import { SourceIcon } from '@renderer/components/SourceIcon'
 import { TrackList } from '@renderer/components/TrackList'
 import { Cover, IconButton } from '@renderer/components/ui'
 import { extractPalette, rgbCss, type Rgb } from '@renderer/lib/colors'
@@ -93,7 +92,7 @@ export function OnlineAlbumView({ albumId }: { albumId: string }): JSX.Element {
           <Cover src={album.cover} seed={album.name} iconSize={64} className="h-52 w-52 shrink-0 rounded-2xl shadow-2xl shadow-black/50" />
           <div className="min-w-0 pb-1">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-fg/80">
-              <SourceIcon source="spotify" size={14} />
+              <Disc3 size={14} className="text-accent" />
               {t('col.album')}
             </div>
             <h1 className="mt-2 line-clamp-2 break-words text-5xl font-black leading-tight tracking-tight">{album.name}</h1>

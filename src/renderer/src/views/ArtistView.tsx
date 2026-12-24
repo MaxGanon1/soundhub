@@ -1,25 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Pause, Play, Radio, Shuffle } from 'lucide-react'
-import type { ArtistProfile, Track } from '@shared/types'
+import type { AlbumSummary, ArtistProfile, Track } from '@shared/types'
 import { SourceIcon } from '@renderer/components/SourceIcon'
 import { TrackList } from '@renderer/components/TrackList'
-import { Cover, IconButton, Section } from '@renderer/components/ui'
+import { Cover, HScroll, IconButton, Section } from '@renderer/components/ui'
 import { extractPalette, rgbCss, type Rgb } from '@renderer/lib/colors'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { SOURCES } from '@renderer/lib/sources'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
+import { useUI } from '@renderer/store/ui'
 
 type ArtistTab = 'youtube' | 'soundcloud' | 'local'
 
 export function ArtistView({ artistId, artistName }: { artistId?: string; artistName: string }): JSX.Element {
   const { t } = useT()
+  const navigate = useUI((s) => s.navigate)
   const localTracks = useLibrary((s) => s.tracks)
   const playing = usePlayer((s) => s.playing)
   const ctxName = usePlayer((s) => s.context?.name)
 
-  const [meta, setMeta] = useState<Pick<ArtistProfile, 'name' | 'cover' | 'fans'> | null>(null)
+  const [meta, setMeta] = useState<Pick<ArtistProfile, 'name' | 'cover' | 'fans'> & { albums: AlbumSummary[] } | null>(null)
   const [ytTracks, setYtTracks] = useState<Track[] | null>(null)
   const [ytLoading, setYtLoading] = useState(false)
   const [ytError, setYtError] = useState<string | null>(null)
@@ -52,7 +54,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
       .getArtist({ id: artistId, name: artistName })
       .then((res) => {
         if (!alive) return
-        setMeta({ name: res.name, cover: res.cover, fans: res.fans })
+        setMeta({ name: res.name, cover: res.cover, fans: res.fans, albums: res.albums ?? [] })
       })
       .catch(() => undefined)
     return () => {
@@ -247,6 +249,34 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
           </div>
         ) : (
           <div className="py-12 text-sm text-muted">{t('artist.noTracks')}</div>
+        )}
+
+        {meta && meta.albums.length > 0 && (
+          <Section title={t('artist.discography')}>
+            <HScroll>
+              {meta.albums.map((alb) => (
+                <button
+                  key={alb.id}
+                  onClick={() => navigate({ name: 'online-album', albumId: alb.id, title: alb.name })}
+                  className="group w-[180px] shrink-0 rounded-2xl p-3 text-left transition hover:bg-surface2/50"
+                >
+                  <div className="aspect-square overflow-hidden rounded-xl shadow-lg shadow-black/40">
+                    <Cover
+                      src={alb.cover}
+                      seed={alb.name}
+                      iconSize={36}
+                      className="h-full w-full transition duration-500 group-hover:scale-105"
+                    />
+                  </div>
+                  <div className="mt-3 truncate font-semibold text-fg">{alb.name}</div>
+                  <div className="mt-0.5 truncate text-xs text-muted">
+                    {alb.year ? `${alb.year}` : t('col.album')}
+                    {alb.trackCount ? ` • ${alb.trackCount}` : ''}
+                  </div>
+                </button>
+              ))}
+            </HScroll>
+          </Section>
         )}
       </div>
     </div>

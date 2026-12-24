@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ArtistSummary, SourceFilter, SpotifyImportResult, Track } from '@shared/types'
+import type { ArtistSummary, MixCardData, SourceFilter, SpotifyImportResult, Track } from '@shared/types'
 
 export type LibraryTab = 'playlists' | 'albums' | 'artists' | 'tracks'
 
@@ -8,6 +8,8 @@ export type View =
   | { name: 'search' }
   | { name: 'library'; tab?: LibraryTab }
   | { name: 'collection'; id: string }
+  | { name: 'remote-playlist'; source: 'youtube' | 'soundcloud'; playlistId: string; title?: string; cover?: string }
+  | { name: 'mix'; mix: MixCardData }
   | { name: 'artist'; artistId?: string; artistName: string }
   | { name: 'online-album'; albumId: string; title?: string }
   | { name: 'settings' }

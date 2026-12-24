@@ -27,7 +27,9 @@ import { ArtistView } from './views/ArtistView'
 import { CollectionView } from './views/CollectionView'
 import { HomeView } from './views/HomeView'
 import { LibraryView } from './views/LibraryView'
+import { MixView } from './views/MixView'
 import { OnlineAlbumView } from './views/OnlineAlbumView'
+import { RemotePlaylistView } from './views/RemotePlaylistView'
 import { SearchView } from './views/SearchView'
 import { SettingsView } from './views/SettingsView'
 
@@ -39,6 +41,15 @@ function ViewRouter(): JSX.Element {
       {view.name === 'search' && <SearchView />}
       {view.name === 'library' && <LibraryView tab={view.tab} />}
       {view.name === 'collection' && <CollectionView id={view.id} />}
+      {view.name === 'remote-playlist' && (
+        <RemotePlaylistView
+          source={view.source}
+          playlistId={view.playlistId}
+          title={view.title}
+          cover={view.cover}
+        />
+      )}
+      {view.name === 'mix' && <MixView mix={view.mix} />}
       {view.name === 'artist' && <ArtistView artistId={view.artistId} artistName={view.artistName} />}
       {view.name === 'online-album' && <OnlineAlbumView albumId={view.albumId} />}
       {view.name === 'settings' && <SettingsView />}
@@ -54,8 +65,12 @@ export default function App(): JSX.Element {
     const lib = useLibrary.getState()
     lib.load().catch((e) => console.error('library load failed', e))
     useYtDlp.getState().check().catch(() => undefined)
-    useYouTube.getState().load().catch(() => undefined)
-    useImporter.getState().loadScAuth().catch(() => undefined)
+    Promise.all([
+      useYouTube.getState().load().catch(() => undefined),
+      useImporter.getState().loadScAuth().catch(() => undefined)
+    ])
+      .then(() => useImporter.getState().syncPlaylists(true))
+      .catch(() => undefined)
     useSpotify.getState().loadConfig().catch(() => undefined)
     const updateTimer = window.setTimeout(() => {
       window.soundhub.app

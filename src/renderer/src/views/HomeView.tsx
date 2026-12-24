@@ -1,20 +1,27 @@
 import { useMemo } from 'react'
-import { Link2, ListMusic, Search } from 'lucide-react'
-import type { Track } from '@shared/types'
+import { Flame, Link2, ListMusic, Play, Search } from 'lucide-react'
+import type { MixCardData, Track } from '@shared/types'
 import { CollectionCard } from '@renderer/components/CollectionCard'
 import { SourceIcon } from '@renderer/components/SourceIcon'
 import { SourcePills } from '@renderer/components/SourcePills'
 import { TrackList } from '@renderer/components/TrackList'
-import { HScroll, Section } from '@renderer/components/ui'
+import { Cover, HScroll, Section } from '@renderer/components/ui'
 import { useCollections } from '@renderer/hooks/useCollections'
 import { matchesFilter, type Collection } from '@renderer/lib/collections'
 import { useT } from '@renderer/lib/i18n'
 import { SOURCES } from '@renderer/lib/sources'
 import { useImporter } from '@renderer/store/importer'
 import { useLibrary } from '@renderer/store/library'
+import { usePlayer } from '@renderer/store/player'
 import { useSpotify } from '@renderer/store/spotify'
 import { useUI } from '@renderer/store/ui'
+import { MixArtwork } from './MixView'
+import { fetchRemotePlaylistCached } from './RemotePlaylistView'
 import { Welcome } from './shared'
+
+const DAILY_COLORS = ['#00F5D4', '#FF85B3', '#C6FF5E', '#B8A9FF']
+const THIS_IS_COLORS = ['#FF7A70', '#F7B2E6', '#FFC966', '#2DD4BF', '#60A5FA', '#C084FC']
+const FALLBACK_ARTISTS = ['CMH', 'Kai Angel', '9mice', 'Miyagi & Andy Panda', 'CODE80', 'PHARAOH']
 
 function DiscoverSource({ source }: { source: 'soundcloud' | 'spotify' | 'youtube' }): JSX.Element {
   const { t, lang } = useT()
@@ -32,7 +39,7 @@ function DiscoverSource({ source }: { source: 'soundcloud' | 'spotify' | 'youtub
     >
       <SourceIcon source={source} size={64} />
       <div className="flex-1">
-        <h3 className="text-2xl font-bold">
+        <h3 className="text-2xl font-bold text-fg">
           {source === 'spotify'
             ? t('home.importSpTitle')
             : source === 'youtube'
@@ -78,19 +85,136 @@ function DiscoverSource({ source }: { source: 'soundcloud' | 'spotify' | 'youtub
   )
 }
 
+function MixShelfCard({ mix }: { mix: MixCardData }): JSX.Element {
+  const navigate = useUI((s) => s.navigate)
+  return (
+    <button
+      onClick={() => navigate({ name: 'mix', mix })}
+      className="group relative w-[186px] shrink-0 rounded-2xl p-3 text-left transition hover:bg-surface2/50"
+    >
+      <div className="relative">
+        <MixArtwork mix={mix} size="sm" />
+        <span
+          className="accent-btn absolute bottom-2.5 right-2.5 grid h-11 w-11 translate-y-2 place-items-center rounded-full opacity-0 shadow-xl transition group-hover:translate-y-0 group-hover:opacity-100"
+        >
+          <Play size={18} fill="currentColor" className="ml-0.5" />
+        </span>
+      </div>
+      <div className="mt-2.5 truncate text-sm font-bold text-fg">{mix.title}</div>
+      <div className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted">{mix.subtitle}</div>
+    </button>
+  )
+}
+
 export function HomeView(): JSX.Element {
-  const { t } = useT()
+  const { t, lang } = useT()
+  const ru = lang === 'ru'
   const filter = useUI((s) => s.filter)
   const navigate = useUI((s) => s.navigate)
   const loaded = useLibrary((s) => s.loaded)
   const tracks = useLibrary((s) => s.tracks)
+  const remoteTracks = useLibrary((s) => s.remoteTracks)
   const byId = useLibrary((s) => s.byId)
+  const likedIds = useLibrary((s) => s.likedIds)
   const recentIds = useLibrary((s) => s.recentTracks)
   const recentCols = useLibrary((s) => s.recentCollections)
+  const syncedPlaylists = useImporter((s) => s.syncedPlaylists)
   const { albums, playlists, get } = useCollections()
 
   const h = new Date().getHours()
   const greetText = h < 5 ? t('greet.night') : h < 12 ? t('greet.morning') : h < 18 ? t('greet.afternoon') : t('greet.evening')
+
+  // Compute user's favorite artists + covers for personalized Mixes & THIS IS cards
+  const { topArtists, seedTrackIds } = useMemo(() => {
+    const counts = new Map<string, { name: string; count: number; cover?: string }>()
+    const addTrack = (tr: Track | undefined, weight: number): void => {
+      if (!tr?.artist) return
+      const primary = tr.artist.split(/[,&]| feat\.? | ft\.? /i)[0]?.trim()
+      if (!primary || /^(youtube(\s+music)?|soundcloud|unknown(\s+artist)?)$/i.test(primary)) return
+      const key = primary.toLowerCase()
+      const prev = counts.get(key)
+      if (prev) {
+        prev.count += weight
+        if (!prev.cover && tr.cover) prev.cover = tr.cover
+      } else {
+        counts.set(key, { name: primary, count: weight, cover: tr.cover })
+      }
+    }
+
+    recentIds.forEach((id) => addTrack(byId[id], 3))
+    likedIds.slice(0, 80).forEach((id) => addTrack(byId[id], 2))
+    Object.values(remoteTracks).slice(0, 60).forEach((tr) => addTrack(tr, 1))
+    tracks.slice(0, 60).forEach((tr) => addTrack(tr, 1))
+
+    const sorted = [...counts.values()].sort((a, b) => b.count - a.count)
+    for (const fb of FALLBACK_ARTISTS) {
+      if (sorted.length >= 12) break
+      if (!sorted.some((x) => x.name.toLowerCase() === fb.toLowerCase())) {
+        sorted.push({ name: fb, count: 0 })
+      }
+    }
+
+    const seeds = [...recentIds, ...likedIds].filter((id) => id.startsWith('yt:') || id.startsWith('sc:')).slice(0, 8)
+    return { topArtists: sorted, seedTrackIds: seeds }
+  }, [recentIds, likedIds, byId, remoteTracks, tracks])
+
+  const fridayMix: MixCardData = useMemo(
+    () => ({
+      id: 'friday-drops',
+      kind: 'friday',
+      title: ru ? 'Новинки по пятницам' : 'Release Radar',
+      subtitle: ru
+        ? 'Свежие треки, клипы и альбомы из YouTube Music и SoundCloud'
+        : 'Fresh tracks, videos, and albums from YouTube Music & SoundCloud',
+      badge: ru ? 'NEW' : 'HOT',
+      color: '#ff1e3a',
+      seedArtists: topArtists.slice(0, 3).map((a) => a.name)
+    }),
+    [ru, topArtists]
+  )
+
+  const dailyMixes: MixCardData[] = useMemo(() => {
+    const out: MixCardData[] = []
+    for (let i = 0; i < 4; i++) {
+      const slice = topArtists.slice(i * 2, i * 2 + 3)
+      const fallbackSlice = slice.length > 0 ? slice : topArtists.slice(0, 3)
+      const names = fallbackSlice.map((a) => a.name)
+      out.push({
+        id: `daily-${i + 1}`,
+        kind: 'daily',
+        title: ru ? `Микс дня #${i + 1}` : `Daily Mix #${i + 1}`,
+        subtitle: ru ? `${names.join(', ')} и не только` : `${names.join(', ')} and more`,
+        color: DAILY_COLORS[i],
+        cover: fallbackSlice[0]?.cover,
+        seedArtists: names,
+        seedTrackIds: seedTrackIds.slice(i * 2, i * 2 + 2)
+      })
+    }
+    out.push({
+      id: 'discover-weekly',
+      kind: 'discover',
+      title: ru ? 'Открытия недели' : 'Discover Weekly',
+      subtitle: ru ? 'Новые треки на основе твоих вкусов' : 'Fresh discoveries picked for you',
+      color: '#a855f7',
+      seedArtists: topArtists.slice(0, 4).map((a) => a.name),
+      seedTrackIds: seedTrackIds.slice(0, 2)
+    })
+    return out
+  }, [ru, topArtists, seedTrackIds])
+
+  const thisIsMixes: MixCardData[] = useMemo(
+    () =>
+      topArtists.slice(0, 6).map((a, i) => ({
+        id: `this-is-${a.name.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '-')}`,
+        kind: 'this-is',
+        title: `THIS IS ${a.name}`,
+        subtitle: ru ? 'Все лучшие треки в одном плейлисте.' : 'All the biggest tracks in one playlist.',
+        color: THIS_IS_COLORS[i % THIS_IS_COLORS.length],
+        cover: a.cover,
+        seedArtists: [a.name]
+      })),
+    [ru, topArtists]
+  )
 
   const jump = useMemo(() => {
     const seen = new Set<string>()
@@ -105,6 +229,11 @@ export function HomeView(): JSX.Element {
     albums.forEach(push)
     return out.slice(0, 16)
   }, [recentCols, playlists, albums, get, filter])
+
+  const shownSynced = useMemo(
+    () => syncedPlaylists.filter((p) => filter === 'all' || p.source === filter).slice(0, 12),
+    [syncedPlaylists, filter]
+  )
 
   const recent = useMemo(() => {
     const seen = new Set<string>()
@@ -121,19 +250,139 @@ export function HomeView(): JSX.Element {
     return out.slice(0, 12)
   }, [recentIds, byId, tracks, filter])
 
+  const showDiscovery = filter === 'all' || filter === 'youtube' || filter === 'soundcloud'
   const emptyRemote =
     (filter === 'soundcloud' || filter === 'spotify' || filter === 'youtube') &&
     recent.length === 0 &&
-    jump.length === 0
+    jump.length === 0 &&
+    shownSynced.length === 0
 
   return (
     <div className="px-6 pb-10 pt-5">
       <SourcePills />
-      <h1 className="mt-6 text-3xl font-black tracking-tight">{greetText}</h1>
+      <h1 className="mt-6 text-3xl font-black tracking-tight text-fg">{greetText}</h1>
 
-      {emptyRemote ? (
-        <DiscoverSource source={filter} />
-      ) : loaded && tracks.length === 0 && recent.length === 0 && jump.length === 0 ? (
+      {emptyRemote && <DiscoverSource source={filter} />}
+
+      {showDiscovery && (
+        <>
+          {/* Friday Drops wide hero banner (like Screenshot 3) */}
+          <button
+            onClick={() => navigate({ name: 'mix', mix: fridayMix })}
+            className="group relative mt-5 flex w-full flex-col items-start gap-5 overflow-hidden rounded-3xl p-6 text-left transition hover:scale-[1.005] sm:flex-row sm:items-center"
+            style={{
+              background: 'linear-gradient(110deg, #dc001c 0%, #990014 48%, #260309 100%)',
+              boxShadow: '0 20px 50px rgba(220, 0, 28, 0.25)'
+            }}
+          >
+            <div className="relative flex h-32 w-32 shrink-0 flex-col justify-between overflow-hidden rounded-2xl bg-black/25 p-3.5 text-white shadow-2xl ring-1 ring-white/15">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-red-600 shadow">
+                <Flame size={14} />
+              </span>
+              <span className="bg-red-600 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+                {ru ? 'Новинки' : 'New Drops'}
+              </span>
+            </div>
+            <div className="min-w-0 flex-1 text-white">
+              <div className="text-xs font-bold uppercase tracking-[0.14em] text-white/75">
+                {ru ? 'Свежие релизы • YouTube Music' : 'Fresh Releases • YouTube Music'}
+              </div>
+              <div className="mt-1 text-3xl font-black tracking-tight sm:text-5xl">
+                {fridayMix.title}
+              </div>
+              <p className="mt-1.5 max-w-xl text-sm text-white/80">{fridayMix.subtitle}</p>
+            </div>
+            <span className="accent-btn grid h-14 w-14 shrink-0 place-items-center rounded-full shadow-2xl transition group-hover:scale-110">
+              <Play size={22} fill="currentColor" className="ml-0.5" />
+            </span>
+          </button>
+
+          {/* Made For You: Daily Mix #1-4 + Discover Weekly */}
+          <Section title={ru ? 'Только для тебя' : 'Made for you'}>
+            <HScroll>
+              {dailyMixes.map((mix) => (
+                <MixShelfCard key={mix.id} mix={mix} />
+              ))}
+            </HScroll>
+          </Section>
+
+          {/* Best Of Artists: THIS IS ... */}
+          <Section title={ru ? 'Лучшие треки' : 'Best of artists'}>
+            <HScroll>
+              {thisIsMixes.map((mix) => (
+                <MixShelfCard key={mix.id} mix={mix} />
+              ))}
+            </HScroll>
+          </Section>
+        </>
+      )}
+
+      {/* Auto-synced playlists from YouTube Music & SoundCloud */}
+      {shownSynced.length > 0 && (
+        <Section
+          title={ru ? 'Твои плейлисты из YT Music и SoundCloud' : 'Your YT Music & SoundCloud Playlists'}
+          action={
+            <button
+              onClick={() => navigate({ name: 'library', tab: 'playlists' })}
+              className="text-sm font-semibold text-muted hover:text-fg hover:underline"
+            >
+              {t('home.showAll')}
+            </button>
+          }
+        >
+          <HScroll>
+            {shownSynced.map((p) => (
+              <button
+                key={`${p.source}:${p.id}`}
+                onClick={() =>
+                  navigate({
+                    name: 'remote-playlist',
+                    source: p.source,
+                    playlistId: p.id,
+                    title: p.name,
+                    cover: p.cover
+                  })
+                }
+                className="group relative w-[180px] shrink-0 rounded-2xl p-3 text-left transition hover:bg-surface2/50"
+              >
+                <div className="relative aspect-square overflow-hidden rounded-xl shadow-lg shadow-black/40">
+                  <Cover
+                    src={p.cover}
+                    seed={p.name}
+                    iconSize={36}
+                    className="h-full w-full transition duration-500 group-hover:scale-105"
+                  />
+                  <span className="absolute left-2 top-2 rounded-full bg-black/55 p-1 backdrop-blur">
+                    <SourceIcon source={p.source} size={15} />
+                  </span>
+                  <span
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void fetchRemotePlaylistCached(p.source, p.id).then((res) => {
+                        if (res.tracks.length) {
+                          usePlayer.getState().playQueue(res.tracks, 0, {
+                            id: `remote:${p.source}:${p.id}`,
+                            name: res.name
+                          })
+                        }
+                      })
+                    }}
+                    className="accent-btn absolute bottom-2.5 right-2.5 grid h-11 w-11 translate-y-2 place-items-center rounded-full opacity-0 shadow-xl transition group-hover:translate-y-0 group-hover:opacity-100"
+                  >
+                    <Play size={18} fill="currentColor" className="ml-0.5" />
+                  </span>
+                </div>
+                <div className="mt-2.5 truncate text-sm font-semibold text-fg">{p.name}</div>
+                <div className="mt-0.5 truncate text-xs text-muted">
+                  {p.subtitle || (p.trackCount ? `${p.trackCount} ${ru ? 'треков' : 'tracks'}` : SOURCES[p.source].label)}
+                </div>
+              </button>
+            ))}
+          </HScroll>
+        </Section>
+      )}
+
+      {loaded && tracks.length === 0 && recent.length === 0 && jump.length === 0 && !showDiscovery ? (
         <Welcome />
       ) : (
         <>

@@ -67,6 +67,10 @@ const api: SoundHubApi = {
     getAlbum: (albumId) => ipcRenderer.invoke('catalog:album', albumId),
     getRadio: (req) => ipcRenderer.invoke('catalog:radio', req)
   },
+  discover: {
+    getMixTracks: (req) => ipcRenderer.invoke('discover:mix', req),
+    getFridayDrops: (limit) => ipcRenderer.invoke('discover:friday-drops', limit)
+  },
   lyrics: {
     get: (req) => ipcRenderer.invoke('lyrics:get', req)
   },

@@ -13,6 +13,7 @@ import { checkForUpdates, downloadAndInstallUpdate } from './updater'
 import { isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
 import {
   findYouTubeMusicMatches,
+  getYouTubeMusicNewReleases,
   getYouTubeMusicRadio,
   importYouTubeMusicLiked,
   importYouTubeMusicPlaylist,
@@ -22,6 +23,7 @@ import {
 import type {
   AppBehaviorSettings,
   ArtistSummary,
+  DiscoverMixRequest,
   MatchCandidate,
   MatchPreference,
   MediaKeyAction,
@@ -567,6 +569,80 @@ function registerIpc(): void {
 
   ipcMain.handle('catalog:artist', (_e, req: { id?: string; name: string }) => catalog.getArtistProfile(req))
   ipcMain.handle('catalog:album', (_e, albumId: string) => catalog.getAlbum(albumId))
+  ipcMain.handle('discover:friday-drops', (_e, limit = 20) => getYouTubeMusicNewReleases(limit))
+  ipcMain.handle('discover:mix', async (_e, req: DiscoverMixRequest): Promise<Track[]> => {
+    const limit = Math.min(Math.max(req.limit ?? 20, 6), 30)
+    const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '')
+    const seenIds = new Set<string>()
+    const seenKeys = new Set<string>()
+    const out: Track[] = []
+
+    const pushAll = (list: Track[]): void => {
+      for (const tr of list) {
+        if (!tr?.id || !tr.title || seenIds.has(tr.id)) continue
+        const k = `${norm(tr.artist)}|${norm(tr.title)}`
+        if (seenKeys.has(k)) continue
+        seenIds.add(tr.id)
+        seenKeys.add(k)
+        out.push(tr)
+      }
+    }
+
+    if (req.kind === 'friday') {
+      return getYouTubeMusicNewReleases(limit)
+    }
+
+    if (req.kind === 'this-is') {
+      const artist = req.seedArtists[0]?.trim()
+      if (!artist) return []
+      const [ytRes, scRes] = await Promise.allSettled([
+        searchYouTubeMusic(artist, 16),
+        soundcloud.searchTracks(artist, 12)
+      ])
+      if (ytRes.status === 'fulfilled') pushAll(ytRes.value)
+      if (scRes.status === 'fulfilled') pushAll(scRes.value)
+      return out.slice(0, limit)
+    }
+
+    // daily / discover mixes: blend radio seeds + artist searches
+    const tasks: Promise<Track[]>[] = []
+    for (const seedId of (req.seedTrackIds ?? []).slice(0, 2)) {
+      if (seedId.startsWith('yt:')) {
+        tasks.push(getYouTubeMusicRadio(seedId.slice(3), 15).catch(() => []))
+      } else if (seedId.startsWith('sc:')) {
+        tasks.push(soundcloud.getRelatedTracks(seedId, 15).catch(() => []))
+      }
+    }
+    for (const artist of req.seedArtists.slice(0, 3)) {
+      if (!artist.trim()) continue
+      tasks.push(searchYouTubeMusic(artist.trim(), 10).catch(() => []))
+      tasks.push(soundcloud.searchTracks(artist.trim(), 8).catch(() => []))
+    }
+    const results = await Promise.all(tasks)
+    const buckets = results.filter((b) => b.length > 0)
+    const maxLen = Math.max(0, ...buckets.map((b) => b.length))
+    for (let i = 0; i < maxLen && out.length < limit * 2; i++) {
+      for (const b of buckets) {
+        if (b[i]) pushAll([b[i]])
+      }
+    }
+
+    if (req.kind === 'discover') {
+      const seedSet = new Set(req.seedTrackIds ?? [])
+      const fresh = out.filter((t) => !seedSet.has(t.id))
+      for (let i = fresh.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[fresh[i], fresh[j]] = [fresh[j], fresh[i]]
+      }
+      return fresh.slice(0, limit)
+    }
+
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[out[i], out[j]] = [out[j], out[i]]
+    }
+    return out.slice(0, limit)
+  })
   ipcMain.handle('catalog:radio', async (_e, req: RadioRequest): Promise<Track[]> => {
     const limit = Math.min(Math.max(req.limit ?? 12, 3), 25)
     const excludedIds = new Set<string>(req.excludeIds ?? [])
@@ -969,6 +1045,19 @@ function runSmokeTest(win: BrowserWindow): void {
         }
       } catch (e) {
         errors.push(`import smoke failed: ${(e as Error).message}`)
+      }
+    }
+
+    if (process.env.SOUNDHUB_SMOKE_DISCOVER === '1') {
+      try {
+        const drops = await getYouTubeMusicNewReleases(12)
+        console.log(`[smoke] friday drops=${drops.length} sample="${drops[0]?.artist} - ${drops[0]?.title}"`)
+        if (drops.length < 8) errors.push(`friday drops too short: ${drops.length}`)
+        const artistProf = await catalog.getArtistProfile({ name: 'CMH' })
+        console.log(`[smoke] artist albums (${artistProf.name})=${artistProf.albums.length}`)
+        if (artistProf.albums.length === 0) errors.push('artist albums empty for CMH')
+      } catch (e) {
+        errors.push(`discover smoke failed: ${(e as Error).message}`)
       }
     }
 

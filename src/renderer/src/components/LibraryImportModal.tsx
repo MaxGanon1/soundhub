@@ -164,6 +164,8 @@ export function LibraryImportModal(): JSX.Element | null {
       const res = await window.soundhub.soundcloud.resolveProfile(raw)
       setScProfile(res.user)
       setScPlaylists(res.playlists)
+      useImporter.getState().setScSavedProfile(res.user)
+      void useImporter.getState().syncPlaylists(true)
     } catch (err) {
       setScError((err as Error).message)
     } finally {

@@ -665,3 +665,90 @@ export async function importYouTubeMusicLiked(cookiesFilePath?: string, maxTrack
   const res = await importYouTubeMusicPlaylist('VLLM', cookiesFilePath, maxTracks)
   return res.tracks
 }
+
+let newReleasesCache: { at: number; tracks: Track[] } | null = null
+
+export async function getYouTubeMusicNewReleases(limit = 20): Promise<Track[]> {
+  const capped = Math.min(Math.max(limit, 5), 30)
+  if (newReleasesCache && Date.now() - newReleasesCache.at < 15 * 60 * 1000 && newReleasesCache.tracks.length >= capped) {
+    return newReleasesCache.tracks.slice(0, capped)
+  }
+
+  const now = Date.now()
+  const out: Track[] = []
+  const seen = new Set<string>()
+
+  const push = (tr: Track): void => {
+    if (!tr.id || seen.has(tr.id)) return
+    seen.add(tr.id)
+    out.push(tr)
+  }
+
+  try {
+    const res = await fetch('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'ru', gl: 'RU' } },
+        browseId: 'FEmusic_new_releases'
+      })
+    })
+    if (res.ok) {
+      const data = (await res.json()) as any
+      const sections =
+        data?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer
+          ?.contents ?? []
+      for (const s of sections) {
+        const items = s?.musicCarouselShelfRenderer?.contents ?? []
+        for (const item of items) {
+          const m = item?.musicTwoRowItemRenderer
+          const videoId: string | undefined = m?.navigationEndpoint?.watchEndpoint?.videoId
+          if (!videoId) continue
+          const title = (m?.title?.runs ?? [])
+            .map((r: YtRun) => r.text ?? '')
+            .join('')
+            .trim()
+          if (!title) continue
+          const subRuns = (m?.subtitle?.runs ?? []) as YtRun[]
+          const artist =
+            subRuns
+              .map((r) => (r.text ?? '').trim())
+              .find((t) => t && t !== '•' && t !== '·' && !/просмотр|views|plays|альбом|сингл|album|single|видео|video/i.test(t)) ||
+            'YouTube Music'
+          const thumbs = m?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails as YtThumb[] | undefined
+          push({
+            id: `yt:${videoId}`,
+            source: 'youtube',
+            title,
+            artist,
+            duration: 0,
+            cover: upgradeThumb(thumbs, videoId),
+            sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
+            addedAt: now
+          })
+          if (out.length >= capped) break
+        }
+        if (out.length >= capped) break
+      }
+    }
+  } catch {
+    /* fallback below */
+  }
+
+  if (out.length < capped) {
+    try {
+      const extra = await searchYouTubeMusic('новинки музыки 2026', capped)
+      for (const tr of extra) {
+        push(tr)
+        if (out.length >= capped) break
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  if (out.length > 0) {
+    newReleasesCache = { at: Date.now(), tracks: out }
+  }
+  return out.slice(0, capped)
+}

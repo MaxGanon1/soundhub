@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { CookieBrowser, MatchPreference, YouTubeAuthConfig } from '@shared/types'
+import { useImporter } from './importer'
 import { toast } from './ui'
 
 interface YouTubeState {
@@ -45,6 +46,7 @@ export const useYouTube = create<YouTubeState>()((set, get) => ({
       set({ auth, signingIn: false })
       if (auth.sessionReady) {
         toast('YouTube Music connected!', 'success')
+        void useImporter.getState().syncPlaylists(true)
       }
     } catch (e) {
       set({ signingIn: false })
