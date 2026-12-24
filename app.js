@@ -159,7 +159,7 @@ const COPY = {
     mobileTitle: 'SoundHub на телефоне',
     mobileSub: 'Единый аккаунт с ПК: друзья, «Друзья слушают», E2EE-чат, тексты LRCLIB и Новинки по пятницам',
     androidTitle: 'Android',
-    androidDesc: 'Прямая установка APK без Google Play. Фоновое аудио, SoundCloud + YouTube Music и синхронизация с ПК.',
+    androidDesc: 'Прямая установка APK без Google Play. Встроенное автообновление прямо внутри приложения, фоновое аудио и синхронизация с ПК.',
     androidBtn: 'Скачать APK',
     iosTitle: 'iPhone / iPad (iOS)',
     iosDesc: 'Ставится через Sideloadly (с автопродлением по Wi-Fi), AltStore или SideStore. Обновления в 1 тап через Source URL.',
@@ -176,7 +176,7 @@ const COPY = {
     guideFaqTitle: 'Частые вопросы и ошибки',
     guideSteps: {
       sideloadly: [
-        ['Скачай IPA и Sideloadly', 'Скачай <a class="guide-inline-link" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.1/SoundHub-Mobile-iOS.ipa">SoundHub-Mobile-iOS.ipa</a> и бесплатную программу <a class="guide-inline-link" href="https://sideloadly.io" target="_blank" rel="noopener">Sideloadly</a>. На Windows заранее поставь <b>iTunes</b> и <b>iCloud</b> с сайта Apple (не из Microsoft Store).'],
+        ['Скачай IPA и Sideloadly', 'Скачай <a class="guide-inline-link" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.2/SoundHub-Mobile-iOS.ipa">SoundHub-Mobile-iOS.ipa</a> и бесплатную программу <a class="guide-inline-link" href="https://sideloadly.io" target="_blank" rel="noopener">Sideloadly</a>. На Windows заранее поставь <b>iTunes</b> и <b>iCloud</b> с сайта Apple (не из Microsoft Store).'],
         ['Подключи iPhone по кабелю', 'Подключи iPhone к ПК или Mac через USB-кабель, на экране телефона нажми <b>«Доверять»</b> и введи код-пароль.'],
         ['Установи через Sideloadly', 'Перетащи скачанный <code>.ipa</code> в Sideloadly, введи Apple ID и нажми <b>Start</b> (при необходимости подтверди 2FA-код). Отметь галочку <b>Wi-Fi</b> — тогда программа будет сама продлевать приложение каждые 7 дней по домашней сети.'],
         ['Доверься сертификату', 'На iPhone открой: <i>Настройки → Основные → VPN и управление устройством</i> → выбери свой Apple ID → нажми <b>«Доверять»</b>.'],
@@ -236,7 +236,7 @@ const COPY = {
     mobileTitle: 'SoundHub Mobile',
     mobileSub: 'Synced with Desktop: same account, friends, Live Activity, E2EE chat, LRCLIB lyrics & Release Radar',
     androidTitle: 'Android',
-    androidDesc: 'Direct APK install with no Google Play required. Background audio, SoundCloud + YouTube Music & desktop sync.',
+    androidDesc: 'Direct APK install with no Google Play required. Built-in in-app APK auto-updater, background audio & desktop sync.',
     androidBtn: 'Download APK',
     iosTitle: 'iPhone / iPad (iOS)',
     iosDesc: 'Install via Sideloadly (Wi-Fi auto-refresh), AltStore or SideStore. 1-tap updates via Source URL.',
@@ -253,7 +253,7 @@ const COPY = {
     guideFaqTitle: 'Troubleshooting & FAQ',
     guideSteps: {
       sideloadly: [
-        ['Download IPA & Sideloadly', 'Grab <a class="guide-inline-link" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.1/SoundHub-Mobile-iOS.ipa">SoundHub-Mobile-iOS.ipa</a> and free <a class="guide-inline-link" href="https://sideloadly.io" target="_blank" rel="noopener">Sideloadly</a>. On Windows, install <b>iTunes</b> &amp; <b>iCloud</b> from Apple’s website (not the Microsoft Store).'],
+        ['Download IPA & Sideloadly', 'Grab <a class="guide-inline-link" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.2/SoundHub-Mobile-iOS.ipa">SoundHub-Mobile-iOS.ipa</a> and free <a class="guide-inline-link" href="https://sideloadly.io" target="_blank" rel="noopener">Sideloadly</a>. On Windows, install <b>iTunes</b> &amp; <b>iCloud</b> from Apple’s website (not the Microsoft Store).'],
         ['Connect iPhone via USB', 'Plug your iPhone into your PC or Mac via cable, tap <b>Trust</b> on the device, and enter your passcode.'],
         ['Install with Sideloadly', 'Drag the <code>.ipa</code> into Sideloadly, enter your Apple ID, and click <b>Start</b> (confirm 2FA if prompted). Check <b>Wi-Fi</b> so Sideloadly auto-refreshes every 7 days over local Wi-Fi.'],
         ['Trust the developer cert', 'On iPhone go to <i>Settings → General → VPN &amp; Device Management</i> → tap your Apple ID → <b>Trust</b>.'],
