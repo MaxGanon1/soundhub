@@ -1,0 +1,30 @@
+{
+  "name": "SoundHub Mobile",
+  "identifier": "com.soundhub.mobile",
+  "subtitle": "YouTube Music, SoundCloud & E2EE Chat",
+  "sourceURL": "https://maxganon1.github.io/soundhub/altstore-source.json",
+  "iconURL": "https://maxganon1.github.io/soundhub/icon.png",
+  "website": "https://maxganon1.github.io/soundhub/",
+  "tintColor": "#a855f7",
+  "apps": [
+    {
+      "name": "SoundHub",
+      "bundleIdentifier": "com.soundhub.mobile",
+      "developerName": "SoundHub",
+      "subtitle": "YouTube Music + SoundCloud + E2EE Chat",
+      "localizedDescription": "Unified music player for YouTube Music & SoundCloud with LRCLIB synced lyrics, personalized Friday Release Radar, friends activity, and end-to-end encrypted chat synced with SoundHub Desktop.",
+      "iconURL": "https://maxganon1.github.io/soundhub/icon.png",
+      "tintColor": "#a855f7",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "date": "2026-12-24",
+          "localizedDescription": "First SoundHub Mobile release for iOS & Android with shared Supabase E2EE chat, synced lyrics, and Release Radar.",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.0.0/SoundHub-Mobile-iOS.ipa",
+          "size": 0,
+          "minOSVersion": "15.1"
+        }
+      ]
+    }
+  ]
+}
