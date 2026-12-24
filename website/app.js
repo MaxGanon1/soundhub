@@ -132,12 +132,24 @@ const COPY = {
   ru: {
     langBtn: 'EN',
     navPreview: 'Превью',
+    navMobile: 'Android / iOS',
     navFeatures: 'Возможности',
     navChangelog: 'Обновления',
     title: 'Вся музыка в одном <span>чистом</span> плеере',
     desc: 'SoundHub объединяет YouTube Music, SoundCloud, плейлисты Spotify и локальные файлы на ПК с плавными 60 FPS текстами, радио и кастомными темами.',
     download: 'Скачать для Windows',
+    heroMobileBtn: 'Android & iOS',
     changelogLink: 'История обновлений',
+    mobileTitle: 'SoundHub на телефоне',
+    mobileSub: 'Единый аккаунт с ПК: друзья, «Друзья слушают», E2EE-чат, тексты LRCLIB и Новинки по пятницам',
+    androidTitle: 'Android',
+    androidDesc: 'Прямая установка APK без Google Play. Фоновое аудио, SoundCloud + YouTube Music и синхронизация с ПК.',
+    androidBtn: 'Скачать APK',
+    iosTitle: 'iPhone / iPad (iOS)',
+    iosDesc: 'Ставится через Sideloadly (с автопродлением по Wi-Fi), AltStore или SideStore. Обновления в 1 тап через Source URL.',
+    iosBtn: 'Скачать IPA',
+    altstoreBtn: 'AltStore / SideStore URL',
+    altstoreCopied: 'Ссылка скопирована!',
     featuresTitle: 'Возможности SoundHub',
     featuresSub: 'Всё необходимое для комфортного прослушивания на Windows',
     changelogTitle: 'Актуальные обновления',
@@ -146,7 +158,7 @@ const COPY = {
     size: 'Размер',
     latest: 'Актуальная',
     copied: 'SHA-256 скопирован',
-    footer: 'SoundHub • Windows x64 • Автообновление через latest.json',
+    footer: 'SoundHub • Windows x64, Android & iOS • Автообновление через latest.json',
     mockSearch: 'Поиск YouTube Music и SoundCloud…',
     mockHome: 'Главная',
     mockNavSearch: 'Поиск',
@@ -167,12 +179,24 @@ const COPY = {
   en: {
     langBtn: 'RU',
     navPreview: 'Preview',
+    navMobile: 'Android / iOS',
     navFeatures: 'Features',
     navChangelog: 'Updates',
     title: 'All your music in one <span>clean</span> hub',
     desc: 'SoundHub brings YouTube Music, SoundCloud, Spotify playlists, and local PC files together with smooth 60 FPS lyrics, radio, and custom themes.',
     download: 'Download for Windows',
+    heroMobileBtn: 'Android & iOS',
     changelogLink: 'Changelog',
+    mobileTitle: 'SoundHub Mobile',
+    mobileSub: 'Synced with Desktop: same account, friends, Live Activity, E2EE chat, LRCLIB lyrics & Release Radar',
+    androidTitle: 'Android',
+    androidDesc: 'Direct APK install with no Google Play required. Background audio, SoundCloud + YouTube Music & desktop sync.',
+    androidBtn: 'Download APK',
+    iosTitle: 'iPhone / iPad (iOS)',
+    iosDesc: 'Install via Sideloadly (Wi-Fi auto-refresh), AltStore or SideStore. 1-tap updates via Source URL.',
+    iosBtn: 'Download IPA',
+    altstoreBtn: 'AltStore / SideStore URL',
+    altstoreCopied: 'Source URL copied!',
     featuresTitle: 'SoundHub Features',
     featuresSub: 'Everything you need for a clean desktop listening experience',
     changelogTitle: 'Latest updates',
@@ -181,7 +205,7 @@ const COPY = {
     size: 'Size',
     latest: 'Latest',
     copied: 'SHA-256 copied',
-    footer: 'SoundHub • Windows x64 • Auto-updates powered by latest.json',
+    footer: 'SoundHub • Windows x64, Android & iOS • Auto-updates powered by latest.json',
     mockSearch: 'Search YouTube Music & SoundCloud…',
     mockHome: 'Home',
     mockNavSearch: 'Search',
@@ -245,6 +269,7 @@ function render() {
   document.documentElement.lang = lang
   document.getElementById('lang-toggle').textContent = c.langBtn
   document.getElementById('nav-preview').textContent = c.navPreview
+  document.getElementById('nav-mobile').textContent = c.navMobile
   document.getElementById('nav-features').textContent = c.navFeatures
   document.getElementById('nav-changelog').textContent = c.navChangelog
   document.getElementById('hero-pill').textContent = `Windows x64 • v${manifest.version}`
@@ -252,7 +277,27 @@ function render() {
   document.getElementById('hero-desc').textContent = c.desc
   document.getElementById('download-label').textContent = `${c.download} (v${manifest.version})`
   document.getElementById('download-btn').href = manifest.downloadUrl
+  document.getElementById('hero-mobile-btn').textContent = c.heroMobileBtn
   document.getElementById('changelog-link').textContent = c.changelogLink
+  document.getElementById('mobile-title').textContent = c.mobileTitle
+  document.getElementById('mobile-sub').textContent = c.mobileSub
+  document.getElementById('mob-android-title').textContent = c.androidTitle
+  document.getElementById('mob-android-desc').textContent = c.androidDesc
+  document.getElementById('mob-android-btn-label').textContent = c.androidBtn
+  document.getElementById('mob-ios-title').textContent = c.iosTitle
+  document.getElementById('mob-ios-desc').textContent = c.iosDesc
+  document.getElementById('mob-ios-btn-label').textContent = c.iosBtn
+  const altBtn = document.getElementById('altstore-copy-btn')
+  if (altBtn) {
+    altBtn.textContent = c.altstoreBtn
+    altBtn.onclick = () => {
+      navigator.clipboard?.writeText('https://maxganon1.github.io/soundhub/altstore-source.json')
+      altBtn.textContent = c.altstoreCopied
+      setTimeout(() => {
+        altBtn.textContent = c.altstoreBtn
+      }, 1800)
+    }
+  }
   document.getElementById('features-title').textContent = c.featuresTitle
   document.getElementById('features-sub').textContent = c.featuresSub
   document.getElementById('changelog-title').textContent = c.changelogTitle
