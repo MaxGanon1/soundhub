@@ -1,0 +1,160 @@
+import type { ReactNode } from 'react'
+import { Heart, Home, Layers, Library, Link2, Plus, Search, Settings, Volume2 } from 'lucide-react'
+import { Cover } from './ui'
+import { SourceIcon } from './SourceIcon'
+import { useCollections } from '@renderer/hooks/useCollections'
+import { cx, plural } from '@renderer/lib/format'
+import { useT } from '@renderer/lib/i18n'
+import { useLibrary } from '@renderer/store/library'
+import { usePlayer } from '@renderer/store/player'
+import { useSpotify } from '@renderer/store/spotify'
+import { useUI, useView, type View } from '@renderer/store/ui'
+
+function NavItem({ icon, label, active, onClick }: { icon: ReactNode; label: string; active: boolean; onClick: () => void }): JSX.Element {
+  return (
+    <button
+      onClick={onClick}
+      className={cx(
+        'relative flex w-full items-center gap-3.5 rounded-xl px-3 py-2.5 text-[15px] font-semibold transition',
+        active ? 'is-active bg-surface2/60 text-fg' : 'text-muted hover:bg-surface2/30 hover:text-fg'
+      )}
+    >
+      {active && <span className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-accent" />}
+      <span className={active ? 'text-accent' : ''}>{icon}</span>
+      {label}
+    </button>
+  )
+}
+
+export function Sidebar(): JSX.Element {
+  const { t } = useT()
+  const view = useView()
+  const navigate = useUI((s) => s.navigate)
+  const pinned = useLibrary((s) => s.pinned)
+  const likedCount = useLibrary((s) => s.likedIds.length)
+  const createPlaylist = useLibrary((s) => s.createPlaylist)
+  const contextId = usePlayer((s) => s.context?.id)
+  const playing = usePlayer((s) => s.playing)
+  const { get } = useCollections()
+  const go = (v: View) => () => navigate(v)
+  const items = pinned
+    .filter((id) => id !== 'liked')
+    .map((id) => get(id))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c))
+  const likedActive = view.name === 'collection' && view.id === 'liked'
+
+  return (
+    <aside className="panel flex w-[232px] shrink-0 flex-col overflow-hidden p-2">
+      <nav className="space-y-0.5">
+        <NavItem icon={<Home size={20} />} label={t('nav.home')} active={view.name === 'home'} onClick={go({ name: 'home' })} />
+        <NavItem
+          icon={<Search size={20} />}
+          label={t('nav.search')}
+          active={view.name === 'search'}
+          onClick={() => {
+            navigate({ name: 'search' })
+            setTimeout(() => document.getElementById('global-search')?.focus(), 0)
+          }}
+        />
+        <NavItem
+          icon={<Library size={20} />}
+          label={t('nav.library')}
+          active={view.name === 'library'}
+          onClick={go({ name: 'library' })}
+        />
+      </nav>
+
+      <div className="mx-2 my-3 h-px bg-fg/10" />
+
+      <div className="flex items-center justify-between px-3 pb-2">
+        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">{t('nav.pinned')}</span>
+        <div className="flex items-center gap-0.5">
+          <button
+            title={t('nav.importSpotify')}
+            onClick={() => useSpotify.getState().setImportModalOpen(true)}
+            className="grid h-7 w-7 place-items-center rounded-full text-muted transition hover:bg-surface2/60 hover:text-[#1DB954]"
+          >
+            <Link2 size={15} />
+          </button>
+          <button
+            title={t('nav.newPlaylist')}
+            onClick={() => navigate({ name: 'collection', id: createPlaylist() })}
+            className="grid h-7 w-7 place-items-center rounded-full text-muted transition hover:bg-surface2/60 hover:text-fg"
+          >
+            <Plus size={16} />
+          </button>
+        </div>
+      </div>
+
+      <div className="-mx-1 flex-1 space-y-0.5 overflow-y-auto px-1">
+        {/* Built-in Liked Songs */}
+        <button
+          onClick={go({ name: 'collection', id: 'liked' })}
+          className={cx(
+            'flex w-full items-center gap-3 rounded-xl p-1.5 text-left transition',
+            likedActive ? 'is-active bg-surface2/60' : 'hover:bg-surface2/30'
+          )}
+        >
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 via-purple-500 to-accent text-white shadow-md">
+            <Heart size={18} fill="currentColor" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className={cx('truncate text-sm font-semibold', contextId === 'liked' && 'text-accent')}>
+              {t('nav.liked')}
+            </div>
+            <div className="truncate text-xs text-muted">{plural(likedCount, 'track')}</div>
+          </div>
+          {contextId === 'liked' && playing && <Volume2 size={15} className="mr-1 shrink-0 text-accent" />}
+        </button>
+
+        {items.length === 0 && (
+          <p className="px-3 py-2 text-xs leading-relaxed text-muted">{t('nav.pinnedEmpty')}</p>
+        )}
+        {items.map((c) => {
+          const active = view.name === 'collection' && view.id === c.id
+          return (
+            <button
+              key={c.id}
+              onClick={go({ name: 'collection', id: c.id })}
+              className={cx(
+                'flex w-full items-center gap-3 rounded-xl p-1.5 text-left transition',
+                active ? 'is-active bg-surface2/60' : 'hover:bg-surface2/30'
+              )}
+            >
+              <div className="relative shrink-0">
+                <Cover
+                  src={c.cover}
+                  seed={c.name}
+                  iconSize={16}
+                  className={cx('h-10 w-10', c.kind === 'artist' ? 'rounded-full' : 'rounded-lg')}
+                />
+                <span className="absolute -bottom-1 -right-1 rounded-full bg-canvas p-[1.5px]">
+                  {c.source === 'mixed' ? (
+                    <span className="grid h-3.5 w-3.5 place-items-center rounded-full bg-fg/80 text-canvas">
+                      <Layers size={9} />
+                    </span>
+                  ) : (
+                    <SourceIcon source={c.source} size={14} />
+                  )}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className={cx('truncate text-sm font-medium', contextId === c.id && 'text-accent')}>{c.name}</div>
+                <div className="truncate text-xs text-muted">{c.subtitle}</div>
+              </div>
+              {contextId === c.id && playing && <Volume2 size={15} className="mr-1 shrink-0 text-accent" />}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="mx-2 my-2 h-px bg-fg/10" />
+      <NavItem
+        icon={<Settings size={20} />}
+        label={t('nav.settings')}
+        active={view.name === 'settings'}
+        onClick={go({ name: 'settings' })}
+      />
+    </aside>
+  )
+}

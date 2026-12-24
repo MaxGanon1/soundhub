@@ -1,0 +1,599 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import type { MatchCandidate, Track } from '@shared/types'
+import { audio, clearAudioSource, hasAudioSource, setAudioSource } from '@renderer/lib/audio'
+import { tr } from '@renderer/lib/i18n'
+import { useLibrary } from './library'
+import { toast } from './ui'
+
+export type RepeatMode = 'off' | 'all' | 'one'
+
+export interface PlayContext {
+  id?: string
+  name: string
+}
+
+interface PlayerState {
+  queue: Track[]
+  index: number
+  original: Track[] | null
+  context: PlayContext | null
+  playing: boolean
+  buffering: boolean
+  duration: number
+  volume: number
+  muted: boolean
+  shuffle: boolean
+  repeat: RepeatMode
+  autoplayRadio: boolean
+  radioLoading: boolean
+
+  playQueue: (tracks: Track[], start?: number, context?: PlayContext | null) => void
+  startTrackRadio: (track: Track) => Promise<void>
+  fetchMoreRadio: (seed?: Track) => Promise<Track[]>
+  toggleAutoplayRadio: () => void
+  applyMatch: (track: Track, candidate: MatchCandidate) => void
+  toggle: () => void
+  play: () => void
+  pause: () => void
+  next: (auto?: boolean) => void
+  prev: () => void
+  seek: (t: number) => void
+  setVolume: (v: number) => void
+  toggleMute: () => void
+  toggleShuffle: () => void
+  cycleRepeat: () => void
+  enqueue: (tracks: Track[]) => void
+  playNext: (tracks: Track[]) => void
+  removeAt: (i: number) => void
+  jump: (i: number) => void
+  clearQueue: () => void
+}
+
+const RESUME_KEY = 'soundhub-resume'
+let resumePosition = Number(localStorage.getItem(RESUME_KEY) ?? 0) || 0
+let pendingSeek: number | null = null
+let consecutiveErrors = 0
+let currentLoadSeq = 0
+const prefetchedIds = new Set<string>()
+let prefetchTimer: ReturnType<typeof setTimeout> | null = null
+let radioPromise: Promise<Track[]> | null = null
+let radioTriedForIndex = -1
+
+function prefetchTrack(track: Track | undefined): void {
+  if (!track || (track.source !== 'soundcloud' && track.source !== 'spotify' && track.source !== 'youtube')) return
+  if (prefetchedIds.has(track.id)) return
+  if (prefetchedIds.size > 100) prefetchedIds.clear()
+  prefetchedIds.add(track.id)
+
+  const stored = useLibrary.getState().remoteTracks[track.id]
+  const matchUrl = track.source === 'spotify' ? (track.matchedSourceUrl ?? stored?.matchedSourceUrl) : undefined
+  const matchSource = track.source === 'spotify' ? (track.matchedSource ?? stored?.matchedSource) : undefined
+  window.soundhub.stream
+    .resolve({
+      id: track.id,
+      source: track.source,
+      sourceUrl: track.sourceUrl,
+      title: track.title,
+      artist: track.artist,
+      duration: track.duration,
+      matchUrl,
+      matchSource
+    })
+    .then((res) => {
+      if (res.matchedTrack) {
+        useLibrary.getState().rememberTrack(track)
+        useLibrary.getState().updateRemoteTrack(track.id, {
+          matchedSource: res.matchedTrack.source,
+          matchedSourceUrl: res.matchedTrack.sourceUrl,
+          matchedTitle: res.matchedTrack.title,
+          matchedArtist: res.matchedTrack.artist,
+          cover: res.cover ?? track.cover
+        })
+      }
+    })
+    .catch(() => {
+      prefetchedIds.delete(track.id)
+    })
+}
+
+function scheduleUpcomingPrefetch(): void {
+  if (prefetchTimer) clearTimeout(prefetchTimer)
+  prefetchTimer = setTimeout(() => {
+    const s = usePlayer.getState()
+    if (!s.queue.length) return
+    const next1 = s.index < s.queue.length - 1 ? s.queue[s.index + 1] : s.repeat === 'all' ? s.queue[0] : undefined
+    const next2 = s.index + 2 < s.queue.length ? s.queue[s.index + 2] : undefined
+    prefetchTrack(next1)
+    if (next2) setTimeout(() => prefetchTrack(next2), 600)
+  }, 1500)
+}
+
+export const getResumePosition = (): number => resumePosition
+
+function normTrackKey(t: Track): string {
+  return `${t.artist.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '')}|${t.title.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '')}`
+}
+
+function shuffled<T>(arr: T[]): T[] {
+  const a = arr.slice()
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+function applyVolume(): void {
+  const { volume, muted } = usePlayer.getState()
+  audio.volume = muted ? 0 : volume * volume
+}
+
+function formatStreamQuality(format?: string, bitrate?: number, sampleRate?: number): string | undefined {
+  const parts: string[] = []
+  if (format) parts.push(format)
+  if (bitrate) parts.push(`${bitrate} kbps`)
+  if (sampleRate) parts.push(`${(sampleRate / 1000).toFixed(sampleRate % 1000 === 0 ? 0 : 1)} kHz`)
+  return parts.length ? parts.join(' • ') : undefined
+}
+
+async function load(autoplay: boolean): Promise<void> {
+  const seq = ++currentLoadSeq
+  const { queue, index } = usePlayer.getState()
+  const t = queue[index]
+  if (!t) return
+
+  useLibrary.getState().rememberTrack(t)
+  useLibrary.getState().pushRecentTrack(t.id)
+
+  if (t.source === 'local') {
+    if (!t.url) {
+      toast(`"${t.title}" has no playable file`, 'error')
+      return
+    }
+    resumePosition = 0
+    usePlayer.setState({ duration: t.duration || 0, buffering: true })
+    setAudioSource(t.url, false, autoplay)
+    return
+  }
+
+  if (t.source === 'soundcloud' || t.source === 'spotify' || t.source === 'youtube') {
+    if ((t.source === 'soundcloud' || t.source === 'youtube') && !t.sourceUrl) {
+      toast(`"${t.title}" has no stream URL`, 'error')
+      return
+    }
+    clearAudioSource()
+    resumePosition = 0
+    usePlayer.setState({ duration: t.duration || 0, buffering: true, playing: false })
+
+    try {
+      const stored = useLibrary.getState().remoteTracks[t.id]
+      const matchUrl = t.source === 'spotify' ? (t.matchedSourceUrl ?? stored?.matchedSourceUrl) : undefined
+      const matchSource = t.source === 'spotify' ? (t.matchedSource ?? stored?.matchedSource) : undefined
+      const res = await window.soundhub.stream.resolve({
+        id: t.id,
+        source: t.source,
+        sourceUrl: t.sourceUrl,
+        title: t.title,
+        artist: t.artist,
+        duration: t.duration,
+        matchUrl,
+        matchSource
+      })
+      if (seq !== currentLoadSeq) return
+
+      const quality = formatStreamQuality(res.format, res.bitrate, res.sampleRate)
+      const enriched: Track = {
+        ...t,
+        duration: t.duration || res.duration || 0,
+        codec: res.codec ?? t.codec,
+        bitrate: res.bitrate ?? t.bitrate,
+        sampleRate: res.sampleRate ?? t.sampleRate,
+        format: res.format ?? t.format,
+        cover: res.cover ?? t.cover,
+        streamQuality: quality ?? t.streamQuality,
+        matchedSource: res.matchedTrack?.source ?? matchSource ?? t.matchedSource,
+        matchedSourceUrl: res.matchedTrack?.sourceUrl ?? matchUrl ?? t.matchedSourceUrl,
+        matchedTitle: res.matchedTrack?.title ?? t.matchedTitle ?? stored?.matchedTitle,
+        matchedArtist: res.matchedTrack?.artist ?? t.matchedArtist ?? stored?.matchedArtist
+      }
+      useLibrary.getState().rememberTrack(enriched)
+      usePlayer.setState((s) => ({
+        queue: s.queue.map((item, idx) => (idx === s.index && item.id === t.id ? enriched : item)),
+        duration: enriched.duration || s.duration
+      }))
+
+      setAudioSource(res.url, Boolean(res.isHls), autoplay)
+    } catch (err) {
+      if (seq !== currentLoadSeq) return
+      const msg = (err as Error).message || 'Failed to resolve stream'
+      usePlayer.setState({ buffering: false, playing: false })
+      if (/yt-dlp is not installed/i.test(msg)) {
+        toast('Download yt-dlp in Settings to stream YouTube & SoundCloud', 'error')
+      } else {
+        toast(`Can't play "${t.title}": ${msg}`, 'error')
+      }
+    }
+    return
+  }
+
+  toast(`"${t.title}" has no playable stream yet`, 'error')
+}
+
+export const usePlayer = create<PlayerState>()(
+  persist(
+    (set, get) => ({
+      queue: [],
+      index: 0,
+      original: null,
+      context: null,
+      playing: false,
+      buffering: false,
+      duration: 0,
+      volume: 0.8,
+      muted: false,
+      shuffle: false,
+      repeat: 'off',
+      autoplayRadio: true,
+      radioLoading: false,
+
+      playQueue: (tracks, start = 0, context = null) => {
+        if (!tracks.length) return
+        radioTriedForIndex = -1
+        const s = Math.min(Math.max(0, start), tracks.length - 1)
+        if (get().shuffle) {
+          set({
+            original: tracks.slice(),
+            queue: [tracks[s], ...shuffled(tracks.filter((_, i) => i !== s))],
+            index: 0,
+            context
+          })
+        } else {
+          set({ queue: tracks.slice(), original: null, index: s, context })
+        }
+        if (context?.id) useLibrary.getState().pushRecentCollection(context.id)
+        void load(true)
+      },
+
+      startTrackRadio: async (track) => {
+        radioTriedForIndex = -1
+        set({
+          queue: [track],
+          original: null,
+          index: 0,
+          shuffle: false,
+          context: { name: `Radio • ${track.title}` },
+          autoplayRadio: true
+        })
+        toast(tr('toast.radioStarted', { name: track.title }), 'success')
+        void load(true)
+        await get().fetchMoreRadio(track)
+      },
+
+      fetchMoreRadio: (seed) => {
+        if (radioPromise) return radioPromise
+        const { queue, index } = get()
+        const target = seed ?? queue[index]
+        if (!target) return Promise.resolve([])
+
+        const recentWindow = queue.slice(-50)
+        const excludeIds = recentWindow.map((t) => t.id)
+        const excludeKeys = recentWindow.map(normTrackKey)
+        const stored = useLibrary.getState().remoteTracks[target.id]
+
+        set({ radioLoading: true })
+        radioPromise = window.soundhub.catalog
+          .getRadio({
+            track: {
+              id: target.id,
+              source: target.source,
+              title: target.title,
+              artist: target.artist,
+              artistId: target.artistId,
+              sourceUrl: target.sourceUrl,
+              matchedSourceUrl: target.matchedSourceUrl ?? stored?.matchedSourceUrl
+            },
+            excludeIds,
+            excludeKeys,
+            limit: 12
+          })
+          .then((added) => {
+            if (added.length > 0) {
+              useLibrary.getState().rememberTracks(added)
+              set((s) => ({
+                queue: [...s.queue, ...added],
+                original: s.original ? [...s.original, ...added] : null
+              }))
+              prefetchTrack(added[0])
+            }
+            return added
+          })
+          .catch(() => [] as Track[])
+          .finally(() => {
+            radioPromise = null
+            set({ radioLoading: false })
+          })
+        return radioPromise
+      },
+
+      toggleAutoplayRadio: () => {
+        const next = !get().autoplayRadio
+        radioTriedForIndex = -1
+        set({ autoplayRadio: next })
+        toast(tr(next ? 'toast.radioOn' : 'toast.radioOff'))
+      },
+
+      applyMatch: (track, candidate) => {
+        const patch: Partial<Track> = {
+          matchedSource: candidate.source,
+          matchedSourceUrl: candidate.sourceUrl,
+          matchedTitle: candidate.title,
+          matchedArtist: candidate.artist
+        }
+        useLibrary.getState().updateRemoteTrack(track.id, patch)
+        const patchItem = (item: Track): Track => (item.id === track.id ? { ...item, ...patch } : item)
+        set((s) => ({
+          queue: s.queue.map(patchItem),
+          original: s.original ? s.original.map(patchItem) : null
+        }))
+        const cur = get().queue[get().index]
+        if (cur?.id === track.id) {
+          void load(true)
+        }
+      },
+
+      toggle: () => {
+        if (!hasAudioSource()) {
+          if (get().queue[get().index]) {
+            pendingSeek = resumePosition > 0 ? resumePosition : null
+            void load(true)
+          }
+          return
+        }
+        if (audio.paused) audio.play().catch(() => undefined)
+        else audio.pause()
+      },
+      play: () => {
+        if (!hasAudioSource()) get().toggle()
+        else audio.play().catch(() => undefined)
+      },
+      pause: () => audio.pause(),
+
+      next: (auto = false) => {
+        const { queue, index, repeat, autoplayRadio } = get()
+        if (!queue.length) return
+        if (index < queue.length - 1) {
+          set({ index: index + 1 })
+          void load(true)
+        } else if (repeat === 'all') {
+          set({ index: 0 })
+          void load(true)
+        } else if (autoplayRadio) {
+          const seed = queue[index]
+          void get()
+            .fetchMoreRadio(seed)
+            .then((added) => {
+              if (added.length > 0) {
+                const cur = get()
+                if (cur.index < cur.queue.length - 1) {
+                  set({ index: cur.index + 1 })
+                  void load(true)
+                }
+              } else if (auto) {
+                audio.pause()
+                audio.currentTime = 0
+              }
+            })
+        } else if (auto) {
+          audio.pause()
+          audio.currentTime = 0
+        }
+      },
+
+      prev: () => {
+        const { index } = get()
+        if (audio.currentTime > 3 || index === 0) {
+          if (hasAudioSource()) audio.currentTime = 0
+          return
+        }
+        set({ index: index - 1 })
+        void load(true)
+      },
+      seek: (t) => {
+        if (!hasAudioSource()) {
+          resumePosition = t
+          return
+        }
+        audio.currentTime = t
+      },
+      setVolume: (v) => {
+        set({ volume: Math.min(1, Math.max(0, v)), muted: false })
+        applyVolume()
+      },
+      toggleMute: () => {
+        set({ muted: !get().muted })
+        applyVolume()
+      },
+      toggleShuffle: () => {
+        const { shuffle, queue, index, original } = get()
+        const cur = queue[index]
+        if (!shuffle) {
+          if (!cur) return set({ shuffle: true })
+          set({
+            shuffle: true,
+            original: queue.slice(),
+            queue: [cur, ...shuffled(queue.filter((_, i) => i !== index))],
+            index: 0
+          })
+        } else {
+          const base = original ?? queue
+          const ni = cur ? Math.max(0, base.findIndex((t) => t.id === cur.id)) : 0
+          set({ shuffle: false, original: null, queue: base, index: ni })
+        }
+      },
+      cycleRepeat: () => {
+        const r = get().repeat
+        set({ repeat: r === 'off' ? 'all' : r === 'all' ? 'one' : 'off' })
+      },
+      enqueue: (tracks) =>
+        set((s) => ({ queue: [...s.queue, ...tracks], original: s.original ? [...s.original, ...tracks] : null })),
+      playNext: (tracks) =>
+        set((s) => {
+          const q = s.queue.slice()
+          q.splice(s.queue.length ? s.index + 1 : 0, 0, ...tracks)
+          return { queue: q, original: s.original ? [...s.original, ...tracks] : null }
+        }),
+      removeAt: (i) =>
+        set((s) => {
+          if (i === s.index || i < 0 || i >= s.queue.length) return {}
+          const q = s.queue.filter((_, k) => k !== i)
+          return { queue: q, index: i < s.index ? s.index - 1 : s.index }
+        }),
+      jump: (i) => {
+        if (i < 0 || i >= get().queue.length) return
+        set({ index: i })
+        void load(true)
+      },
+      clearQueue: () =>
+        set((s) => {
+          radioTriedForIndex = -1
+          const cur = s.queue[s.index]
+          return cur ? { queue: [cur], index: 0, original: null } : { queue: [], index: 0, original: null }
+        })
+    }),
+    {
+      name: 'soundhub-player',
+      partialize: (s) => ({
+        volume: s.volume,
+        muted: s.muted,
+        shuffle: s.shuffle,
+        repeat: s.repeat,
+        autoplayRadio: s.autoplayRadio,
+        queue: s.queue.slice(0, 500),
+        index: Math.min(s.index, 499),
+        context: s.context
+      }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return
+        const valid = (t: Track): boolean =>
+          t.source === 'local' || t.source === 'soundcloud' || t.source === 'spotify' || t.source === 'youtube'
+        state.queue = state.queue.filter(valid)
+        if (state.index >= state.queue.length) state.index = Math.max(0, state.queue.length - 1)
+        if (typeof state.autoplayRadio !== 'boolean') state.autoplayRadio = true
+      }
+    }
+  )
+)
+
+export const useCurrentTrack = (): Track | null => usePlayer((s) => s.queue[s.index] ?? null)
+
+function updateMediaSession(t: Track | null): void {
+  const ms = navigator.mediaSession
+  if (!ms) return
+  const safeCover = t?.cover && /^(https?:|data:|blob:)/i.test(t.cover) ? t.cover : undefined
+  ms.metadata = t
+    ? new MediaMetadata({
+        title: t.title,
+        artist: t.artist,
+        album: t.album ?? '',
+        artwork: safeCover ? [{ src: safeCover, sizes: '512x512' }] : []
+      })
+    : null
+}
+
+let initialized = false
+
+/** Wires the audio element to the store. Call once on app start. */
+export function initPlayer(): void {
+  if (initialized) return
+  initialized = true
+  applyVolume()
+  const st = usePlayer.getState
+  if (st().queue[st().index]) usePlayer.setState({ duration: st().queue[st().index].duration })
+
+  audio.addEventListener('play', () => usePlayer.setState({ playing: true }))
+  audio.addEventListener('pause', () => usePlayer.setState({ playing: false }))
+  audio.addEventListener('waiting', () => usePlayer.setState({ buffering: true }))
+  audio.addEventListener('playing', () => {
+    consecutiveErrors = 0
+    usePlayer.setState({ buffering: false })
+    scheduleUpcomingPrefetch()
+  })
+  audio.addEventListener('canplay', () => usePlayer.setState({ buffering: false }))
+  audio.addEventListener('loadedmetadata', () => {
+    if (Number.isFinite(audio.duration)) usePlayer.setState({ duration: audio.duration })
+    if (pendingSeek != null) {
+      audio.currentTime = Math.min(pendingSeek, audio.duration || pendingSeek)
+      pendingSeek = null
+    }
+  })
+  audio.addEventListener('timeupdate', () => {
+    const s = st()
+    if (!s.playing || !Number.isFinite(audio.duration) || audio.duration <= 10) return
+
+    // 1. Auto-append similar Radio tracks when reaching the end of the queue
+    if (s.autoplayRadio && s.repeat === 'off' && s.index >= s.queue.length - 1 && radioTriedForIndex !== s.index) {
+      const remaining = audio.duration - audio.currentTime
+      if (remaining <= 25 || (s.queue.length === 1 && audio.currentTime > 3)) {
+        radioTriedForIndex = s.index
+        void s.fetchMoreRadio(s.queue[s.index])
+      }
+    }
+
+    // 2. Fallback pre-fetch the next track stream 18s before current ends
+    if (audio.duration <= 20 || audio.duration - audio.currentTime > 18) return
+    const nextIdx = s.index < s.queue.length - 1 ? s.index + 1 : s.repeat === 'all' ? 0 : -1
+    if (nextIdx < 0 || nextIdx === s.index) return
+    prefetchTrack(s.queue[nextIdx])
+  })
+  audio.addEventListener('ended', () => {
+    if (st().repeat === 'one') {
+      audio.currentTime = 0
+      audio.play().catch(() => undefined)
+    } else st().next(true)
+  })
+  audio.addEventListener('error', () => {
+    const t = st().queue[st().index]
+    usePlayer.setState({ buffering: false, playing: false })
+    if (!hasAudioSource() || !t) return
+    if (t.source === 'local') {
+      toast(`Can't play "${t.title}" — file missing or unsupported`, 'error')
+    } else {
+      toast(`Can't stream "${t.title}" — try again or pick another match`, 'error')
+    }
+    consecutiveErrors++
+    if (consecutiveErrors < 5 && st().index < st().queue.length - 1) setTimeout(() => st().next(true), 1200)
+  })
+
+  const saveResume = (): void => {
+    if (hasAudioSource()) localStorage.setItem(RESUME_KEY, String(audio.currentTime || 0))
+  }
+  setInterval(saveResume, 5000)
+  window.addEventListener('beforeunload', saveResume)
+
+  const ms = navigator.mediaSession
+  if (ms) {
+    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+      ['play', () => st().play()],
+      ['pause', () => st().pause()],
+      ['previoustrack', () => st().prev()],
+      ['nexttrack', () => st().next()],
+      ['seekto', (d) => st().seek(d.seekTime ?? 0)],
+      ['seekbackward', (d) => st().seek(Math.max(0, audio.currentTime - (d.seekOffset ?? 10)))],
+      ['seekforward', (d) => st().seek(audio.currentTime + (d.seekOffset ?? 10))]
+    ]
+    for (const [action, h] of handlers) {
+      try {
+        ms.setActionHandler(action, h)
+      } catch {
+        /* unsupported action */
+      }
+    }
+  }
+  updateMediaSession(st().queue[st().index] ?? null)
+  usePlayer.subscribe((s, prev) => {
+    const cur = s.queue[s.index] ?? null
+    if (cur !== (prev.queue[prev.index] ?? null)) updateMediaSession(cur)
+    if (ms && s.playing !== prev.playing) ms.playbackState = s.playing ? 'playing' : 'paused'
+  })
+}

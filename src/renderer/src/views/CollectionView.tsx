@@ -1,0 +1,194 @@
+import { useEffect, useState } from 'react'
+import { Check, Heart, Layers, Pause, Pencil, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react'
+import { playCollection } from '@renderer/components/CollectionCard'
+import { SourceIcon } from '@renderer/components/SourceIcon'
+import { TrackList } from '@renderer/components/TrackList'
+import { Cover, IconButton } from '@renderer/components/ui'
+import { useCollections } from '@renderer/hooks/useCollections'
+import { extractPalette, rgbCss, type Rgb } from '@renderer/lib/colors'
+import { cx, fmtTotal, plural } from '@renderer/lib/format'
+import { useT } from '@renderer/lib/i18n'
+import { useLibrary } from '@renderer/store/library'
+import { usePlayer } from '@renderer/store/player'
+import { toast, useUI } from '@renderer/store/ui'
+
+export function CollectionView({ id }: { id: string }): JSX.Element {
+  const { t } = useT()
+  const { get } = useCollections()
+  const c = get(id)
+  const isLikedCol = id === 'liked'
+  const pinned = useLibrary((s) => s.pinned.includes(id))
+  const { togglePin, renamePlaylist, deletePlaylist } = useLibrary.getState()
+  const isCtx = usePlayer((s) => s.context?.id === id)
+  const playing = usePlayer((s) => s.playing)
+  const navigate = useUI((s) => s.navigate)
+  const [tint, setTint] = useState<Rgb | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    setTint(null)
+    if (c?.cover && !isLikedCol) extractPalette(c.cover).then((p) => alive && setTint(p[0])).catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [c?.cover, isLikedCol])
+
+  if (!c) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center text-center">
+        <h2 className="text-2xl font-bold">{t('col.notFound')}</h2>
+        <p className="mt-1 text-sm text-muted">{t('col.notFoundDesc')}</p>
+      </div>
+    )
+  }
+
+  const total = c.tracks.reduce((s, tr) => s + (tr.duration || 0), 0)
+  const live = isCtx && playing
+  const color = isLikedCol ? 'rgba(139, 92, 246, 0.45)' : tint ? rgbCss(tint, 0.6) : 'rgb(var(--accent) / 0.25)'
+  const displayTitle = isLikedCol ? t('nav.liked') : c.name
+  const kindLabel = c.kind === 'album' ? t('col.album') : c.kind === 'artist' ? t('col.artist') : t('col.playlist')
+
+  const save = (): void => {
+    renamePlaylist(c.id, name)
+    setEditing(false)
+  }
+
+  return (
+    <div className="pb-10">
+      <div className="px-6 pb-6 pt-10 transition-colors duration-700" style={{ background: `linear-gradient(180deg, ${color} 0%, transparent 100%)` }}>
+        <div className="flex items-end gap-6">
+          {isLikedCol ? (
+            <div className="grid h-52 w-52 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-500 to-accent text-white shadow-2xl shadow-black/50">
+              <Heart size={82} fill="currentColor" />
+            </div>
+          ) : (
+            <Cover
+              src={c.cover}
+              seed={c.name}
+              iconSize={64}
+              className={cx('h-52 w-52 shrink-0 shadow-2xl shadow-black/50', c.kind === 'artist' ? 'rounded-full' : 'rounded-2xl')}
+            />
+          )}
+          <div className="min-w-0 pb-1">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-fg/80">
+              {isLikedCol ? (
+                <Heart size={14} fill="currentColor" className="text-accent" />
+              ) : c.source === 'mixed' ? (
+                <Layers size={14} />
+              ) : (
+                <SourceIcon source={c.source} size={14} />
+              )}
+              {kindLabel}
+            </div>
+            {editing ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  save()
+                }}
+                className="mt-2 flex items-center gap-2"
+              >
+                <input
+                  autoFocus
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onBlur={save}
+                  className="w-[min(560px,60vw)] rounded-xl bg-black/30 px-3 py-1 text-4xl font-black outline-none ring-2 ring-accent/70"
+                />
+                <button type="submit" className="accent-btn grid h-10 w-10 place-items-center rounded-full">
+                  <Check size={18} />
+                </button>
+              </form>
+            ) : (
+              <h1 className="mt-2 line-clamp-2 break-words text-5xl font-black leading-tight tracking-tight">{displayTitle}</h1>
+            )}
+            <div className="mt-3 text-sm text-fg/80">
+              {plural(c.tracks.length, 'track')}
+              {total > 0 && `, ${fmtTotal(total)}`}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-5 px-6 py-4">
+        <button
+          onClick={() => (isCtx ? usePlayer.getState().toggle() : playCollection({ ...c, name: displayTitle }))}
+          disabled={!c.tracks.length}
+          className="accent-btn grid h-14 w-14 place-items-center rounded-full shadow-xl shadow-black/30 disabled:opacity-40"
+          aria-label={live ? t('player.pause') : t('player.play')}
+        >
+          {live ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" className="ml-1" />}
+        </button>
+        <IconButton
+          title={t('col.shufflePlay')}
+          disabled={!c.tracks.length}
+          className="h-10 w-10"
+          onClick={() => {
+            usePlayer.setState({ shuffle: true })
+            playCollection({ ...c, name: displayTitle }, Math.floor(Math.random() * c.tracks.length))
+          }}
+        >
+          <Shuffle size={22} />
+        </IconButton>
+        {!isLikedCol && (
+          <IconButton
+            title={pinned ? t('col.unpin') : t('col.pin')}
+            active={pinned}
+            className="h-10 w-10"
+            onClick={() => {
+              togglePin(c.id)
+              toast(pinned ? t('toast.unpinned') : t('toast.pinned'))
+            }}
+          >
+            {pinned ? <PinOff size={21} /> : <Pin size={21} />}
+          </IconButton>
+        )}
+        {c.kind === 'playlist' && !isLikedCol && (
+          <>
+            <IconButton
+              title={t('col.rename')}
+              className="h-10 w-10"
+              onClick={() => {
+                setName(c.name)
+                setEditing(true)
+              }}
+            >
+              <Pencil size={20} />
+            </IconButton>
+            <IconButton
+              title={t('col.delete')}
+              className="h-10 w-10 hover:!text-red-400"
+              onClick={() => {
+                if (window.confirm(t('col.confirmDelete', { name: c.name }))) {
+                  deletePlaylist(c.id)
+                  navigate({ name: 'library', tab: 'playlists' })
+                  toast(t('toast.playlistDeleted'))
+                }
+              }}
+            >
+              <Trash2 size={20} />
+            </IconButton>
+          </>
+        )}
+      </div>
+
+      <div className="px-4">
+        {c.tracks.length ? (
+          <TrackList
+            tracks={c.tracks}
+            context={{ id: c.id, name: displayTitle }}
+            playlistId={c.kind === 'playlist' && !isLikedCol ? c.id : undefined}
+            showAlbum={c.kind !== 'album'}
+            showHeader
+          />
+        ) : (
+          <div className="px-3 py-10 text-sm text-muted">
+            {isLikedCol ? t('col.emptyLiked') : t('col.emptyPlaylist')}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,196 @@
+import { useEffect } from 'react'
+import { Ambient } from './components/Ambient'
+import { ContextMenu } from './components/ContextMenu'
+import { FullscreenPlayer } from './components/FullscreenPlayer'
+import { LibraryImportModal } from './components/LibraryImportModal'
+import { MatchPickerModal } from './components/MatchPickerModal'
+import { NowPlayingPanel } from './components/NowPlayingPanel'
+import { PlayerBar } from './components/PlayerBar'
+import { QueuePanel } from './components/QueuePanel'
+import { Sidebar } from './components/Sidebar'
+import { SpotifyImportModal } from './components/SpotifyImportModal'
+import { SpotifyPlaylistsModal } from './components/SpotifyPlaylistsModal'
+import { ThemeApplier } from './components/ThemeApplier'
+import { ThemePanel } from './components/ThemePanel'
+import { Toasts } from './components/Toasts'
+import { TopBar } from './components/TopBar'
+import { audio } from './lib/audio'
+import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
+import { useLibrary } from './store/library'
+import { useImporter } from './store/importer'
+import { initPlayer, usePlayer } from './store/player'
+import { useSpotify } from './store/spotify'
+import { toast, useView } from './store/ui'
+import { useYouTube } from './store/youtube'
+import { useYtDlp } from './store/ytdlp'
+import { ArtistView } from './views/ArtistView'
+import { CollectionView } from './views/CollectionView'
+import { HomeView } from './views/HomeView'
+import { LibraryView } from './views/LibraryView'
+import { OnlineAlbumView } from './views/OnlineAlbumView'
+import { SearchView } from './views/SearchView'
+import { SettingsView } from './views/SettingsView'
+
+function ViewRouter(): JSX.Element {
+  const view = useView()
+  return (
+    <div key={JSON.stringify(view)} className="h-full animate-fade-in overflow-y-auto">
+      {view.name === 'home' && <HomeView />}
+      {view.name === 'search' && <SearchView />}
+      {view.name === 'library' && <LibraryView tab={view.tab} />}
+      {view.name === 'collection' && <CollectionView id={view.id} />}
+      {view.name === 'artist' && <ArtistView artistId={view.artistId} artistName={view.artistName} />}
+      {view.name === 'online-album' && <OnlineAlbumView albumId={view.albumId} />}
+      {view.name === 'settings' && <SettingsView />}
+    </div>
+  )
+}
+
+export default function App(): JSX.Element {
+  useGlobalShortcuts()
+
+  useEffect(() => {
+    initPlayer()
+    const lib = useLibrary.getState()
+    lib.load().catch((e) => console.error('library load failed', e))
+    useYtDlp.getState().check().catch(() => undefined)
+    useYouTube.getState().load().catch(() => undefined)
+    useImporter.getState().loadScAuth().catch(() => undefined)
+    useSpotify.getState().loadConfig().catch(() => undefined)
+    const updateTimer = window.setTimeout(() => {
+      window.soundhub.app
+        .getSettings()
+        .then((s) => {
+          if (!s.autoCheckUpdates || !s.updateUrl) return
+          return window.soundhub.updater.check(s.updateUrl).then((res) => {
+            if (res.updateAvailable) {
+              toast(`Доступно обновление SoundHub v${res.latestVersion} — Настройки → Обновления`, 'success')
+            }
+          })
+        })
+        .catch(() => undefined)
+    }, 4000)
+    const offScan = window.soundhub.library.onScanProgress((p) => useLibrary.setState({ scan: p.phase === 'done' ? null : p }))
+    const offDl = window.soundhub.ytdlp.onDownloadProgress((p) =>
+      useYtDlp.getState().setProgress(p.phase === 'done' ? null : p)
+    )
+    const offMedia = window.soundhub.app.onMediaKey((action) => {
+      const p = usePlayer.getState()
+      if (action === 'toggle') p.toggle()
+      else if (action === 'next') p.next()
+      else if (action === 'prev') p.prev()
+      else if (action === 'stop') p.pause()
+    })
+    // hooks used by the automated smoke test
+    window.__soundhubReload = () => useLibrary.getState().load()
+    window.__soundhubSmokePlay = () => {
+      const tracks = useLibrary.getState().tracks
+      if (!tracks.length) return 'no-tracks'
+      usePlayer.getState().playQueue(tracks, 0, { name: 'Smoke test' })
+      return `playing ${tracks[0].title}`
+    }
+    window.__soundhubSmokePlayQuery = async (query: string) => {
+      const t0 = Date.now()
+      audio.muted = true
+      const res = await window.soundhub.search.online({ query, sources: ['soundcloud'], limit: 5 })
+      const track = res.tracks[0]
+      if (!track) return { ok: false, error: 'no soundcloud track found' }
+      usePlayer.getState().playQueue([track], 0, { name: 'Smoke live' })
+      const deadline = Date.now() + 7000
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 150))
+        if (!audio.paused && audio.currentTime > 0.3) {
+          const cur = usePlayer.getState().queue[usePlayer.getState().index]
+          audio.pause()
+          return {
+            ok: true,
+            elapsedMs: Date.now() - t0,
+            currentTime: Number(audio.currentTime.toFixed(2)),
+            duration: Number((audio.duration || cur?.duration || 0).toFixed(1)),
+            title: `${cur?.artist} - ${cur?.title}`,
+            source: cur?.source,
+            quality: cur?.streamQuality
+          }
+        }
+      }
+      const cur = usePlayer.getState().queue[usePlayer.getState().index]
+      return {
+        ok: false,
+        elapsedMs: Date.now() - t0,
+        currentTime: Number(audio.currentTime.toFixed(2)),
+        paused: audio.paused,
+        readyState: audio.readyState,
+        title: `${cur?.artist} - ${cur?.title}`,
+        matchedTitle: cur?.matchedTitle,
+        error: 'timed out waiting for playback'
+      }
+    }
+    window.__soundhubSmokePlayYouTube = async (query: string) => {
+      const t0 = Date.now()
+      audio.muted = true
+      const res = await window.soundhub.search.online({ query, sources: ['youtube'], limit: 5 })
+      const track = res.tracks[0]
+      if (!track) return { ok: false, error: 'no youtube track found' }
+      usePlayer.getState().playQueue([track], 0, { name: 'Smoke YT live' })
+      const deadline = Date.now() + 20000
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 150))
+        if (!audio.paused && audio.currentTime > 0.3) {
+          const cur = usePlayer.getState().queue[usePlayer.getState().index]
+          audio.pause()
+          return {
+            ok: true,
+            elapsedMs: Date.now() - t0,
+            currentTime: Number(audio.currentTime.toFixed(2)),
+            duration: Number((audio.duration || cur?.duration || 0).toFixed(1)),
+            title: `${cur?.artist} - ${cur?.title}`,
+            source: cur?.source,
+            quality: cur?.streamQuality
+          }
+        }
+      }
+      const cur = usePlayer.getState().queue[usePlayer.getState().index]
+      return {
+        ok: false,
+        elapsedMs: Date.now() - t0,
+        currentTime: Number(audio.currentTime.toFixed(2)),
+        paused: audio.paused,
+        readyState: audio.readyState,
+        title: `${cur?.artist} - ${cur?.title}`,
+        source: cur?.source,
+        error: 'timed out waiting for youtube playback'
+      }
+    }
+    return () => {
+      window.clearTimeout(updateTimer)
+      offScan()
+      offDl()
+      offMedia()
+    }
+  }, [])
+
+  return (
+    <div className="relative flex h-screen flex-col overflow-hidden">
+      <ThemeApplier />
+      <Ambient />
+      <TopBar />
+      <div className="relative z-10 flex min-h-0 flex-1 gap-2 px-2">
+        <Sidebar />
+        <main className="panel relative min-w-0 flex-1 overflow-hidden">
+          <ViewRouter />
+        </main>
+        <NowPlayingPanel />
+        <QueuePanel />
+      </div>
+      <PlayerBar />
+      <ThemePanel />
+      <FullscreenPlayer />
+      <LibraryImportModal />
+      <SpotifyImportModal />
+      <SpotifyPlaylistsModal />
+      <MatchPickerModal />
+      <ContextMenu />
+      <Toasts />
+    </div>
+  )
+}

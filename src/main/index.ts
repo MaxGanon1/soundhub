@@ -1,0 +1,1048 @@
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron'
+import fs from 'fs'
+import path from 'path'
+import zlib from 'zlib'
+import { CatalogService } from './catalog'
+import { Library } from './library'
+import { LyricsService } from './lyrics'
+import { handleMediaProtocol, registerMediaScheme } from './protocol'
+import { SoundCloudService } from './soundcloud'
+import { SpotifyService } from './spotify'
+import { dataPath, readJson, writeJson } from './store'
+import { checkForUpdates, downloadAndInstallUpdate } from './updater'
+import { isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
+import {
+  findYouTubeMusicMatches,
+  getYouTubeMusicRadio,
+  importYouTubeMusicLiked,
+  importYouTubeMusicPlaylist,
+  listYouTubeMusicPlaylists,
+  searchYouTubeMusic
+} from './ytmusic'
+import type {
+  AppBehaviorSettings,
+  ArtistSummary,
+  MatchCandidate,
+  MatchPreference,
+  MediaKeyAction,
+  OnlineSearchRequest,
+  OnlineSearchResponse,
+  RadioRequest,
+  ResolvedStream,
+  ScanProgress,
+  SoundCloudAuthStatus,
+  StreamResolveRequest,
+  TitleBarOverlayOptions,
+  Track,
+  UpdateManifest,
+  YouTubeAuthConfig
+} from '../shared/types'
+
+const TITLEBAR_HEIGHT = 48
+
+// --- Smoke-test mode (used to verify that the app builds & renders) -------------------------
+const SMOKE = process.env.SOUNDHUB_SMOKE === '1'
+if (SMOKE && process.env.SOUNDHUB_USERDATA) app.setPath('userData', process.env.SOUNDHUB_USERDATA)
+
+registerMediaScheme()
+
+let mainWindow: BrowserWindow | null = null
+let tray: Tray | null = null
+let isQuitting = false
+let library: Library
+let ytdlp: YtDlpService
+let soundcloud: SoundCloudService
+let spotify: SpotifyService
+let catalog: CatalogService
+let lyrics: LyricsService
+const DEFAULT_UPDATE_URL = 'https://maxganon1.github.io/soundhub/latest.json'
+
+let appSettings: AppBehaviorSettings = {
+  closeToTray: true,
+  globalHotkeys: true,
+  autoCheckUpdates: true,
+  updateUrl: DEFAULT_UPDATE_URL
+}
+
+// --- Minimal programmatic 32x32 PNG icon for Windows system tray ----------------------------
+function crc32(buf: Buffer): number {
+  let c = 0xffffffff
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i]
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+  }
+  return (c ^ 0xffffffff) >>> 0
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const len = Buffer.alloc(4)
+  len.writeUInt32BE(data.length, 0)
+  const tag = Buffer.from(type, 'ascii')
+  const crcBuf = Buffer.concat([tag, data])
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(crcBuf), 0)
+  return Buffer.concat([len, crcBuf, crc])
+}
+
+function createTrayIcon(): Electron.NativeImage {
+  const size = 32
+  const raw = Buffer.alloc((size * 4 + 1) * size)
+  const r = 8
+  const bars: [number, number, number][] = [
+    [9, 13, 19],
+    [13, 9, 23],
+    [17, 11, 21],
+    [21, 14, 18]
+  ]
+  for (let y = 0; y < size; y++) {
+    const rowStart = y * (size * 4 + 1)
+    raw[rowStart] = 0
+    for (let x = 0; x < size; x++) {
+      const dx = Math.max(0, r - x, x - (size - 1 - r))
+      const dy = Math.max(0, r - y, y - (size - 1 - r))
+      const inside = dx * dx + dy * dy <= r * r
+      const px = rowStart + 1 + x * 4
+      if (!inside) {
+        raw[px] = raw[px + 1] = raw[px + 2] = raw[px + 3] = 0
+        continue
+      }
+      const inBar = bars.some(([bx, y0, y1]) => x >= bx && x <= bx + 1 && y >= y0 && y <= y1)
+      if (inBar) {
+        raw[px] = 10
+        raw[px + 1] = 14
+        raw[px + 2] = 12
+        raw[px + 3] = 255
+      } else {
+        raw[px] = 30
+        raw[px + 1] = 215
+        raw[px + 2] = 96
+        raw[px + 3] = 255
+      }
+    }
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(size, 0)
+  ihdr.writeUInt32BE(size, 4)
+  ihdr[8] = 8
+  ihdr[9] = 6
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', zlib.deflateSync(raw)),
+    pngChunk('IEND', Buffer.alloc(0))
+  ])
+  return nativeImage.createFromBuffer(png)
+}
+
+function sendMediaKey(action: MediaKeyAction): void {
+  mainWindow?.webContents.send('player:media-key', action)
+}
+
+function showMainWindow(): void {
+  if (!mainWindow) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+function setupTray(): void {
+  if (SMOKE || tray) return
+  tray = new Tray(createTrayIcon())
+  tray.setToolTip('SoundHub')
+  const menu = Menu.buildFromTemplate([
+    { label: 'Show SoundHub', click: showMainWindow },
+    { type: 'separator' },
+    { label: 'Play / Pause', click: () => sendMediaKey('toggle') },
+    { label: 'Next track', click: () => sendMediaKey('next') },
+    { label: 'Previous track', click: () => sendMediaKey('prev') },
+    { type: 'separator' },
+    {
+      label: 'Quit',
+      click: () => {
+        isQuitting = true
+        app.quit()
+      }
+    }
+  ])
+  tray.setContextMenu(menu)
+  tray.on('click', () => {
+    if (!mainWindow) return
+    if (mainWindow.isVisible() && mainWindow.isFocused()) mainWindow.hide()
+    else showMainWindow()
+  })
+}
+
+function syncGlobalHotkeys(): void {
+  globalShortcut.unregisterAll()
+  if (SMOKE || !appSettings.globalHotkeys) return
+  const map: [string, MediaKeyAction][] = [
+    ['MediaPlayPause', 'toggle'],
+    ['MediaNextTrack', 'next'],
+    ['MediaPreviousTrack', 'prev'],
+    ['MediaStop', 'stop']
+  ]
+  for (const [acc, action] of map) {
+    try {
+      globalShortcut.register(acc, () => sendMediaKey(action))
+    } catch {
+      /* key may already be owned by another app */
+    }
+  }
+}
+
+function sendProgress(p: ScanProgress): void {
+  mainWindow?.webContents.send('library:scan-progress', p)
+}
+
+async function openYouTubeSignInWindow(): Promise<YouTubeAuthConfig> {
+  const ytSession = session.fromPartition('persist:youtube')
+  const win = new BrowserWindow({
+    width: 540,
+    height: 740,
+    parent: mainWindow ?? undefined,
+    modal: false,
+    title: 'Sign in to YouTube Music',
+    autoHideMenuBar: true,
+    webPreferences: {
+      partition: 'persist:youtube',
+      nodeIntegration: false,
+      contextIsolation: true
+    }
+  })
+
+  const exportIfLoggedIn = async (): Promise<boolean> => {
+    try {
+      const cookies = await ytSession.cookies.get({})
+      const hasAuth = cookies.some((c) => {
+        const d = (c.domain ?? '').toLowerCase()
+        return (
+          (d.includes('youtube.') || d.includes('google.')) &&
+          (c.name === 'SAPISID' || c.name === '__Secure-3PSID' || c.name === 'LOGIN_INFO')
+        )
+      })
+      if (!hasAuth) return false
+      const count = writeNetscapeCookies(cookies, ytdlp.getSessionCookiesPath())
+      if (count > 0) {
+        ytdlp.setYouTubeAuth({ mode: 'session' })
+        return true
+      }
+    } catch {
+      /* ignore */
+    }
+    return false
+  }
+
+  return new Promise<YouTubeAuthConfig>((resolve) => {
+    let closed = false
+    let autoCloseTimer: ReturnType<typeof setTimeout> | null = null
+
+    const finish = async (): Promise<void> => {
+      if (closed) return
+      closed = true
+      if (autoCloseTimer) clearTimeout(autoCloseTimer)
+      await exportIfLoggedIn()
+      resolve(ytdlp.getYouTubeAuth())
+    }
+
+    win.webContents.on('did-navigate', async (_e, url) => {
+      if (!/^https:\/\/music\.youtube\.com/i.test(url) && !/^https:\/\/(www\.)?youtube\.com/i.test(url)) return
+      const ok = await exportIfLoggedIn()
+      if (ok && !autoCloseTimer) {
+        autoCloseTimer = setTimeout(() => {
+          if (!win.isDestroyed()) win.close()
+        }, 1200)
+      }
+    })
+
+    win.on('closed', () => {
+      void finish()
+    })
+
+    void win.loadURL('https://music.youtube.com')
+  })
+}
+
+async function getActiveYtCookiesPath(): Promise<string | undefined> {
+  const auth = ytdlp.getYouTubeAuth()
+  if (auth.mode === 'file' && auth.cookiesFile && fs.existsSync(auth.cookiesFile)) {
+    return auth.cookiesFile
+  }
+  try {
+    const ytSession = session.fromPartition('persist:youtube')
+    const cookies = await ytSession.cookies.get({})
+    const hasAuth = cookies.some((c) => {
+      const d = (c.domain ?? '').toLowerCase()
+      return (
+        (d.includes('youtube.') || d.includes('google.')) &&
+        (c.name === 'SAPISID' || c.name === '__Secure-3PSID' || c.name === 'LOGIN_INFO')
+      )
+    })
+    if (hasAuth) {
+      writeNetscapeCookies(cookies, ytdlp.getSessionCookiesPath())
+      return ytdlp.getSessionCookiesPath()
+    }
+  } catch {
+    /* fallback to disk file */
+  }
+  const sessionPath = ytdlp.getSessionCookiesPath()
+  if (fs.existsSync(sessionPath)) return sessionPath
+  return undefined
+}
+
+async function getSoundCloudToken(): Promise<string | null> {
+  try {
+    const scSession = session.fromPartition('persist:soundcloud')
+    const cookies = await scSession.cookies.get({ name: 'oauth_token' })
+    const hit = cookies.find((c) => (c.domain ?? '').toLowerCase().includes('soundcloud.com') && c.value)
+    return hit?.value || null
+  } catch {
+    return null
+  }
+}
+
+async function openSoundCloudSignInWindow(): Promise<SoundCloudAuthStatus> {
+  const win = new BrowserWindow({
+    width: 540,
+    height: 740,
+    parent: mainWindow ?? undefined,
+    modal: false,
+    title: 'Sign in to SoundCloud',
+    autoHideMenuBar: true,
+    webPreferences: {
+      partition: 'persist:soundcloud',
+      nodeIntegration: false,
+      contextIsolation: true
+    }
+  })
+
+  return new Promise<SoundCloudAuthStatus>((resolve) => {
+    let closed = false
+    let autoCloseTimer: ReturnType<typeof setTimeout> | null = null
+
+    const checkAndFinish = async (): Promise<boolean> => {
+      const token = await getSoundCloudToken()
+      if (!token) return false
+      if (!autoCloseTimer) {
+        autoCloseTimer = setTimeout(() => {
+          if (!win.isDestroyed()) win.close()
+        }, 1000)
+      }
+      return true
+    }
+
+    const finish = async (): Promise<void> => {
+      if (closed) return
+      closed = true
+      if (autoCloseTimer) clearTimeout(autoCloseTimer)
+      const token = await getSoundCloudToken()
+      if (!token) {
+        resolve({ signedIn: false })
+        return
+      }
+      try {
+        const user = await soundcloud.getMe(token)
+        resolve({ signedIn: true, user })
+      } catch {
+        resolve({ signedIn: false })
+      }
+    }
+
+    win.webContents.on('did-navigate', () => {
+      void checkAndFinish()
+    })
+    win.webContents.on('did-finish-load', () => {
+      void checkAndFinish()
+    })
+    win.on('closed', () => {
+      void finish()
+    })
+
+    void win.loadURL('https://soundcloud.com/signin')
+  })
+}
+
+async function resolveSoundCloudFast(url: string): Promise<ResolvedStream> {
+  try {
+    return await soundcloud.resolveStream(url)
+  } catch {
+    return ytdlp.resolveSoundCloudStream(url)
+  }
+}
+
+async function resolveCandidateStream(source: 'soundcloud' | 'youtube', url: string): Promise<ResolvedStream> {
+  if (source === 'youtube') return ytdlp.resolveYouTubeStream(url)
+  return resolveSoundCloudFast(url)
+}
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1040,
+    minHeight: 660,
+    show: false,
+    backgroundColor: '#0c0c0c',
+    title: 'SoundHub',
+    icon: createTrayIcon(),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#e8e8e8', height: TITLEBAR_HEIGHT },
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false
+    }
+  })
+
+  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('close', (e) => {
+    if (!isQuitting && !SMOKE && appSettings.closeToTray) {
+      e.preventDefault()
+      mainWindow?.hide()
+    }
+  })
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/.test(url)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+    mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
+  }
+
+  if (SMOKE) runSmokeTest(mainWindow)
+}
+
+function registerIpc(): void {
+  ipcMain.handle('library:get', () => library.snapshot())
+  ipcMain.handle('library:add-folder', async () => {
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Add music folder',
+      properties: ['openDirectory', 'multiSelections']
+    }
+    const res = mainWindow ? await dialog.showOpenDialog(mainWindow, opts) : await dialog.showOpenDialog(opts)
+    if (res.canceled || res.filePaths.length === 0) return library.snapshot()
+    return library.addFolders(res.filePaths, sendProgress)
+  })
+  ipcMain.handle('library:remove-folder', (_e, p: string) => library.removeFolder(p))
+  ipcMain.handle('library:rescan', () => library.scan(sendProgress))
+
+  ipcMain.handle('ytdlp:status', () => ytdlp.getStatus())
+  ipcMain.handle('ytdlp:download', () =>
+    ytdlp.download((p) => {
+      mainWindow?.webContents.send('ytdlp:download-progress', p)
+    })
+  )
+
+  ipcMain.handle('youtube:get-auth', () => ytdlp.getYouTubeAuth())
+  ipcMain.handle('youtube:set-auth', (_e, patch: Partial<YouTubeAuthConfig>) => ytdlp.setYouTubeAuth(patch))
+  ipcMain.handle('youtube:open-signin', () => openYouTubeSignInWindow())
+  ipcMain.handle('youtube:sign-out', async () => {
+    try {
+      await session.fromPartition('persist:youtube').clearStorageData()
+    } catch {
+      /* ignore */
+    }
+    try {
+      fs.rmSync(ytdlp.getSessionCookiesPath(), { force: true })
+    } catch {
+      /* ignore */
+    }
+    return ytdlp.setYouTubeAuth({ mode: 'none' })
+  })
+  ipcMain.handle('youtube:pick-cookies', async () => {
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Select cookies.txt (Netscape format)',
+      properties: ['openFile'],
+      filters: [{ name: 'Cookies file', extensions: ['txt'] }]
+    }
+    const res = mainWindow ? await dialog.showOpenDialog(mainWindow, opts) : await dialog.showOpenDialog(opts)
+    if (res.canceled || res.filePaths.length === 0) return null
+    return res.filePaths[0]
+  })
+  ipcMain.handle('youtube:test-stream', () => ytdlp.testYouTubeStream())
+  ipcMain.handle('youtube:get-match-pref', () => ytdlp.getMatchPref())
+  ipcMain.handle('youtube:set-match-pref', (_e, pref: MatchPreference) => ytdlp.setMatchPref(pref))
+  ipcMain.handle('youtube:my-playlists', async () => listYouTubeMusicPlaylists(await getActiveYtCookiesPath()))
+  ipcMain.handle('youtube:import-playlist', async (_e, idOrUrl: string) =>
+    importYouTubeMusicPlaylist(idOrUrl, await getActiveYtCookiesPath())
+  )
+  ipcMain.handle('youtube:import-liked', async () => importYouTubeMusicLiked(await getActiveYtCookiesPath()))
+
+  ipcMain.handle('soundcloud:get-auth', async (): Promise<SoundCloudAuthStatus> => {
+    const token = await getSoundCloudToken()
+    if (!token) return { signedIn: false }
+    try {
+      const user = await soundcloud.getMe(token)
+      return { signedIn: true, user }
+    } catch {
+      return { signedIn: false }
+    }
+  })
+  ipcMain.handle('soundcloud:open-signin', () => openSoundCloudSignInWindow())
+  ipcMain.handle('soundcloud:sign-out', async (): Promise<SoundCloudAuthStatus> => {
+    try {
+      await session.fromPartition('persist:soundcloud').clearStorageData()
+    } catch {
+      /* ignore */
+    }
+    return { signedIn: false }
+  })
+  ipcMain.handle('soundcloud:resolve-profile', async (_e, input: string) => {
+    const token = (await getSoundCloudToken()) ?? undefined
+    const user = await soundcloud.resolveUser(input, token)
+    const playlists = await soundcloud.listUserPlaylists(user.id, token)
+    return { user, playlists }
+  })
+  ipcMain.handle('soundcloud:my-playlists', async () => {
+    const token = await getSoundCloudToken()
+    if (!token) throw new Error('Sign in to SoundCloud first')
+    const me = await soundcloud.getMe(token)
+    return soundcloud.listUserPlaylists(me.id, token)
+  })
+  ipcMain.handle('soundcloud:import-liked', async (_e, userId?: number) => {
+    const token = (await getSoundCloudToken()) ?? undefined
+    let uid = userId
+    if (!uid) {
+      if (!token) throw new Error('Sign in to SoundCloud or enter a profile URL first')
+      uid = (await soundcloud.getMe(token)).id
+    }
+    return soundcloud.getUserLikedTracks(uid, token)
+  })
+  ipcMain.handle('soundcloud:import-playlist', async (_e, idOrUrl: string) => {
+    const token = (await getSoundCloudToken()) ?? undefined
+    return soundcloud.importPlaylist(idOrUrl, token)
+  })
+
+  ipcMain.handle('spotify:import-url', (_e, url: string) => spotify.importUrl(url))
+  ipcMain.handle('spotify:get-config', () => spotify.getConfig())
+  ipcMain.handle('spotify:set-config', (_e, cfg: { clientId: string; clientSecret: string }) => spotify.setConfig(cfg))
+  ipcMain.handle('spotify:clear-config', () => spotify.clearConfig())
+  ipcMain.handle('spotify:oauth-status', () => spotify.getOAuthStatus())
+  ipcMain.handle('spotify:oauth-start', (_e, clientId: string) => spotify.startOAuth(clientId))
+  ipcMain.handle('spotify:oauth-signout', () => spotify.signOutOAuth())
+  ipcMain.handle('spotify:my-playlists', () => spotify.listMyPlaylists())
+  ipcMain.handle('spotify:import-my-playlist', (_e, playlistId: string) => spotify.importMyPlaylist(playlistId))
+  ipcMain.handle('spotify:import-my-liked', () => spotify.importMyLiked())
+
+  ipcMain.handle(
+    'spotify:find-matches',
+    async (
+      _e,
+      req: { title: string; artist: string; duration?: number; source?: 'all' | 'youtube' | 'soundcloud' }
+    ): Promise<MatchCandidate[]> => {
+      const src = req.source ?? 'all'
+      if (src === 'youtube') {
+        const fastYt = await findYouTubeMusicMatches(req.title, req.artist, req.duration, 8).catch(() => [])
+        if (fastYt.length > 0) return fastYt
+        return ytdlp.findYouTubeMatches(req.title, req.artist, req.duration, 8)
+      }
+      if (src === 'soundcloud') {
+        try {
+          const fast = await soundcloud.findMatches(req.title, req.artist, req.duration, 8)
+          if (fast.length > 0) return fast
+        } catch {
+          /* fallback */
+        }
+        return ytdlp.findSoundCloudMatches(req.title, req.artist, req.duration, 8)
+      }
+
+      const wantYt = ytdlp.isYouTubeAuthActive() || ytdlp.getMatchPref() === 'youtube'
+      const [scRes, ytRes] = await Promise.all([
+        soundcloud.findMatches(req.title, req.artist, req.duration, 6).catch(() => ytdlp.findSoundCloudMatches(req.title, req.artist, req.duration, 6).catch(() => [])),
+        wantYt
+          ? findYouTubeMusicMatches(req.title, req.artist, req.duration, 6).catch(() => ytdlp.findYouTubeMatches(req.title, req.artist, req.duration, 6).catch(() => []))
+          : Promise.resolve([])
+      ])
+      return [...ytRes, ...scRes].sort((a, b) => b.score - a.score).slice(0, 12)
+    }
+  )
+
+  ipcMain.handle('catalog:artist', (_e, req: { id?: string; name: string }) => catalog.getArtistProfile(req))
+  ipcMain.handle('catalog:album', (_e, albumId: string) => catalog.getAlbum(albumId))
+  ipcMain.handle('catalog:radio', async (_e, req: RadioRequest): Promise<Track[]> => {
+    const limit = Math.min(Math.max(req.limit ?? 12, 3), 25)
+    const excludedIds = new Set<string>(req.excludeIds ?? [])
+    excludedIds.add(req.track.id)
+    const normKey = (artist: string, title: string): string =>
+      `${artist.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '')}|${title.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '')}`
+    const excludedKeys = new Set<string>(req.excludeKeys ?? [])
+    excludedKeys.add(normKey(req.track.artist, req.track.title))
+
+    const seenIds = new Set<string>()
+    const seenKeys = new Set<string>()
+    const collect = (list: Track[]): Track[] => {
+      const out: Track[] = []
+      for (const tr of list) {
+        if (!tr?.id || !tr.title) continue
+        if (excludedIds.has(tr.id) || seenIds.has(tr.id)) continue
+        const k = normKey(tr.artist, tr.title)
+        if (excludedKeys.has(k) || seenKeys.has(k)) continue
+        seenIds.add(tr.id)
+        seenKeys.add(k)
+        out.push(tr)
+      }
+      return out
+    }
+
+    const pool: Track[] = []
+    if (req.track.source === 'soundcloud') {
+      const related = await soundcloud.getRelatedTracks(req.track.id, 25).catch(() => [])
+      pool.push(...collect(related))
+      if (pool.length < 6) {
+        const scMore = await soundcloud.searchTracks(req.track.artist, 15).catch(() => [])
+        pool.push(...collect(scMore))
+      }
+    } else if (req.track.source === 'youtube') {
+      const videoId = req.track.id.startsWith('yt:')
+        ? req.track.id.slice(3)
+        : /[?&]v=([a-zA-Z0-9_-]{11})/.exec(req.track.sourceUrl ?? '')?.[1] ?? ''
+      if (videoId) {
+        const ytRadio = await getYouTubeMusicRadio(videoId, 25).catch(() => [])
+        pool.push(...collect(ytRadio))
+      }
+      if (pool.length < 6) {
+        const ytMore = await searchYouTubeMusic(req.track.artist, 15).catch(() => [])
+        pool.push(...collect(ytMore))
+      }
+    } else {
+      const [ytRes, scRes] = await Promise.all([
+        searchYouTubeMusic(req.track.artist, 15).catch(() => []),
+        soundcloud.searchTracks(req.track.artist, 15).catch(() => [])
+      ])
+      pool.push(...collect(ytRes))
+      pool.push(...collect(scRes))
+      if (pool.length < 5) {
+        const dz = await catalog
+          .getArtistRadio({ artistId: req.track.artistId, artistName: req.track.artist, limit: 15 })
+          .catch(() => [])
+        pool.push(...collect(dz))
+      }
+    }
+
+    // Light shuffle for variety while preserving relevant artists
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[pool[i], pool[j]] = [pool[j], pool[i]]
+    }
+    return pool.slice(0, limit)
+  })
+  ipcMain.handle('lyrics:get', (_e, req: { artist: string; title: string; album?: string; duration?: number }) =>
+    lyrics.get(req)
+  )
+
+  ipcMain.handle('app:get-settings', () => appSettings)
+  ipcMain.handle('app:set-settings', (_e, patch: Partial<AppBehaviorSettings>) => {
+    appSettings = {
+      closeToTray: typeof patch.closeToTray === 'boolean' ? patch.closeToTray : appSettings.closeToTray,
+      globalHotkeys: typeof patch.globalHotkeys === 'boolean' ? patch.globalHotkeys : appSettings.globalHotkeys,
+      autoCheckUpdates:
+        typeof patch.autoCheckUpdates === 'boolean' ? patch.autoCheckUpdates : appSettings.autoCheckUpdates,
+      updateUrl: typeof patch.updateUrl === 'string' ? patch.updateUrl.trim() : appSettings.updateUrl
+    }
+    writeJson(dataPath('app-settings.json'), appSettings)
+    syncGlobalHotkeys()
+    return appSettings
+  })
+
+  ipcMain.handle('updater:version', () => app.getVersion())
+  ipcMain.handle('updater:check', (_e, customUrl?: string) =>
+    checkForUpdates(app.getVersion(), customUrl ?? appSettings.updateUrl)
+  )
+  ipcMain.handle('updater:download-install', async (_e, manifest: UpdateManifest) => {
+    const res = await downloadAndInstallUpdate(manifest, (p) => {
+      mainWindow?.webContents.send('updater:progress', p)
+    })
+    if (res.ok) {
+      setTimeout(() => {
+        isQuitting = true
+        app.quit()
+      }, 600)
+    }
+    return res
+  })
+
+  ipcMain.handle('search:online', async (_e, req: OnlineSearchRequest): Promise<OnlineSearchResponse> => {
+    const q = req.query.trim()
+    if (!q) return { tracks: [], errors: {} }
+
+    if (spotify.parseUrl(q)) {
+      try {
+        const imported = await spotify.importUrl(q)
+        return { tracks: imported.tracks, errors: {}, spotifyImport: imported }
+      } catch (e) {
+        return { tracks: [], errors: { spotify: (e as Error).message } }
+      }
+    }
+
+    if (isYouTubeUrl(q)) {
+      try {
+        return { tracks: await ytdlp.searchYouTube(q, 1), errors: {} }
+      } catch (e) {
+        return { tracks: [], errors: { youtube: (e as Error).message } }
+      }
+    }
+
+    const limit = Math.min(Math.max(req.limit ?? 20, 1), 30)
+    const errors: Partial<Record<'soundcloud' | 'spotify' | 'youtube', string>> = {}
+    const perSource = new Map<'soundcloud' | 'spotify' | 'youtube', Track[]>()
+    let artists: ArtistSummary[] | undefined
+
+    const tasks: Promise<void>[] = req.sources.map(async (source) => {
+      try {
+        if (source === 'soundcloud') {
+          try {
+            perSource.set('soundcloud', await soundcloud.searchTracks(q, limit))
+          } catch {
+            perSource.set('soundcloud', await ytdlp.searchSoundCloud(q, limit))
+          }
+        } else if (source === 'youtube') {
+          try {
+            const fastYt = await searchYouTubeMusic(q, limit)
+            if (fastYt.length > 0) perSource.set('youtube', fastYt)
+            else perSource.set('youtube', await ytdlp.searchYouTube(q, limit))
+          } catch {
+            perSource.set('youtube', await ytdlp.searchYouTube(q, limit))
+          }
+        } else if (source === 'spotify') {
+          if (spotify.getConfig().configured) {
+            try {
+              perSource.set('spotify', await spotify.searchCatalog(q, limit))
+            } catch {
+              perSource.set('spotify', await catalog.searchTracks(q, limit))
+            }
+          } else {
+            perSource.set('spotify', await catalog.searchTracks(q, limit))
+          }
+        }
+      } catch (e) {
+        errors[source] = (e as Error).message
+      }
+    })
+
+    if (req.sources.includes('spotify')) {
+      tasks.push(
+        catalog.searchArtists(q, 8).then((res) => {
+          artists = res
+        })
+      )
+    }
+
+    await Promise.all(tasks)
+
+    const tracks: Track[] = []
+    if (req.sources.length > 1) {
+      const lists = req.sources.map((s) => perSource.get(s) ?? [])
+      const maxLen = Math.max(0, ...lists.map((l) => l.length))
+      for (let i = 0; i < maxLen; i++) {
+        for (const l of lists) {
+          if (l[i]) tracks.push(l[i])
+        }
+      }
+    } else {
+      tracks.push(...(perSource.get(req.sources[0]) ?? []))
+    }
+    return { tracks, artists, errors }
+  })
+
+  ipcMain.handle('stream:resolve', async (_e, req: StreamResolveRequest) => {
+    if (req.source === 'youtube') {
+      if (!req.sourceUrl) throw new Error('Missing YouTube URL')
+      return ytdlp.resolveYouTubeStream(req.sourceUrl)
+    }
+    if (req.source === 'soundcloud') {
+      if (!req.sourceUrl) throw new Error('Missing SoundCloud URL')
+      return resolveSoundCloudFast(req.sourceUrl)
+    }
+    if (req.source === 'spotify') {
+      const coverPromise =
+        req.id.startsWith('sp:') && !req.id.startsWith('sp:dz:') && !req.id.startsWith('sp:it:')
+          ? spotify.fetchTrackCover(req.id.slice(3))
+          : Promise.resolve(undefined)
+
+      if (req.matchUrl) {
+        const inferredSrc: 'youtube' | 'soundcloud' =
+          req.matchSource ?? (isYouTubeUrl(req.matchUrl) ? 'youtube' : 'soundcloud')
+        try {
+          const [stream, spCover] = await Promise.all([resolveCandidateStream(inferredSrc, req.matchUrl), coverPromise])
+          return { ...stream, cover: spCover ?? stream.cover }
+        } catch (err) {
+          console.warn('Saved matchUrl failed, re-matching:', (err as Error).message)
+        }
+      }
+
+      const pref = ytdlp.getMatchPref()
+      const ytActive = ytdlp.isYouTubeAuthActive()
+      let lastErr: Error | null = null
+
+      const trySoundCloud = async (cands: MatchCandidate[]): Promise<ResolvedStream | null> => {
+        for (const best of cands.slice(0, 3)) {
+          try {
+            const [stream, spCover] = await Promise.all([resolveSoundCloudFast(best.sourceUrl), coverPromise])
+            return {
+              ...stream,
+              cover: spCover ?? stream.cover,
+              matchedTrack: {
+                source: 'soundcloud' as const,
+                sourceUrl: best.sourceUrl,
+                title: best.title,
+                artist: best.artist,
+                duration: best.duration,
+                cover: best.cover
+              }
+            }
+          } catch (err) {
+            lastErr = err as Error
+          }
+        }
+        return null
+      }
+
+      const tryYouTube = async (): Promise<ResolvedStream | null> => {
+        let ytCands = await findYouTubeMusicMatches(req.title ?? '', req.artist ?? '', req.duration, 5).catch(() => [])
+        if (!ytCands.length) {
+          ytCands = await ytdlp.findYouTubeMatches(req.title ?? '', req.artist ?? '', req.duration, 5).catch(() => [])
+        }
+        for (const best of ytCands.slice(0, 2)) {
+          try {
+            const [stream, spCover] = await Promise.all([ytdlp.resolveYouTubeStream(best.sourceUrl), coverPromise])
+            return {
+              ...stream,
+              cover: spCover ?? stream.cover,
+              matchedTrack: {
+                source: 'youtube' as const,
+                sourceUrl: best.sourceUrl,
+                title: best.title,
+                artist: best.artist,
+                duration: best.duration,
+                cover: best.cover
+              }
+            }
+          } catch (err) {
+            lastErr = err as Error
+          }
+        }
+        return null
+      }
+
+      if (pref === 'youtube') {
+        const ytHit = await tryYouTube()
+        if (ytHit) return ytHit
+      }
+
+      // Fast SoundCloud match (~180ms)
+      let scCands = await soundcloud.findMatches(req.title ?? '', req.artist ?? '', req.duration, 6).catch(() => [])
+      if (!scCands.length) {
+        scCands = await ytdlp.findSoundCloudMatches(req.title ?? '', req.artist ?? '', req.duration, 6).catch(() => [])
+      }
+
+      // In 'auto' mode: if SoundCloud has a clean studio original, start IMMEDIATELY (~300ms total)!
+      // Only fall back to slower yt-dlp YouTube resolution when SoundCloud doesn't have an exact match.
+      const topSc = scCands[0]
+      const scExact =
+        topSc &&
+        topSc.score >= 85 &&
+        (!req.duration || req.duration <= 0 || Math.abs(topSc.duration - req.duration) <= 6)
+
+      if (pref === 'soundcloud' || scExact || !ytActive) {
+        const scHit = await trySoundCloud(scCands)
+        if (scHit) return scHit
+      }
+
+      if (pref === 'auto' && ytActive) {
+        const ytHit = await tryYouTube()
+        if (ytHit) return ytHit
+      }
+
+      const finalSc = await trySoundCloud(scCands)
+      if (finalSc) return finalSc
+
+      throw lastErr ?? new Error('No matching audio found for this track')
+    }
+    throw new Error(`Unsupported stream source: ${String(req.source)}`)
+  })
+
+  ipcMain.handle('window:set-titlebar', (_e, o: TitleBarOverlayOptions) => {
+    try {
+      mainWindow?.setTitleBarOverlay({ color: o.color, symbolColor: o.symbolColor, height: TITLEBAR_HEIGHT })
+    } catch {
+      /* not supported on this platform */
+    }
+  })
+  ipcMain.handle('shell:show-item', (_e, p: string) => {
+    if (library.isAllowed(p)) shell.showItemInFolder(p)
+  })
+  ipcMain.handle('shell:open-external', (_e, url: string) => {
+    if (/^https?:\/\//i.test(url)) return shell.openExternal(url)
+    return undefined
+  })
+}
+
+function runSmokeTest(win: BrowserWindow): void {
+  const errors: string[] = []
+  win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+    if (level >= 3) errors.push(`${message} (${sourceId}:${line})`)
+  })
+  win.webContents.on('render-process-gone', (_e, d) => errors.push(`renderer gone: ${d.reason}`))
+  win.webContents.once('did-finish-load', async () => {
+    const folder = process.env.SOUNDHUB_TEST_FOLDER
+    if (folder) await library.addFolders([folder], () => undefined)
+    await win.webContents.executeJavaScript('window.__soundhubReload && window.__soundhubReload()', true).catch(() => undefined)
+    await new Promise((r) => setTimeout(r, 2000))
+
+    if (process.env.SOUNDHUB_SMOKE_FAST_YT === '1') {
+      try {
+        const t0 = Date.now()
+        const ytList = await searchYouTubeMusic('Miyagi Kosandra remix', 15)
+        const ms = Date.now() - t0
+        console.log(
+          `[smoke] native ytmusic search: ${ytList.length} tracks in ${ms}ms | top="${ytList[0]?.title}" by "${ytList[0]?.artist}" (${ytList[0]?.duration}s)`
+        )
+        if (ytList.length === 0) errors.push('native ytmusic search returned 0 tracks')
+        if (ms > 5000) errors.push(`native ytmusic search too slow: ${ms}ms`)
+        const hasVariant = ytList.some((t) => /remix|speed|slowed|cover/i.test(t.title))
+        console.log(`[smoke] native ytmusic variants included: ${hasVariant}`)
+        if (!hasVariant) errors.push('native ytmusic search missing remix/variant results')
+
+        const t1 = Date.now()
+        const ytRadio = await getYouTubeMusicRadio('fVuaUwL9CVk', 15)
+        console.log(
+          `[smoke] native ytmusic radio: ${ytRadio.length} tracks in ${Date.now() - t1}ms | sample="${ytRadio[0]?.artist} - ${ytRadio[0]?.title}"`
+        )
+        if (ytRadio.length < 10) errors.push(`native ytmusic radio too short: ${ytRadio.length}`)
+        if (!ytRadio.every((t) => t.source === 'youtube')) errors.push('native ytmusic radio contains non-youtube tracks')
+      } catch (e) {
+        errors.push(`fast yt smoke failed: ${(e as Error).message}`)
+      }
+    }
+
+    if (process.env.SOUNDHUB_SMOKE_RADIO === '1') {
+      try {
+        const ytRadio = await getYouTubeMusicRadio('fVuaUwL9CVk', 12)
+        console.log(`[smoke] yt radio=${ytRadio.length} sample="${ytRadio[0]?.artist} - ${ytRadio[0]?.title}"`)
+        if (ytRadio.length < 5) errors.push(`yt radio too short: ${ytRadio.length}`)
+
+        const scList = await soundcloud.searchTracks('code 80 idol', 3)
+        const scSeed = scList[0]?.id
+        if (!scSeed) {
+          errors.push('no sc seed for radio test')
+        } else {
+          const rel = await soundcloud.getRelatedTracks(scSeed, 12)
+          console.log(`[smoke] sc related=${rel.length} sample="${rel[0]?.artist} - ${rel[0]?.title}"`)
+          if (rel.length < 5) errors.push(`sc related too short: ${rel.length}`)
+        }
+      } catch (e) {
+        errors.push(`radio smoke failed: ${(e as Error).message}`)
+      }
+    }
+
+    if (process.env.SOUNDHUB_SMOKE_IMPORT === '1') {
+      try {
+        const realYtCookies = path.join(process.env.APPDATA || '', 'soundhub', 'yt-cookies.txt')
+        if (fs.existsSync(realYtCookies)) {
+          const ytPls = await listYouTubeMusicPlaylists(realYtCookies)
+          const ytLiked = await importYouTubeMusicLiked(realYtCookies, 20)
+          console.log(`[smoke] yt import: playlists=${ytPls.length} liked=${ytLiked.length}`)
+          if (ytPls.length === 0) errors.push('yt playlists empty')
+          if (ytLiked.length === 0) errors.push('yt liked empty')
+        } else {
+          console.log('[smoke] yt import skipped (no yt-cookies.txt)')
+        }
+
+        const scUser = await soundcloud.resolveUser('soundcloud')
+        const scPls = await soundcloud.listUserPlaylists(scUser.id)
+        const scLiked = await soundcloud.getUserLikedTracks(scUser.id, undefined, 10)
+        console.log(`[smoke] sc import: user=${scUser.username} playlists=${scPls.length} liked=${scLiked.length}`)
+        if (scPls.length === 0) errors.push('sc playlists empty')
+        if (scLiked.length === 0) errors.push('sc liked empty')
+        if (scPls[0]) {
+          const pl = await soundcloud.importPlaylist(scPls[0].id)
+          console.log(`[smoke] sc playlist hydrated: tracks=${pl.tracks.length}`)
+          if (pl.tracks.length <= 5) errors.push(`sc playlist too small: ${pl.tracks.length}`)
+        }
+      } catch (e) {
+        errors.push(`import smoke failed: ${(e as Error).message}`)
+      }
+    }
+
+    if (process.env.SOUNDHUB_SMOKE_PLAY_QUERY) {
+      const q = JSON.stringify(process.env.SOUNDHUB_SMOKE_PLAY_QUERY)
+      const res = (await win.webContents
+        .executeJavaScript(`window.__soundhubSmokePlayQuery ? window.__soundhubSmokePlayQuery(${q}) : { ok: false, error: 'no-hook' }`, true)
+        .catch((e: Error) => ({ ok: false, error: e.message }))) as Record<string, unknown>
+      console.log('[smoke] live play:', JSON.stringify(res))
+      if (!res.ok) errors.push(`live play failed: ${String(res.error ?? JSON.stringify(res))}`)
+    }
+
+    if (process.env.SOUNDHUB_SMOKE_PLAY_YT_QUERY) {
+      const q = JSON.stringify(process.env.SOUNDHUB_SMOKE_PLAY_YT_QUERY)
+      const res = (await win.webContents
+        .executeJavaScript(`window.__soundhubSmokePlayYouTube ? window.__soundhubSmokePlayYouTube(${q}) : { ok: false, error: 'no-yt-hook' }`, true)
+        .catch((e: Error) => ({ ok: false, error: e.message }))) as Record<string, unknown>
+      console.log('[smoke] live yt play:', JSON.stringify(res))
+      if (!res.ok) errors.push(`live yt play failed: ${String(res.error ?? JSON.stringify(res))}`)
+    }
+
+    const shot = process.env.SOUNDHUB_SCREENSHOT
+    if (shot) {
+      const img = await win.webContents.capturePage()
+      fs.writeFileSync(shot, img.toPNG())
+    }
+    console.log(`[smoke] tracks=${library.snapshot().tracks.length} errors=${errors.length}`)
+    errors.forEach((e) => console.log('[smoke] renderer error:', e))
+    app.exit(errors.length ? 1 : 0)
+  })
+}
+
+if (!app.requestSingleInstanceLock() && !SMOKE) {
+  app.quit()
+} else {
+  app.on('second-instance', showMainWindow)
+  app.on('before-quit', () => {
+    isQuitting = true
+  })
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll()
+  })
+
+  app.whenReady().then(() => {
+    app.setAppUserModelId('com.soundhub.app')
+    const loadedSettings = readJson<Partial<AppBehaviorSettings>>(dataPath('app-settings.json'), {})
+    appSettings = {
+      closeToTray: typeof loadedSettings.closeToTray === 'boolean' ? loadedSettings.closeToTray : true,
+      globalHotkeys: typeof loadedSettings.globalHotkeys === 'boolean' ? loadedSettings.globalHotkeys : true,
+      autoCheckUpdates: typeof loadedSettings.autoCheckUpdates === 'boolean' ? loadedSettings.autoCheckUpdates : true,
+      updateUrl:
+        typeof loadedSettings.updateUrl === 'string' && loadedSettings.updateUrl.trim()
+          ? loadedSettings.updateUrl.trim()
+          : DEFAULT_UPDATE_URL
+    }
+    library = new Library()
+    ytdlp = new YtDlpService()
+    soundcloud = new SoundCloudService()
+    spotify = new SpotifyService()
+    catalog = new CatalogService()
+    lyrics = new LyricsService()
+    soundcloud.ensureClientId().catch(() => undefined)
+    handleMediaProtocol((p) => library.isAllowed(p) || ytdlp.isCacheFile(p))
+    registerIpc()
+    createWindow()
+    setupTray()
+    syncGlobalHotkeys()
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      else showMainWindow()
+    })
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin' && !appSettings.closeToTray) app.quit()
+  })
+}

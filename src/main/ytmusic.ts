@@ -1,0 +1,667 @@
+import crypto from 'crypto'
+import fs from 'fs'
+import type { MatchCandidate, RemotePlaylistImport, RemotePlaylistSummary, Track } from '../shared/types'
+import { toImageProxyUrl } from './protocol'
+
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+const CACHE_TTL = 5 * 60 * 1000
+
+interface YtRun {
+  text?: string
+}
+
+interface YtThumb {
+  url?: string
+  width?: number
+  height?: number
+}
+
+interface MusicListItem {
+  playlistItemData?: { videoId?: string }
+  overlay?: {
+    musicItemThumbnailOverlayRenderer?: {
+      content?: {
+        musicPlayButtonRenderer?: {
+          playNavigationEndpoint?: { watchEndpoint?: { videoId?: string } }
+        }
+      }
+    }
+  }
+  flexColumns?: { musicResponsiveListItemFlexColumnRenderer?: { text?: { runs?: YtRun[] } } }[]
+  fixedColumns?: { musicResponsiveListItemFixedColumnRenderer?: { text?: { runs?: YtRun[] } } }[]
+  thumbnail?: { musicThumbnailRenderer?: { thumbnail?: { thumbnails?: YtThumb[] } } }
+}
+
+interface MusicCardShelf {
+  onTap?: { watchEndpoint?: { videoId?: string } }
+  title?: { runs?: YtRun[] }
+  subtitle?: { runs?: YtRun[] }
+  thumbnail?: { musicThumbnailRenderer?: { thumbnail?: { thumbnails?: YtThumb[] } } }
+  contents?: { musicResponsiveListItemRenderer?: MusicListItem }[]
+}
+
+interface MusicSearchSection {
+  musicCardShelfRenderer?: MusicCardShelf
+  musicShelfRenderer?: { contents?: { musicResponsiveListItemRenderer?: MusicListItem }[] }
+  itemSectionRenderer?: { contents?: { musicResponsiveListItemRenderer?: MusicListItem }[] }
+}
+
+interface PlaylistPanelVideo {
+  videoId?: string
+  title?: { runs?: YtRun[] }
+  longBylineText?: { runs?: YtRun[] }
+  shortBylineText?: { runs?: YtRun[] }
+  lengthText?: { runs?: YtRun[] }
+  thumbnail?: { thumbnails?: YtThumb[] }
+}
+
+function parseDuration(text: string): number {
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(text.trim())
+  if (!m) return 0
+  return (m[1] ? Number(m[1]) * 3600 : 0) + Number(m[2]) * 60 + Number(m[3])
+}
+
+function upgradeThumb(thumbs?: YtThumb[], videoId?: string): string | undefined {
+  const valid = (thumbs ?? []).filter(
+    (t): t is YtThumb & { url: string } => typeof t.url === 'string' && t.url.startsWith('https://')
+  )
+  let url = valid.length ? valid[valid.length - 1].url : undefined
+  if (url && (url.includes('googleusercontent.com') || url.includes('ggpht.com'))) {
+    url = url.replace(/=w\d+-h\d+[^&]*/, '=w544-h544-l90-rj')
+  }
+  if (!url && videoId) {
+    url = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+  }
+  return url ? toImageProxyUrl(url) : undefined
+}
+
+function isNoiseMeta(part: string): boolean {
+  return /^(Song|Video|Podcast|Episode|Album|Single|EP)$/i.test(part) || /\b(?:views|plays)$/i.test(part)
+}
+
+function parseMetaRuns(runs: YtRun[], extraDurationRuns: YtRun[] = []): { artist: string; album?: string; duration: number } {
+  let duration = 0
+  const metaParts: string[] = []
+  const cleaned = runs.map((r) => (r.text ?? '').trim()).filter((t) => t && t !== '•' && t !== '·')
+
+  for (const part of cleaned) {
+    const d = parseDuration(part)
+    if (d > 0) {
+      duration = d
+      continue
+    }
+    if (!isNoiseMeta(part)) metaParts.push(part)
+  }
+
+  if (duration === 0 && extraDurationRuns.length > 0) {
+    for (const r of extraDurationRuns) {
+      const d = parseDuration(r.text ?? '')
+      if (d > 0) {
+        duration = d
+        break
+      }
+    }
+  }
+
+  return {
+    artist: metaParts[0] || 'YouTube Music',
+    album: metaParts[1],
+    duration
+  }
+}
+
+function normalize(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u00a0]/g, ' ')
+    .replace(/[^a-z0-9а-яё\s]+/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function tokenize(s: string): string[] {
+  return normalize(s).split(' ').filter(Boolean)
+}
+
+function cleanTitle(title: string): string {
+  return (
+    title
+      .replace(/\s*\((?:feat\.?|ft\.?|with|official|audio|video|lyric|lyrics|remaster(?:ed)?|radio edit)[^)]*\)/gi, '')
+      .replace(/\s*\[(?:feat\.?|ft\.?|official|audio|video|lyric|lyrics|remaster(?:ed)?)[^\]]*\]/gi, '')
+      .replace(/\s*-\s*(?:\d{4}\s*)?remaster(?:ed)?.*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim() || title
+  )
+}
+
+function scoreTrack(
+  targetTitle: string,
+  targetArtist: string,
+  targetDuration: number | undefined,
+  cand: Track
+): number {
+  const cleanedTarget = cleanTitle(targetTitle)
+  const normTargetTitle = normalize(cleanedTarget)
+  const normCandTitle = normalize(cand.title)
+  const normCandArtist = normalize(cand.artist)
+  const candTokens = new Set(tokenize(`${cand.artist} ${cand.title}`))
+  const titleTokens = tokenize(cleanedTarget)
+
+  let score = 0
+  if (titleTokens.length > 0) {
+    const matched = titleTokens.filter((t) => candTokens.has(t)).length
+    score += Math.round((matched / titleTokens.length) * 38)
+    if (normCandTitle === normTargetTitle || normCandTitle.includes(normTargetTitle)) score += 7
+  }
+  const primaryArtist = normalize(targetArtist.split(/[,&]/)[0] || targetArtist)
+  if (primaryArtist && (normCandArtist.includes(primaryArtist) || normCandTitle.includes(primaryArtist))) {
+    score += 25
+  }
+  if (targetDuration && targetDuration > 0 && cand.duration > 0) {
+    const diff = Math.abs(cand.duration - targetDuration)
+    if (diff <= 4) score += 30
+    else if (diff <= 10) score += 22
+    else if (diff <= 20) score += 10
+    else if (diff > 45) score -= 25
+  }
+  return Math.max(0, Math.min(100, score))
+}
+
+async function fetchMusicSearch(query: string, params?: string): Promise<Track[]> {
+  const body: Record<string, unknown> = {
+    context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'en', gl: 'US' } },
+    query
+  }
+  if (params) body.params = params
+
+  const res = await fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+    body: JSON.stringify(body)
+  })
+  if (!res.ok) throw new Error(`YouTube Music search HTTP ${res.status}`)
+
+  const data = (await res.json()) as {
+    contents?: {
+      tabbedSearchResultsRenderer?: {
+        tabs?: {
+          tabRenderer?: {
+            content?: {
+              sectionListRenderer?: {
+                contents?: MusicSearchSection[]
+              }
+            }
+          }
+        }[]
+      }
+    }
+  }
+
+  const sections =
+    data.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents ?? []
+  const now = Date.now()
+  const out: Track[] = []
+  const seen = new Set<string>()
+
+  const pushTrack = (
+    videoId: string | undefined,
+    title: string,
+    metaRuns: YtRun[],
+    thumbs?: YtThumb[],
+    durationRuns?: YtRun[]
+  ): void => {
+    if (!videoId || !title || seen.has(videoId)) return
+    seen.add(videoId)
+    const { artist, album, duration } = parseMetaRuns(metaRuns, durationRuns)
+    out.push({
+      id: `yt:${videoId}`,
+      source: 'youtube',
+      title,
+      artist,
+      album,
+      duration,
+      cover: upgradeThumb(thumbs, videoId),
+      sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      addedAt: now
+    })
+  }
+
+  const visitListItem = (m?: MusicListItem): void => {
+    if (!m) return
+    const videoId =
+      m.playlistItemData?.videoId ||
+      m.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint
+        ?.watchEndpoint?.videoId
+    const title = (m.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [])
+      .map((r) => r.text ?? '')
+      .join('')
+      .trim()
+    const metaRuns = m.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? []
+    const durationRuns = m.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs ?? []
+    const thumbs = m.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails
+    pushTrack(videoId, title, metaRuns, thumbs, durationRuns)
+  }
+
+  for (const s of sections) {
+    if (s.musicCardShelfRenderer) {
+      const card = s.musicCardShelfRenderer
+      const cardVid = card.onTap?.watchEndpoint?.videoId
+      const cardTitle = (card.title?.runs ?? [])
+        .map((r) => r.text ?? '')
+        .join('')
+        .trim()
+      pushTrack(cardVid, cardTitle, card.subtitle?.runs ?? [], card.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails)
+      for (const row of card.contents ?? []) visitListItem(row.musicResponsiveListItemRenderer)
+    }
+    for (const row of s.musicShelfRenderer?.contents ?? []) visitListItem(row.musicResponsiveListItemRenderer)
+    for (const row of s.itemSectionRenderer?.contents ?? []) visitListItem(row.musicResponsiveListItemRenderer)
+  }
+
+  return out
+}
+
+const searchCache = new Map<string, { at: number; tracks: Track[] }>()
+
+export async function searchYouTubeMusic(query: string, limit = 20): Promise<Track[]> {
+  const q = query.trim()
+  if (!q) return []
+  const capped = Math.min(Math.max(limit, 1), 30)
+  const key = `${capped}:${q.toLowerCase()}`
+  const hit = searchCache.get(key)
+  if (hit && Date.now() - hit.at < CACHE_TTL) return hit.tracks
+
+  const [unfilteredRes, songsRes] = await Promise.allSettled([
+    fetchMusicSearch(q),
+    fetchMusicSearch(q, 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D') // Songs filter
+  ])
+
+  const unfiltered = unfilteredRes.status === 'fulfilled' ? unfilteredRes.value : []
+  const songs = songsRes.status === 'fulfilled' ? songsRes.value : []
+
+  if (!unfiltered.length && !songs.length) {
+    if (unfilteredRes.status === 'rejected') throw unfilteredRes.reason
+    if (songsRes.status === 'rejected') throw songsRes.reason
+    return []
+  }
+
+  const byId = new Map<string, Track>()
+  const out: Track[] = []
+
+  const add = (tr: Track): void => {
+    const existing = byId.get(tr.id)
+    if (existing) {
+      if (existing.duration === 0 && tr.duration > 0) existing.duration = tr.duration
+      if (!existing.album && tr.album) existing.album = tr.album
+      return
+    }
+    const copy = { ...tr }
+    byId.set(copy.id, copy)
+    out.push(copy)
+  }
+
+  // Keep top unfiltered hit first (captures remixes/speed-up/covers immediately),
+  // then interleave songs (reliable durations) and remaining unfiltered results.
+  if (unfiltered[0]) add(unfiltered[0])
+  const restUnfiltered = unfiltered.slice(1)
+  const maxLen = Math.max(songs.length, restUnfiltered.length)
+  for (let i = 0; i < maxLen; i++) {
+    if (songs[i]) add(songs[i])
+    if (restUnfiltered[i]) add(restUnfiltered[i])
+  }
+
+  const result = out.slice(0, capped)
+  searchCache.set(key, { at: Date.now(), tracks: result })
+  return result
+}
+
+export async function getYouTubeMusicRadio(videoId: string, limit = 20): Promise<Track[]> {
+  const id = videoId.trim()
+  if (!id) return []
+  const capped = Math.min(Math.max(limit, 1), 30)
+
+  const res = await fetch('https://music.youtube.com/youtubei/v1/next?prettyPrint=false', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+    body: JSON.stringify({
+      context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'en', gl: 'US' } },
+      videoId: id,
+      playlistId: `RDAMVM${id}`,
+      isAudioOnly: true
+    })
+  })
+  if (!res.ok) throw new Error(`YouTube Music radio HTTP ${res.status}`)
+
+  const data = (await res.json()) as {
+    contents?: {
+      singleColumnMusicWatchNextResultsRenderer?: {
+        tabbedRenderer?: {
+          watchNextTabbedResultsRenderer?: {
+            tabs?: {
+              tabRenderer?: {
+                content?: {
+                  musicQueueRenderer?: {
+                    content?: {
+                      playlistPanelRenderer?: {
+                        contents?: { playlistPanelVideoRenderer?: PlaylistPanelVideo }[]
+                      }
+                    }
+                  }
+                }
+              }
+            }[]
+          }
+        }
+      }
+    }
+  }
+
+  const items =
+    data.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.[0]
+      ?.tabRenderer?.content?.musicQueueRenderer?.content?.playlistPanelRenderer?.contents ?? []
+
+  const now = Date.now()
+  const seen = new Set<string>([id])
+  const out: Track[] = []
+
+  for (const row of items) {
+    const m = row.playlistPanelVideoRenderer
+    if (!m?.videoId || seen.has(m.videoId)) continue
+    seen.add(m.videoId)
+    const title = (m.title?.runs ?? [])
+      .map((r) => r.text ?? '')
+      .join('')
+      .trim()
+    if (!title) continue
+    const artistRuns = m.longBylineText?.runs ?? m.shortBylineText?.runs ?? []
+    const artist =
+      artistRuns
+        .map((r) => (r.text ?? '').trim())
+        .find((t) => t && t !== '•' && t !== '·' && !isNoiseMeta(t)) || 'YouTube Music'
+    const durText = (m.lengthText?.runs ?? []).map((r) => r.text ?? '').join('')
+    out.push({
+      id: `yt:${m.videoId}`,
+      source: 'youtube',
+      title,
+      artist,
+      duration: parseDuration(durText),
+      cover: upgradeThumb(m.thumbnail?.thumbnails, m.videoId),
+      sourceUrl: `https://www.youtube.com/watch?v=${m.videoId}`,
+      addedAt: now
+    })
+    if (out.length >= capped) break
+  }
+
+  return out
+}
+
+export async function findYouTubeMusicMatches(
+  title: string,
+  artist: string,
+  targetDuration?: number,
+  limit = 6
+): Promise<MatchCandidate[]> {
+  const primaryArtist = artist.split(/[,&]/)[0]?.trim() || artist.trim()
+  const q = `${primaryArtist} ${cleanTitle(title)}`.trim()
+  const tracks = await searchYouTubeMusic(q, 10)
+  const scored: MatchCandidate[] = tracks
+    .filter((t) => t.sourceUrl)
+    .map((t) => ({
+      id: t.id,
+      source: 'youtube',
+      title: t.title,
+      artist: t.artist,
+      duration: t.duration,
+      cover: t.cover,
+      sourceUrl: t.sourceUrl as string,
+      score: scoreTrack(title, artist, targetDuration, t)
+    }))
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      Math.abs((a.duration || 0) - (targetDuration || 0)) - Math.abs((b.duration || 0) - (targetDuration || 0))
+  )
+  return scored.slice(0, limit)
+}
+
+function buildYtAuthHeaders(cookiesFilePath?: string): Record<string, string> | null {
+  if (!cookiesFilePath || !fs.existsSync(cookiesFilePath)) return null
+  try {
+    const lines = fs
+      .readFileSync(cookiesFilePath, 'utf8')
+      .split(/\r?\n/)
+      .filter((l) => l && !l.startsWith('#'))
+    const map = new Map<string, string>()
+    for (const l of lines) {
+      const p = l.split('\t')
+      if (p.length >= 7 && /youtube\.com$/i.test(p[0])) map.set(p[5], p[6])
+    }
+    const sapisid = map.get('SAPISID') || map.get('__Secure-3PAPISID') || map.get('__Secure-1PAPISID')
+    if (!sapisid) return null
+    const origin = 'https://music.youtube.com'
+    const ts = Math.floor(Date.now() / 1000)
+    const hash = crypto.createHash('sha1').update(`${ts} ${sapisid} ${origin}`).digest('hex')
+    const cookieHeader = [...map.entries()].map(([k, v]) => `${k}=${v}`).join('; ')
+    return {
+      Origin: origin,
+      Referer: `${origin}/`,
+      Authorization: `SAPISIDHASH ${ts}_${hash}`,
+      'X-Origin': origin,
+      Cookie: cookieHeader
+    }
+  } catch {
+    return null
+  }
+}
+
+async function ytBrowse(payload: Record<string, unknown>, authHeaders?: Record<string, string> | null): Promise<any> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'User-Agent': UA,
+    ...(authHeaders ?? {})
+  }
+  const res = await fetch('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'en', gl: 'US' } },
+      ...payload
+    })
+  })
+  if (!res.ok) throw new Error(`YouTube Music browse HTTP ${res.status}`)
+  return res.json()
+}
+
+function normalizeYtPlaylistBrowseId(idOrUrl: string): { browseId: string; listId: string } {
+  const raw = idOrUrl.trim()
+  let listId = raw
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const u = new URL(raw)
+      const q = u.searchParams.get('list')
+      if (q) listId = q
+    } catch {
+      /* keep raw */
+    }
+  }
+  if (listId === 'LM' || listId === 'VLLM') {
+    return { browseId: 'VLLM', listId: 'LM' }
+  }
+  if (listId.startsWith('VL')) {
+    return { browseId: listId, listId: listId.slice(2) }
+  }
+  return { browseId: `VL${listId}`, listId }
+}
+
+function parseYtPlaylistRow(m: MusicListItem | undefined, now: number): Track | null {
+  if (!m) return null
+  const videoId =
+    m.playlistItemData?.videoId ||
+    m.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint
+      ?.watchEndpoint?.videoId
+  if (!videoId) return null
+
+  const title = (m.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [])
+    .map((r) => r.text ?? '')
+    .join('')
+    .trim()
+  if (!title) return null
+
+  const col1Runs = m.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? []
+  const col2Runs = m.flexColumns?.[2]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? []
+  const durationRuns = m.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs ?? []
+
+  const parsed = parseMetaRuns(col1Runs, durationRuns)
+  const col2Text = col2Runs
+    .map((r) => (r.text ?? '').trim())
+    .filter((t) => t && t !== '•' && t !== '·' && !isNoiseMeta(t))
+    .join(' ')
+    .trim()
+
+  const thumbs = m.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails
+  return {
+    id: `yt:${videoId}`,
+    source: 'youtube',
+    title,
+    artist: parsed.artist,
+    album: col2Text || parsed.album,
+    duration: parsed.duration,
+    cover: upgradeThumb(thumbs, videoId),
+    sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
+    addedAt: now
+  }
+}
+
+export async function listYouTubeMusicPlaylists(cookiesFilePath?: string): Promise<RemotePlaylistSummary[]> {
+  const auth = buildYtAuthHeaders(cookiesFilePath)
+  if (!auth) throw new Error('Sign in to YouTube Music first')
+
+  const data = await ytBrowse({ browseId: 'FEmusic_liked_playlists' }, auth)
+  const sections =
+    data?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer
+      ?.contents ?? []
+
+  const out: RemotePlaylistSummary[] = []
+  const seen = new Set<string>()
+
+  for (const s of sections) {
+    const gridItems = s?.gridRenderer?.items ?? []
+    for (const item of gridItems) {
+      const m = item?.musicTwoRowItemRenderer
+      const browseId: string | undefined = m?.navigationEndpoint?.browseEndpoint?.browseId
+      if (!browseId || seen.has(browseId)) continue
+      seen.add(browseId)
+      const name = (m?.title?.runs ?? [])
+        .map((r: YtRun) => r.text ?? '')
+        .join('')
+        .trim()
+      if (!name) continue
+      const subtitle = (m?.subtitle?.runs ?? [])
+        .map((r: YtRun) => r.text ?? '')
+        .join('')
+        .trim()
+      const countMatch = /(\d[\d,\s]*)\s*(?:track|song|video)/i.exec(subtitle)
+      const trackCount = countMatch ? Number(countMatch[1].replace(/[,\s]/g, '')) || undefined : undefined
+      const thumbs = m?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails
+      const listId = browseId === 'VLLM' ? 'LM' : browseId.replace(/^VL/, '')
+      out.push({
+        id: browseId,
+        source: 'youtube',
+        name,
+        subtitle: subtitle || undefined,
+        trackCount,
+        cover: upgradeThumb(thumbs),
+        sourceUrl: `https://music.youtube.com/playlist?list=${listId}`,
+        isLiked: browseId === 'VLLM'
+      })
+    }
+  }
+
+  return out
+}
+
+export async function importYouTubeMusicPlaylist(
+  idOrUrl: string,
+  cookiesFilePath?: string,
+  maxTracks = 300
+): Promise<RemotePlaylistImport> {
+  const auth = buildYtAuthHeaders(cookiesFilePath)
+  const { browseId, listId } = normalizeYtPlaylistBrowseId(idOrUrl)
+  const data = await ytBrowse({ browseId }, auth)
+
+  const twoCol = data?.contents?.twoColumnBrowseResultsRenderer
+  const singleCol = data?.contents?.singleColumnBrowseResultsRenderer
+
+  const headerObj =
+    twoCol?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents?.[0]?.musicResponsiveHeaderRenderer ??
+    data?.header?.musicDetailHeaderRenderer ??
+    data?.header?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicDetailHeaderRenderer
+
+  const name =
+    (headerObj?.title?.runs ?? [])
+      .map((r: YtRun) => r.text ?? '')
+      .join('')
+      .trim() || (browseId === 'VLLM' ? 'YouTube Music Liked' : 'YouTube Music Playlist')
+
+  const headerThumbs =
+    headerObj?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ??
+    headerObj?.thumbnail?.croppedSquareThumbnailRenderer?.thumbnail?.thumbnails
+  const cover = upgradeThumb(headerThumbs)
+
+  const secContents = twoCol
+    ? (twoCol?.secondaryContents?.sectionListRenderer?.contents ?? [])
+    : (singleCol?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents ?? [])
+  const shelf =
+    secContents.find((c: any) => c?.musicPlaylistShelfRenderer || c?.musicShelfRenderer) ?? secContents[0]
+  const shelfObj = shelf?.musicPlaylistShelfRenderer ?? shelf?.musicShelfRenderer
+  const initialRows: any[] = shelfObj?.contents ?? []
+
+  const now = Date.now()
+  const tracks: Track[] = []
+  const seen = new Set<string>()
+
+  const pushRows = (rows: any[]): string | null => {
+    let nextToken: string | null = null
+    for (const row of rows) {
+      if (row?.continuationItemRenderer) {
+        const tok = row.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token
+        if (typeof tok === 'string' && tok) nextToken = tok
+        continue
+      }
+      const tr = parseYtPlaylistRow(row?.musicResponsiveListItemRenderer, now)
+      if (!tr || seen.has(tr.id)) continue
+      seen.add(tr.id)
+      tracks.push(tr)
+      if (tracks.length >= maxTracks) return null
+    }
+    return nextToken
+  }
+
+  let contToken = pushRows(initialRows)
+  let pages = 0
+  while (contToken && tracks.length < maxTracks && pages < 5) {
+    pages++
+    const nextData = await ytBrowse({ continuation: contToken }, auth)
+    const contItems = nextData?.onResponseReceivedActions?.[0]?.appendContinuationItemsAction?.continuationItems ?? []
+    if (!contItems.length) break
+    contToken = pushRows(contItems)
+  }
+
+  return {
+    id: browseId,
+    source: 'youtube',
+    name,
+    cover: cover ?? tracks[0]?.cover,
+    sourceUrl: `https://music.youtube.com/playlist?list=${listId}`,
+    tracks
+  }
+}
+
+export async function importYouTubeMusicLiked(cookiesFilePath?: string, maxTracks = 300): Promise<Track[]> {
+  const auth = buildYtAuthHeaders(cookiesFilePath)
+  if (!auth) throw new Error('Sign in to YouTube Music first')
+  const res = await importYouTubeMusicPlaylist('VLLM', cookiesFilePath, maxTracks)
+  return res.tracks
+}
