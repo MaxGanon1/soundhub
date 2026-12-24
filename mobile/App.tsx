@@ -49,38 +49,40 @@ function Shell(): JSX.Element {
   ]
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top', 'bottom']}>
-      <StatusBar style={c.isLight ? 'dark' : 'light'} />
-      <View style={styles.content}>
-        {tab === 'home' && <HomeScreen />}
-        {tab === 'search' && <SearchScreen />}
-        {tab === 'library' && <LibraryScreen />}
-        {tab === 'social' && <SocialScreen />}
-        {tab === 'settings' && <SettingsScreen />}
-      </View>
+    <View style={[styles.outer, { backgroundColor: c.bg }]}>
+      <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+        <StatusBar style={c.isLight ? 'dark' : 'light'} />
+        <View style={styles.content}>
+          {tab === 'home' && <HomeScreen />}
+          {tab === 'search' && <SearchScreen />}
+          {tab === 'library' && <LibraryScreen />}
+          {tab === 'social' && <SocialScreen />}
+          {tab === 'settings' && <SettingsScreen />}
+        </View>
 
-      <MiniPlayer />
+        <MiniPlayer />
 
-      <View style={[styles.tabBar, { backgroundColor: c.surface, borderTopColor: c.border }]}>
-        {navItems.map(({ id, label, Icon }) => {
-          const active = tab === id
-          return (
-            <TouchableOpacity key={id} onPress={() => setTab(id)} style={styles.tabItem}>
-              <View>
-                <Icon size={21} color={active ? c.accent : c.muted} />
-                {id === 'social' && badge > 0 && <View style={[styles.dot, { backgroundColor: c.accent }]} />}
-              </View>
-              <Text style={{ fontSize: 10, fontWeight: active ? '800' : '600', color: active ? c.accent : c.muted }}>
-                {label}
-              </Text>
-            </TouchableOpacity>
-          )
-        })}
-      </View>
+        <View style={[styles.tabBar, { backgroundColor: c.surface, borderTopColor: c.border }]}>
+          {navItems.map(({ id, label, Icon }) => {
+            const active = tab === id
+            return (
+              <TouchableOpacity key={id} onPress={() => setTab(id)} style={styles.tabItem}>
+                <View>
+                  <Icon size={21} color={active ? c.accent : c.muted} />
+                  {id === 'social' && badge > 0 && <View style={[styles.dot, { backgroundColor: c.accent }]} />}
+                </View>
+                <Text style={{ fontSize: 10, fontWeight: active ? '800' : '600', color: active ? c.accent : c.muted }}>
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            )
+          })}
+        </View>
+      </SafeAreaView>
 
       <FullPlayerModal />
       <TrackActionSheet />
-    </SafeAreaView>
+    </View>
   )
 }
 
@@ -93,6 +95,7 @@ export default function App(): JSX.Element {
 }
 
 const styles = StyleSheet.create({
+  outer: { flex: 1 },
   root: { flex: 1 },
   content: { flex: 1 },
   tabBar: {

@@ -16,13 +16,13 @@ import {
   SkipForward,
   SlidersHorizontal
 } from 'lucide-react-native'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
+  BackHandler,
   Dimensions,
   Image,
-  Modal,
   PanResponder,
   ScrollView,
   StyleSheet,
@@ -38,7 +38,8 @@ import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
 import type { LyricsResult } from '../types'
 
-const SCREEN_H = Dimensions.get('window').height
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window')
+const ART_SIZE = Math.min(SCREEN_W - 44, Math.floor(SCREEN_H * 0.4))
 
 function fmt(sec: number): string {
   const m = Math.floor((sec || 0) / 60)
@@ -46,7 +47,7 @@ function fmt(sec: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-export function FullPlayerModal(): JSX.Element {
+export function FullPlayerModal(): JSX.Element | null {
   const c = useColors()
   const insets = useSafeAreaInsets()
   const ru = useTheme((s) => s.lang) === 'ru'
@@ -64,41 +65,125 @@ export function FullPlayerModal(): JSX.Element {
   const liked = useLibrary((s) => (track ? s.likedIds.includes(track.id) : false))
   const signedIn = useSocial((s) => Boolean(s.status?.signedIn))
 
+  const [mounted, setMounted] = useState(false)
   const [showLyrics, setShowLyrics] = useState(false)
   const [lyrics, setLyrics] = useState<LyricsResult | null>(null)
   const [lyricsLoading, setLyricsLoading] = useState(false)
-  const [scrubWidth, setScrubWidth] = useState(300)
   const [scrubPos, setScrubPos] = useState<number | null>(null)
 
-  const translateY = useRef(new Animated.Value(0)).current
+  const translateY = useRef(new Animated.Value(SCREEN_H)).current
+  const artX = useRef(new Animated.Value(0)).current
+  const axisRef = useRef<'v' | 'h' | null>(null)
+  const showLyricsRef = useRef(showLyrics)
+  const isScrubbingRef = useRef(false)
+  const insetsTopRef = useRef(insets.top)
+  const durationRef = useRef(duration)
+  const seekBarRef = useRef<View>(null)
+  const seekRectRef = useRef({ x: 22, width: Math.max(1, SCREEN_W - 44) })
+  const mountedRef = useRef(false)
+  const dismissingRef = useRef(false)
 
-  const dismiss = (): void => {
+  mountedRef.current = mounted
+  showLyricsRef.current = showLyrics
+  insetsTopRef.current = insets.top
+  durationRef.current = duration
+
+  const dismiss = useCallback((): void => {
+    if (dismissingRef.current) return
+    dismissingRef.current = true
     Animated.timing(translateY, {
       toValue: SCREEN_H,
-      duration: 210,
+      duration: 220,
       useNativeDriver: true
     }).start(() => {
+      dismissingRef.current = false
       usePlayer.getState().setFullPlayerOpen(false)
-      translateY.setValue(0)
+      setMounted(false)
+      artX.setValue(0)
     })
-  }
+  }, [translateY, artX])
 
   useEffect(() => {
-    if (open) translateY.setValue(0)
-  }, [open, translateY])
+    if (open) {
+      dismissingRef.current = false
+      setMounted(true)
+      translateY.setValue(SCREEN_H)
+      artX.setValue(0)
+      Animated.spring(translateY, {
+        toValue: 0,
+        damping: 26,
+        stiffness: 260,
+        mass: 0.9,
+        useNativeDriver: true
+      }).start()
+    } else if (mountedRef.current && !dismissingRef.current) {
+      Animated.timing(translateY, {
+        toValue: SCREEN_H,
+        duration: 200,
+        useNativeDriver: true
+      }).start(() => {
+        setMounted(false)
+        artX.setValue(0)
+      })
+    }
+  }, [open, translateY, artX])
 
-  const dragDismiss = useMemo(
+  useEffect(() => {
+    if (!open) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      dismiss()
+      return true
+    })
+    return () => sub.remove()
+  }, [open, dismiss])
+
+  const sheetPan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
+        onMoveShouldSetPanResponderCapture: (_, g) => {
+          if (isScrubbingRef.current) return false
+          const isVerticalDown = g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.15
+          const inHeaderZone = g.y0 < insetsTopRef.current + 115
+          if (isVerticalDown && (!showLyricsRef.current || inHeaderZone)) {
+            return true
+          }
+          if (!showLyricsRef.current && Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2) {
+            return true
+          }
+          return false
+        },
+        onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_, g) => {
-          if (g.dy > 0) translateY.setValue(g.dy)
+          if (!axisRef.current) {
+            axisRef.current = Math.abs(g.dy) >= Math.abs(g.dx) ? 'v' : 'h'
+          }
+          if (axisRef.current === 'v') {
+            translateY.setValue(Math.max(0, g.dy))
+          } else if (axisRef.current === 'h') {
+            artX.setValue(g.dx * 0.45)
+          }
         },
         onPanResponderRelease: (_, g) => {
-          if (g.dy > 110 || g.vy > 0.7) {
-            dismiss()
-          } else {
-            Animated.spring(translateY, {
+          const axis = axisRef.current
+          axisRef.current = null
+          if (axis === 'v') {
+            if (g.dy > 95 || g.vy > 0.65) {
+              dismiss()
+            } else {
+              Animated.spring(translateY, {
+                toValue: 0,
+                damping: 24,
+                stiffness: 260,
+                useNativeDriver: true
+              }).start()
+            }
+          } else if (axis === 'h') {
+            if (g.dx < -60 || g.vx < -0.5) {
+              void usePlayer.getState().next()
+            } else if (g.dx > 60 || g.vx > 0.5) {
+              void usePlayer.getState().prev()
+            }
+            Animated.spring(artX, {
               toValue: 0,
               damping: 22,
               stiffness: 240,
@@ -107,32 +192,54 @@ export function FullPlayerModal(): JSX.Element {
           }
         },
         onPanResponderTerminate: () => {
+          axisRef.current = null
           Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start()
+          Animated.spring(artX, { toValue: 0, useNativeDriver: true }).start()
         }
       }),
-    [translateY]
+    [translateY, artX, dismiss]
   )
+
+  const computeScrubRatio = (pageX: number): number => {
+    const { x, width } = seekRectRef.current
+    return Math.min(1, Math.max(0, (pageX - x) / Math.max(1, width)))
+  }
 
   const scrubResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (e) => {
-          const ratio = Math.min(1, Math.max(0, e.nativeEvent.locationX / Math.max(1, scrubWidth)))
-          setScrubPos(ratio * duration)
+          isScrubbingRef.current = true
+          const pageX = e.nativeEvent.pageX
+          seekBarRef.current?.measureInWindow((x, _y, width) => {
+            if (width > 0) seekRectRef.current = { x, width }
+            const ratio = computeScrubRatio(pageX)
+            setScrubPos(ratio * durationRef.current)
+          })
+          const ratio = computeScrubRatio(pageX)
+          setScrubPos(ratio * durationRef.current)
         },
         onPanResponderMove: (e) => {
-          const ratio = Math.min(1, Math.max(0, e.nativeEvent.locationX / Math.max(1, scrubWidth)))
-          setScrubPos(ratio * duration)
+          const ratio = computeScrubRatio(e.nativeEvent.pageX)
+          setScrubPos(ratio * durationRef.current)
         },
         onPanResponderRelease: (e) => {
-          const ratio = Math.min(1, Math.max(0, e.nativeEvent.locationX / Math.max(1, scrubWidth)))
+          isScrubbingRef.current = false
+          const ratio = computeScrubRatio(e.nativeEvent.pageX)
           setScrubPos(null)
-          if (duration > 0) void usePlayer.getState().seek(ratio * duration)
+          if (durationRef.current > 0) {
+            void usePlayer.getState().seek(ratio * durationRef.current)
+          }
+        },
+        onPanResponderTerminate: () => {
+          isScrubbingRef.current = false
+          setScrubPos(null)
         }
       }),
-    [scrubWidth, duration]
+    []
   )
 
   useEffect(() => {
@@ -147,7 +254,20 @@ export function FullPlayerModal(): JSX.Element {
     }
   }, [showLyrics, track?.id])
 
-  if (!track) return <></>
+  if (!mounted || !track) return null
+
+  const backdropOpacity = translateY.interpolate({
+    inputRange: [0, SCREEN_H],
+    outputRange: [0.85, 0],
+    extrapolate: 'clamp'
+  })
+
+  const sheetScale = translateY.interpolate({
+    inputRange: [0, SCREEN_H],
+    outputRange: [1, 0.95],
+    extrapolate: 'clamp'
+  })
+
   const shownPos = scrubPos ?? position
   const activeIdx = lyrics?.synced
     ? lyrics.lines.reduce((acc, ln, i) => (ln.time <= shownPos + 0.15 ? i : acc), -1)
@@ -158,21 +278,58 @@ export function FullPlayerModal(): JSX.Element {
     ? track.matchedSource === 'youtube' ? 'YOUTUBE MUSIC' : 'SOUNDCLOUD'
     : track.source === 'youtube' ? 'YOUTUBE MUSIC' : track.source.toUpperCase()
 
+  const pillBg = c.isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.10)'
+  const activePillBg = c.isLight ? 'rgba(0,0,0,0.10)' : `${c.accent}24`
+
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={dismiss}>
-      <Animated.View style={[styles.animWrap, { transform: [{ translateY }] }]}>
-        <LinearGradient
-          colors={ambientGradient ? [`${c.accent}70`, `${c.bg}ee`, c.bg] : [c.bg, c.bg]}
+    <View style={styles.overlay} pointerEvents="box-none">
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFillObject, { backgroundColor: '#000', opacity: backdropOpacity }]}
+      />
+
+      <Animated.View
+        {...sheetPan.panHandlers}
+        style={[
+          styles.sheet,
+          {
+            backgroundColor: c.bg,
+            transform: [{ translateY }, { scale: sheetScale }]
+          }
+        ]}
+      >
+        {ambientGradient && (
+          <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+            {track.cover ? (
+              <Image
+                source={{ uri: track.cover }}
+                blurRadius={55}
+                style={[StyleSheet.absoluteFillObject, { opacity: c.isLight ? 0.22 : 0.42 }]}
+              />
+            ) : null}
+            <LinearGradient
+              colors={
+                c.isLight
+                  ? [`${c.accent}28`, `${c.bg}e6`, c.bg]
+                  : [`${c.accent}38`, `${c.bg}cc`, c.bg]
+              }
+              locations={[0, 0.48, 0.86]}
+              style={StyleSheet.absoluteFillObject}
+            />
+          </View>
+        )}
+
+        <View
           style={[
-            styles.root,
+            styles.inner,
             {
               paddingTop: Math.max(insets.top + 8, 52),
               paddingBottom: Math.max(insets.bottom + 14, 24)
             }
           ]}
         >
-          {/* Swipe-down grabber + header */}
-          <View {...dragDismiss.panHandlers}>
+          {/* Grabber + header */}
+          <View>
             <View style={styles.grabberWrap}>
               <View style={[styles.grabber, { backgroundColor: `${c.fg}45` }]} />
             </View>
@@ -180,7 +337,9 @@ export function FullPlayerModal(): JSX.Element {
               <TouchableOpacity onPress={dismiss} style={styles.topBtn}>
                 <ChevronDown size={28} color={c.fg} />
               </TouchableOpacity>
-              <Text style={[styles.topLabel, { color: `${c.fg}aa` }]}>{activeLabel}</Text>
+              <View style={[styles.sourcePill, { backgroundColor: pillBg }]}>
+                <Text style={[styles.topLabel, { color: `${c.fg}cc` }]}>{activeLabel}</Text>
+              </View>
               <TouchableOpacity onPress={() => usePlayer.getState().setActionTrack(track)} style={styles.topBtn}>
                 <MoreHorizontal size={22} color={c.fg} />
               </TouchableOpacity>
@@ -217,14 +376,21 @@ export function FullPlayerModal(): JSX.Element {
               )}
             </ScrollView>
           ) : (
-            <View {...dragDismiss.panHandlers} style={styles.artWrap}>
-              {track.cover ? (
-                <Image source={{ uri: track.cover }} style={styles.art} />
-              ) : (
-                <View style={[styles.art, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
-                  <Music2 size={72} color={c.muted} />
-                </View>
-              )}
+            <View style={styles.artWrap}>
+              <Animated.View style={{ transform: [{ translateX: artX }] }}>
+                {track.cover ? (
+                  <Image source={{ uri: track.cover }} style={styles.art} />
+                ) : (
+                  <View
+                    style={[
+                      styles.art,
+                      { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }
+                    ]}
+                  >
+                    <Music2 size={72} color={c.muted} />
+                  </View>
+                )}
+              </Animated.View>
             </View>
           )}
 
@@ -246,14 +412,19 @@ export function FullPlayerModal(): JSX.Element {
 
           {/* Drag-to-scrub Seek Bar */}
           <View
+            ref={seekBarRef}
             {...scrubResponder.panHandlers}
-            onLayout={(e) => setScrubWidth(e.nativeEvent.layout.width)}
+            onLayout={() => {
+              seekBarRef.current?.measureInWindow((x, _y, width) => {
+                if (width > 0) seekRectRef.current = { x, width }
+              })
+            }}
             style={styles.seekTouch}
           >
-            <View style={[styles.seekBg, { backgroundColor: `${c.fg}22` }]}>
+            <View pointerEvents="none" style={[styles.seekBg, { backgroundColor: `${c.fg}24` }]}>
               <View style={[styles.seekFill, { width: `${pct}%`, backgroundColor: c.accent }]} />
             </View>
-            <View style={[styles.seekKnob, { left: `${pct}%`, backgroundColor: c.fg }]} />
+            <View pointerEvents="none" style={[styles.seekKnob, { left: `${pct}%`, backgroundColor: c.fg }]} />
           </View>
           <View style={styles.timeRow}>
             <Text style={[styles.timeText, { color: c.muted }]}>{fmt(shownPos)}</Text>
@@ -277,7 +448,7 @@ export function FullPlayerModal(): JSX.Element {
               ) : playing ? (
                 <Pause size={32} color="#0b0b0b" fill="#0b0b0b" />
               ) : (
-                <Play size={32} color="#0b0b0b" fill="#0b0b0b" />
+                <Play size={32} color="#0b0b0b" fill="#0b0b0b" style={{ marginLeft: 3 }} />
               )}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => void usePlayer.getState().next()} style={styles.ctrlBtn}>
@@ -290,21 +461,30 @@ export function FullPlayerModal(): JSX.Element {
 
           {/* Bottom Actions */}
           <View style={styles.bottomActions}>
-            <TouchableOpacity onPress={() => setShowLyrics((v) => !v)} style={styles.pillBtn}>
-              <Mic2 size={17} color={showLyrics ? c.accent : c.muted} />
-              <Text style={{ color: showLyrics ? c.accent : c.muted, fontSize: 12, fontWeight: '600' }}>
+            <TouchableOpacity
+              onPress={() => setShowLyrics((v) => !v)}
+              style={[styles.pillBtn, { backgroundColor: showLyrics ? activePillBg : pillBg }]}
+            >
+              <Mic2 size={16} color={showLyrics ? c.accent : c.muted} />
+              <Text style={{ color: showLyrics ? c.accent : c.fg, fontSize: 12, fontWeight: '600' }}>
                 {ru ? 'Текст' : 'Lyrics'}
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => usePlayer.getState().toggleRadio()} style={styles.pillBtn}>
-              <Radio size={17} color={autoplayRadio ? c.accent : c.muted} />
-              <Text style={{ color: autoplayRadio ? c.accent : c.muted, fontSize: 12, fontWeight: '600' }}>
+            <TouchableOpacity
+              onPress={() => usePlayer.getState().toggleRadio()}
+              style={[styles.pillBtn, { backgroundColor: autoplayRadio ? activePillBg : pillBg }]}
+            >
+              <Radio size={16} color={autoplayRadio ? c.accent : c.muted} />
+              <Text style={{ color: autoplayRadio ? c.accent : c.fg, fontSize: 12, fontWeight: '600' }}>
                 {ru ? 'Радио' : 'Radio'}
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => usePlayer.getState().setActionTrack(track)} style={styles.pillBtn}>
-              <SlidersHorizontal size={16} color={c.muted} />
-              <Text style={{ color: c.muted, fontSize: 12, fontWeight: '600' }}>YT / SC</Text>
+            <TouchableOpacity
+              onPress={() => usePlayer.getState().setActionTrack(track)}
+              style={[styles.pillBtn, { backgroundColor: pillBg }]}
+            >
+              <SlidersHorizontal size={15} color={c.muted} />
+              <Text style={{ color: c.fg, fontSize: 12, fontWeight: '600' }}>YT / SC</Text>
             </TouchableOpacity>
             {signedIn && (
               <TouchableOpacity
@@ -312,33 +492,45 @@ export function FullPlayerModal(): JSX.Element {
                   useSocial.getState().openShareTrack(track)
                   dismiss()
                 }}
-                style={styles.pillBtn}
+                style={[styles.pillBtn, { backgroundColor: pillBg }]}
               >
-                <Send size={16} color={c.muted} />
-                <Text style={{ color: c.muted, fontSize: 12, fontWeight: '600' }}>
+                <Send size={15} color={c.muted} />
+                <Text style={{ color: c.fg, fontSize: 12, fontWeight: '600' }}>
                   {ru ? 'Другу' : 'Share'}
                 </Text>
               </TouchableOpacity>
             )}
           </View>
-        </LinearGradient>
+        </View>
       </Animated.View>
-    </Modal>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  animWrap: { flex: 1 },
-  root: { flex: 1, paddingHorizontal: 22 },
-  grabberWrap: { alignItems: 'center', paddingBottom: 6 },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 100,
+    elevation: 20
+  },
+  sheet: {
+    flex: 1,
+    overflow: 'hidden'
+  },
+  inner: {
+    flex: 1,
+    paddingHorizontal: 22
+  },
+  grabberWrap: { alignItems: 'center', paddingBottom: 8 },
   grabber: { width: 44, height: 5, borderRadius: 3 },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
   topBtn: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
-  topLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 1.5 },
+  sourcePill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 },
+  topLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 1.4 },
   artWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 14 },
   art: {
-    width: '92%',
-    aspectRatio: 1,
+    width: ART_SIZE,
+    height: ART_SIZE,
     borderRadius: 24,
     shadowColor: '#000',
     shadowOpacity: 0.5,
@@ -353,7 +545,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '800' },
   artist: { fontSize: 15, marginTop: 3 },
   likeBtn: { padding: 6 },
-  seekTouch: { paddingVertical: 14, marginTop: 8, justifyContent: 'center', position: 'relative' },
+  seekTouch: { paddingVertical: 16, marginTop: 8, justifyContent: 'center', position: 'relative' },
   seekBg: { height: 5, borderRadius: 3, overflow: 'hidden' },
   seekFill: { height: 5, borderRadius: 3 },
   seekKnob: {
@@ -362,7 +554,7 @@ const styles = StyleSheet.create({
     height: 14,
     borderRadius: 7,
     marginLeft: -7,
-    top: 9.5,
+    top: 11.5,
     shadowColor: '#000',
     shadowOpacity: 0.4,
     shadowRadius: 4
@@ -379,6 +571,14 @@ const styles = StyleSheet.create({
   ctrlSide: { padding: 8 },
   ctrlBtn: { padding: 8 },
   bigPlay: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
-  bottomActions: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: 4 },
-  pillBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, padding: 8 }
+  bottomActions: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingTop: 4 },
+  pillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 99
+  }
 })

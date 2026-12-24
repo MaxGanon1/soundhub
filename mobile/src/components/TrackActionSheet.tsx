@@ -1,6 +1,7 @@
 import { Heart, ListPlus, ListStart, Music2, Repeat, Send, X } from 'lucide-react-native'
-import React, { useState } from 'react'
-import { Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Animated, Image, Modal, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { findSoundCloudMatches } from '../lib/soundcloud'
 import { findYouTubeMatches } from '../lib/ytmusic'
 import { useLibrary } from '../store/library'
@@ -11,6 +12,7 @@ import type { MatchCandidate } from '../types'
 
 export function TrackActionSheet(): JSX.Element | null {
   const c = useColors()
+  const insets = useSafeAreaInsets()
   const ru = useTheme((s) => s.lang) === 'ru'
   const track = usePlayer((s) => s.actionTrack)
   const close = () => usePlayer.getState().setActionTrack(null)
@@ -19,6 +21,46 @@ export function TrackActionSheet(): JSX.Element | null {
   const signedIn = useSocial((s) => Boolean(s.status?.signedIn))
   const [matches, setMatches] = useState<MatchCandidate[] | null>(null)
   const [loadingMatch, setLoadingMatch] = useState(false)
+
+  const sheetY = useRef(new Animated.Value(0)).current
+
+  useEffect(() => {
+    if (track) sheetY.setValue(0)
+  }, [track, sheetY])
+
+  const dragClose = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.15,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (_, g) => {
+          if (g.dy > 0) sheetY.setValue(g.dy)
+        },
+        onPanResponderRelease: (_, g) => {
+          if (g.dy > 75 || g.vy > 0.6) {
+            Animated.timing(sheetY, {
+              toValue: 420,
+              duration: 180,
+              useNativeDriver: true
+            }).start(() => {
+              sheetY.setValue(0)
+              usePlayer.getState().setActionTrack(null)
+            })
+          } else {
+            Animated.spring(sheetY, {
+              toValue: 0,
+              damping: 22,
+              stiffness: 260,
+              useNativeDriver: true
+            }).start()
+          }
+        },
+        onPanResponderTerminate: () => {
+          Animated.spring(sheetY, { toValue: 0, useNativeDriver: true }).start()
+        }
+      }),
+    [sheetY]
+  )
 
   if (!track) return null
 
@@ -35,126 +77,142 @@ export function TrackActionSheet(): JSX.Element | null {
     }
   }
 
+  const sheetBg = c.isLight ? '#ffffff' : '#16161f'
+
   return (
     <Modal visible transparent animationType="slide" onRequestClose={close}>
       <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={close}>
-        <TouchableOpacity
-          activeOpacity={1}
-          style={[styles.sheet, { backgroundColor: c.surface, borderColor: c.border }]}
-        >
-          <View style={styles.header}>
-            {track.cover ? (
-              <Image source={{ uri: track.cover }} style={styles.cover} />
-            ) : (
-              <View style={[styles.cover, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
-                <Music2 size={20} color={c.muted} />
+        <Animated.View style={{ transform: [{ translateY: sheetY }] }}>
+          <TouchableOpacity
+            activeOpacity={1}
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: sheetBg,
+                borderColor: c.border,
+                paddingBottom: Math.max(insets.bottom + 14, 28)
+              }
+            ]}
+          >
+            <View {...dragClose.panHandlers}>
+              <View style={styles.grabberWrap}>
+                <View style={[styles.grabber, { backgroundColor: `${c.fg}38` }]} />
               </View>
-            )}
-            <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={[styles.title, { color: c.fg }]}>{track.title}</Text>
-              <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>{track.artist}</Text>
-            </View>
-            <TouchableOpacity onPress={close}>
-              <X size={20} color={c.muted} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={{ maxHeight: 380 }}>
-            {matches ? (
-              <View style={{ gap: 6, marginTop: 8 }}>
-                <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', marginBottom: 4 }}>
-                  {ru ? 'Выбрать версию аудио (YT / SC)' : 'Pick audio version (YT / SC)'}
-                </Text>
-                {matches.map((m) => (
-                  <TouchableOpacity
-                    key={`${m.source}:${m.sourceUrl}`}
-                    style={[styles.item, { backgroundColor: c.surface2, borderRadius: 12 }]}
-                    onPress={() => {
-                      void usePlayer.getState().switchTrackMatch(track, m)
-                      setMatches(null)
-                      close()
-                    }}
-                  >
-                    <Text style={{ color: m.source === 'youtube' ? '#ff3b5c' : '#ff7a1a', fontWeight: '800', fontSize: 11 }}>
-                      {m.source === 'youtube' ? 'YT' : 'SC'}
-                    </Text>
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={{ color: c.fg, fontSize: 13, fontWeight: '600' }}>{m.title}</Text>
-                      <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11 }}>{m.artist}</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-                <TouchableOpacity onPress={() => setMatches(null)} style={styles.item}>
-                  <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'Назад' : 'Back'}</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <>
-                <TouchableOpacity
-                  style={styles.item}
-                  onPress={() => {
-                    useLibrary.getState().toggleLike(track)
-                    close()
-                  }}
-                >
-                  <Heart size={19} color={liked ? c.accent : c.fg} fill={liked ? c.accent : 'none'} />
-                  <Text style={[styles.itemText, { color: c.fg }]}>
-                    {liked ? (ru ? 'Убрать из любимых' : 'Remove from Liked') : ru ? 'Добавить в любимые' : 'Like track'}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.item}
-                  onPress={() => {
-                    usePlayer.getState().playNext(track)
-                    close()
-                  }}
-                >
-                  <ListStart size={19} color={c.fg} />
-                  <Text style={[styles.itemText, { color: c.fg }]}>
-                    {ru ? 'Включить следующим' : 'Play next'}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.item} onPress={() => void loadMatches()}>
-                  <Repeat size={19} color={c.fg} />
-                  <Text style={[styles.itemText, { color: c.fg }]}>
-                    {loadingMatch
-                      ? ru ? 'Ищем версии…' : 'Searching versions…'
-                      : ru ? 'Переключить версию (YT Music ↔ SoundCloud)' : 'Switch version (YT Music ↔ SoundCloud)'}
-                  </Text>
-                </TouchableOpacity>
-                {signedIn && (
-                  <TouchableOpacity
-                    style={styles.item}
-                    onPress={() => {
-                      useSocial.getState().openShareTrack(track)
-                      close()
-                    }}
-                  >
-                    <Send size={19} color={c.accent} />
-                    <Text style={[styles.itemText, { color: c.fg }]}>
-                      {ru ? 'Отправить другу в чат (E2EE)' : 'Send to friend (E2EE)'}
-                    </Text>
-                  </TouchableOpacity>
+              <View style={styles.header}>
+                {track.cover ? (
+                  <Image source={{ uri: track.cover }} style={styles.cover} />
+                ) : (
+                  <View style={[styles.cover, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
+                    <Music2 size={20} color={c.muted} />
+                  </View>
                 )}
-                {playlists.map((pl) => (
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={[styles.title, { color: c.fg }]}>{track.title}</Text>
+                  <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>{track.artist}</Text>
+                </View>
+                <TouchableOpacity onPress={close}>
+                  <X size={20} color={c.muted} />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <ScrollView style={{ maxHeight: 380 }}>
+              {matches ? (
+                <View style={{ gap: 6, marginTop: 8 }}>
+                  <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', marginBottom: 4 }}>
+                    {ru ? 'Выбрать версию аудио (YT / SC)' : 'Pick audio version (YT / SC)'}
+                  </Text>
+                  {matches.map((m) => (
+                    <TouchableOpacity
+                      key={`${m.source}:${m.sourceUrl}`}
+                      style={[styles.item, { backgroundColor: c.surface2, borderRadius: 12 }]}
+                      onPress={() => {
+                        void usePlayer.getState().switchTrackMatch(track, m)
+                        setMatches(null)
+                        close()
+                      }}
+                    >
+                      <Text style={{ color: m.source === 'youtube' ? '#ff3b5c' : '#ff7a1a', fontWeight: '800', fontSize: 11 }}>
+                        {m.source === 'youtube' ? 'YT' : 'SC'}
+                      </Text>
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={{ color: c.fg, fontSize: 13, fontWeight: '600' }}>{m.title}</Text>
+                        <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11 }}>{m.artist}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                  <TouchableOpacity onPress={() => setMatches(null)} style={styles.item}>
+                    <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'Назад' : 'Back'}</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <>
                   <TouchableOpacity
-                    key={pl.id}
                     style={styles.item}
                     onPress={() => {
-                      useLibrary.getState().addToPlaylist(pl.id, track)
+                      useLibrary.getState().toggleLike(track)
                       close()
                     }}
                   >
-                    <ListPlus size={19} color={c.muted} />
+                    <Heart size={19} color={liked ? c.accent : c.fg} fill={liked ? c.accent : 'none'} />
                     <Text style={[styles.itemText, { color: c.fg }]}>
-                      {ru ? `В плейлист «${pl.name}»` : `Add to "${pl.name}"`}
+                      {liked ? (ru ? 'Убрать из любимых' : 'Remove from Liked') : ru ? 'Добавить в любимые' : 'Like track'}
                     </Text>
                   </TouchableOpacity>
-                ))}
-              </>
-            )}
-          </ScrollView>
-        </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.item}
+                    onPress={() => {
+                      usePlayer.getState().playNext(track)
+                      close()
+                    }}
+                  >
+                    <ListStart size={19} color={c.fg} />
+                    <Text style={[styles.itemText, { color: c.fg }]}>
+                      {ru ? 'Включить следующим' : 'Play next'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.item} onPress={() => void loadMatches()}>
+                    <Repeat size={19} color={c.fg} />
+                    <Text style={[styles.itemText, { color: c.fg }]}>
+                      {loadingMatch
+                        ? ru ? 'Ищем версии…' : 'Searching versions…'
+                        : ru ? 'Переключить версию (YT Music ↔ SoundCloud)' : 'Switch version (YT Music ↔ SoundCloud)'}
+                    </Text>
+                  </TouchableOpacity>
+                  {signedIn && (
+                    <TouchableOpacity
+                      style={styles.item}
+                      onPress={() => {
+                        useSocial.getState().openShareTrack(track)
+                        close()
+                      }}
+                    >
+                      <Send size={19} color={c.accent} />
+                      <Text style={[styles.itemText, { color: c.fg }]}>
+                        {ru ? 'Отправить другу в чат (E2EE)' : 'Send to friend (E2EE)'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  {playlists.map((pl) => (
+                    <TouchableOpacity
+                      key={pl.id}
+                      style={styles.item}
+                      onPress={() => {
+                        useLibrary.getState().addToPlaylist(pl.id, track)
+                        close()
+                      }}
+                    >
+                      <ListPlus size={19} color={c.muted} />
+                      <Text style={[styles.itemText, { color: c.fg }]}>
+                        {ru ? `В плейлист «${pl.name}»` : `Add to "${pl.name}"`}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </>
+              )}
+            </ScrollView>
+          </TouchableOpacity>
+        </Animated.View>
       </TouchableOpacity>
     </Modal>
   )
@@ -170,8 +228,18 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 1,
-    padding: 18,
-    paddingBottom: 28
+    borderBottomWidth: 0,
+    paddingHorizontal: 18,
+    paddingTop: 10
+  },
+  grabberWrap: {
+    alignItems: 'center',
+    paddingBottom: 10
+  },
+  grabber: {
+    width: 40,
+    height: 4,
+    borderRadius: 2
   },
   header: {
     flexDirection: 'row',
