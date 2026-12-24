@@ -21,7 +21,7 @@
           "date": "2026-12-24",
           "localizedDescription": "First SoundHub Mobile release for iOS & Android with shared Supabase E2EE chat, synced lyrics, and Release Radar.",
           "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.0.0/SoundHub-Mobile-iOS.ipa",
-          "size": 0,
+          "size": 6511307,
           "minOSVersion": "15.1"
         }
       ]
