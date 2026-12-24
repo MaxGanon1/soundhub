@@ -17,6 +17,14 @@
       "tintColor": "#a855f7",
       "versions": [
         {
+          "version": "1.1.1",
+          "date": "2026-12-24",
+          "localizedDescription": "Redesigned opaque Full Player with blurred cover art (no background bleed-through), fixed stacked action menu on iOS, added opaque swipeable TrackActionSheet, and fixed capture-phase swipe gestures (swipe-down close, cover swipe next/prev, smooth drag-to-scrub seek bar, MiniPlayer swipe left/right/up). / Исправлен прозрачный полноэкранный плеер (плотный фон + размытая обложка без просвечивания), меню трека теперь открывается поверх плеера на iOS, переработаны жесты свайпов и перемотки.",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.1.1/SoundHub-Mobile-iOS.ipa",
+          "size": 6536570,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.1.0",
           "date": "2026-12-24",
           "localizedDescription": "Fixed iOS/Android audio playback (SoundCloud HLS + Desktop UA headers), added safe-area & swipe gestures (swipe-down player, drag-to-scrub seek, MiniPlayer next/prev swipe), YT/SC version switcher, Daily Mixes, Cloud Library Sync with PC (liked tracks & playlists), and categorized Settings. / Исправлено воспроизведение на iOS и Android, добавлены жесты, отступы Dynamic Island, переключатель версий YT/SC, Миксы дня, облачная синхронизация лайков и плейлистов с ПК и настройки по категориям.",
