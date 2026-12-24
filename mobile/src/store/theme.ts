@@ -74,6 +74,7 @@ interface ThemeState {
   snowEffect: boolean
   friendNotifications: boolean
   hapticsEnabled: boolean
+  autoDownloadUpdates: boolean
   setPreset: (p: ThemePresetId) => void
   setAccent: (c: string) => void
   setLang: (l: 'ru' | 'en') => void
@@ -84,6 +85,7 @@ interface ThemeState {
   setSnowEffect: (v: boolean) => void
   setFriendNotifications: (v: boolean) => void
   setHapticsEnabled: (v: boolean) => void
+  setAutoDownloadUpdates: (v: boolean) => void
 }
 
 export const useTheme = create<ThemeState>()(
@@ -99,6 +101,7 @@ export const useTheme = create<ThemeState>()(
       snowEffect: true,
       friendNotifications: true,
       hapticsEnabled: true,
+      autoDownloadUpdates: true,
       setPreset: (preset) => set({ preset }),
       setAccent: (accent) => set({ accent }),
       setLang: (lang) => set({ lang }),
@@ -108,7 +111,8 @@ export const useTheme = create<ThemeState>()(
       setLaunchEffects: (launchEffects) => set({ launchEffects }),
       setSnowEffect: (snowEffect) => set({ snowEffect }),
       setFriendNotifications: (friendNotifications) => set({ friendNotifications }),
-      setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled })
+      setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
+      setAutoDownloadUpdates: (autoDownloadUpdates) => set({ autoDownloadUpdates })
     }),
     { name: 'soundhub-mobile-theme', storage: createJSONStorage(() => AsyncStorage) }
   )

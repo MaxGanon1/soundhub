@@ -9,6 +9,7 @@ import { MiniPlayer } from './src/components/MiniPlayer'
 import { NotificationBanner } from './src/components/NotificationBanner'
 import { SnowOverlay } from './src/components/SnowOverlay'
 import { TrackActionSheet } from './src/components/TrackActionSheet'
+import { UpdateBanner } from './src/components/UpdateBanner'
 import { initNotifications, subscribeNotificationTap } from './src/lib/notifications'
 import { HomeScreen } from './src/screens/HomeScreen'
 import { LibraryScreen } from './src/screens/LibraryScreen'
@@ -18,6 +19,7 @@ import { SocialScreen } from './src/screens/SocialScreen'
 import { useLibrary } from './src/store/library'
 import { useSocial } from './src/store/social'
 import { useColors, useTheme } from './src/store/theme'
+import { useUpdater } from './src/store/updater'
 
 type Tab = 'home' | 'search' | 'library' | 'social' | 'settings'
 
@@ -38,6 +40,7 @@ function Shell(): JSX.Element {
       }
     })
     void useSocial.getState().init()
+    const updTimer = setTimeout(() => void useUpdater.getState().checkForUpdates(true), 3000)
     let syncTimer: ReturnType<typeof setTimeout> | null = null
     const unsubLib = useLibrary.subscribe((st, prev) => {
       if (st.likedIds !== prev.likedIds || st.playlists !== prev.playlists) {
@@ -46,6 +49,7 @@ function Shell(): JSX.Element {
       }
     })
     return () => {
+      clearTimeout(updTimer)
       offTap()
       unsubLib()
       if (syncTimer) clearTimeout(syncTimer)
@@ -81,6 +85,7 @@ function Shell(): JSX.Element {
           {tab === 'settings' && <SettingsScreen />}
         </View>
 
+        <UpdateBanner />
         <MiniPlayer />
 
         <View style={[styles.tabBar, { backgroundColor: c.surface, borderTopColor: c.border }]}>

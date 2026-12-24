@@ -1,13 +1,22 @@
-import { Cloud, RefreshCw, Sliders } from 'lucide-react-native'
+import { Cloud, Download, RefreshCw, Sliders } from 'lucide-react-native'
 import React, { useState } from 'react'
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native'
+import {
+  ActivityIndicator,
+  Linking,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View
+} from 'react-native'
 import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { ACCENT_COLORS, THEME_PRESETS, useColors, useTheme } from '../store/theme'
+import { MOBILE_VERSION, useUpdater } from '../store/updater'
 import type { PreferredAudioSource, ThemePresetId } from '../types'
-
-const MOBILE_VERSION = '1.2.1'
 
 export function SettingsScreen(): JSX.Element {
   const c = useColors()
@@ -21,16 +30,19 @@ export function SettingsScreen(): JSX.Element {
   const snowEffect = useTheme((s) => s.snowEffect)
   const friendNotifications = useTheme((s) => s.friendNotifications)
   const hapticsEnabled = useTheme((s) => s.hapticsEnabled)
+  const autoDownloadUpdates = useTheme((s) => s.autoDownloadUpdates)
   const autoplayRadio = usePlayer((s) => s.autoplayRadio)
   const socialStatus = useSocial((s) => s.status)
   const lastSyncedAt = useSocial((s) => s.lastSyncedAt)
   const likedCount = useLibrary((s) => s.likedIds.length)
   const plCount = useLibrary((s) => s.playlists.length)
+  const updStatus = useUpdater((s) => s.status)
+  const updVersion = useUpdater((s) => s.latestVersion)
+  const updProgress = useUpdater((s) => s.progress)
+  const updError = useUpdater((s) => s.error)
   const ru = lang === 'ru'
 
   const [syncing, setSyncing] = useState(false)
-  const [checkingUpd, setCheckingUpd] = useState(false)
-  const [updStatus, setUpdStatus] = useState<string | null>(null)
 
   const handleSyncNow = async (): Promise<void> => {
     setSyncing(true)
@@ -41,25 +53,20 @@ export function SettingsScreen(): JSX.Element {
     }
   }
 
-  const handleCheckUpdate = async (): Promise<void> => {
-    setCheckingUpd(true)
-    setUpdStatus(null)
-    try {
-      const res = await fetch('https://maxganon1.github.io/soundhub/altstore-source.json', {
-        headers: { 'Cache-Control': 'no-cache' }
-      }).then((r) => r.json())
-      const latest = res?.apps?.[0]?.versions?.[0]?.version
-      if (latest && latest !== MOBILE_VERSION) {
-        setUpdStatus(ru ? `Доступна новая версия v${latest}` : `New version v${latest} available`)
-      } else {
-        setUpdStatus(ru ? `Установлена последняя версия (v${MOBILE_VERSION})` : `Up to date (v${MOBILE_VERSION})`)
-      }
-    } catch {
-      setUpdStatus(ru ? 'Не удалось проверить обновления' : 'Could not check updates')
-    } finally {
-      setCheckingUpd(false)
-    }
-  }
+  const updateSummary =
+    updStatus === 'checking'
+      ? ru ? 'Проверяем обновления…' : 'Checking for updates…'
+      : updStatus === 'up-to-date'
+        ? ru ? `Установлена последняя версия (v${MOBILE_VERSION})` : `Up to date (v${MOBILE_VERSION})`
+        : updStatus === 'downloading'
+          ? ru ? `Загрузка v${updVersion}: ${updProgress}%` : `Downloading v${updVersion}: ${updProgress}%`
+          : updStatus === 'ready'
+            ? ru ? `Обновление v${updVersion} скачано и готово к установке` : `Update v${updVersion} ready to install`
+            : updStatus === 'available'
+              ? ru ? `Доступна новая версия v${updVersion}` : `New version v${updVersion} available`
+              : updStatus === 'error'
+                ? updError || (ru ? 'Не удалось проверить обновления' : 'Could not check updates')
+                : null
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={{ paddingBottom: 34 }}>
@@ -276,16 +283,52 @@ export function SettingsScreen(): JSX.Element {
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontWeight: '700', fontSize: 14 }}>SoundHub Mobile v{MOBILE_VERSION}</Text>
           <TouchableOpacity
-            disabled={checkingUpd}
-            onPress={() => void handleCheckUpdate()}
+            disabled={updStatus === 'checking' || updStatus === 'downloading'}
+            onPress={() => void useUpdater.getState().checkForUpdates(false)}
             style={[styles.pillBtn, { backgroundColor: c.surface2, paddingHorizontal: 14 }]}
           >
             <Text style={{ color: c.fg, fontWeight: '700', fontSize: 12 }}>
-              {checkingUpd ? '...' : ru ? 'Проверить' : 'Check'}
+              {updStatus === 'checking' ? '...' : ru ? 'Проверить' : 'Check'}
             </Text>
           </TouchableOpacity>
         </View>
-        {updStatus && <Text style={{ color: c.accent, fontSize: 12 }}>{updStatus}</Text>}
+        {Platform.OS === 'android' && (
+          <View style={styles.rowBetween}>
+            <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
+              {ru ? 'Автозагрузка обновлений (APK)' : 'Auto-download APK updates'}
+            </Text>
+            <Switch
+              value={autoDownloadUpdates}
+              trackColor={{ true: c.accent }}
+              onValueChange={(v) => useTheme.getState().setAutoDownloadUpdates(v)}
+            />
+          </View>
+        )}
+        {updStatus === 'downloading' && (
+          <View style={{ height: 5, borderRadius: 3, backgroundColor: c.surface2, overflow: 'hidden' }}>
+            <View style={{ height: 5, borderRadius: 3, width: `${updProgress}%`, backgroundColor: c.accent }} />
+          </View>
+        )}
+        {(updStatus === 'available' || updStatus === 'ready') && updVersion && (
+          <TouchableOpacity
+            onPress={() =>
+              updStatus === 'ready' || Platform.OS === 'ios'
+                ? void useUpdater.getState().installUpdate()
+                : void useUpdater.getState().downloadUpdate()
+            }
+            style={[styles.pillBtn, { backgroundColor: c.accent, flexDirection: 'row', gap: 6, height: 38 }]}
+          >
+            <Download size={15} color="#0b0b0b" />
+            <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 13 }}>
+              {updStatus === 'ready'
+                ? ru ? `Установить v${updVersion}` : `Install v${updVersion}`
+                : Platform.OS === 'android'
+                  ? ru ? `Скачать v${updVersion}` : `Download v${updVersion}`
+                  : ru ? `Обновить до v${updVersion}` : `Update to v${updVersion}`}
+            </Text>
+          </TouchableOpacity>
+        )}
+        {updateSummary && <Text style={{ color: c.accent, fontSize: 12 }}>{updateSummary}</Text>}
         <TouchableOpacity onPress={() => void Linking.openURL('https://maxganon1.github.io/soundhub/')}>
           <Text style={{ color: c.muted, fontSize: 12, textDecorationLine: 'underline' }}>
             https://maxganon1.github.io/soundhub/
