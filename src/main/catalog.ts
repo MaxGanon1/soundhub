@@ -4,6 +4,16 @@ import { toImageProxyUrl } from './protocol'
 const CACHE_TTL = 5 * 60 * 1000
 const UA = 'SoundHub/0.4.0'
 
+export interface FreshReleaseItem {
+  artist: string
+  title: string
+  album: string
+  cover?: string
+  releaseDate: string
+  year?: number
+  duration?: number
+}
+
 interface DzArtist {
   id: number
   name: string
@@ -210,6 +220,141 @@ export class CatalogService {
     } catch {
       return []
     }
+  }
+
+  async getPersonalizedNewReleases(seedArtists: string[], limit = 20): Promise<FreshReleaseItem[]> {
+    const cleanSeeds = [...new Set(seedArtists.map((s) => s.trim()).filter(Boolean))].slice(0, 6)
+    if (!cleanSeeds.length) return []
+
+    // 1. Resolve Deezer artist IDs in parallel
+    const resolvedArtists = new Map<string, DzArtist>()
+    await Promise.all(
+      cleanSeeds.map(async (name) => {
+        try {
+          const candidates = await this.searchArtists(name, 3)
+          const target = name.toLowerCase()
+          const exact = candidates.find((c) => c.name.toLowerCase() === target)
+          const prefix = candidates.find(
+            (c) => c.name.toLowerCase().includes(target) || target.includes(c.name.toLowerCase())
+          )
+          const pick = exact ?? prefix ?? candidates[0]
+          if (pick?.id) {
+            resolvedArtists.set(pick.id, { id: Number(pick.id), name: pick.name })
+          }
+        } catch {
+          /* ignore */
+        }
+      })
+    )
+
+    // 2. Pull related artists (same scene & language!) from top 4 seed artists
+    const seedList = [...resolvedArtists.values()]
+    const relatedPool = new Map<string, DzArtist>()
+    await Promise.all(
+      seedList.slice(0, 4).map(async (a) => {
+        try {
+          const rel = await this.fetchJson<{ data?: DzArtist[] }>(
+            `https://api.deezer.com/artist/${a.id}/related?limit=6`
+          )
+          for (const r of (rel.data ?? []).slice(0, 3)) {
+            const key = String(r.id)
+            if (!resolvedArtists.has(key) && !relatedPool.has(key)) {
+              relatedPool.set(key, r)
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+      })
+    )
+
+    const allArtists = [...seedList, ...[...relatedPool.values()].slice(0, 6)].slice(0, 11)
+    if (!allArtists.length) return []
+
+    // 3. Collect newest albums & singles for all artists
+    const rawReleases: { artist: DzArtist; alb: DzAlbum }[] = []
+    await Promise.all(
+      allArtists.map(async (artist) => {
+        try {
+          const data = await this.fetchJson<{ data?: DzAlbum[] }>(
+            `https://api.deezer.com/artist/${artist.id}/albums?limit=6`
+          )
+          for (const alb of data.data ?? []) {
+            if (alb?.id && alb.title && alb.release_date) {
+              rawReleases.push({ artist, alb })
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+      })
+    )
+
+    rawReleases.sort((a, b) => (b.alb.release_date ?? '').localeCompare(a.alb.release_date ?? ''))
+
+    // 4. Pick up to 14 freshest unique releases (max 2 per artist for variety)
+    const perArtist = new Map<number, number>()
+    const seenAlb = new Set<number>()
+    const picked: { artist: DzArtist; alb: DzAlbum }[] = []
+    for (const r of rawReleases) {
+      if (seenAlb.has(r.alb.id)) continue
+      const c = perArtist.get(r.artist.id) ?? 0
+      if (c >= 2) continue
+      seenAlb.add(r.alb.id)
+      perArtist.set(r.artist.id, c + 1)
+      picked.push(r)
+      if (picked.length >= 14) break
+    }
+
+    // 5. Fetch lead tracks (up to 2 for albums, 1 for singles)
+    const items: FreshReleaseItem[] = []
+    const seenTrackKey = new Set<string>()
+    const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '')
+
+    await Promise.all(
+      picked.map(async ({ artist, alb }) => {
+        const cover = proxyImg(alb.cover_xl || alb.cover_big || alb.cover_medium)
+        const year = parseYear(alb.release_date)
+        const releaseDate = alb.release_date ?? ''
+        try {
+          const trData = await this.fetchJson<{ data?: DzTrack[] }>(
+            `https://api.deezer.com/album/${alb.id}/tracks?limit=3`
+          )
+          const trList = (trData.data ?? []).filter((t) => t?.title)
+          const take = alb.nb_tracks && alb.nb_tracks >= 4 ? 2 : 1
+          for (const t of trList.slice(0, take)) {
+            const key = `${norm(artist.name)}|${norm(t.title)}`
+            if (seenTrackKey.has(key)) continue
+            seenTrackKey.add(key)
+            items.push({
+              artist: t.artist?.name || artist.name,
+              title: t.title,
+              album: alb.title,
+              cover,
+              releaseDate,
+              year,
+              duration: Number(t.duration) || undefined
+            })
+          }
+        } catch {
+          const key = `${norm(artist.name)}|${norm(alb.title)}`
+          if (!seenTrackKey.has(key)) {
+            seenTrackKey.add(key)
+            items.push({
+              artist: artist.name,
+              title: alb.title,
+              album: alb.title,
+              cover,
+              releaseDate,
+              year
+            })
+          }
+        }
+      })
+    )
+
+    items.sort((a, b) => b.releaseDate.localeCompare(a.releaseDate))
+    return items.slice(0, limit)
   }
 
   async getAlbum(albumId: string): Promise<OnlineAlbum> {

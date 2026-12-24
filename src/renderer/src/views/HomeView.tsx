@@ -158,20 +158,21 @@ export function HomeView(): JSX.Element {
     return { topArtists: sorted, seedTrackIds: seeds }
   }, [recentIds, likedIds, byId, remoteTracks, tracks])
 
-  const fridayMix: MixCardData = useMemo(
-    () => ({
-      id: 'friday-drops',
+  const fridayMix: MixCardData = useMemo(() => {
+    const names = topArtists.slice(0, 3).map((a) => a.name)
+    return {
+      id: `friday-drops-${topArtists.slice(0, 3).map((a) => a.name.toLowerCase()).join('-')}`,
       kind: 'friday',
       title: ru ? 'Новинки по пятницам' : 'Release Radar',
       subtitle: ru
-        ? 'Свежие треки, клипы и альбомы из YouTube Music и SoundCloud'
-        : 'Fresh tracks, videos, and albums from YouTube Music & SoundCloud',
-      badge: ru ? 'NEW' : 'HOT',
+        ? `Свежие релизы: ${names.join(', ')} и похожих артистов`
+        : `Fresh releases from ${names.join(', ')} and similar artists`,
+      badge: ru ? 'НОВИНКИ' : 'NEW',
       color: '#ff1e3a',
-      seedArtists: topArtists.slice(0, 3).map((a) => a.name)
-    }),
-    [ru, topArtists]
-  )
+      cover: topArtists[0]?.cover,
+      seedArtists: topArtists.slice(0, 8).map((a) => a.name)
+    }
+  }, [ru, topArtists])
 
   const dailyMixes: MixCardData[] = useMemo(() => {
     const out: MixCardData[] = []
@@ -275,13 +276,23 @@ export function HomeView(): JSX.Element {
               boxShadow: '0 20px 50px rgba(220, 0, 28, 0.25)'
             }}
           >
-            <div className="relative flex h-32 w-32 shrink-0 flex-col justify-between overflow-hidden rounded-2xl bg-black/25 p-3.5 text-white shadow-2xl ring-1 ring-white/15">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-red-600 shadow">
-                <Flame size={14} />
-              </span>
-              <span className="bg-red-600 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
-                {ru ? 'Новинки' : 'New Drops'}
-              </span>
+            <div className="relative flex h-32 w-32 shrink-0 flex-col justify-between overflow-hidden rounded-2xl bg-black/25 text-white shadow-2xl ring-1 ring-white/15">
+              {fridayMix.cover && (
+                <img
+                  src={fridayMix.cover}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+              <div className="relative z-10 flex h-full flex-col justify-between p-3">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-red-600 shadow">
+                  <Flame size={14} />
+                </span>
+                <span className="inline-block self-start bg-red-600 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+                  {ru ? 'Новинки' : 'New Drops'}
+                </span>
+              </div>
             </div>
             <div className="min-w-0 flex-1 text-white">
               <div className="text-xs font-bold uppercase tracking-[0.14em] text-white/75">

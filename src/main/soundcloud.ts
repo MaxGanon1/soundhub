@@ -26,6 +26,7 @@ interface ScTrackRaw {
   title: string
   duration: number
   policy?: string
+  created_at?: string
   artwork_url?: string | null
   permalink_url: string
   user?: { username?: string; verified?: boolean; avatar_url?: string | null }
@@ -437,6 +438,34 @@ export class SoundCloudService {
     const full = raw.filter((t) => t.policy !== 'SNIP')
     const picked = (full.length >= Math.min(limit, 3) ? full : raw).slice(0, limit)
     return picked.map(mapRawTrack)
+  }
+
+  async getRecentUploadsByArtists(artists: string[], limit = 10): Promise<Track[]> {
+    const junk = /bass\s*boosted|1\s*hour|10\s*hours|reaction|type\s*beat|karaoke/i
+    const pool: ScTrackRaw[] = []
+    const seen = new Set<number>()
+    const targets = artists.map((a) => a.trim()).filter(Boolean).slice(0, 3)
+
+    await Promise.all(
+      targets.map(async (artist) => {
+        try {
+          const rows = await this.searchRaw(artist, 8)
+          const normArtist = normalize(artist)
+          for (const t of rows) {
+            if (!t?.id || seen.has(t.id) || t.policy === 'SNIP' || junk.test(t.title)) continue
+            const hay = normalize(`${t.user?.username ?? ''} ${t.title}`)
+            if (normArtist && !hay.includes(normArtist)) continue
+            seen.add(t.id)
+            pool.push(t)
+          }
+        } catch {
+          /* ignore */
+        }
+      })
+    )
+
+    pool.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
+    return pool.slice(0, limit).map(mapRawTrack)
   }
 
   async getRelatedTracks(trackIdOrUrl: string, limit = 15): Promise<Track[]> {

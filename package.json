@@ -1,6 +1,6 @@
 {
   "name": "soundhub",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "SoundHub — unified desktop music hub for YouTube Music, SoundCloud, Spotify playlists, and local files",
   "main": "./out/main/index.js",
   "author": "SoundHub",
