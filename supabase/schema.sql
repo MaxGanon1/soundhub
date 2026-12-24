@@ -355,3 +355,26 @@ as $$
 $$;
 
 grant execute on function public.is_username_available(text) to anon, authenticated;
+
+-- ─── Cloud Library Sync (Liked Tracks & Playlists across PC & Mobile) ──────────
+create table if not exists public.user_library_sync (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  liked_tracks jsonb not null default '[]'::jsonb,
+  playlists jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_library_sync_updated on public.user_library_sync;
+create trigger trg_library_sync_updated before update on public.user_library_sync
+  for each row execute function public.touch_updated_at();
+
+alter table public.user_library_sync enable row level security;
+alter table public.user_library_sync force row level security;
+
+drop policy if exists library_sync_all_self on public.user_library_sync;
+create policy library_sync_all_self on public.user_library_sync
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+grant select, insert, update, delete on public.user_library_sync to authenticated;

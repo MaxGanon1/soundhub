@@ -768,16 +768,16 @@ export function SettingsView(): JSX.Element {
         {tab === 'updates' && (() => {
           const highlights = ru
             ? [
+                'Облачная синхронизация лайкнутых треков и плейлистов между ПК и iPhone/Android (через твой аккаунт SoundHub Social в Supabase).',
                 'При ошибке потока трек больше НЕ перескакивает на следующий — SoundHub автоматически переключает этот же трек между YouTube Music и SoundCloud.',
-                'Переключатель версии аудио (YT Music ↔ SoundCloud) теперь доступен для любого онлайн-трека в меню (ПКМ) и в панели «Сейчас играет».',
-                'Исправлен автоперезапуск SoundHub после тихого обновления (start "" /wait).',
-                'Поддержка фитов и совместных треков, кликабельные ссылки на всех артистов и раздел «Фиты и совместные треки».'
+                'Переключатель версии аудио (YT Music ↔ SoundCloud) доступен на любом онлайн-треке в меню (ПКМ) и в панели «Сейчас играет».',
+                'Исправлен автоперезапуск SoundHub после тихого обновления и добавлена полная поддержка фитов.'
               ]
             : [
-                'Stream errors no longer auto-skip to the next track — SoundHub automatically switches the SAME track between YouTube Music and SoundCloud.',
-                'Manual version switcher (YT Music ↔ SoundCloud) is now available on every online track via right-click menu and Now Playing panel.',
-                'Fixed silent auto-update relaunch (start "" /wait).',
-                'Full feats & collaborations support with clickable artist links and dedicated Features section.'
+                'Cloud sync of liked tracks & playlists between Windows PC and iPhone/Android via your SoundHub Social account.',
+                'Stream errors auto-switch the SAME track between YouTube Music and SoundCloud without skipping.',
+                'Manual audio version switcher available on every online track.',
+                'Fixed silent auto-update relaunch and full feats support.'
               ]
           const statusLabel = updateResult?.updateAvailable
             ? ru

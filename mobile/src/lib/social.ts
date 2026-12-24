@@ -9,7 +9,8 @@ import type {
   SharedTrackPayload,
   SocialEvent,
   SocialProfile,
-  SocialStatus
+  SocialStatus,
+  SyncedLibraryPayload
 } from '../types'
 import {
   decryptDirectPayload,
@@ -597,6 +598,30 @@ class MobileSocialService {
   async deleteMessage(messageId: string): Promise<void> {
     if (!this.vault?.userId) return
     await this.client.from('messages').delete().eq('id', messageId).eq('sender_id', this.vault.userId)
+  }
+
+  async pullLibrarySync(): Promise<SyncedLibraryPayload | null> {
+    if (!this.vault?.userId) return null
+    const { data, error } = await this.client
+      .from('user_library_sync')
+      .select('liked_tracks, playlists, updated_at')
+      .eq('user_id', this.vault.userId)
+      .maybeSingle()
+    if (error || !data) return null
+    return {
+      likedTracks: Array.isArray(data.liked_tracks) ? data.liked_tracks : [],
+      playlists: Array.isArray(data.playlists) ? data.playlists : [],
+      updatedAt: typeof data.updated_at === 'string' ? data.updated_at : undefined
+    }
+  }
+
+  async pushLibrarySync(payload: SyncedLibraryPayload): Promise<void> {
+    if (!this.vault?.userId) return
+    await this.client.from('user_library_sync').upsert({
+      user_id: this.vault.userId,
+      liked_tracks: payload.likedTracks.slice(0, 500),
+      playlists: payload.playlists.slice(0, 50)
+    })
   }
 }
 

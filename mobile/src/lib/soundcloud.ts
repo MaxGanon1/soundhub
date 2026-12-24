@@ -1,7 +1,7 @@
 import type { MatchCandidate, ResolvedStream, Track } from '../types'
 
 const UA =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1'
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
 interface ScTranscoding {
   url: string
@@ -239,7 +239,7 @@ export async function resolveSoundCloudStream(sourceUrl: string): Promise<Resolv
     (t) => t.format?.protocol === 'progressive' || t.format?.protocol === 'hls'
   )
   if (!transcodings.length) throw new Error('No playable SoundCloud stream')
-  // Prefer direct progressive MP3/M4A for instant playback on both iOS AVPlayer & Android ExoPlayer
+  // Prefer direct progressive MP3/M4A; otherwise HLS MP4/AAC or HLS MPEG (all play natively on iOS AVPlayer & Android ExoPlayer)
   const progressive = transcodings.find((t) => t.format?.protocol === 'progressive')
   const hlsMp4 = transcodings.find(
     (t) => t.format?.protocol === 'hls' && (t.format.mime_type ?? '').includes('mp4')
@@ -247,9 +247,12 @@ export async function resolveSoundCloudStream(sourceUrl: string): Promise<Resolv
   const chosen = progressive ?? hlsMp4 ?? transcodings[0]
   const resolved = await apiGet<{ url?: string }>((cid) => `${chosen.url}?client_id=${cid}`)
   if (!resolved.url) throw new Error('SoundCloud returned empty stream URL')
+  const isHls = chosen.format?.protocol === 'hls' || resolved.url.includes('.m3u8')
   const cover = (raw.artwork_url || raw.user?.avatar_url)?.replace('-large.', '-t500x500.') || undefined
   return {
     url: resolved.url,
+    isHls,
+    headers: { 'User-Agent': UA },
     duration: Math.round((raw.duration || 0) / 1000),
     cover: cover?.startsWith('https://') ? cover : undefined
   }

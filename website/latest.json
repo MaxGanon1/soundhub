@@ -1,15 +1,21 @@
 {
-  "version": "1.3.4",
+  "version": "1.3.5",
   "releaseDate": "2026-12-24",
-  "downloadUrl": "https://github.com/MaxGanon1/soundhub/releases/download/v1.3.4/SoundHub.Setup.1.3.4.exe",
-  "sha256": "8a2546542d60890249eda6a9f438cb9ce6031a0eb20c8d1232aad8f38af8dcf9",
-  "sizeBytes": 118536758,
+  "downloadUrl": "https://github.com/MaxGanon1/soundhub/releases/download/v1.3.5/SoundHub.Setup.1.3.5.exe",
+  "sha256": "7bee0c0bd1e086e4091bc6acd29c89f911057b748d481d8b465a8975fc30cb86",
+  "sizeBytes": 118537593,
   "socialEnabled": true,
   "notes": [
-    "При ошибке потока трек больше НЕ перескакивает на следующий — SoundHub автоматически переключает этот же трек между YouTube Music и SoundCloud.",
-    "Ручной переключатель версии (YT Music ↔ SoundCloud) теперь доступен на любом онлайн-треке через ПКМ и панель «Сейчас играет»."
+    "Облачная синхронизация лайкнутых треков и плейлистов между ПК и телефоном (iPhone / Android) через твой аккаунт SoundHub Social."
   ],
   "history": [
+    {
+      "version": "1.3.5",
+      "date": "2026-12-24",
+      "notes": [
+        "Облачная синхронизация лайкнутых треков и плейлистов между ПК и телефоном (iPhone / Android) через твой аккаунт SoundHub Social."
+      ]
+    },
     {
       "version": "1.3.4",
       "date": "2026-12-24",

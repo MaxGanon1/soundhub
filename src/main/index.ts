@@ -1271,6 +1271,8 @@ function registerIpc(): void {
       social.sendMessage(peerUserId, payload)
   )
   ipcMain.handle('social:delete-message', (_e, messageId: string) => social.deleteMessage(messageId))
+  ipcMain.handle('social:library-pull', () => social.pullLibrarySync())
+  ipcMain.handle('social:library-push', (_e, payload) => social.pushLibrarySync(payload))
 
   ipcMain.handle('window:set-titlebar', (_e, o: TitleBarOverlayOptions) => {
     try {

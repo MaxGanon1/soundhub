@@ -353,6 +353,20 @@ export interface SharedTrackPayload {
   duration: number
 }
 
+export interface SyncedPlaylistPayload {
+  id: string
+  name: string
+  cover?: string
+  tracks: SharedTrackPayload[]
+  updatedAt: number
+}
+
+export interface SyncedLibraryPayload {
+  likedTracks: SharedTrackPayload[]
+  playlists: SyncedPlaylistPayload[]
+  updatedAt?: string
+}
+
 export interface ChatMessage {
   id: string
   senderId: string
@@ -545,6 +559,8 @@ export interface SoundHubApi {
     getMessages(peerUserId: string, limit?: number): Promise<ChatMessage[]>
     sendMessage(peerUserId: string, payload: { text?: string; track?: SharedTrackPayload }): Promise<ChatMessage>
     deleteMessage(messageId: string): Promise<void>
+    pullLibrarySync(): Promise<SyncedLibraryPayload | null>
+    pushLibrarySync(payload: SyncedLibraryPayload): Promise<void>
     onEvent(cb: (ev: SocialEvent) => void): () => void
   }
   search: {

@@ -5,6 +5,7 @@ import { getYouTubeMusicRadio, resolveMobileStream } from '../lib/ytmusic'
 import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
 import { useLibrary } from './library'
 import { useSocial } from './social'
+import { useTheme } from './theme'
 
 export type RepeatMode = 'off' | 'all' | 'one'
 
@@ -63,7 +64,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     await unloadAudio()
 
     try {
-      const resolved = await resolveMobileStream(track, forceAlternate)
+      const { preferredSource, autoFallback } = useTheme.getState()
+      const resolved = await resolveMobileStream(track, forceAlternate, preferredSource)
       if (seq !== loadSeq) return
 
       const enriched: Track = {
@@ -87,64 +89,68 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         }, 2500)
       }
 
-      await loadAndPlayAudio(resolved.url, {
-        onStatus: (info) => {
-          if (seq !== loadSeq) return
-          set({
-            playing: info.playing,
-            buffering: info.buffering,
-            position: info.position,
-            duration: info.duration || get().duration
-          })
-          // Auto-load radio when nearing end of queue
-          const st = get()
-          if (
-            st.autoplayRadio &&
-            !radioLoading &&
-            st.index >= st.queue.length - 1 &&
-            info.duration > 15 &&
-            info.duration - info.position < 20
-          ) {
-            radioLoading = true
-            const seed = st.queue[st.index]
-            const fetchRadio =
-              seed.source === 'soundcloud'
-                ? getSoundCloudRelated(seed.sourceUrl || seed.id, 10)
-                : seed.source === 'youtube'
-                  ? getYouTubeMusicRadio(seed.id.replace(/^yt:/, ''), 10)
-                  : Promise.resolve([])
-            void fetchRadio
-              .then((more) => {
-                if (more.length) {
-                  const seen = new Set(get().queue.map((x) => x.id))
-                  const fresh = more.filter((x) => !seen.has(x.id))
-                  if (fresh.length) set((s) => ({ queue: [...s.queue, ...fresh] }))
-                }
-              })
-              .finally(() => {
-                radioLoading = false
-              })
+      await loadAndPlayAudio(
+        resolved.url,
+        {
+          onStatus: (info) => {
+            if (seq !== loadSeq) return
+            set({
+              playing: info.playing,
+              buffering: info.buffering,
+              position: info.position,
+              duration: info.duration || get().duration
+            })
+            // Auto-load radio when nearing end of queue
+            const st = get()
+            if (
+              st.autoplayRadio &&
+              !radioLoading &&
+              st.index >= st.queue.length - 1 &&
+              info.duration > 15 &&
+              info.duration - info.position < 20
+            ) {
+              radioLoading = true
+              const seed = st.queue[st.index]
+              const fetchRadio =
+                seed.source === 'soundcloud'
+                  ? getSoundCloudRelated(seed.sourceUrl || seed.id, 10)
+                  : seed.source === 'youtube'
+                    ? getYouTubeMusicRadio(seed.id.replace(/^yt:/, ''), 10)
+                    : Promise.resolve([])
+              void fetchRadio
+                .then((more) => {
+                  if (more.length) {
+                    const seen = new Set(get().queue.map((x) => x.id))
+                    const fresh = more.filter((x) => !seen.has(x.id))
+                    if (fresh.length) set((s) => ({ queue: [...s.queue, ...fresh] }))
+                  }
+                })
+                .finally(() => {
+                  radioLoading = false
+                })
+            }
+          },
+          onEnded: () => {
+            if (seq !== loadSeq) return
+            if (get().repeat === 'one') {
+              void seekAudio(0).then(() => setAudioPlaying(true))
+            } else {
+              void get().next(true)
+            }
+          },
+          onError: () => {
+            if (seq !== loadSeq) return
+            // Never auto-skip to next track — retry SAME track on alternate platform!
+            if (autoFallback && fallbackTriedForId !== track.id) {
+              fallbackTriedForId = track.id
+              void startTrackAt(enriched, true)
+              return
+            }
+            set({ buffering: false, playing: false, error: 'Не удалось воспроизвести — выбери другую версию' })
           }
         },
-        onEnded: () => {
-          if (seq !== loadSeq) return
-          if (get().repeat === 'one') {
-            void seekAudio(0).then(() => setAudioPlaying(true))
-          } else {
-            void get().next(true)
-          }
-        },
-        onError: () => {
-          if (seq !== loadSeq) return
-          // Never auto-skip to next track — retry SAME track on alternate platform!
-          if (fallbackTriedForId !== track.id) {
-            fallbackTriedForId = track.id
-            void startTrackAt(enriched, true)
-            return
-          }
-          set({ buffering: false, playing: false, error: 'Не удалось воспроизвести — выбери другую версию' })
-        }
-      })
+        { isHls: resolved.isHls, headers: resolved.headers }
+      )
       void useSocial.getState().syncActivity(true, toShared(enriched))
     } catch {
       if (seq !== loadSeq) return

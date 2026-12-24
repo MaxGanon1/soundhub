@@ -9,7 +9,8 @@ import type {
   SharedTrackPayload,
   SocialEvent,
   SocialProfile,
-  SocialStatus
+  SocialStatus,
+  SyncedLibraryPayload
 } from '../shared/types'
 import {
   decryptDirectPayload,
@@ -932,6 +933,48 @@ export class SocialService {
       .delete()
       .eq('id', messageId)
       .eq('sender_id', userId)
+    if (error) throw new Error(error.message)
+  }
+
+  async pullLibrarySync(): Promise<SyncedLibraryPayload | null> {
+    const { client, userId } = await this.requireAuth()
+    const { data, error } = await client
+      .from('user_library_sync')
+      .select('liked_tracks, playlists, updated_at')
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (error || !data) return null
+    return {
+      likedTracks: Array.isArray(data.liked_tracks) ? (data.liked_tracks as SyncedLibraryPayload['likedTracks']) : [],
+      playlists: Array.isArray(data.playlists) ? (data.playlists as SyncedLibraryPayload['playlists']) : [],
+      updatedAt: typeof data.updated_at === 'string' ? data.updated_at : undefined
+    }
+  }
+
+  async pushLibrarySync(payload: SyncedLibraryPayload): Promise<void> {
+    const { client, userId } = await this.requireAuth()
+    const cleanTrack = (tr: SharedTrackPayload): SharedTrackPayload => ({
+      id: tr.id.slice(0, 120),
+      source: tr.source,
+      title: tr.title.slice(0, 160),
+      artist: tr.artist.slice(0, 160),
+      cover: unwrapMediaUrl(tr.cover),
+      sourceUrl: unwrapMediaUrl(tr.sourceUrl),
+      duration: Math.max(0, Math.round(tr.duration || 0))
+    })
+    const likedTracks = payload.likedTracks.slice(0, 500).map(cleanTrack)
+    const playlists = payload.playlists.slice(0, 50).map((pl) => ({
+      id: pl.id.slice(0, 120),
+      name: pl.name.slice(0, 100),
+      cover: unwrapMediaUrl(pl.cover),
+      tracks: pl.tracks.slice(0, 200).map(cleanTrack),
+      updatedAt: pl.updatedAt || Date.now()
+    }))
+    const { error } = await client.from('user_library_sync').upsert({
+      user_id: userId,
+      liked_tracks: likedTracks,
+      playlists
+    })
     if (error) throw new Error(error.message)
   }
 

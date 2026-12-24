@@ -11,6 +11,7 @@ import { LibraryScreen } from './src/screens/LibraryScreen'
 import { SearchScreen } from './src/screens/SearchScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { SocialScreen } from './src/screens/SocialScreen'
+import { useLibrary } from './src/store/library'
 import { useSocial } from './src/store/social'
 import { useColors, useTheme } from './src/store/theme'
 
@@ -26,6 +27,17 @@ function Shell(): JSX.Element {
 
   useEffect(() => {
     void useSocial.getState().init()
+    let syncTimer: ReturnType<typeof setTimeout> | null = null
+    const unsubLib = useLibrary.subscribe((st, prev) => {
+      if (st.likedIds !== prev.likedIds || st.playlists !== prev.playlists) {
+        if (syncTimer) clearTimeout(syncTimer)
+        syncTimer = setTimeout(() => void useSocial.getState().syncLibrary(true), 2000)
+      }
+    })
+    return () => {
+      unsubLib()
+      if (syncTimer) clearTimeout(syncTimer)
+    }
   }, [])
 
   const navItems: { id: Tab; label: string; Icon: typeof Home }[] = [

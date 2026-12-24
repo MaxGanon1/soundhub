@@ -133,6 +133,8 @@ const api: SoundHubApi = {
     getMessages: (peerUserId, limit) => ipcRenderer.invoke('social:messages', peerUserId, limit),
     sendMessage: (peerUserId, payload) => ipcRenderer.invoke('social:send-message', peerUserId, payload),
     deleteMessage: (messageId) => ipcRenderer.invoke('social:delete-message', messageId),
+    pullLibrarySync: () => ipcRenderer.invoke('social:library-pull'),
+    pushLibrarySync: (payload) => ipcRenderer.invoke('social:library-push', payload),
     onEvent: (cb) => {
       const handler = (_e: IpcRendererEvent, ev: SocialEvent): void => cb(ev)
       ipcRenderer.on('social:event', handler)

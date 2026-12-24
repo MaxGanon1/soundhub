@@ -2,7 +2,7 @@ import type { MatchCandidate, ResolvedStream, Track } from '../types'
 import { findSoundCloudMatches, resolveSoundCloudStream } from './soundcloud'
 
 const UA =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1'
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const IOS_YT_UA = 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
 
 interface YtRun {
@@ -272,9 +272,12 @@ export async function findYouTubeMatches(title: string, artist: string, targetDu
 
 export async function resolveMobileStream(
   track: Track,
-  forceAlternate = false
+  forceAlternate = false,
+  preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto'
 ): Promise<ResolvedStream> {
-  const activeSrc = track.matchedSource ?? (track.source === 'youtube' ? 'youtube' : track.source === 'soundcloud' ? 'soundcloud' : 'soundcloud')
+  const activeSrc =
+    track.matchedSource ??
+    (track.source === 'youtube' ? 'youtube' : track.source === 'soundcloud' ? 'soundcloud' : 'soundcloud')
   const altSrc = activeSrc === 'youtube' ? 'soundcloud' : 'youtube'
 
   const tryYt = async (urlOrId: string, asMatch?: MatchCandidate): Promise<ResolvedStream | null> => {
@@ -285,6 +288,7 @@ export async function resolveMobileStream(
     return asMatch
       ? {
           ...st,
+          headers: { 'User-Agent': IOS_YT_UA },
           matchedTrack: {
             source: 'youtube',
             sourceUrl: asMatch.sourceUrl,
@@ -294,7 +298,7 @@ export async function resolveMobileStream(
             cover: asMatch.cover
           }
         }
-      : st
+      : { ...st, headers: { 'User-Agent': IOS_YT_UA } }
   }
 
   const trySc = async (url: string, asMatch?: MatchCandidate): Promise<ResolvedStream | null> => {
@@ -320,7 +324,7 @@ export async function resolveMobileStream(
 
   const resolveAlt = async (target: 'youtube' | 'soundcloud'): Promise<ResolvedStream> => {
     if (target === 'soundcloud') {
-      const cands = await findSoundCloudMatches(track.title, track.artist, track.duration, 4).catch(() => [])
+      const cands = await findSoundCloudMatches(track.title, track.artist, track.duration, 5).catch(() => [])
       for (const c of cands) {
         const hit = await trySc(c.sourceUrl, c)
         if (hit) return hit
@@ -337,6 +341,11 @@ export async function resolveMobileStream(
 
   if (forceAlternate) {
     return resolveAlt(altSrc)
+  }
+
+  if (preferredSource === 'soundcloud' && track.source !== 'soundcloud') {
+    const scHit = await resolveAlt('soundcloud').catch(() => null)
+    if (scHit) return scHit
   }
 
   if (track.matchedSourceUrl && track.matchedSource) {

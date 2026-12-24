@@ -11,6 +11,8 @@ import {
 } from 'react-native'
 import { TrackRow } from '../components/TrackRow'
 import { getFridayDropsMobile } from '../lib/catalog'
+import { searchSoundCloud } from '../lib/soundcloud'
+import { searchYouTubeMusic } from '../lib/ytmusic'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useColors, useTheme } from '../store/theme'
@@ -58,6 +60,19 @@ export function HomeScreen(): JSX.Element {
     ? h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'
     : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 
+  const playDailyMix = async (artist: string): Promise<void> => {
+    const [sc, yt] = await Promise.all([
+      searchSoundCloud(artist, 8).catch(() => []),
+      searchYouTubeMusic(artist, 8).catch(() => [])
+    ])
+    const list = [...sc, ...yt].slice(0, 16)
+    if (list.length) {
+      useLibrary.getState().rememberTracks(list)
+      await usePlayer.getState().playQueue(list, 0)
+    }
+  }
+  const mixColors = ['#00F5D4', '#FF85B3', '#C6FF5E', '#B8A9FF']
+
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad}>
       <Text style={[styles.greet, { color: c.fg }]}>{greet}</Text>
@@ -87,6 +102,35 @@ export function HomeScreen(): JSX.Element {
           </View>
         </LinearGradient>
       </TouchableOpacity>
+
+      {/* Made For You horizontal Daily Mixes */}
+      <Text style={[styles.secTitle, { color: c.fg, marginBottom: 10 }]}>
+        {ru ? 'Только для тебя' : 'Made For You'}
+      </Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 18 }}>
+        {seedArtists.slice(0, 4).map((artist, i) => (
+          <TouchableOpacity
+            key={`mix-${artist}-${i}`}
+            activeOpacity={0.85}
+            onPress={() => void playDailyMix(artist)}
+            style={{ width: 132 }}
+          >
+            <LinearGradient
+              colors={[mixColors[i % mixColors.length], '#161622']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+              style={styles.mixCard}
+            >
+              <View style={[styles.mixRibbon, { backgroundColor: mixColors[i % mixColors.length] }]}>
+                <Text style={styles.mixRibbonText}>{ru ? `Микс #${i + 1}` : `Mix #${i + 1}`}</Text>
+              </View>
+            </LinearGradient>
+            <Text numberOfLines={1} style={{ color: c.fg, fontSize: 13, fontWeight: '700', marginTop: 6 }}>
+              {artist}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
       <View style={styles.secHeader}>
         <Text style={[styles.secTitle, { color: c.fg }]}>
@@ -166,5 +210,8 @@ const styles = StyleSheet.create({
   heroSub: { color: 'rgba(255,255,255,0.8)', fontSize: 12, marginTop: 4 },
   heroPlay: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   secHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  secTitle: { fontSize: 18, fontWeight: '800' }
+  secTitle: { fontSize: 18, fontWeight: '800' },
+  mixCard: { width: 132, height: 132, borderRadius: 16, justifyContent: 'flex-end', padding: 8 },
+  mixRibbon: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  mixRibbonText: { color: '#0b0b0b', fontSize: 11, fontWeight: '900' }
 })

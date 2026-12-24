@@ -32,11 +32,20 @@ export async function unloadAudio(): Promise<void> {
   }
 }
 
-export async function loadAndPlayAudio(url: string, cb: AudioCallbacks): Promise<void> {
+export async function loadAndPlayAudio(
+  url: string,
+  cb: AudioCallbacks,
+  opts?: { isHls?: boolean; headers?: Record<string, string> }
+): Promise<void> {
   await ensureAudioMode()
   await unloadAudio()
+  const source = {
+    uri: url,
+    ...(opts?.headers ? { headers: opts.headers } : {}),
+    ...(opts?.isHls ? { overrideFileExtensionAndroid: 'm3u8' } : {})
+  }
   const { sound: created } = await Audio.Sound.createAsync(
-    { uri: url },
+    source,
     { shouldPlay: true, progressUpdateIntervalMillis: 400 },
     (status: AVPlaybackStatus) => {
       if (!status.isLoaded) {

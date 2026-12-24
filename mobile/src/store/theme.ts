@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import type { ThemePresetId } from '../types'
+import type { PreferredAudioSource, ThemePresetId } from '../types'
 
 export interface ThemeTokens {
   bg: string
@@ -18,8 +18,8 @@ export const THEME_PRESETS: Record<ThemePresetId, { name: string; tokens: ThemeT
     name: 'Ambient Glass',
     tokens: {
       bg: '#0c0c12',
-      surface: 'rgba(26, 26, 36, 0.72)',
-      surface2: 'rgba(46, 46, 62, 0.65)',
+      surface: 'rgba(26, 26, 36, 0.78)',
+      surface2: 'rgba(46, 46, 62, 0.72)',
       fg: '#f4f4f8',
       muted: '#9b9bad',
       border: 'rgba(255, 255, 255, 0.10)'
@@ -29,11 +29,11 @@ export const THEME_PRESETS: Record<ThemePresetId, { name: string; tokens: ThemeT
     name: 'Midnight Neon',
     tokens: {
       bg: '#05050a',
-      surface: 'rgba(14, 14, 24, 0.90)',
-      surface2: 'rgba(28, 28, 44, 0.85)',
+      surface: 'rgba(14, 14, 24, 0.92)',
+      surface2: 'rgba(28, 28, 44, 0.88)',
       fg: '#f7f7ff',
       muted: '#8d8eaa',
-      border: 'rgba(168, 85, 247, 0.24)'
+      border: 'rgba(168, 85, 247, 0.28)'
     }
   },
   'spotify-classic': {
@@ -51,8 +51,8 @@ export const THEME_PRESETS: Record<ThemePresetId, { name: string; tokens: ThemeT
     name: 'Frosted Light',
     tokens: {
       bg: '#f2f3f7',
-      surface: 'rgba(255, 255, 255, 0.82)',
-      surface2: 'rgba(232, 235, 243, 0.86)',
+      surface: 'rgba(255, 255, 255, 0.88)',
+      surface2: 'rgba(232, 235, 243, 0.92)',
       fg: '#12131a',
       muted: '#5d6073',
       border: 'rgba(18, 19, 26, 0.10)',
@@ -67,9 +67,15 @@ interface ThemeState {
   preset: ThemePresetId
   accent: string
   lang: 'ru' | 'en'
+  ambientGradient: boolean
+  preferredSource: PreferredAudioSource
+  autoFallback: boolean
   setPreset: (p: ThemePresetId) => void
   setAccent: (c: string) => void
   setLang: (l: 'ru' | 'en') => void
+  setAmbientGradient: (v: boolean) => void
+  setPreferredSource: (s: PreferredAudioSource) => void
+  setAutoFallback: (v: boolean) => void
 }
 
 export const useTheme = create<ThemeState>()(
@@ -78,9 +84,15 @@ export const useTheme = create<ThemeState>()(
       preset: 'ambient-glass',
       accent: '#a855f7',
       lang: 'ru',
+      ambientGradient: true,
+      preferredSource: 'auto',
+      autoFallback: true,
       setPreset: (preset) => set({ preset }),
       setAccent: (accent) => set({ accent }),
-      setLang: (lang) => set({ lang })
+      setLang: (lang) => set({ lang }),
+      setAmbientGradient: (ambientGradient) => set({ ambientGradient }),
+      setPreferredSource: (preferredSource) => set({ preferredSource }),
+      setAutoFallback: (autoFallback) => set({ autoFallback })
     }),
     { name: 'soundhub-mobile-theme', storage: createJSONStorage(() => AsyncStorage) }
   )

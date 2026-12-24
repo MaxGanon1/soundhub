@@ -85,6 +85,15 @@ export default function App(): JSX.Element {
         useSocial.getState().syncPlayerActivity(cur, state.playing)
       }
     })
+    let syncLibTimer: ReturnType<typeof setTimeout> | null = null
+    const unsubLibSync = useLibrary.subscribe((state, prev) => {
+      if (state.likedIds !== prev.likedIds || state.playlists !== prev.playlists) {
+        if (syncLibTimer) clearTimeout(syncLibTimer)
+        syncLibTimer = setTimeout(() => {
+          void useSocial.getState().syncLibrary(true)
+        }, 2500)
+      }
+    })
     const offScan = window.soundhub.library.onScanProgress((p) => useLibrary.setState({ scan: p.phase === 'done' ? null : p }))
     const offDl = window.soundhub.ytdlp.onDownloadProgress((p) =>
       useYtDlp.getState().setProgress(p.phase === 'done' ? null : p)
@@ -178,6 +187,8 @@ export default function App(): JSX.Element {
     }
     return () => {
       unsubActivity()
+      unsubLibSync()
+      if (syncLibTimer) clearTimeout(syncLibTimer)
       offScan()
       offDl()
       offMedia()

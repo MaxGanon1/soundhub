@@ -8,8 +8,10 @@ import type {
   SocialEvent,
   SocialProfile,
   SocialStatus,
+  SyncedLibraryPayload,
   Track
 } from '@shared/types'
+import { useLibrary } from './library'
 import { toast } from './ui'
 
 export function toSharedTrack(tr: Track): SharedTrackPayload | null {
@@ -78,11 +80,13 @@ interface SocialState {
   closeShareTrack: () => void
   setRecoveryCodeModal: (code: string | null) => void
   setStatus: (status: SocialStatus) => void
+  syncLibrary: (pushOnly?: boolean) => Promise<void>
   syncPlayerActivity: (track: Track | null | undefined, playing: boolean) => void
 }
 
 let unsubEvents: (() => void) | null = null
 let activityTimer: ReturnType<typeof setTimeout> | null = null
+let libSyncing = false
 
 export const useSocial = create<SocialState>()((set, get) => ({
   status: null,
@@ -166,6 +170,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
       set({ status })
       if (status.signedIn) {
         await get().refreshFriends()
+        void get().syncLibrary(false)
       }
     } catch {
       /* offline / unconfigured */
@@ -262,8 +267,80 @@ export const useSocial = create<SocialState>()((set, get) => ({
     set({ status })
     if (status.signedIn) {
       void get().refreshFriends()
+      void get().syncLibrary(false)
     } else {
       set({ friends: [], incoming: [], outgoing: [], blocked: [], messagesByPeer: {}, unreadByPeer: {}, activePeerId: null })
+    }
+  },
+
+  syncLibrary: async (pushOnly = false) => {
+    const st = get().status
+    if (!st?.signedIn || !st.enabled || libSyncing) return
+    libSyncing = true
+    try {
+      const lib = useLibrary.getState()
+      if (!pushOnly) {
+        const remote = await window.soundhub.social.pullLibrarySync().catch(() => null)
+        if (remote) {
+          const addedTracks: Track[] = []
+          const remoteLikedIds: string[] = []
+          for (const t of remote.likedTracks ?? []) {
+            const tr = sharedPayloadToTrack(t)
+            addedTracks.push(tr)
+            remoteLikedIds.push(tr.id)
+          }
+          if (addedTracks.length > 0) lib.rememberTracks(addedTracks)
+          const mergedLikes = [...new Set([...lib.likedIds, ...remoteLikedIds])]
+          if (mergedLikes.length !== lib.likedIds.length) {
+            useLibrary.setState({ likedIds: mergedLikes })
+          }
+          const existingIds = new Set(lib.playlists.map((p) => p.id))
+          const newPlaylists = [...lib.playlists]
+          let changedPl = false
+          for (const rp of remote.playlists ?? []) {
+            if (existingIds.has(rp.id)) continue
+            const pTracks = (rp.tracks ?? []).map(sharedPayloadToTrack)
+            if (pTracks.length) lib.rememberTracks(pTracks)
+            newPlaylists.push({
+              id: rp.id,
+              name: rp.name,
+              cover: rp.cover ?? pTracks[0]?.cover,
+              createdAt: rp.updatedAt || Date.now(),
+              updatedAt: rp.updatedAt || Date.now(),
+              trackIds: pTracks.map((t) => t.id)
+            })
+            changedPl = true
+          }
+          if (changedPl) useLibrary.setState({ playlists: newPlaylists })
+        }
+      }
+
+      const freshLib = useLibrary.getState()
+      const payload: SyncedLibraryPayload = {
+        likedTracks: freshLib.likedIds
+          .map((id) => freshLib.byId[id] ?? freshLib.remoteTracks[id])
+          .filter((tr): tr is Track => Boolean(tr))
+          .map(toSharedTrack)
+          .filter((t): t is SharedTrackPayload => Boolean(t))
+          .slice(0, 500),
+        playlists: freshLib.playlists.slice(0, 50).map((p) => ({
+          id: p.id,
+          name: p.name,
+          cover: p.cover,
+          updatedAt: p.updatedAt || Date.now(),
+          tracks: p.trackIds
+            .map((id) => freshLib.byId[id] ?? freshLib.remoteTracks[id])
+            .filter((tr): tr is Track => Boolean(tr))
+            .map(toSharedTrack)
+            .filter((t): t is SharedTrackPayload => Boolean(t))
+            .slice(0, 200)
+        }))
+      }
+      await window.soundhub.social.pushLibrarySync(payload)
+    } catch {
+      /* ignore temporary network error */
+    } finally {
+      libSyncing = false
     }
   },
 

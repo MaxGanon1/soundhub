@@ -81,6 +81,8 @@ export interface MatchCandidate {
 
 export interface ResolvedStream {
   url: string
+  isHls?: boolean
+  headers?: Record<string, string>
   duration?: number
   cover?: string
   matchedTrack?: {
@@ -92,6 +94,22 @@ export interface ResolvedStream {
     cover?: string
   }
 }
+
+export interface SyncedPlaylistPayload {
+  id: string
+  name: string
+  cover?: string
+  tracks: SharedTrackPayload[]
+  updatedAt: number
+}
+
+export interface SyncedLibraryPayload {
+  likedTracks: SharedTrackPayload[]
+  playlists: SyncedPlaylistPayload[]
+  updatedAt?: string
+}
+
+export type PreferredAudioSource = 'auto' | 'soundcloud' | 'youtube'
 
 export type ThemePresetId = 'ambient-glass' | 'midnight-neon' | 'spotify-classic' | 'frosted-light'
 
