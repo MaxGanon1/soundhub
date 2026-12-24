@@ -1,14 +1,23 @@
 {
-  "version": "1.3.3",
+  "version": "1.3.4",
   "releaseDate": "2026-12-24",
-  "downloadUrl": "https://github.com/MaxGanon1/soundhub/releases/download/v1.3.3/SoundHub.Setup.1.3.3.exe",
-  "sha256": "55bde16690160423ea0728ddd039cc0b51f2b647931c581f47e819abeb378c17",
-  "sizeBytes": 118536396,
+  "downloadUrl": "https://github.com/MaxGanon1/soundhub/releases/download/v1.3.4/SoundHub.Setup.1.3.4.exe",
+  "sha256": "8a2546542d60890249eda6a9f438cb9ce6031a0eb20c8d1232aad8f38af8dcf9",
+  "sizeBytes": 118536758,
   "socialEnabled": true,
   "notes": [
-    "Исправлен автоперезапуск SoundHub после тихого обновления: скрипт теперь дожидается полного завершения установщика (start \"\" /wait) перед запуском новой версии."
+    "При ошибке потока трек больше НЕ перескакивает на следующий — SoundHub автоматически переключает этот же трек между YouTube Music и SoundCloud.",
+    "Ручной переключатель версии (YT Music ↔ SoundCloud) теперь доступен на любом онлайн-треке через ПКМ и панель «Сейчас играет»."
   ],
   "history": [
+    {
+      "version": "1.3.4",
+      "date": "2026-12-24",
+      "notes": [
+        "При ошибке потока трек больше НЕ перескакивает на следующий — SoundHub автоматически переключает этот же трек между YouTube Music и SoundCloud.",
+        "Ручной переключатель версии (YT Music ↔ SoundCloud) теперь доступен на любом онлайн-треке через ПКМ и панель «Сейчас играет»."
+      ]
+    },
     {
       "version": "1.3.3",
       "date": "2026-12-24",
