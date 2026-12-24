@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SoundHub — YouTube Music, SoundCloud &amp; Local PC</title>
   <link rel="icon" type="image/png" href="./icon.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261224-2" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true">
@@ -228,8 +228,67 @@
         <button class="preset-btn active" data-guide="sideloadly" id="tab-sideloadly" type="button">Sideloadly (рекомендуем)</button>
         <button class="preset-btn" data-guide="altstore" id="tab-altstore" type="button">SideStore / AltStore</button>
       </div>
-      <div class="guide-steps" id="ios-guide-steps"></div>
-      <div class="guide-faq" id="ios-guide-faq"></div>
+      <div class="guide-steps" id="ios-guide-steps">
+        <div class="guide-step">
+          <div class="guide-num">1</div>
+          <div class="guide-step-body">
+            <h3>Скачай IPA и Sideloadly</h3>
+            <p>Скачай <a class="guide-inline-link" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.1.1/SoundHub-Mobile-iOS.ipa">SoundHub-Mobile-iOS.ipa</a> и бесплатную программу <a class="guide-inline-link" href="https://sideloadly.io" target="_blank" rel="noopener">Sideloadly</a>. На Windows заранее поставь <b>iTunes</b> и <b>iCloud</b> с сайта Apple (не из Microsoft Store).</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">2</div>
+          <div class="guide-step-body">
+            <h3>Подключи iPhone по кабелю</h3>
+            <p>Подключи iPhone к ПК или Mac через USB-кабель, на экране телефона нажми <b>«Доверять»</b> и введи код-пароль.</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">3</div>
+          <div class="guide-step-body">
+            <h3>Установи через Sideloadly</h3>
+            <p>Перетащи скачанный <code>.ipa</code> в Sideloadly, введи Apple ID и нажми <b>Start</b> (при необходимости подтверди 2FA-код). Отметь галочку <b>Wi-Fi</b> — тогда программа будет сама продлевать приложение каждые 7 дней по домашней сети.</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">4</div>
+          <div class="guide-step-body">
+            <h3>Доверься сертификату</h3>
+            <p>На iPhone открой: <i>Настройки → Основные → VPN и управление устройством</i> → выбери свой Apple ID → нажми <b>«Доверять»</b>.</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">5</div>
+          <div class="guide-step-body">
+            <h3>Включи режим разработчика</h3>
+            <p>Для iOS 16+: <i>Настройки → Конфиденциальность и безопасность → Режим разработчика</i> → включи тумблер и перезагрузи iPhone, если попросит система.</p>
+          </div>
+        </div>
+        <div class="guide-step">
+          <div class="guide-num">6</div>
+          <div class="guide-step-body">
+            <h3>Войди в свой аккаунт</h3>
+            <p>Запусти SoundHub, открой вкладку <b>«Друзья»</b> и войди в тот же аккаунт SoundHub Social, что и на ПК — лайкнутые треки и плейлисты подтянутся автоматически.</p>
+          </div>
+        </div>
+      </div>
+      <div class="guide-faq" id="ios-guide-faq">
+        <div class="guide-faq-title">Частые вопросы и ошибки</div>
+        <div class="guide-faq-grid">
+          <div class="guide-faq-item">
+            <h4>Ошибка Sideloadly -22410</h4>
+            <p>Выключи VPN на ПК, в Sideloadly открой <i>Advanced Options → Anisette Option</i>, переключи <b>Local ↔ Remote</b> и попробуй снова.</p>
+          </div>
+          <div class="guide-faq-item">
+            <h4>Не открывается через 7 дней</h4>
+            <p>Бесплатный Apple ID подписывает приложения на 7 дней. Держи ПК и iPhone в одном Wi-Fi с галочкой Wi-Fi в Sideloadly (или просто нажми Start ещё раз) — данные и лайки сохранятся.</p>
+          </div>
+          <div class="guide-faq-item">
+            <h4>Безопасно ли вводить Apple ID?</h4>
+            <p>Данные уходят напрямую на серверы Apple только для выпуска личного бесплатного сертификата. При желании можно использовать отдельный запасной Apple ID.</p>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- Features -->
@@ -255,6 +314,6 @@
     <span id="footer-text">SoundHub • Windows x64 • Автообновление через latest.json</span>
   </footer>
 
-  <script src="./app.js"></script>
+  <script src="./app.js?v=20261224-2"></script>
 </body>
 </html>
