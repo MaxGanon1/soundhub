@@ -17,6 +17,14 @@
       "tintColor": "#a855f7",
       "versions": [
         {
+          "version": "1.2.2",
+          "date": "2026-12-24",
+          "localizedDescription": "Added native in-app APK auto-updater on Android (silent background download, progress bar, 1-tap system installer & auto-cleanup) plus shared update banner and mobile-latest.json manifest. / Добавлено полноценное автообновление прямо внутри Android-приложения (тихая фоновая загрузка APK, баннер с прогрессом, установка в 1 тап и автоочистка старых файлов).",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.2/SoundHub-Mobile-iOS.ipa",
+          "size": 6929191,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.2.1",
           "date": "2026-12-24",
           "localizedDescription": "Fixed infinite login/signup spinner on mobile: instant non-blocking sign-in (<1s), background E2EE key derivation (100k PBKDF2 iterations with asyncTick), 15s network timeout with clear errors, and local key reuse. / Исправлена бесконечная загрузка при входе/регистрации: мгновенный вход (<1 сек), фоновая расшифровка E2EE-ключа, таймаут сети 15 сек и понятные ошибки.",
