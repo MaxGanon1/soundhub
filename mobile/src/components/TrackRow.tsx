@@ -1,8 +1,50 @@
 import { MoreVertical, Music2 } from 'lucide-react-native'
-import React from 'react'
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import React, { useEffect, useRef } from 'react'
+import { Animated, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { usePlayer } from '../store/player'
 import { useColors } from '../store/theme'
 import type { Track } from '../types'
+
+function LiveEq({ color }: { color: string }): JSX.Element {
+  const b1 = useRef(new Animated.Value(0.35)).current
+  const b2 = useRef(new Animated.Value(0.9)).current
+  const b3 = useRef(new Animated.Value(0.55)).current
+
+  useEffect(() => {
+    const mk = (v: Animated.Value, lo: number, hi: number, d: number) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(v, { toValue: hi, duration: d, useNativeDriver: true }),
+          Animated.timing(v, { toValue: lo, duration: d, useNativeDriver: true })
+        ])
+      )
+    const l1 = mk(b1, 0.25, 1, 380)
+    const l2 = mk(b2, 0.3, 1, 300)
+    const l3 = mk(b3, 0.25, 0.95, 440)
+    l1.start()
+    l2.start()
+    l3.start()
+    return () => {
+      l1.stop()
+      l2.stop()
+      l3.stop()
+    }
+  }, [b1, b2, b3])
+
+  return (
+    <View style={styles.eqWrap}>
+      {[b1, b2, b3].map((v, idx) => (
+        <Animated.View
+          key={idx}
+          style={[
+            styles.eqBar,
+            { backgroundColor: color, transform: [{ scaleY: v }] }
+          ]}
+        />
+      ))}
+    </View>
+  )
+}
 
 function fmtTime(sec: number): string {
   if (!sec || !Number.isFinite(sec)) return ''
@@ -29,6 +71,7 @@ export function TrackRow({
   onMore?: () => void
 }): JSX.Element {
   const c = useColors()
+  const playing = usePlayer((s) => s.playing)
   const badgeColor =
     track.source === 'soundcloud' ? '#ff7a1a' : track.source === 'youtube' ? '#ff3b5c' : '#1ed760'
   const badgeLabel =
@@ -69,9 +112,11 @@ export function TrackRow({
           </Text>
         </View>
       </View>
-      {track.duration > 0 && (
+      {active && playing ? (
+        <LiveEq color={c.accent} />
+      ) : track.duration > 0 ? (
         <Text style={[styles.dur, { color: c.muted }]}>{fmtTime(track.duration)}</Text>
-      )}
+      ) : null}
       {onMore && (
         <TouchableOpacity onPress={onMore} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.more}>
           <MoreVertical size={18} color={c.muted} />
@@ -141,5 +186,17 @@ const styles = StyleSheet.create({
   },
   more: {
     paddingLeft: 4
+  },
+  eqWrap: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 2,
+    height: 14,
+    paddingHorizontal: 2
+  },
+  eqBar: {
+    width: 3,
+    height: 14,
+    borderRadius: 1.5
   }
 })

@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import { hapticSuccess } from '../lib/haptics'
+import { notifyFriendMessage, notifyFriendRequest } from '../lib/notifications'
 import { mobileSocial } from '../lib/social'
 import type {
   ChatMessage,
@@ -12,6 +14,14 @@ import type {
 } from '../types'
 import { useLibrary } from './library'
 
+export interface FriendBanner {
+  id: string
+  title: string
+  body: string
+  peerId?: string
+  kind: 'message' | 'request'
+}
+
 interface SocialState {
   status: SocialStatus | null
   friends: FriendEntry[]
@@ -24,6 +34,8 @@ interface SocialState {
   recoveryCodeModal: string | null
   shareTrackDraft: SharedTrackPayload | null
   initialized: boolean
+  banner: FriendBanner | null
+  pendingNavTab: { tab: 'social'; peerId?: string } | null
 
   init: () => Promise<void>
   refreshFriends: () => Promise<void>
@@ -35,11 +47,16 @@ interface SocialState {
   setRecoveryCodeModal: (code: string | null) => void
   openShareTrack: (track: Track) => void
   closeShareTrack: () => void
+  dismissBanner: () => void
+  requestNavSocial: (peerId?: string) => void
+  clearPendingNav: () => void
   syncLibrary: (pushOnly?: boolean) => Promise<void>
   lastSyncedAt: string | null
 }
 
 let libSyncBusy = false
+let initialIncomingLoaded = false
+const seenIncomingIds = new Set<string>()
 
 export const useSocial = create<SocialState>()((set, get) => ({
   status: null,
@@ -53,6 +70,8 @@ export const useSocial = create<SocialState>()((set, get) => ({
   recoveryCodeModal: null,
   shareTrackDraft: null,
   initialized: false,
+  banner: null,
+  pendingNavTab: null,
   lastSyncedAt: null,
 
   init: async () => {
@@ -80,6 +99,11 @@ export const useSocial = create<SocialState>()((set, get) => ({
       } else if (ev.type === 'message') {
         const myId = s.status?.profile?.id
         const peerId = ev.message.senderId === myId ? ev.message.recipientId : ev.message.senderId
+        const isNewIncoming =
+          ev.message.senderId !== myId &&
+          s.activePeerId !== peerId &&
+          !(s.messagesByPeer[peerId] ?? []).some((m) => m.id === ev.message.id)
+
         set((st) => {
           const prev = st.messagesByPeer[peerId] ?? []
           if (prev.some((m) => m.id === ev.message.id)) return st
@@ -91,6 +115,27 @@ export const useSocial = create<SocialState>()((set, get) => ({
                 : st.unreadByPeer
           }
         })
+
+        if (isNewIncoming) {
+          const friend = get().friends.find((f) => f.profile.id === peerId)
+          const senderName = friend?.profile.displayName || 'Новое сообщение'
+          const preview = ev.message.text
+            ? ev.message.text
+            : ev.message.track
+              ? `🎵 ${ev.message.track.artist} — ${ev.message.track.title}`
+              : 'Зашифрованное сообщение'
+          set({
+            banner: {
+              id: `msg-${ev.message.id}`,
+              title: senderName,
+              body: preview,
+              peerId,
+              kind: 'message'
+            }
+          })
+          hapticSuccess()
+          void notifyFriendMessage(senderName, preview, peerId)
+        }
       }
     })
     const status = await mobileSocial.init()
@@ -105,6 +150,26 @@ export const useSocial = create<SocialState>()((set, get) => ({
     if (!get().status?.signedIn) return
     try {
       const ov = await mobileSocial.getFriends()
+      if (initialIncomingLoaded) {
+        for (const req of ov.incoming) {
+          if (!seenIncomingIds.has(req.friendshipId)) {
+            seenIncomingIds.add(req.friendshipId)
+            set({
+              banner: {
+                id: `req-${req.friendshipId}`,
+                title: 'Заявка в друзья',
+                body: `${req.profile.displayName} (@${req.profile.username})`,
+                kind: 'request'
+              }
+            })
+            hapticSuccess()
+            void notifyFriendRequest(req.profile.displayName, req.profile.username)
+          }
+        }
+      } else {
+        ov.incoming.forEach((r) => seenIncomingIds.add(r.friendshipId))
+        initialIncomingLoaded = true
+      }
       set({ friends: ov.friends, incoming: ov.incoming, outgoing: ov.outgoing, blocked: ov.blocked })
     } catch {
       /* ignore */
@@ -171,6 +236,9 @@ export const useSocial = create<SocialState>()((set, get) => ({
       }
     }),
   closeShareTrack: () => set({ shareTrackDraft: null }),
+  dismissBanner: () => set({ banner: null }),
+  requestNavSocial: (peerId) => set({ pendingNavTab: { tab: 'social', peerId } }),
+  clearPendingNav: () => set({ pendingNavTab: null }),
 
   syncLibrary: async (pushOnly = false) => {
     if (!get().status?.signedIn || libSyncBusy) return

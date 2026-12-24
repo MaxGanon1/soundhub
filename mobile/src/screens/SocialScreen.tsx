@@ -11,7 +11,7 @@ import {
   UserPlus,
   Users
 } from 'lucide-react-native'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -54,6 +54,10 @@ export function SocialScreen(): JSX.Element {
   const [searchQ, setSearchQ] = useState('')
   const [searchRes, setSearchRes] = useState<SocialProfile[]>([])
   const [msgText, setMsgText] = useState('')
+
+  useEffect(() => {
+    if (activePeerId) setTab('chat')
+  }, [activePeerId])
 
   if (!status?.signedIn) {
     return (

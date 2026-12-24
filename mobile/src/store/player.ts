@@ -22,6 +22,8 @@ interface PlayerState {
   error: string | null
   fullPlayerOpen: boolean
   actionTrack: Track | null
+  sleepTimerEndsAt: number | null
+  sleepAfterTrack: boolean
 
   playQueue: (tracks: Track[], startIndex?: number) => Promise<void>
   toggle: () => Promise<void>
@@ -31,6 +33,7 @@ interface PlayerState {
   toggleShuffle: () => void
   cycleRepeat: () => void
   toggleRadio: () => void
+  setSleepTimer: (value: number | 'track' | null) => void
   playNext: (track: Track) => void
   switchTrackMatch: (track: Track, cand: MatchCandidate) => Promise<void>
   setFullPlayerOpen: (open: boolean) => void
@@ -41,6 +44,7 @@ interface PlayerState {
 let loadSeq = 0
 let fallbackTriedForId: string | null = null
 let radioLoading = false
+let sleepTimeout: ReturnType<typeof setTimeout> | null = null
 
 function toShared(track: Track | undefined): SharedTrackPayload | null {
   if (!track) return null
@@ -132,6 +136,14 @@ export const usePlayer = create<PlayerState>()((set, get) => {
           },
           onEnded: () => {
             if (seq !== loadSeq) return
+            if (get().sleepAfterTrack) {
+              set({ sleepAfterTrack: false, sleepTimerEndsAt: null, playing: false, error: 'Таймер сна: воспроизведение остановлено' })
+              void setAudioPlaying(false)
+              setTimeout(() => {
+                if (get().error === 'Таймер сна: воспроизведение остановлено') set({ error: null })
+              }, 3500)
+              return
+            }
             if (get().repeat === 'one') {
               void seekAudio(0).then(() => setAudioPlaying(true))
             } else {
@@ -149,7 +161,14 @@ export const usePlayer = create<PlayerState>()((set, get) => {
             set({ buffering: false, playing: false, error: 'Не удалось воспроизвести — выбери другую версию' })
           }
         },
-        { isHls: resolved.isHls, headers: resolved.headers }
+        {
+          isHls: resolved.isHls,
+          headers: resolved.headers,
+          title: enriched.title,
+          artist: enriched.artist,
+          artwork: enriched.cover,
+          duration: enriched.duration || undefined
+        }
       )
       void useSocial.getState().syncActivity(true, toShared(enriched))
     } catch {
@@ -172,6 +191,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     error: null,
     fullPlayerOpen: false,
     actionTrack: null,
+    sleepTimerEndsAt: null,
+    sleepAfterTrack: false,
 
     playQueue: async (tracks, startIndex = 0) => {
       if (!tracks.length) return
@@ -228,6 +249,38 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     cycleRepeat: () =>
       set((s) => ({ repeat: s.repeat === 'off' ? 'all' : s.repeat === 'all' ? 'one' : 'off' })),
     toggleRadio: () => set((s) => ({ autoplayRadio: !s.autoplayRadio })),
+
+    setSleepTimer: (value) => {
+      if (sleepTimeout) {
+        clearTimeout(sleepTimeout)
+        sleepTimeout = null
+      }
+      if (value === null) {
+        set({ sleepTimerEndsAt: null, sleepAfterTrack: false })
+        return
+      }
+      if (value === 'track') {
+        set({ sleepTimerEndsAt: null, sleepAfterTrack: true, error: 'Таймер сна: до конца трека' })
+        setTimeout(() => {
+          if (get().error === 'Таймер сна: до конца трека') set({ error: null })
+        }, 2500)
+        return
+      }
+      const ms = Math.max(1, value) * 60 * 1000
+      const endsAt = Date.now() + ms
+      set({ sleepTimerEndsAt: endsAt, sleepAfterTrack: false, error: `Таймер сна: ${value} мин` })
+      setTimeout(() => {
+        if (get().error === `Таймер сна: ${value} мин`) set({ error: null })
+      }, 2500)
+      sleepTimeout = setTimeout(() => {
+        sleepTimeout = null
+        set({ sleepTimerEndsAt: null, sleepAfterTrack: false, playing: false, error: 'Таймер сна сработал' })
+        void setAudioPlaying(false)
+        setTimeout(() => {
+          if (get().error === 'Таймер сна сработал') set({ error: null })
+        }, 3500)
+      }, ms)
+    },
 
     playNext: (track) =>
       set((s) => {

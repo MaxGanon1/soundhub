@@ -63,6 +63,8 @@ export function ThemePanel(): JSX.Element {
   const animatedAmbient = useTheme((s) => s.animatedAmbient)
   const lyricsBlur = useTheme((s) => s.lyricsBlur)
   const coverPulse = useTheme((s) => s.coverPulse)
+  const snowEffect = useTheme((s) => s.snowEffect)
+  const launchEffects = useTheme((s) => s.launchEffects)
   const blurStrength = useTheme((s) => s.blurStrength)
   const ambient = useTheme((s) => s.ambient)
   const {
@@ -75,6 +77,8 @@ export function ThemePanel(): JSX.Element {
     setAnimatedAmbient,
     setLyricsBlur,
     setCoverPulse,
+    setSnowEffect,
+    setLaunchEffects,
     setBlurStrength,
     togglePanel,
     resetEffects
@@ -215,6 +219,18 @@ export function ThemePanel(): JSX.Element {
               onChange={setCoverPulse}
               label={ru ? 'Пульсация обложки' : 'Playing cover glow'}
               description={ru ? 'Мягкое свечение обложки во время воспроизведения' : 'Subtle pulsing accent glow while a track plays'}
+            />
+            <Toggle
+              checked={snowEffect}
+              onChange={setSnowEffect}
+              label={ru ? 'Новогодний снег ❄️' : 'New Year snow ❄️'}
+              description={ru ? 'Лёгкий праздничный снегопад поверх интерфейса' : 'Gentle festive snowfall overlay across the app'}
+            />
+            <Toggle
+              checked={launchEffects}
+              onChange={setLaunchEffects}
+              label={ru ? 'Эффекты при запуске' : 'Launch effects'}
+              description={ru ? 'Логотип в цвете акцента с анимацией при входе' : 'Accent-tinted animated logo splash on startup'}
             />
           </div>
 

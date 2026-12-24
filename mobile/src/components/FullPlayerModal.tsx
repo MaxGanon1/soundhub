@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Heart,
   Mic2,
+  Moon,
   MoreHorizontal,
   Music2,
   Pause,
@@ -24,19 +25,18 @@ import {
   Dimensions,
   Image,
   PanResponder,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { fetchLyrics } from '../lib/lyrics'
+import { hapticLight } from '../lib/haptics'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
-import type { LyricsResult } from '../types'
+import { LyricsView } from './LyricsView'
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window')
 const ART_SIZE = Math.min(SCREEN_W - 44, Math.floor(SCREEN_H * 0.4))
@@ -61,14 +61,15 @@ export function FullPlayerModal(): JSX.Element | null {
   const shuffle = usePlayer((s) => s.shuffle)
   const repeat = usePlayer((s) => s.repeat)
   const autoplayRadio = usePlayer((s) => s.autoplayRadio)
+  const sleepTimerEndsAt = usePlayer((s) => s.sleepTimerEndsAt)
+  const sleepAfterTrack = usePlayer((s) => s.sleepAfterTrack)
   const notice = usePlayer((s) => s.error)
   const liked = useLibrary((s) => (track ? s.likedIds.includes(track.id) : false))
   const signedIn = useSocial((s) => Boolean(s.status?.signedIn))
 
   const [mounted, setMounted] = useState(false)
   const [showLyrics, setShowLyrics] = useState(false)
-  const [lyrics, setLyrics] = useState<LyricsResult | null>(null)
-  const [lyricsLoading, setLyricsLoading] = useState(false)
+  const [sleepMenuOpen, setSleepMenuOpen] = useState(false)
   const [scrubPos, setScrubPos] = useState<number | null>(null)
 
   const translateY = useRef(new Animated.Value(SCREEN_H)).current
@@ -179,8 +180,10 @@ export function FullPlayerModal(): JSX.Element | null {
             }
           } else if (axis === 'h') {
             if (g.dx < -60 || g.vx < -0.5) {
+              hapticLight()
               void usePlayer.getState().next()
             } else if (g.dx > 60 || g.vx > 0.5) {
+              hapticLight()
               void usePlayer.getState().prev()
             }
             Animated.spring(artX, {
@@ -242,18 +245,6 @@ export function FullPlayerModal(): JSX.Element | null {
     []
   )
 
-  useEffect(() => {
-    if (!showLyrics || !track) return
-    let alive = true
-    setLyricsLoading(true)
-    fetchLyrics(track.artist, track.title, track.duration)
-      .then((res) => alive && setLyrics(res))
-      .finally(() => alive && setLyricsLoading(false))
-    return () => {
-      alive = false
-    }
-  }, [showLyrics, track?.id])
-
   if (!mounted || !track) return null
 
   const backdropOpacity = translateY.interpolate({
@@ -269,11 +260,12 @@ export function FullPlayerModal(): JSX.Element | null {
   })
 
   const shownPos = scrubPos ?? position
-  const activeIdx = lyrics?.synced
-    ? lyrics.lines.reduce((acc, ln, i) => (ln.time <= shownPos + 0.15 ? i : acc), -1)
-    : -1
   const pct = duration > 0 ? Math.min(100, (shownPos / duration) * 100) : 0
   const RepeatIcon = repeat === 'one' ? Repeat1 : Repeat
+  const sleepActive = sleepAfterTrack || Boolean(sleepTimerEndsAt)
+  const sleepMinsLeft = sleepTimerEndsAt
+    ? Math.max(1, Math.ceil((sleepTimerEndsAt - Date.now()) / 60000))
+    : null
   const activeLabel = track.matchedSource
     ? track.matchedSource === 'youtube' ? 'YOUTUBE MUSIC' : 'SOUNDCLOUD'
     : track.source === 'youtube' ? 'YOUTUBE MUSIC' : track.source.toUpperCase()
@@ -347,34 +339,7 @@ export function FullPlayerModal(): JSX.Element | null {
           </View>
 
           {showLyrics ? (
-            <ScrollView style={styles.lyricsBox} contentContainerStyle={{ paddingVertical: 20 }}>
-              {lyricsLoading ? (
-                <ActivityIndicator color={c.accent} size="large" />
-              ) : lyrics?.instrumental ? (
-                <Text style={[styles.emptyLyrics, { color: c.muted }]}>
-                  {ru ? 'Инструментальный трек' : 'Instrumental track'}
-                </Text>
-              ) : lyrics?.synced ? (
-                lyrics.lines.map((ln, i) => (
-                  <TouchableOpacity key={`${ln.time}-${i}`} onPress={() => void usePlayer.getState().seek(ln.time)}>
-                    <Text
-                      style={[
-                        styles.lyricLine,
-                        { color: i === activeIdx ? c.fg : `${c.muted}90`, fontSize: i === activeIdx ? 22 : 18 }
-                      ]}
-                    >
-                      {ln.text}
-                    </Text>
-                  </TouchableOpacity>
-                ))
-              ) : lyrics?.plain ? (
-                <Text style={[styles.plainLyrics, { color: c.fg }]}>{lyrics.plain}</Text>
-              ) : (
-                <Text style={[styles.emptyLyrics, { color: c.muted }]}>
-                  {ru ? 'Текст песни не найден' : 'No lyrics found'}
-                </Text>
-              )}
-            </ScrollView>
+            <LyricsView track={track} />
           ) : (
             <View style={styles.artWrap}>
               <Animated.View style={{ transform: [{ translateX: artX }] }}>
@@ -405,7 +370,13 @@ export function FullPlayerModal(): JSX.Element | null {
               <Text numberOfLines={1} style={[styles.title, { color: c.fg }]}>{track.title}</Text>
               <Text numberOfLines={1} style={[styles.artist, { color: c.muted }]}>{track.artist}</Text>
             </View>
-            <TouchableOpacity onPress={() => useLibrary.getState().toggleLike(track)} style={styles.likeBtn}>
+            <TouchableOpacity
+              onPress={() => {
+                hapticLight()
+                useLibrary.getState().toggleLike(track)
+              }}
+              style={styles.likeBtn}
+            >
               <Heart size={25} color={liked ? c.accent : c.fg} fill={liked ? c.accent : 'none'} />
             </TouchableOpacity>
           </View>
@@ -436,11 +407,20 @@ export function FullPlayerModal(): JSX.Element | null {
             <TouchableOpacity onPress={() => usePlayer.getState().toggleShuffle()} style={styles.ctrlSide}>
               <Shuffle size={21} color={shuffle ? c.accent : c.muted} />
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => void usePlayer.getState().prev()} style={styles.ctrlBtn}>
+            <TouchableOpacity
+              onPress={() => {
+                hapticLight()
+                void usePlayer.getState().prev()
+              }}
+              style={styles.ctrlBtn}
+            >
               <SkipBack size={30} color={c.fg} fill={c.fg} />
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => void usePlayer.getState().toggle()}
+              onPress={() => {
+                hapticLight()
+                void usePlayer.getState().toggle()
+              }}
               style={[styles.bigPlay, { backgroundColor: c.accent }]}
             >
               {buffering ? (
@@ -451,7 +431,13 @@ export function FullPlayerModal(): JSX.Element | null {
                 <Play size={32} color="#0b0b0b" fill="#0b0b0b" style={{ marginLeft: 3 }} />
               )}
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => void usePlayer.getState().next()} style={styles.ctrlBtn}>
+            <TouchableOpacity
+              onPress={() => {
+                hapticLight()
+                void usePlayer.getState().next()
+              }}
+              style={styles.ctrlBtn}
+            >
               <SkipForward size={30} color={c.fg} fill={c.fg} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => usePlayer.getState().cycleRepeat()} style={styles.ctrlSide}>
@@ -459,10 +445,70 @@ export function FullPlayerModal(): JSX.Element | null {
             </TouchableOpacity>
           </View>
 
+          {/* Sleep Timer Popover */}
+          {sleepMenuOpen && (
+            <View
+              style={[
+                styles.sleepCard,
+                {
+                  backgroundColor: c.isLight ? '#ffffff' : '#181824',
+                  borderColor: c.border
+                }
+              ]}
+            >
+              <Text style={{ color: c.muted, fontSize: 11, fontWeight: '800', marginBottom: 8, letterSpacing: 1 }}>
+                {ru ? 'ТАЙМЕР СНА' : 'SLEEP TIMER'}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {(
+                  [
+                    [null, ru ? 'Выкл' : 'Off'],
+                    [15, '15 м'],
+                    [30, '30 м'],
+                    [45, '45 м'],
+                    [60, '60 м'],
+                    ['track', ru ? 'До конца трека' : 'End of track']
+                  ] as [number | 'track' | null, string][]
+                ).map(([val, label]) => {
+                  const isActive =
+                    (val === null && !sleepActive) ||
+                    (val === 'track' && sleepAfterTrack)
+                  return (
+                    <TouchableOpacity
+                      key={String(val)}
+                      onPress={() => {
+                        hapticLight()
+                        usePlayer.getState().setSleepTimer(val)
+                        setSleepMenuOpen(false)
+                      }}
+                      style={[
+                        styles.sleepChip,
+                        { backgroundColor: isActive ? c.accent : c.surface2 }
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: isActive ? '#0b0b0b' : c.fg,
+                          fontSize: 12,
+                          fontWeight: '700'
+                        }}
+                      >
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  )
+                })}
+              </View>
+            </View>
+          )}
+
           {/* Bottom Actions */}
           <View style={styles.bottomActions}>
             <TouchableOpacity
-              onPress={() => setShowLyrics((v) => !v)}
+              onPress={() => {
+                hapticLight()
+                setShowLyrics((v) => !v)
+              }}
               style={[styles.pillBtn, { backgroundColor: showLyrics ? activePillBg : pillBg }]}
             >
               <Mic2 size={16} color={showLyrics ? c.accent : c.muted} />
@@ -471,12 +517,27 @@ export function FullPlayerModal(): JSX.Element | null {
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => usePlayer.getState().toggleRadio()}
+              onPress={() => {
+                hapticLight()
+                usePlayer.getState().toggleRadio()
+              }}
               style={[styles.pillBtn, { backgroundColor: autoplayRadio ? activePillBg : pillBg }]}
             >
               <Radio size={16} color={autoplayRadio ? c.accent : c.muted} />
               <Text style={{ color: autoplayRadio ? c.accent : c.fg, fontSize: 12, fontWeight: '600' }}>
                 {ru ? 'Радио' : 'Radio'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                hapticLight()
+                setSleepMenuOpen((v) => !v)
+              }}
+              style={[styles.pillBtn, { backgroundColor: sleepActive || sleepMenuOpen ? activePillBg : pillBg }]}
+            >
+              <Moon size={15} color={sleepActive ? c.accent : c.muted} />
+              <Text style={{ color: sleepActive ? c.accent : c.fg, fontSize: 12, fontWeight: '600' }}>
+                {sleepMinsLeft ? `${sleepMinsLeft}м` : sleepAfterTrack ? '1x' : ru ? 'Сон' : 'Sleep'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -495,9 +556,6 @@ export function FullPlayerModal(): JSX.Element | null {
                 style={[styles.pillBtn, { backgroundColor: pillBg }]}
               >
                 <Send size={15} color={c.muted} />
-                <Text style={{ color: c.fg, fontSize: 12, fontWeight: '600' }}>
-                  {ru ? 'Другу' : 'Share'}
-                </Text>
               </TouchableOpacity>
             )}
           </View>
@@ -578,7 +636,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 99
+  },
+  sleepCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 10
+  },
+  sleepChip: {
     paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: 99
   }
 })

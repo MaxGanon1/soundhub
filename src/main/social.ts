@@ -138,6 +138,19 @@ function normalizeUsername(raw: string): string {
   return raw.trim().toLowerCase().replace(/^@/, '')
 }
 
+function translateAuthError(msg?: string): string {
+  const m = (msg || '').toLowerCase()
+  if (m.includes('invalid login credentials')) return 'Неверный email или пароль'
+  if (m.includes('user already registered')) {
+    return 'Этот email уже зарегистрирован — перейди во вкладку «Вход»'
+  }
+  if (m.includes('email not confirmed')) return 'Email не подтверждён'
+  if (m.includes('rate limit') || m.includes('too many requests')) {
+    return 'Слишком много попыток — подожди минуту'
+  }
+  return msg || 'Ошибка авторизации'
+}
+
 function isValidAvatar(data: string): boolean {
   return data.startsWith('data:image/webp;base64,') && Buffer.byteLength(data, 'utf8') <= 120_000
 }
@@ -319,8 +332,8 @@ export class SocialService {
     return { client, userId: this.vault.userId }
   }
 
-  private async loadMyProfile(): Promise<void> {
-    if (!this.client || !this.vault?.userId) return
+  private async loadMyProfile(): Promise<SocialProfile | null> {
+    if (!this.client || !this.vault?.userId) return null
     const { data } = await this.client
       .from('profiles')
       .select('*')
@@ -330,7 +343,9 @@ export class SocialService {
       const row = data as ProfileRow
       this.profileCache.set(row.id, row)
       this.profile = mapProfile(row)
+      return this.profile
     }
+    return null
   }
 
   private async fetchProfilesByIds(ids: string[]): Promise<Map<string, ProfileRow>> {
@@ -479,6 +494,20 @@ export class SocialService {
     return status
   }
 
+  private async buildUniqueUsername(client: SupabaseClient, email: string): Promise<string> {
+    let base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 18)
+    if (base.length < 3) base = `${base}user`.slice(0, 8)
+    const { data: avail } = await client.rpc('is_username_available', { uname: base })
+    if (avail !== false) return base
+    for (let i = 0; i < 6; i++) {
+      const suffix = Math.floor(1000 + Math.random() * 9000)
+      const cand = `${base.slice(0, 19)}_${suffix}`
+      const { data: ok } = await client.rpc('is_username_available', { uname: cand })
+      if (ok !== false) return cand
+    }
+    return `user_${Date.now().toString(36).slice(-8)}`
+  }
+
   async signUp(req: {
     email: string
     password: string
@@ -488,7 +517,7 @@ export class SocialService {
     const client = await this.requireClient()
     const email = req.email.trim().toLowerCase()
     const username = normalizeUsername(req.username)
-    const displayName = req.displayName.trim()
+    const displayName = req.displayName.trim() || username
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address')
     if (req.password.length < 8) throw new Error('Password must be at least 8 characters')
     if (!/^[a-z0-9_]{3,24}$/.test(username)) {
@@ -500,7 +529,7 @@ export class SocialService {
     if (!availErr && available === false) throw new Error('This @username is already taken')
 
     const { data, error } = await client.auth.signUp({ email, password: req.password })
-    if (error) throw new Error(error.message)
+    if (error) throw new Error(translateAuthError(error.message))
     if (!data.session || !data.user) {
       throw new Error(
         'Check your email to confirm your account, or disable "Confirm email" in Supabase Auth settings for instant sign-up.'
@@ -516,14 +545,17 @@ export class SocialService {
 
     const { data: profData, error: profErr } = await client
       .from('profiles')
-      .insert({
-        id: data.user.id,
-        username,
-        display_name: displayName,
-        bio: '',
-        public_key_jwk: keys.publicKeyJwk,
-        share_activity: true
-      })
+      .upsert(
+        {
+          id: data.user.id,
+          username,
+          display_name: displayName,
+          bio: '',
+          public_key_jwk: keys.publicKeyJwk,
+          share_activity: true
+        },
+        { onConflict: 'id' }
+      )
       .select('*')
       .single()
     if (profErr) throw new Error(profErr.message)
@@ -564,7 +596,7 @@ export class SocialService {
     const email = req.email.trim().toLowerCase()
     const { data, error } = await client.auth.signInWithPassword({ email, password: req.password })
     if (error || !data.session || !data.user) {
-      throw new Error(error?.message || 'Sign in failed')
+      throw new Error(translateAuthError(error?.message || 'Sign in failed'))
     }
 
     let privateKeyJwk: JsonWebKey | undefined
@@ -596,10 +628,82 @@ export class SocialService {
       email: data.user.email ?? email,
       privateKeyJwk
     }
-    await this.loadMyProfile()
-    if (this.profile) {
-      this.vault.publicKeyJwk = this.profile.publicKeyJwk as JsonWebKey
+    this.profile = await this.loadMyProfile()
+    let loadedProfile = this.profile
+
+    // Auto-heal orphaned accounts missing profile or key backup
+    if (!loadedProfile) {
+      const keys = await generateIdentityKeyPair()
+      const recCode = generateRecoveryCode()
+      const [pwBackup, recBackup] = await Promise.all([
+        encryptPrivateKeyBackup(keys.privateKeyJwk, req.password),
+        encryptPrivateKeyBackup(keys.privateKeyJwk, normalizeRecoveryCode(recCode))
+      ])
+      const username = await this.buildUniqueUsername(client, email)
+      const { data: createdProf, error: healErr } = await client
+        .from('profiles')
+        .upsert(
+          {
+            id: data.user.id,
+            username,
+            display_name: username,
+            bio: '',
+            public_key_jwk: keys.publicKeyJwk,
+            share_activity: true
+          },
+          { onConflict: 'id' }
+        )
+        .select('*')
+        .single()
+      if (healErr || !createdProf) {
+        throw new Error(healErr?.message || 'Could not restore account profile')
+      }
+      await client.from('user_key_backups').upsert({
+        user_id: data.user.id,
+        encrypted_jwk: pwBackup.encryptedJwk,
+        iv: pwBackup.iv,
+        salt: pwBackup.salt,
+        iterations: pwBackup.iterations,
+        recovery_encrypted_jwk: recBackup.encryptedJwk,
+        recovery_iv: recBackup.iv,
+        recovery_salt: recBackup.salt
+      })
+      const row = createdProf as ProfileRow
+      this.profileCache.set(row.id, row)
+      loadedProfile = mapProfile(row)
+      this.profile = loadedProfile
+      this.vault.privateKeyJwk = keys.privateKeyJwk
+      this.vault.publicKeyJwk = keys.publicKeyJwk
+    } else if (!backupRow) {
+      const keys = await generateIdentityKeyPair()
+      const recCode = generateRecoveryCode()
+      const [pwBackup, recBackup] = await Promise.all([
+        encryptPrivateKeyBackup(keys.privateKeyJwk, req.password),
+        encryptPrivateKeyBackup(keys.privateKeyJwk, normalizeRecoveryCode(recCode))
+      ])
+      await client.from('user_key_backups').upsert({
+        user_id: data.user.id,
+        encrypted_jwk: pwBackup.encryptedJwk,
+        iv: pwBackup.iv,
+        salt: pwBackup.salt,
+        iterations: pwBackup.iterations,
+        recovery_encrypted_jwk: recBackup.encryptedJwk,
+        recovery_iv: recBackup.iv,
+        recovery_salt: recBackup.salt
+      })
+      await client.from('profiles').update({ public_key_jwk: keys.publicKeyJwk }).eq('id', data.user.id)
+      loadedProfile = { ...loadedProfile, publicKeyJwk: keys.publicKeyJwk as Record<string, unknown> }
+      this.profile = loadedProfile
+      this.vault.privateKeyJwk = keys.privateKeyJwk
+      this.vault.publicKeyJwk = keys.publicKeyJwk
+    } else {
+      this.vault.publicKeyJwk = loadedProfile.publicKeyJwk as JsonWebKey
     }
+
+    if (!loadedProfile) {
+      throw new Error('Could not load account profile')
+    }
+
     saveVault(this.vault)
     this.setupRealtime()
     const status = this.snapshotStatus()

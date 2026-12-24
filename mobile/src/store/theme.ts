@@ -70,12 +70,20 @@ interface ThemeState {
   ambientGradient: boolean
   preferredSource: PreferredAudioSource
   autoFallback: boolean
+  launchEffects: boolean
+  snowEffect: boolean
+  friendNotifications: boolean
+  hapticsEnabled: boolean
   setPreset: (p: ThemePresetId) => void
   setAccent: (c: string) => void
   setLang: (l: 'ru' | 'en') => void
   setAmbientGradient: (v: boolean) => void
   setPreferredSource: (s: PreferredAudioSource) => void
   setAutoFallback: (v: boolean) => void
+  setLaunchEffects: (v: boolean) => void
+  setSnowEffect: (v: boolean) => void
+  setFriendNotifications: (v: boolean) => void
+  setHapticsEnabled: (v: boolean) => void
 }
 
 export const useTheme = create<ThemeState>()(
@@ -87,12 +95,20 @@ export const useTheme = create<ThemeState>()(
       ambientGradient: true,
       preferredSource: 'auto',
       autoFallback: true,
+      launchEffects: true,
+      snowEffect: true,
+      friendNotifications: true,
+      hapticsEnabled: true,
       setPreset: (preset) => set({ preset }),
       setAccent: (accent) => set({ accent }),
       setLang: (lang) => set({ lang }),
       setAmbientGradient: (ambientGradient) => set({ ambientGradient }),
       setPreferredSource: (preferredSource) => set({ preferredSource }),
-      setAutoFallback: (autoFallback) => set({ autoFallback })
+      setAutoFallback: (autoFallback) => set({ autoFallback }),
+      setLaunchEffects: (launchEffects) => set({ launchEffects }),
+      setSnowEffect: (snowEffect) => set({ snowEffect }),
+      setFriendNotifications: (friendNotifications) => set({ friendNotifications }),
+      setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled })
     }),
     { name: 'soundhub-mobile-theme', storage: createJSONStorage(() => AsyncStorage) }
   )

@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import * as SecureStore from 'expo-secure-store'
 import type {
@@ -28,16 +29,34 @@ const SUPABASE_URL = 'https://xvnghwzpybkhiicktlvt.supabase.co'
 const SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh2bmdod3pweWJraGlpY2t0bHZ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxMTkxMjMsImV4cCI6MjExMzY5NTEyM30.4_zikCYTlQjgwRIOq__AS3Jz8w8lTvHVpHEKkdMtyRc'
 
-const VAULT_KEY = 'soundhub_social_vault_v1'
+const LEGACY_VAULT_KEY = 'soundhub_social_vault_v1'
+const PRIV_KEY_STORAGE = 'soundhub_e2ee_priv_v1'
+const SESSION_STORAGE = 'soundhub_social_session_v1'
 
-interface VaultData {
+interface SessionData {
   accessToken: string
   refreshToken: string
   expiresAt?: number
   userId: string
   email?: string
-  privateKeyJwk?: JwkKey
   publicKeyJwk?: JwkKey
+}
+
+interface VaultData extends SessionData {
+  privateKeyJwk?: JwkKey
+}
+
+function translateAuthError(msg?: string): string {
+  const m = (msg || '').toLowerCase()
+  if (m.includes('invalid login credentials')) return 'Неверный email или пароль'
+  if (m.includes('user already registered')) {
+    return 'Этот email уже зарегистрирован — перейди во вкладку «Вход»'
+  }
+  if (m.includes('email not confirmed')) return 'Email не подтверждён'
+  if (m.includes('rate limit') || m.includes('too many requests')) {
+    return 'Слишком много попыток — подожди минуту'
+  }
+  return msg || 'Ошибка авторизации'
 }
 
 function mapProfile(r: any): SocialProfile {
@@ -107,13 +126,91 @@ class MobileSocialService {
 
   private async saveVault(data: VaultData): Promise<void> {
     this.vault = data
-    await SecureStore.setItemAsync(VAULT_KEY, JSON.stringify(data))
+    const session: SessionData = {
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+      expiresAt: data.expiresAt,
+      userId: data.userId,
+      email: data.email,
+      publicKeyJwk: data.publicKeyJwk
+    }
+    await AsyncStorage.setItem(SESSION_STORAGE, JSON.stringify(session))
+    if (data.privateKeyJwk) {
+      await SecureStore.setItemAsync(PRIV_KEY_STORAGE, JSON.stringify(data.privateKeyJwk))
+    } else {
+      await SecureStore.deleteItemAsync(PRIV_KEY_STORAGE).catch(() => undefined)
+    }
+  }
+
+  private async loadStoredVault(): Promise<VaultData | null> {
+    // 1. Try new split storage first
+    try {
+      const rawSession = await AsyncStorage.getItem(SESSION_STORAGE)
+      if (rawSession) {
+        const session = JSON.parse(rawSession) as SessionData
+        if (session?.accessToken && session.refreshToken) {
+          let privateKeyJwk: JwkKey | undefined
+          const rawPriv = await SecureStore.getItemAsync(PRIV_KEY_STORAGE).catch(() => null)
+          if (rawPriv) {
+            try {
+              privateKeyJwk = JSON.parse(rawPriv) as JwkKey
+            } catch {
+              privateKeyJwk = undefined
+            }
+          }
+          return { ...session, privateKeyJwk }
+        }
+      }
+    } catch {
+      /* fall through to legacy migration */
+    }
+
+    // 2. Migrate legacy combined SecureStore key
+    try {
+      const rawLegacy = await SecureStore.getItemAsync(LEGACY_VAULT_KEY).catch(() => null)
+      if (rawLegacy) {
+        const parsed = JSON.parse(rawLegacy) as VaultData
+        if (parsed?.accessToken && parsed.refreshToken) {
+          await this.saveVault(parsed)
+          await SecureStore.deleteItemAsync(LEGACY_VAULT_KEY).catch(() => undefined)
+          return parsed
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    return null
   }
 
   private async clearVault(): Promise<void> {
     this.vault = null
     this.profile = null
-    await SecureStore.deleteItemAsync(VAULT_KEY).catch(() => undefined)
+    await Promise.all([
+      AsyncStorage.removeItem(SESSION_STORAGE).catch(() => undefined),
+      SecureStore.deleteItemAsync(PRIV_KEY_STORAGE).catch(() => undefined),
+      SecureStore.deleteItemAsync(LEGACY_VAULT_KEY).catch(() => undefined)
+    ])
+  }
+
+  private async ensureFreshSession(): Promise<void> {
+    if (!this.vault?.refreshToken) return
+    if (this.vault.expiresAt && this.vault.expiresAt * 1000 - Date.now() > 5 * 60 * 1000) return
+    try {
+      const { data, error } = await this.client.auth.refreshSession({
+        refresh_token: this.vault.refreshToken
+      })
+      if (!error && data.session) {
+        await this.saveVault({
+          ...this.vault,
+          accessToken: data.session.access_token,
+          refreshToken: data.session.refresh_token,
+          expiresAt: data.session.expires_at
+        })
+        this.client.realtime.setAuth(data.session.access_token)
+      }
+    } catch {
+      /* keep current session */
+    }
   }
 
   private snapshotStatus(): SocialStatus {
@@ -131,9 +228,7 @@ class MobileSocialService {
     if (this.initialized) return this.snapshotStatus()
     this.initialized = true
     try {
-      const raw = await SecureStore.getItemAsync(VAULT_KEY)
-      if (!raw) return this.snapshotStatus()
-      const parsed = JSON.parse(raw) as VaultData
+      const parsed = await this.loadStoredVault()
       if (!parsed?.accessToken || !parsed.refreshToken) return this.snapshotStatus()
       const { data, error } = await this.client.auth.setSession({
         access_token: parsed.accessToken,
@@ -161,13 +256,29 @@ class MobileSocialService {
     return status
   }
 
-  private async loadMyProfile(): Promise<void> {
-    if (!this.vault?.userId) return
+  private async loadMyProfile(): Promise<SocialProfile | null> {
+    if (!this.vault?.userId) return null
     const { data } = await this.client.from('profiles').select('*').eq('id', this.vault.userId).maybeSingle()
     if (data) {
       this.profileCache.set(data.id, data)
       this.profile = mapProfile(data)
+      return this.profile
     }
+    return null
+  }
+
+  private async buildUniqueUsername(email: string): Promise<string> {
+    let base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 18)
+    if (base.length < 3) base = `${base}user`.slice(0, 8)
+    const { data: avail } = await this.client.rpc('is_username_available', { uname: base })
+    if (avail !== false) return base
+    for (let i = 0; i < 6; i++) {
+      const suffix = Math.floor(1000 + Math.random() * 9000)
+      const cand = `${base.slice(0, 19)}_${suffix}`
+      const { data: ok } = await this.client.rpc('is_username_available', { uname: cand })
+      if (ok !== false) return cand
+    }
+    return `user_${Date.now().toString(36).slice(-8)}`
   }
 
   private async fetchProfiles(ids: string[]): Promise<Map<string, any>> {
@@ -275,7 +386,7 @@ class MobileSocialService {
   }): Promise<{ status: SocialStatus; recoveryCode: string }> {
     const email = req.email.trim().toLowerCase()
     const username = req.username.trim().toLowerCase().replace(/^@/, '')
-    const displayName = req.displayName.trim()
+    const displayName = req.displayName.trim() || username
     if (!/^[a-z0-9_]{3,24}$/.test(username)) {
       throw new Error('Username: 3–24 символов (a-z, 0-9, _)')
     }
@@ -286,7 +397,7 @@ class MobileSocialService {
 
     const { data, error } = await this.client.auth.signUp({ email, password: req.password })
     if (error || !data.session || !data.user) {
-      throw new Error(error?.message || 'Ошибка регистрации')
+      throw new Error(translateAuthError(error?.message || 'Ошибка регистрации'))
     }
 
     const keys = await generateIdentityKeyPair()
@@ -298,17 +409,20 @@ class MobileSocialService {
 
     const { data: profData, error: profErr } = await this.client
       .from('profiles')
-      .insert({
-        id: data.user.id,
-        username,
-        display_name: displayName || username,
-        bio: '',
-        public_key_jwk: keys.publicKeyJwk,
-        share_activity: true
-      })
+      .upsert(
+        {
+          id: data.user.id,
+          username,
+          display_name: displayName,
+          bio: '',
+          public_key_jwk: keys.publicKeyJwk,
+          share_activity: true
+        },
+        { onConflict: 'id' }
+      )
       .select('*')
       .single()
-    if (profErr) throw new Error(profErr.message)
+    if (profErr || !profData) throw new Error(profErr?.message || 'Не удалось создать профиль')
 
     await this.client.from('user_key_backups').upsert({
       user_id: data.user.id,
@@ -339,13 +453,15 @@ class MobileSocialService {
   }
 
   async signIn(email: string, password: string): Promise<SocialStatus> {
+    const cleanEmail = email.trim().toLowerCase()
     const { data, error } = await this.client.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
+      email: cleanEmail,
       password
     })
     if (error || !data.session || !data.user) {
-      throw new Error(error?.message || 'Неверный email или пароль')
+      throw new Error(translateAuthError(error?.message || 'Неверный email или пароль'))
     }
+
     let privateKeyJwk: JwkKey | undefined
     const { data: bk } = await this.client
       .from('user_key_backups')
@@ -359,16 +475,90 @@ class MobileSocialService {
       )
       if (restored) privateKeyJwk = restored
     }
+
     this.vault = {
       accessToken: data.session.access_token,
       refreshToken: data.session.refresh_token,
       expiresAt: data.session.expires_at,
       userId: data.user.id,
-      email: data.user.email ?? email,
+      email: data.user.email ?? cleanEmail,
       privateKeyJwk
     }
-    await this.loadMyProfile()
-    if (this.profile) this.vault.publicKeyJwk = this.profile.publicKeyJwk as unknown as JwkKey
+    this.profile = await this.loadMyProfile()
+    let loadedProfile = this.profile
+
+    // Auto-heal orphaned accounts (registered in auth.users without profile or key backup)
+    if (!loadedProfile) {
+      const keys = await generateIdentityKeyPair()
+      const recCode = generateRecoveryCode()
+      const [pwBk, recBk] = await Promise.all([
+        encryptPrivateKeyBackup(keys.privateKeyJwk, password),
+        encryptPrivateKeyBackup(keys.privateKeyJwk, normalizeRecoveryCode(recCode))
+      ])
+      const username = await this.buildUniqueUsername(cleanEmail)
+      const { data: createdProf, error: healErr } = await this.client
+        .from('profiles')
+        .upsert(
+          {
+            id: data.user.id,
+            username,
+            display_name: username,
+            bio: '',
+            public_key_jwk: keys.publicKeyJwk,
+            share_activity: true
+          },
+          { onConflict: 'id' }
+        )
+        .select('*')
+        .single()
+      if (healErr || !createdProf) {
+        throw new Error(healErr?.message || 'Не удалось восстановить профиль аккаунта')
+      }
+      await this.client.from('user_key_backups').upsert({
+        user_id: data.user.id,
+        encrypted_jwk: pwBk.encryptedJwk,
+        iv: pwBk.iv,
+        salt: pwBk.salt,
+        iterations: pwBk.iterations,
+        recovery_encrypted_jwk: recBk.encryptedJwk,
+        recovery_iv: recBk.iv,
+        recovery_salt: recBk.salt
+      })
+      this.profileCache.set(createdProf.id, createdProf)
+      loadedProfile = mapProfile(createdProf)
+      this.profile = loadedProfile
+      this.vault.privateKeyJwk = keys.privateKeyJwk
+      this.vault.publicKeyJwk = keys.publicKeyJwk
+    } else if (!bk) {
+      const keys = await generateIdentityKeyPair()
+      const recCode = generateRecoveryCode()
+      const [pwBk, recBk] = await Promise.all([
+        encryptPrivateKeyBackup(keys.privateKeyJwk, password),
+        encryptPrivateKeyBackup(keys.privateKeyJwk, normalizeRecoveryCode(recCode))
+      ])
+      await this.client.from('user_key_backups').upsert({
+        user_id: data.user.id,
+        encrypted_jwk: pwBk.encryptedJwk,
+        iv: pwBk.iv,
+        salt: pwBk.salt,
+        iterations: pwBk.iterations,
+        recovery_encrypted_jwk: recBk.encryptedJwk,
+        recovery_iv: recBk.iv,
+        recovery_salt: recBk.salt
+      })
+      await this.client.from('profiles').update({ public_key_jwk: keys.publicKeyJwk }).eq('id', data.user.id)
+      loadedProfile = { ...loadedProfile, publicKeyJwk: keys.publicKeyJwk as unknown as Record<string, unknown> }
+      this.profile = loadedProfile
+      this.vault.privateKeyJwk = keys.privateKeyJwk
+      this.vault.publicKeyJwk = keys.publicKeyJwk
+    } else {
+      this.vault.publicKeyJwk = loadedProfile.publicKeyJwk as unknown as JwkKey
+    }
+
+    if (!loadedProfile) {
+      throw new Error('Не удалось загрузить профиль аккаунта')
+    }
+
     await this.saveVault(this.vault)
     this.setupRealtime()
     const status = this.snapshotStatus()
@@ -378,6 +568,7 @@ class MobileSocialService {
 
   async unlockWithRecoveryCode(code: string): Promise<SocialStatus> {
     if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    await this.ensureFreshSession()
     const { data: bk, error } = await this.client
       .from('user_key_backups')
       .select('*')
@@ -414,6 +605,7 @@ class MobileSocialService {
 
   async updateProfile(patch: { displayName?: string; bio?: string; shareActivity?: boolean }): Promise<SocialProfile> {
     if (!this.vault?.userId) throw new Error('Not signed in')
+    await this.ensureFreshSession()
     const update: Record<string, unknown> = {}
     if (patch.displayName !== undefined) update.display_name = patch.displayName.trim().slice(0, 40)
     if (patch.bio !== undefined) update.bio = patch.bio.trim().slice(0, 160)
@@ -433,6 +625,7 @@ class MobileSocialService {
 
   async searchUsers(query: string): Promise<SocialProfile[]> {
     if (!this.vault?.userId) return []
+    await this.ensureFreshSession()
     const clean = query.trim().toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '')
     if (clean.length < 2) return []
     const { data } = await this.client
@@ -450,6 +643,7 @@ class MobileSocialService {
   async getFriends(): Promise<FriendsOverview> {
     const userId = this.vault?.userId
     if (!userId) return { friends: [], incoming: [], outgoing: [], blocked: [] }
+    await this.ensureFreshSession()
     const [fsRes, blkRes] = await Promise.all([
       this.client.from('friendships').select('*').or(`requester_id.eq.${userId},addressee_id.eq.${userId}`),
       this.client.from('blocks').select('blocked_id').eq('blocker_id', userId)
@@ -488,6 +682,7 @@ class MobileSocialService {
 
   async sendFriendRequest(targetUserId: string): Promise<void> {
     if (!this.vault?.userId) throw new Error('Not signed in')
+    await this.ensureFreshSession()
     const { error } = await this.client
       .from('friendships')
       .insert({ requester_id: this.vault.userId, addressee_id: targetUserId, status: 'pending' })
@@ -497,6 +692,7 @@ class MobileSocialService {
 
   async acceptFriendRequest(friendshipId: string): Promise<void> {
     if (!this.vault?.userId) return
+    await this.ensureFreshSession()
     await this.client
       .from('friendships')
       .update({ status: 'accepted' })
@@ -506,6 +702,7 @@ class MobileSocialService {
   }
 
   async removeFriendship(friendshipId: string): Promise<void> {
+    await this.ensureFreshSession()
     await this.client.from('friendships').delete().eq('id', friendshipId)
     this.emit({ type: 'friends-changed' })
   }
@@ -513,6 +710,7 @@ class MobileSocialService {
   async blockUser(targetUserId: string): Promise<void> {
     const userId = this.vault?.userId
     if (!userId) return
+    await this.ensureFreshSession()
     await this.client.from('blocks').upsert({ blocker_id: userId, blocked_id: targetUserId })
     await this.client
       .from('friendships')
@@ -523,6 +721,7 @@ class MobileSocialService {
 
   async unblockUser(targetUserId: string): Promise<void> {
     if (!this.vault?.userId) return
+    await this.ensureFreshSession()
     await this.client.from('blocks').delete().eq('blocker_id', this.vault.userId).eq('blocked_id', targetUserId)
     this.emit({ type: 'friends-changed' })
   }
@@ -533,6 +732,7 @@ class MobileSocialService {
     const key = active ? `1:${active.id}` : '0'
     if (key === this.lastActivityKey) return
     this.lastActivityKey = key
+    await this.ensureFreshSession()
     await this.client.from('listening_activity').upsert({
       user_id: this.vault.userId,
       is_playing: Boolean(active),
@@ -549,6 +749,7 @@ class MobileSocialService {
   async getMessages(peerUserId: string, limit = 80): Promise<ChatMessage[]> {
     const userId = this.vault?.userId
     if (!userId) return []
+    await this.ensureFreshSession()
     const { data, error } = await this.client
       .from('messages')
       .select('*')
@@ -568,6 +769,7 @@ class MobileSocialService {
     if (!userId || !this.vault?.privateKeyJwk || !this.profile?.publicKeyJwk) {
       throw new Error('Ключ E2EE заблокирован — введи код восстановления')
     }
+    await this.ensureFreshSession()
     const profs = await this.fetchProfiles([peerUserId])
     const peerPub = profs.get(peerUserId)?.public_key_jwk
     if (!peerPub) throw new Error('Ключ получателя не найден')
@@ -597,11 +799,13 @@ class MobileSocialService {
 
   async deleteMessage(messageId: string): Promise<void> {
     if (!this.vault?.userId) return
+    await this.ensureFreshSession()
     await this.client.from('messages').delete().eq('id', messageId).eq('sender_id', this.vault.userId)
   }
 
   async pullLibrarySync(): Promise<SyncedLibraryPayload | null> {
     if (!this.vault?.userId) return null
+    await this.ensureFreshSession()
     const { data, error } = await this.client
       .from('user_library_sync')
       .select('liked_tracks, playlists, updated_at')
@@ -617,6 +821,7 @@ class MobileSocialService {
 
   async pushLibrarySync(payload: SyncedLibraryPayload): Promise<void> {
     if (!this.vault?.userId) return
+    await this.ensureFreshSession()
     await this.client.from('user_library_sync').upsert({
       user_id: this.vault.userId,
       liked_tracks: payload.likedTracks.slice(0, 500),

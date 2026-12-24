@@ -1,4 +1,10 @@
-import { Audio, type AVPlaybackStatus } from 'expo-av'
+import TrackPlayer, {
+  AppKilledPlaybackBehavior,
+  Capability,
+  Event,
+  State,
+  TrackType
+} from 'react-native-track-player'
 
 export interface AudioCallbacks {
   onStatus: (info: { playing: boolean; buffering: boolean; position: number; duration: number }) => void
@@ -6,80 +12,161 @@ export interface AudioCallbacks {
   onError: (msg: string) => void
 }
 
-let sound: Audio.Sound | null = null
-let modeConfigured = false
+export interface LoadAudioOptions {
+  isHls?: boolean
+  headers?: Record<string, string>
+  title?: string
+  artist?: string
+  artwork?: string
+  duration?: number
+}
 
-async function ensureAudioMode(): Promise<void> {
-  if (modeConfigured) return
-  modeConfigured = true
-  await Audio.setAudioModeAsync({
-    staysActiveInBackground: true,
-    playsInSilentModeIOS: true,
-    shouldDuckAndroid: true,
-    playThroughEarpieceAndroid: false
+let playerReady = false
+let listenersAttached = false
+let activeCb: AudioCallbacks | null = null
+let lastPlaying = false
+let lastBuffering = false
+let lastPosition = 0
+let lastDuration = 0
+
+function emitStatus(): void {
+  activeCb?.onStatus({
+    playing: lastPlaying,
+    buffering: lastBuffering,
+    position: lastPosition,
+    duration: lastDuration
   })
 }
 
-export async function unloadAudio(): Promise<void> {
-  if (sound) {
-    const old = sound
-    sound = null
-    try {
-      await old.unloadAsync()
-    } catch {
-      /* ignore */
+function attachListeners(): void {
+  if (listenersAttached) return
+  listenersAttached = true
+
+  TrackPlayer.addEventListener(Event.PlaybackState, ({ state }) => {
+    lastPlaying = state === State.Playing
+    lastBuffering = state === State.Buffering || state === State.Loading
+    emitStatus()
+  })
+
+  TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, ({ position, duration }) => {
+    lastPosition = position
+    if (duration > 0) lastDuration = duration
+    emitStatus()
+  })
+
+  TrackPlayer.addEventListener(Event.PlaybackQueueEnded, ({ position }) => {
+    if (position > 0) {
+      activeCb?.onEnded()
     }
+  })
+
+  TrackPlayer.addEventListener(Event.PlaybackError, (ev) => {
+    activeCb?.onError(ev.message || 'Playback error')
+  })
+}
+
+async function ensurePlayer(): Promise<void> {
+  if (playerReady) {
+    attachListeners()
+    return
+  }
+  try {
+    await TrackPlayer.setupPlayer({
+      waitForBuffer: true
+    })
+  } catch (e) {
+    const msg = (e as Error)?.message || ''
+    if (!msg.toLowerCase().includes('already been initialized')) {
+      throw e
+    }
+  }
+  await TrackPlayer.updateOptions({
+    progressUpdateEventInterval: 0.4,
+    capabilities: [
+      Capability.Play,
+      Capability.Pause,
+      Capability.SkipToNext,
+      Capability.SkipToPrevious,
+      Capability.SeekTo
+    ],
+    compactCapabilities: [Capability.Play, Capability.Pause, Capability.SkipToNext],
+    notificationCapabilities: [
+      Capability.Play,
+      Capability.Pause,
+      Capability.SkipToNext,
+      Capability.SkipToPrevious,
+      Capability.SeekTo
+    ],
+    android: {
+      appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback
+    }
+  })
+  playerReady = true
+  attachListeners()
+}
+
+export async function unloadAudio(): Promise<void> {
+  if (!playerReady) return
+  activeCb = null
+  lastPlaying = false
+  lastBuffering = false
+  lastPosition = 0
+  lastDuration = 0
+  try {
+    await TrackPlayer.reset()
+  } catch {
+    /* ignore */
   }
 }
 
 export async function loadAndPlayAudio(
   url: string,
   cb: AudioCallbacks,
-  opts?: { isHls?: boolean; headers?: Record<string, string> }
+  opts?: LoadAudioOptions
 ): Promise<void> {
-  await ensureAudioMode()
-  await unloadAudio()
-  const source = {
-    uri: url,
-    ...(opts?.headers ? { headers: opts.headers } : {}),
-    ...(opts?.isHls ? { overrideFileExtensionAndroid: 'm3u8' } : {})
+  await ensurePlayer()
+  activeCb = cb
+  lastPlaying = false
+  lastBuffering = true
+  lastPosition = 0
+  lastDuration = opts?.duration ?? 0
+  emitStatus()
+
+  try {
+    await TrackPlayer.reset()
+  } catch {
+    /* ignore */
   }
-  const { sound: created } = await Audio.Sound.createAsync(
-    source,
-    { shouldPlay: true, progressUpdateIntervalMillis: 400 },
-    (status: AVPlaybackStatus) => {
-      if (!status.isLoaded) {
-        if (status.error) cb.onError(status.error)
-        return
-      }
-      cb.onStatus({
-        playing: status.isPlaying,
-        buffering: status.isBuffering,
-        position: status.positionMillis / 1000,
-        duration: (status.durationMillis ?? 0) / 1000
-      })
-      if (status.didJustFinish && !status.isLooping) {
-        cb.onEnded()
-      }
-    }
-  )
-  sound = created
+
+  await TrackPlayer.add({
+    url,
+    title: opts?.title || 'SoundHub',
+    artist: opts?.artist || 'SoundHub',
+    artwork: opts?.artwork,
+    duration: opts?.duration && opts.duration > 0 ? opts.duration : undefined,
+    headers: opts?.headers,
+    type: opts?.isHls ? TrackType.HLS : TrackType.Default
+  })
+  await TrackPlayer.play()
 }
 
 export async function setAudioPlaying(play: boolean): Promise<void> {
-  if (!sound) return
+  if (!playerReady) return
   try {
-    if (play) await sound.playAsync()
-    else await sound.pauseAsync()
+    if (play) await TrackPlayer.play()
+    else await TrackPlayer.pause()
   } catch {
     /* ignore */
   }
 }
 
 export async function seekAudio(seconds: number): Promise<void> {
-  if (!sound) return
+  if (!playerReady) return
   try {
-    await sound.setPositionAsync(Math.max(0, Math.round(seconds * 1000)))
+    const target = Math.max(0, seconds)
+    lastPosition = target
+    await TrackPlayer.seekTo(target)
+    emitStatus()
   } catch {
     /* ignore */
   }

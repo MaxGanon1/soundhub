@@ -179,6 +179,8 @@ interface ThemeState {
   animatedAmbient: boolean
   lyricsBlur: boolean
   coverPulse: boolean
+  snowEffect: boolean
+  launchEffects: boolean
   blurStrength: number
   panelOpen: boolean
   /** colors extracted from the current cover (runtime only) */
@@ -192,6 +194,8 @@ interface ThemeState {
   setAnimatedAmbient: (v: boolean) => void
   setLyricsBlur: (v: boolean) => void
   setCoverPulse: (v: boolean) => void
+  setSnowEffect: (v: boolean) => void
+  setLaunchEffects: (v: boolean) => void
   setBlurStrength: (v: number) => void
   togglePanel: (open?: boolean) => void
   setAmbient: (c: Rgb[] | null) => void
@@ -212,6 +216,8 @@ export const useTheme = create<ThemeState>()(
       animatedAmbient: true,
       lyricsBlur: true,
       coverPulse: true,
+      snowEffect: true,
+      launchEffects: true,
       blurStrength: 90,
       panelOpen: false,
       ambient: null,
@@ -224,6 +230,8 @@ export const useTheme = create<ThemeState>()(
       setAnimatedAmbient: (v) => set({ animatedAmbient: v }),
       setLyricsBlur: (v) => set({ lyricsBlur: v }),
       setCoverPulse: (v) => set({ coverPulse: v }),
+      setSnowEffect: (v) => set({ snowEffect: v }),
+      setLaunchEffects: (v) => set({ launchEffects: v }),
       setBlurStrength: (v) => set({ blurStrength: Math.round(Math.min(140, Math.max(20, v))) }),
       togglePanel: (open) => set({ panelOpen: open ?? !get().panelOpen }),
       setAmbient: (c) => set({ ambient: c }),
@@ -241,6 +249,8 @@ export const useTheme = create<ThemeState>()(
         animatedAmbient: s.animatedAmbient,
         lyricsBlur: s.lyricsBlur,
         coverPulse: s.coverPulse,
+        snowEffect: s.snowEffect,
+        launchEffects: s.launchEffects,
         blurStrength: s.blurStrength
       })
     }

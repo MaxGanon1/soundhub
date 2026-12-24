@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { BrandLogo } from '../components/BrandLogo'
 import { TrackRow } from '../components/TrackRow'
 import { getFridayDropsMobile } from '../lib/catalog'
 import { searchSoundCloud } from '../lib/soundcloud'
@@ -75,7 +76,10 @@ export function HomeScreen(): JSX.Element {
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad}>
-      <Text style={[styles.greet, { color: c.fg }]}>{greet}</Text>
+      <View style={styles.greetRow}>
+        <BrandLogo color={c.accent} size={30} />
+        <Text style={[styles.greet, { color: c.fg, marginBottom: 0 }]}>{greet}</Text>
+      </View>
 
       {/* Friday Drops Hero Card */}
       <TouchableOpacity
@@ -185,6 +189,7 @@ export function HomeScreen(): JSX.Element {
 
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 24 },
+  greetRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
   greet: { fontSize: 28, fontWeight: '900', letterSpacing: -0.5, marginBottom: 16 },
   hero: {
     borderRadius: 22,

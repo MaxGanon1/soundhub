@@ -4,8 +4,12 @@ import React, { useEffect, useState } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { FullPlayerModal } from './src/components/FullPlayerModal'
+import { LaunchIntro } from './src/components/LaunchIntro'
 import { MiniPlayer } from './src/components/MiniPlayer'
+import { NotificationBanner } from './src/components/NotificationBanner'
+import { SnowOverlay } from './src/components/SnowOverlay'
 import { TrackActionSheet } from './src/components/TrackActionSheet'
+import { initNotifications, subscribeNotificationTap } from './src/lib/notifications'
 import { HomeScreen } from './src/screens/HomeScreen'
 import { LibraryScreen } from './src/screens/LibraryScreen'
 import { SearchScreen } from './src/screens/SearchScreen'
@@ -24,8 +28,15 @@ function Shell(): JSX.Element {
   const badge = useSocial(
     (s) => Object.values(s.unreadByPeer).reduce((a, b) => a + b, 0) + s.incoming.length
   )
+  const pendingNavTab = useSocial((s) => s.pendingNavTab)
 
   useEffect(() => {
+    void initNotifications()
+    const offTap = subscribeNotificationTap((data) => {
+      if (data.kind === 'message' || data.kind === 'request') {
+        useSocial.getState().requestNavSocial(data.peerId)
+      }
+    })
     void useSocial.getState().init()
     let syncTimer: ReturnType<typeof setTimeout> | null = null
     const unsubLib = useLibrary.subscribe((st, prev) => {
@@ -35,10 +46,20 @@ function Shell(): JSX.Element {
       }
     })
     return () => {
+      offTap()
       unsubLib()
       if (syncTimer) clearTimeout(syncTimer)
     }
   }, [])
+
+  useEffect(() => {
+    if (!pendingNavTab) return
+    setTab(pendingNavTab.tab)
+    if (pendingNavTab.peerId) {
+      void useSocial.getState().openChat(pendingNavTab.peerId)
+    }
+    useSocial.getState().clearPendingNav()
+  }, [pendingNavTab])
 
   const navItems: { id: Tab; label: string; Icon: typeof Home }[] = [
     { id: 'home', label: ru ? 'Главная' : 'Home', Icon: Home },
@@ -82,6 +103,9 @@ function Shell(): JSX.Element {
 
       <FullPlayerModal />
       <TrackActionSheet />
+      <SnowOverlay />
+      <NotificationBanner />
+      <LaunchIntro />
     </View>
   )
 }

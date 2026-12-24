@@ -3,6 +3,7 @@ import { Ambient } from './components/Ambient'
 import { ContextMenu } from './components/ContextMenu'
 import { FriendsPanel } from './components/FriendsPanel'
 import { FullscreenPlayer } from './components/FullscreenPlayer'
+import { LaunchIntro } from './components/LaunchIntro'
 import { LibraryImportModal } from './components/LibraryImportModal'
 import { MatchPickerModal } from './components/MatchPickerModal'
 import { NowPlayingPanel } from './components/NowPlayingPanel'
@@ -10,6 +11,7 @@ import { PlayerBar } from './components/PlayerBar'
 import { QueuePanel } from './components/QueuePanel'
 import { ShareTrackModal } from './components/ShareTrackModal'
 import { Sidebar } from './components/Sidebar'
+import { SnowOverlay } from './components/SnowOverlay'
 import { SpotifyImportModal } from './components/SpotifyImportModal'
 import { SpotifyPlaylistsModal } from './components/SpotifyPlaylistsModal'
 import { ThemeApplier } from './components/ThemeApplier'
@@ -219,6 +221,8 @@ export default function App(): JSX.Element {
       <ShareTrackModal />
       <ContextMenu />
       <Toasts />
+      <SnowOverlay />
+      <LaunchIntro />
     </div>
   )
 }

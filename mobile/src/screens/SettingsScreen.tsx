@@ -7,7 +7,7 @@ import { useSocial } from '../store/social'
 import { ACCENT_COLORS, THEME_PRESETS, useColors, useTheme } from '../store/theme'
 import type { PreferredAudioSource, ThemePresetId } from '../types'
 
-const MOBILE_VERSION = '1.1.1'
+const MOBILE_VERSION = '1.2.0'
 
 export function SettingsScreen(): JSX.Element {
   const c = useColors()
@@ -17,6 +17,10 @@ export function SettingsScreen(): JSX.Element {
   const ambientGradient = useTheme((s) => s.ambientGradient)
   const preferredSource = useTheme((s) => s.preferredSource)
   const autoFallback = useTheme((s) => s.autoFallback)
+  const launchEffects = useTheme((s) => s.launchEffects)
+  const snowEffect = useTheme((s) => s.snowEffect)
+  const friendNotifications = useTheme((s) => s.friendNotifications)
+  const hapticsEnabled = useTheme((s) => s.hapticsEnabled)
   const autoplayRadio = usePlayer((s) => s.autoplayRadio)
   const socialStatus = useSocial((s) => s.status)
   const lastSyncedAt = useSocial((s) => s.lastSyncedAt)
@@ -210,6 +214,46 @@ export function SettingsScreen(): JSX.Element {
             value={ambientGradient}
             trackColor={{ true: c.accent }}
             onValueChange={(v) => useTheme.getState().setAmbientGradient(v)}
+          />
+        </View>
+        <View style={styles.rowBetween}>
+          <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
+            {ru ? 'Новогодний снег и гирлянда ❄️' : 'New Year snow & lights ❄️'}
+          </Text>
+          <Switch
+            value={snowEffect}
+            trackColor={{ true: c.accent }}
+            onValueChange={(v) => useTheme.getState().setSnowEffect(v)}
+          />
+        </View>
+        <View style={styles.rowBetween}>
+          <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
+            {ru ? 'Эффекты при запуске и цветное лого' : 'Launch effects & tinted logo'}
+          </Text>
+          <Switch
+            value={launchEffects}
+            trackColor={{ true: c.accent }}
+            onValueChange={(v) => useTheme.getState().setLaunchEffects(v)}
+          />
+        </View>
+        <View style={styles.rowBetween}>
+          <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
+            {ru ? 'Тактильная отдача (Haptics)' : 'Haptic feedback'}
+          </Text>
+          <Switch
+            value={hapticsEnabled}
+            trackColor={{ true: c.accent }}
+            onValueChange={(v) => useTheme.getState().setHapticsEnabled(v)}
+          />
+        </View>
+        <View style={styles.rowBetween}>
+          <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
+            {ru ? 'Уведомления от друзей' : 'Friend notifications'}
+          </Text>
+          <Switch
+            value={friendNotifications}
+            trackColor={{ true: c.accent }}
+            onValueChange={(v) => useTheme.getState().setFriendNotifications(v)}
           />
         </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

@@ -125,7 +125,13 @@ export function generateRecoveryCode(): string {
 }
 
 export async function generateIdentityKeyPair(): Promise<IdentityKeyPair> {
-  const priv = p256.utils.randomPrivateKey()
+  let priv = randomBytes(32)
+  for (let i = 0; i < 16 && !p256.utils.isValidPrivateKey(priv); i++) {
+    priv = randomBytes(32)
+  }
+  if (!p256.utils.isValidPrivateKey(priv)) {
+    throw new Error('Could not generate valid P-256 private key')
+  }
   const pub = p256.getPublicKey(priv, false) // 0x04 || x(32) || y(32)
   const x = bytesToBase64Url(pub.slice(1, 33))
   const y = bytesToBase64Url(pub.slice(33, 65))
