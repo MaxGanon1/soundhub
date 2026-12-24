@@ -17,6 +17,14 @@
       "tintColor": "#a855f7",
       "versions": [
         {
+          "version": "1.1.0",
+          "date": "2026-12-24",
+          "localizedDescription": "Fixed iOS/Android audio playback (SoundCloud HLS + Desktop UA headers), added safe-area & swipe gestures (swipe-down player, drag-to-scrub seek, MiniPlayer next/prev swipe), YT/SC version switcher, Daily Mixes, Cloud Library Sync with PC (liked tracks & playlists), and categorized Settings. / Исправлено воспроизведение на iOS и Android, добавлены жесты, отступы Dynamic Island, переключатель версий YT/SC, Миксы дня, облачная синхронизация лайков и плейлистов с ПК и настройки по категориям.",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.1.0/SoundHub-Mobile-iOS.ipa",
+          "size": 6522584,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.0.0",
           "date": "2026-12-24",
           "localizedDescription": "First SoundHub Mobile release for iOS & Android with shared Supabase E2EE chat, synced lyrics, and Release Radar.",
