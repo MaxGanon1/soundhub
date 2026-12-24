@@ -1,17 +1,23 @@
 const FALLBACK_MANIFEST = {
-  version: '1.3.2',
+  version: '1.3.3',
   releaseDate: '2026-12-24',
-  downloadUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/v1.3.2/SoundHub.Setup.1.3.2.exe',
-  sha256: 'e3033f56fb7fc13c6453a2f175a58b7ed2c01e5226bf4c08d0ab903339c8f8c2',
-  sizeBytes: 118536311,
+  downloadUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/v1.3.3/SoundHub.Setup.1.3.3.exe',
+  sha256: '55bde16690160423ea0728ddd039cc0b51f2b647931c581f47e819abeb378c17',
+  sizeBytes: 118536396,
   socialEnabled: true,
   notes: [
-    'Фиты через «&» (например, OG Buda & 4n Way, Scally Milano & Big Baby Tape) теперь тоже разделяются на отдельные кликабельные ссылки (известные дуэты вроде Miyagi & Andy Panda остаются цельными).',
-    'Тестовое обновление для проверки тихой фоновой автозагрузки и установки без мастера (/S).'
+    'Исправлен автоперезапуск SoundHub после тихого обновления: скрипт теперь дожидается полного завершения установщика (start "" /wait) перед запуском новой версии.'
   ],
   history: [
     {
-      "version": "1.3.2",
+      version: '1.3.3',
+      date: '2026-12-24',
+      notes: [
+        'Исправлен автоперезапуск SoundHub после тихого обновления: скрипт теперь дожидается полного завершения установщика (start "" /wait) перед запуском новой версии.'
+      ]
+    },
+    {
+      version: '1.3.2',
       "date": "2026-12-24",
       "notes": [
         "Фиты через «&» (например, OG Buda & 4n Way, Scally Milano & Big Baby Tape) теперь тоже разделяются на отдельные кликабельные ссылки (известные дуэты вроде Miyagi & Andy Panda остаются цельными).",

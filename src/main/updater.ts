@@ -215,7 +215,8 @@ export function launchSilentInstaller(filePath: string, relaunch: boolean): { ok
     const lines = [
       '@echo off',
       'ping -n 3 127.0.0.1 >nul',
-      `"${filePath}" /S`,
+      `start "" /wait "${filePath}" /S`,
+      'ping -n 2 127.0.0.1 >nul',
       relaunch ? `start "" "${process.execPath}"` : 'rem no relaunch',
       'del /f /q "%~f0"'
     ]
