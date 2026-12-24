@@ -1,14 +1,23 @@
 {
-  "version": "1.3.5",
+  "version": "1.3.6",
   "releaseDate": "2026-12-24",
-  "downloadUrl": "https://github.com/MaxGanon1/soundhub/releases/download/v1.3.5/SoundHub.Setup.1.3.5.exe",
-  "sha256": "7bee0c0bd1e086e4091bc6acd29c89f911057b748d481d8b465a8975fc30cb86",
-  "sizeBytes": 118537593,
+  "downloadUrl": "https://github.com/MaxGanon1/soundhub/releases/download/v1.3.6/SoundHub.Setup.1.3.6.exe",
+  "sha256": "cc256e7d3cdc305519433624198d0b629fc0a5cd55a7b0ac7bc77debf5a58d5a",
+  "sizeBytes": 118540137,
   "socialEnabled": true,
   "notes": [
-    "Облачная синхронизация лайкнутых треков и плейлистов между ПК и телефоном (iPhone / Android) через твой аккаунт SoundHub Social."
+    "Исправлен вход и автовосстановление профилей SoundHub Social (понятные ошибки + авто-создание профиля/ключей для незавершённых регистраций).",
+    "Добавлены отключаемый новогодний снегопад и анимация логотипа в цвете твоей темы при запуске."
   ],
   "history": [
+    {
+      "version": "1.3.6",
+      "date": "2026-12-24",
+      "notes": [
+        "Исправлен вход и автовосстановление профилей SoundHub Social (понятные ошибки + авто-создание профиля/ключей для незавершённых регистраций).",
+        "Добавлены отключаемый новогодний снегопад и анимация логотипа в цвете твоей темы при запуске."
+      ]
+    },
     {
       "version": "1.3.5",
       "date": "2026-12-24",

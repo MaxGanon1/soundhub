@@ -17,6 +17,14 @@
       "tintColor": "#a855f7",
       "versions": [
         {
+          "version": "1.2.0",
+          "date": "2026-12-24",
+          "localizedDescription": "Major update: Lock Screen / Control Center / Notification Shade controls with artwork (react-native-track-player), smooth 60 FPS animated lyrics with ±0.5s sync offset, friend message & request notifications (in-app banner + local OS alerts), fixed account login/registration with automatic profile healing, accent-colored animated launch intro logo, toggleable New Year snowfall & garland lights, Sleep Timer, Haptics, and live equalizer bars! / Крупное обновление: шторка и экран блокировки с обложкой и управлением, плавные 60 FPS тексты как на ПК, уведомления от друзей, исправлены регистрация и вход с авто-восстановлением профиля, анимированное лого в цвете темы при запуске, отключаемый новогодний снег и гирлянда, таймер сна, вибрация и живой эквалайзер!",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.0/SoundHub-Mobile-iOS.ipa",
+          "size": 6908175,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.1.1",
           "date": "2026-12-24",
           "localizedDescription": "Redesigned opaque Full Player with blurred cover art (no background bleed-through), fixed stacked action menu on iOS, added opaque swipeable TrackActionSheet, and fixed capture-phase swipe gestures (swipe-down close, cover swipe next/prev, smooth drag-to-scrub seek bar, MiniPlayer swipe left/right/up). / Исправлен прозрачный полноэкранный плеер (плотный фон + размытая обложка без просвечивания), меню трека теперь открывается поверх плеера на iOS, переработаны жесты свайпов и перемотки.",
