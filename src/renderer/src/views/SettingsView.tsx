@@ -757,14 +757,16 @@ export function SettingsView(): JSX.Element {
         {tab === 'updates' && (() => {
           const highlights = ru
             ? [
-                'Персональные «Новинки по пятницам»: свежие релизы именно твоих любимых и похожих артистов (RU→RU, EN→EN), без случайного мусора.',
+                'Жёсткий фильтр свежести в «Новинках по пятницам»: показываются только релизы не старше 14 дней с датой выхода (приоритет — авторизованный YouTube Music + похожая сцена и свежий SoundCloud).',
+                'Автообновление окна релизов привязано к пятничным дропам (четверг 22:00 Варшава / 00:00 МСК).',
                 'Автоудаление старых скачанных установщиков из %APPDATA%\\soundhub\\updates при каждом запуске и перед новым обновлением.',
                 'Возвращены альбомы и дискография на страницах исполнителей (клик открывает полный альбом).',
                 'Персональные миксы на Главной: «Микс дня #1–#4», «Открытия недели» и карточки «THIS IS <Артист>».',
                 'Автосинхронизация плейлистов из YouTube Music и SoundCloud прямо в Медиатеке и на Главной.'
               ]
             : [
-                'Personalized Release Radar: fresh releases strictly from your favorite & related artists (matching your language/scene).',
+                'Strict 14-day freshness filter for Release Radar: only releases from the last 2 weeks with visible release dates (powered by authenticated YouTube Music, related scene releases, and fresh SoundCloud uploads).',
+                'Drop window rolls over automatically for Friday releases (Thursday 22:00 Warsaw / 00:00 Moscow).',
                 'Automatic cleanup of old update installers in %APPDATA%\\soundhub\\updates on startup and before downloading updates.',
                 'Restored artist albums & discography on every artist page.',
                 'Spotify-style personalized mixes: Daily Mix #1–#4, Discover Weekly, and THIS IS artist cards.',

@@ -34,6 +34,8 @@ export interface Track {
   bitrate?: number
   sampleRate?: number
   lossless?: boolean
+  /** ISO release date YYYY-MM-DD (used by Release Radar / Friday Drops) */
+  releaseDate?: string
   year?: number
   trackNo?: number
   discNo?: number
@@ -173,6 +175,7 @@ export interface DiscoverMixRequest {
   seedArtists: string[]
   seedTrackIds?: string[]
   limit?: number
+  force?: boolean
 }
 
 export interface SpotifyImportResult {

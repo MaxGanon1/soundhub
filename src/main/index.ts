@@ -13,9 +13,11 @@ import { checkForUpdates, cleanupOldUpdates, downloadAndInstallUpdate } from './
 import { isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
 import {
   findYouTubeMusicMatches,
+  getYouTubeMusicNewReleases,
   getYouTubeMusicRadio,
   importYouTubeMusicLiked,
   importYouTubeMusicPlaylist,
+  isFreshReleaseDate,
   listYouTubeMusicPlaylists,
   searchYouTubeMusic
 } from './ytmusic'
@@ -377,13 +379,34 @@ async function resolveCandidateStream(source: 'soundcloud' | 'youtube', url: str
 
 const fridayDropsCache = new Map<string, { at: number; tracks: Track[] }>()
 const CLICKBAIT_RE = /bass\s*boosted|1\s*hour|10\s*hours|reaction|type\s*beat|karaoke/i
+const FRIDAY_MAX_AGE_DAYS = 14
 
-async function buildFridayDrops(seedArtists: string[], limit = 20): Promise<Track[]> {
+/**
+ * Releases drop Thursday 22:00 Warsaw (CET) / Friday 00:00 Moscow (UTC+3) = Thursday 21:00 UTC.
+ * Returns the YYYY-MM-DD of the most recent Friday 00:00 MSK drop window so cache rolls over automatically.
+ */
+function getLatestFridayWindowKey(nowMs = Date.now()): string {
+  const msk = new Date(nowMs + 3 * 3600 * 1000)
+  const daysSinceFri = (msk.getUTCDay() - 5 + 7) % 7
+  const fri = new Date(msk.getTime() - daysSinceFri * 86_400_000)
+  return fri.toISOString().slice(0, 10)
+}
+
+async function buildFridayDrops(seedArtists: string[], limit = 20, force = false): Promise<Track[]> {
   const cleanSeeds = [...new Set(seedArtists.map((a) => a.trim()).filter(Boolean))].slice(0, 6)
   const fallbackSeeds = cleanSeeds.length ? cleanSeeds : ['CMH', 'Kai Angel', '9mice', 'CODE80']
-  const cacheKey = `${limit}:${fallbackSeeds.map((s) => s.toLowerCase()).sort().join('|')}`
-  const hit = fridayDropsCache.get(cacheKey)
-  if (hit && Date.now() - hit.at < 15 * 60 * 1000) return hit.tracks
+  let cookiesPath = await getActiveYtCookiesPath()
+  if (!cookiesPath && SMOKE && process.env.SOUNDHUB_SMOKE_YT_COOKIES && fs.existsSync(process.env.SOUNDHUB_SMOKE_YT_COOKIES)) {
+    cookiesPath = process.env.SOUNDHUB_SMOKE_YT_COOKIES
+  }
+  const cacheKey = `${getLatestFridayWindowKey()}:${cookiesPath ? 'auth' : 'anon'}:${limit}:${fallbackSeeds
+    .map((s) => s.toLowerCase())
+    .sort()
+    .join('|')}`
+  if (!force) {
+    const hit = fridayDropsCache.get(cacheKey)
+    if (hit && Date.now() - hit.at < 15 * 60 * 1000) return hit.tracks
+  }
 
   const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '')
   const out: Track[] = []
@@ -392,6 +415,7 @@ async function buildFridayDrops(seedArtists: string[], limit = 20): Promise<Trac
 
   const pushTrack = (tr: Track): void => {
     if (!tr?.id || !tr.title || CLICKBAIT_RE.test(tr.title)) return
+    if (!isFreshReleaseDate(tr.releaseDate, FRIDAY_MAX_AGE_DAYS)) return
     if (seenIds.has(tr.id)) return
     const key = `${norm(tr.artist)}|${norm(tr.title)}`
     if (seenKeys.has(key)) return
@@ -400,10 +424,18 @@ async function buildFridayDrops(seedArtists: string[], limit = 20): Promise<Trac
     out.push(tr)
   }
 
-  // 1. Real newest releases from user's favorite artists + related artists (same scene & language!)
-  const freshItems = await catalog.getPersonalizedNewReleases(fallbackSeeds, limit).catch(() => [])
-  const resolved = await Promise.all(
-    freshItems.map(async (item): Promise<Track | null> => {
+  // Run all 3 strictly-14-day sources in parallel:
+  // 1. Authenticated YouTube Music new releases (primary)
+  // 2. Deezer 2-hop personalized scene releases
+  // 3. SoundCloud fresh uploads by user's artists
+  const [ytFresh, dzItems, scFresh] = await Promise.all([
+    getYouTubeMusicNewReleases(cookiesPath, limit, FRIDAY_MAX_AGE_DAYS).catch(() => []),
+    catalog.getPersonalizedNewReleases(fallbackSeeds, limit, FRIDAY_MAX_AGE_DAYS).catch(() => []),
+    soundcloud.getRecentUploadsByArtists(fallbackSeeds, Math.min(limit, 10), FRIDAY_MAX_AGE_DAYS).catch(() => [])
+  ])
+
+  const resolvedDz = await Promise.all(
+    dzItems.map(async (item): Promise<Track | null> => {
       const q = `${item.artist} ${item.title}`.trim()
       try {
         const yt = await searchYouTubeMusic(q, 3)
@@ -414,6 +446,7 @@ async function buildFridayDrops(seedArtists: string[], limit = 20): Promise<Trac
             title: item.title,
             artist: item.artist,
             album: item.album,
+            releaseDate: item.releaseDate,
             year: item.year,
             cover: item.cover ?? bestYt.cover,
             duration: bestYt.duration || item.duration || 0
@@ -431,6 +464,7 @@ async function buildFridayDrops(seedArtists: string[], limit = 20): Promise<Trac
             title: item.title,
             artist: item.artist,
             album: item.album,
+            releaseDate: item.releaseDate,
             year: item.year,
             cover: item.cover ?? bestSc.cover,
             duration: bestSc.duration || item.duration || 0
@@ -443,24 +477,17 @@ async function buildFridayDrops(seedArtists: string[], limit = 20): Promise<Trac
     })
   )
 
-  for (const r of resolved) {
+  for (const tr of ytFresh) pushTrack(tr)
+  for (const r of resolvedDz) {
     if (r) pushTrack(r)
-    if (out.length >= limit) break
   }
+  for (const tr of scFresh) pushTrack(tr)
 
-  // 2. Supplement with freshest SoundCloud uploads by user's artists (great for underground scenes)
-  if (out.length < limit) {
-    const scRecent = await soundcloud.getRecentUploadsByArtists(fallbackSeeds, limit - out.length).catch(() => [])
-    for (const tr of scRecent) {
-      pushTrack(tr)
-      if (out.length >= limit) break
-    }
-  }
+  out.sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))
+  const finalList = out.slice(0, limit)
 
-  if (out.length > 0) {
-    fridayDropsCache.set(cacheKey, { at: Date.now(), tracks: out })
-  }
-  return out.slice(0, limit)
+  fridayDropsCache.set(cacheKey, { at: Date.now(), tracks: finalList })
+  return finalList
 }
 
 function createWindow(): void {
@@ -679,7 +706,7 @@ function registerIpc(): void {
     }
 
     if (req.kind === 'friday') {
-      return buildFridayDrops(req.seedArtists, limit)
+      return buildFridayDrops(req.seedArtists, limit, Boolean(req.force))
     }
 
     if (req.kind === 'this-is') {
@@ -1140,11 +1167,18 @@ function runSmokeTest(win: BrowserWindow): void {
 
     if (process.env.SOUNDHUB_SMOKE_DISCOVER === '1') {
       try {
-        const drops = await buildFridayDrops(['CMH', 'Kai Angel', '9mice', 'CODE80'], 10)
-        console.log(
-          `[smoke] personalized friday drops=${drops.length} samples=${JSON.stringify(drops.slice(0, 4).map((t) => `${t.artist} - ${t.title}`))}`
-        )
-        if (drops.length < 6) errors.push(`friday drops too short: ${drops.length}`)
+        const realYtCookies = path.join(process.env.APPDATA || '', 'soundhub', 'yt-cookies.txt')
+        if (!process.env.SOUNDHUB_SMOKE_YT_COOKIES && fs.existsSync(realYtCookies)) {
+          process.env.SOUNDHUB_SMOKE_YT_COOKIES = realYtCookies
+        }
+        const drops = await buildFridayDrops(['CMH', 'Kai Angel', '9mice', 'CODE80'], 20, true)
+        console.log(`[smoke] friday window=${getLatestFridayWindowKey()} drops=${drops.length} cookies=${Boolean(process.env.SOUNDHUB_SMOKE_YT_COOKIES)}`)
+        for (const t of drops) {
+          console.log(`[smoke]   [${t.releaseDate ?? 'NO-DATE'}] [${t.source}] ${t.artist} - ${t.title}`)
+        }
+        if (drops.length < 4) errors.push(`friday drops too short: ${drops.length}`)
+        const stale = drops.filter((t) => !isFreshReleaseDate(t.releaseDate, FRIDAY_MAX_AGE_DAYS))
+        if (stale.length > 0) errors.push(`friday drops contain stale/undated tracks: ${stale.length}`)
         if (drops.some((t) => CLICKBAIT_RE.test(t.title))) errors.push('friday drops contain clickbait!')
         const artistProf = await catalog.getArtistProfile({ name: 'CMH' })
         console.log(`[smoke] artist albums (${artistProf.name})=${artistProf.albums.length}`)

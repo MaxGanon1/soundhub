@@ -132,7 +132,8 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
         kind: mix.kind,
         seedArtists: mix.seedArtists,
         seedTrackIds: mix.seedTrackIds,
-        limit: 20
+        limit: 20,
+        force
       })
       .then((res) => {
         mixCache.set(mix.id, res)
@@ -189,6 +190,13 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
               {mix.title}
             </h1>
             <p className="mt-2 text-sm text-fg/80">{mix.subtitle}</p>
+            {mix.kind === 'friday' && (
+              <p className="mt-1 text-xs font-medium text-fg/65">
+                {ru
+                  ? 'Только свежие релизы за последние 14 дней • дропы каждый четверг в 22:00 (Варшава) / 00:00 (МСК)'
+                  : 'Only fresh releases from the last 14 days • new drops every Thu 22:00 CET / 00:00 MSK'}
+              </p>
+            )}
             {!loading && tracks.length > 0 && (
               <div className="mt-1.5 text-xs text-fg/70">
                 {plural(tracks.length, 'track')}
@@ -255,7 +263,13 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
           <TrackList tracks={tracks} context={{ id: ctxKey, name: mix.title }} showAlbum={false} showHeader />
         ) : (
           <div className="px-3 py-10 text-sm text-muted">
-            {ru ? 'Не удалось подобрать треки. Попробуй обновить микс.' : 'No tracks found. Try refreshing.'}
+            {mix.kind === 'friday'
+              ? ru
+                ? 'За последние 14 дней новых релизов не найдено. Проверь после четверга 22:00 (Варшава) / 00:00 (МСК) или нажми «Обновить микс».'
+                : 'No new releases found in the last 14 days. Check again after Thu 22:00 CET / 00:00 MSK or click Refresh mix.'
+              : ru
+                ? 'Не удалось подобрать треки. Попробуй обновить микс.'
+                : 'No tracks found. Try refreshing.'}
           </div>
         )}
       </div>

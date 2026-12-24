@@ -666,89 +666,261 @@ export async function importYouTubeMusicLiked(cookiesFilePath?: string, maxTrack
   return res.tracks
 }
 
-let newReleasesCache: { at: number; tracks: Track[] } | null = null
+const releaseDateCache = new Map<string, string | null>()
+const CLICKBAIT_RE = /bass\s*boosted|1\s*hour|10\s*hours|reaction|type\s*beat|karaoke/i
 
-export async function getYouTubeMusicNewReleases(limit = 20): Promise<Track[]> {
-  const capped = Math.min(Math.max(limit, 5), 30)
-  if (newReleasesCache && Date.now() - newReleasesCache.at < 15 * 60 * 1000 && newReleasesCache.tracks.length >= capped) {
-    return newReleasesCache.tracks.slice(0, capped)
+function getCutoffDateStr(maxAgeDays = 14): string {
+  return new Date(Date.now() - maxAgeDays * 86_400_000).toISOString().slice(0, 10)
+}
+
+export function isFreshReleaseDate(iso?: string, maxAgeDays = 14): boolean {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false
+  const cutoff = getCutoffDateStr(maxAgeDays)
+  const maxFuture = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  return iso >= cutoff && iso <= maxFuture
+}
+
+function parseYtDateText(raw: string): string | undefined {
+  const cleaned = raw
+    .replace(/^(?:Premiered|Streamed live on|Published on|Started streaming on)\s+/i, '')
+    .trim()
+  if (!cleaned) return undefined
+  if (/(?:\d+\s*(?:minute|hour)s?\s*ago|just now|today)/i.test(cleaned)) {
+    return new Date().toISOString().slice(0, 10)
+  }
+  const daysMatch = /(\d+)\s*days?\s*ago/i.exec(cleaned)
+  if (daysMatch) {
+    const n = Number(daysMatch[1])
+    if (Number.isFinite(n)) return new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+  }
+  const ms = Date.parse(`${cleaned} UTC`)
+  if (Number.isFinite(ms)) return new Date(ms).toISOString().slice(0, 10)
+  return undefined
+}
+
+export async function getYouTubeVideoReleaseDate(videoId: string): Promise<string | undefined> {
+  const id = videoId.trim()
+  if (!id) return undefined
+  if (releaseDateCache.has(id)) return releaseDateCache.get(id) ?? undefined
+
+  try {
+    const res = await fetch('https://www.youtube.com/youtubei/v1/next?prettyPrint=false', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB', clientVersion: '2.20241118.01.00', hl: 'en', gl: 'US' } },
+        videoId: id
+      })
+    })
+    if (!res.ok) {
+      releaseDateCache.set(id, null)
+      return undefined
+    }
+    const text = JSON.stringify(await res.json())
+    const relMatch = /Released on:\s*(\d{4}-\d{2}-\d{2})/.exec(text)
+    if (relMatch?.[1]) {
+      releaseDateCache.set(id, relMatch[1])
+      return relMatch[1]
+    }
+    const dateMatch = /"dateText":\{"simpleText":"([^"]+)"\}/.exec(text)
+    const parsed = dateMatch?.[1] ? parseYtDateText(dateMatch[1]) : undefined
+    releaseDateCache.set(id, parsed ?? null)
+    return parsed
+  } catch {
+    releaseDateCache.set(id, null)
+    return undefined
+  }
+}
+
+export async function getYouTubeMusicNewReleases(
+  cookiesFilePath?: string,
+  limit = 20,
+  maxAgeDays = 14
+): Promise<Track[]> {
+  const capped = Math.min(Math.max(limit, 1), 30)
+  const auth = buildYtAuthHeaders(cookiesFilePath)
+  const now = Date.now()
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'User-Agent': UA,
+    ...(auth ?? {})
   }
 
-  const now = Date.now()
+  let data: any
+  try {
+    const res = await fetch('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'ru', gl: 'RU' } },
+        browseId: 'FEmusic_new_releases'
+      })
+    })
+    if (!res.ok) return []
+    data = await res.json()
+  } catch {
+    return []
+  }
+
+  const sections =
+    data?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer
+      ?.contents ?? []
+
+  interface AlbumCard {
+    browseId: string
+    albumTitle: string
+    cardArtist: string
+    cover?: string
+  }
+  interface VideoCard {
+    videoId: string
+    title: string
+    artist: string
+    cover?: string
+  }
+
+  const albumCards: AlbumCard[] = []
+  const videoCards: VideoCard[] = []
+  const seenAlb = new Set<string>()
+  const seenVid = new Set<string>()
+
+  const isTypeMeta = (s: string): boolean => /^(Альбом|Сингл|EP|Album|Single)$/i.test(s)
+
+  for (const s of sections) {
+    const items = s?.musicCarouselShelfRenderer?.contents ?? []
+    for (const item of items) {
+      const m = item?.musicTwoRowItemRenderer
+      if (!m) continue
+      const title = (m?.title?.runs ?? [])
+        .map((r: YtRun) => r.text ?? '')
+        .join('')
+        .trim()
+      if (!title) continue
+      const subRuns = (m?.subtitle?.runs ?? []) as YtRun[]
+      const thumbs = m?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails as YtThumb[] | undefined
+
+      const browseId: string | undefined = m?.navigationEndpoint?.browseEndpoint?.browseId
+      if (browseId && browseId.startsWith('MPREb_') && !seenAlb.has(browseId) && albumCards.length < 12) {
+        seenAlb.add(browseId)
+        const cardArtist =
+          subRuns
+            .map((r) => (r.text ?? '').trim())
+            .find((t) => t && t !== '•' && t !== '·' && !isTypeMeta(t)) || 'YouTube Music'
+        albumCards.push({
+          browseId,
+          albumTitle: title,
+          cardArtist,
+          cover: upgradeThumb(thumbs)
+        })
+        continue
+      }
+
+      // Video shelf is ONLY included when authenticated (unauthenticated contains generic clickbait spam)
+      const videoId: string | undefined = m?.navigationEndpoint?.watchEndpoint?.videoId
+      if (auth && videoId && !seenVid.has(videoId) && videoCards.length < 12 && !CLICKBAIT_RE.test(title)) {
+        seenVid.add(videoId)
+        const artist =
+          subRuns
+            .map((r) => (r.text ?? '').trim())
+            .find(
+              (t) =>
+                t &&
+                t !== '•' &&
+                t !== '·' &&
+                !/просмотр|views|plays|альбом|сингл|album|single|видео|video/i.test(t)
+            ) || 'YouTube Music'
+        videoCards.push({
+          videoId,
+          title,
+          artist,
+          cover: upgradeThumb(thumbs, videoId)
+        })
+      }
+    }
+  }
+
+  const albumTracksPromise = Promise.all(
+    albumCards.map(async (card): Promise<Track[]> => {
+      try {
+        const albData = await ytBrowse({ browseId: card.browseId }, auth)
+        const twoColRows: any[] =
+          albData?.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer?.contents?.[0]
+            ?.musicShelfRenderer?.contents ?? []
+        const singleColRows: any[] =
+          albData?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer
+            ?.contents?.[0]?.musicShelfRenderer?.contents ?? []
+        const rows = twoColRows.length > 0 ? twoColRows : singleColRows
+
+        const validTracks: Track[] = []
+        for (const row of rows) {
+          const parsed = parseYtPlaylistRow(row?.musicResponsiveListItemRenderer, now)
+          if (!parsed || CLICKBAIT_RE.test(parsed.title)) continue
+          const artist =
+            !parsed.artist || parsed.artist === 'YouTube Music' ? card.cardArtist : parsed.artist
+          validTracks.push({
+            ...parsed,
+            artist,
+            album: card.albumTitle,
+            cover: card.cover ?? parsed.cover
+          })
+        }
+        if (!validTracks.length) return []
+
+        const leadVid = validTracks[0].id.startsWith('yt:') ? validTracks[0].id.slice(3) : ''
+        const releaseDate = leadVid ? await getYouTubeVideoReleaseDate(leadVid) : undefined
+        if (!isFreshReleaseDate(releaseDate, maxAgeDays)) return []
+
+        const take = validTracks.length >= 4 ? 2 : 1
+        const year = Number(releaseDate!.slice(0, 4))
+        return validTracks.slice(0, take).map((tr) => ({
+          ...tr,
+          releaseDate,
+          year: Number.isFinite(year) ? year : undefined
+        }))
+      } catch {
+        return []
+      }
+    })
+  )
+
+  const videoTracksPromise = Promise.all(
+    videoCards.map(async (card): Promise<Track | null> => {
+      const releaseDate = await getYouTubeVideoReleaseDate(card.videoId)
+      if (!isFreshReleaseDate(releaseDate, maxAgeDays)) return null
+      const year = Number(releaseDate!.slice(0, 4))
+      return {
+        id: `yt:${card.videoId}`,
+        source: 'youtube',
+        title: card.title,
+        artist: card.artist,
+        duration: 0,
+        cover: card.cover,
+        sourceUrl: `https://www.youtube.com/watch?v=${card.videoId}`,
+        releaseDate,
+        year: Number.isFinite(year) ? year : undefined,
+        addedAt: now
+      }
+    })
+  )
+
+  const [albumGroups, videoResults] = await Promise.all([albumTracksPromise, videoTracksPromise])
+
   const out: Track[] = []
   const seen = new Set<string>()
-
   const push = (tr: Track): void => {
     if (!tr.id || seen.has(tr.id)) return
     seen.add(tr.id)
     out.push(tr)
   }
 
-  try {
-    const res = await fetch('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
-      body: JSON.stringify({
-        context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'ru', gl: 'RU' } },
-        browseId: 'FEmusic_new_releases'
-      })
-    })
-    if (res.ok) {
-      const data = (await res.json()) as any
-      const sections =
-        data?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer
-          ?.contents ?? []
-      for (const s of sections) {
-        const items = s?.musicCarouselShelfRenderer?.contents ?? []
-        for (const item of items) {
-          const m = item?.musicTwoRowItemRenderer
-          const videoId: string | undefined = m?.navigationEndpoint?.watchEndpoint?.videoId
-          if (!videoId) continue
-          const title = (m?.title?.runs ?? [])
-            .map((r: YtRun) => r.text ?? '')
-            .join('')
-            .trim()
-          if (!title) continue
-          const subRuns = (m?.subtitle?.runs ?? []) as YtRun[]
-          const artist =
-            subRuns
-              .map((r) => (r.text ?? '').trim())
-              .find((t) => t && t !== '•' && t !== '·' && !/просмотр|views|plays|альбом|сингл|album|single|видео|video/i.test(t)) ||
-            'YouTube Music'
-          const thumbs = m?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails as YtThumb[] | undefined
-          push({
-            id: `yt:${videoId}`,
-            source: 'youtube',
-            title,
-            artist,
-            duration: 0,
-            cover: upgradeThumb(thumbs, videoId),
-            sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
-            addedAt: now
-          })
-          if (out.length >= capped) break
-        }
-        if (out.length >= capped) break
-      }
-    }
-  } catch {
-    /* fallback below */
+  for (const grp of albumGroups) {
+    for (const tr of grp) push(tr)
+  }
+  for (const tr of videoResults) {
+    if (tr) push(tr)
   }
 
-  if (out.length < capped) {
-    try {
-      const extra = await searchYouTubeMusic('новинки музыки 2026', capped)
-      for (const tr of extra) {
-        push(tr)
-        if (out.length >= capped) break
-      }
-    } catch {
-      /* ignore */
-    }
-  }
-
-  if (out.length > 0) {
-    newReleasesCache = { at: Date.now(), tracks: out }
-  }
+  out.sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))
   return out.slice(0, capped)
 }

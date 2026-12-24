@@ -222,9 +222,12 @@ export class CatalogService {
     }
   }
 
-  async getPersonalizedNewReleases(seedArtists: string[], limit = 20): Promise<FreshReleaseItem[]> {
+  async getPersonalizedNewReleases(seedArtists: string[], limit = 20, maxAgeDays = 14): Promise<FreshReleaseItem[]> {
     const cleanSeeds = [...new Set(seedArtists.map((s) => s.trim()).filter(Boolean))].slice(0, 6)
     if (!cleanSeeds.length) return []
+
+    const cutoff = new Date(Date.now() - maxAgeDays * 86_400_000).toISOString().slice(0, 10)
+    const maxFuture = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
 
     // 1. Resolve Deezer artist IDs in parallel
     const resolvedArtists = new Map<string, DzArtist>()
@@ -247,16 +250,16 @@ export class CatalogService {
       })
     )
 
-    // 2. Pull related artists (same scene & language!) from top 4 seed artists
+    // 2. Pull related artists (same scene & language!) from top 5 seed artists (2-hop scene graph up to 30 artists)
     const seedList = [...resolvedArtists.values()]
     const relatedPool = new Map<string, DzArtist>()
     await Promise.all(
-      seedList.slice(0, 4).map(async (a) => {
+      seedList.slice(0, 5).map(async (a) => {
         try {
           const rel = await this.fetchJson<{ data?: DzArtist[] }>(
-            `https://api.deezer.com/artist/${a.id}/related?limit=6`
+            `https://api.deezer.com/artist/${a.id}/related?limit=10`
           )
-          for (const r of (rel.data ?? []).slice(0, 3)) {
+          for (const r of rel.data ?? []) {
             const key = String(r.id)
             if (!resolvedArtists.has(key) && !relatedPool.has(key)) {
               relatedPool.set(key, r)
@@ -268,10 +271,10 @@ export class CatalogService {
       })
     )
 
-    const allArtists = [...seedList, ...[...relatedPool.values()].slice(0, 6)].slice(0, 11)
+    const allArtists = [...seedList, ...[...relatedPool.values()].slice(0, 24)].slice(0, 30)
     if (!allArtists.length) return []
 
-    // 3. Collect newest albums & singles for all artists
+    // 3. Collect newest albums & singles strictly within maxAgeDays
     const rawReleases: { artist: DzArtist; alb: DzAlbum }[] = []
     await Promise.all(
       allArtists.map(async (artist) => {
@@ -280,7 +283,13 @@ export class CatalogService {
             `https://api.deezer.com/artist/${artist.id}/albums?limit=6`
           )
           for (const alb of data.data ?? []) {
-            if (alb?.id && alb.title && alb.release_date) {
+            if (
+              alb?.id &&
+              alb.title &&
+              alb.release_date &&
+              alb.release_date >= cutoff &&
+              alb.release_date <= maxFuture
+            ) {
               rawReleases.push({ artist, alb })
             }
           }

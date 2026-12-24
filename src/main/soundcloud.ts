@@ -440,11 +440,13 @@ export class SoundCloudService {
     return picked.map(mapRawTrack)
   }
 
-  async getRecentUploadsByArtists(artists: string[], limit = 10): Promise<Track[]> {
+  async getRecentUploadsByArtists(artists: string[], limit = 10, maxAgeDays = 14): Promise<Track[]> {
     const junk = /bass\s*boosted|1\s*hour|10\s*hours|reaction|type\s*beat|karaoke/i
     const pool: ScTrackRaw[] = []
     const seen = new Set<number>()
-    const targets = artists.map((a) => a.trim()).filter(Boolean).slice(0, 3)
+    const targets = artists.map((a) => a.trim()).filter(Boolean).slice(0, 6)
+    const cutoffMs = Date.now() - maxAgeDays * 86_400_000
+    const maxFutureMs = Date.now() + 2 * 86_400_000
 
     await Promise.all(
       targets.map(async (artist) => {
@@ -453,6 +455,8 @@ export class SoundCloudService {
           const normArtist = normalize(artist)
           for (const t of rows) {
             if (!t?.id || seen.has(t.id) || t.policy === 'SNIP' || junk.test(t.title)) continue
+            const createdMs = t.created_at ? Date.parse(t.created_at) : NaN
+            if (!Number.isFinite(createdMs) || createdMs < cutoffMs || createdMs > maxFutureMs) continue
             const hay = normalize(`${t.user?.username ?? ''} ${t.title}`)
             if (normArtist && !hay.includes(normArtist)) continue
             seen.add(t.id)
@@ -465,7 +469,14 @@ export class SoundCloudService {
     )
 
     pool.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
-    return pool.slice(0, limit).map(mapRawTrack)
+    return pool.slice(0, limit).map((t) => {
+      const createdDate = new Date(Date.parse(t.created_at!))
+      return {
+        ...mapRawTrack(t),
+        releaseDate: createdDate.toISOString().slice(0, 10),
+        year: createdDate.getUTCFullYear()
+      }
+    })
   }
 
   async getRelatedTracks(trackIdOrUrl: string, limit = 15): Promise<Track[]> {

@@ -72,8 +72,23 @@ interface RowProps {
   onPlay: () => void
 }
 
+function fmtReleaseDate(iso: string, lang: 'ru' | 'en'): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!m) return iso
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const y = new Date(now.getTime() - 86_400_000)
+  const yesterday = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`
+  if (iso === today) return lang === 'ru' ? 'Сегодня' : 'Today'
+  if (iso === yesterday) return lang === 'ru' ? 'Вчера' : 'Yesterday'
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'short' })
+    .format(d)
+    .replace(/\.$/, '')
+}
+
 function TrackRow({ track: tr, index, cols, showAlbum, active, playing, liked, playlistId, onPlay }: RowProps): JSX.Element {
-  const { t } = useT()
+  const { t, lang } = useT()
   const toggle = usePlayer((s) => s.toggle)
   const openMenu = useUI((s) => s.openMenu)
   const navigate = useUI((s) => s.navigate)
@@ -109,16 +124,23 @@ function TrackRow({ track: tr, index, cols, showAlbum, active, playing, liked, p
         <Cover src={tr.cover} seed={tr.album ?? tr.title} iconSize={16} className="h-10 w-10 shrink-0 rounded-md" />
         <div className="min-w-0">
           <div className={cx('truncate text-[15px] font-medium', active && 'text-accent')}>{tr.title}</div>
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              navigate({ name: 'artist', artistId: tr.artistId, artistName: tr.artist || 'Unknown Artist' })
-            }}
-            onDoubleClick={(e) => e.stopPropagation()}
-            className="block max-w-full truncate text-left text-sm text-muted transition hover:text-fg hover:underline"
-          >
-            {tr.artist}
-          </button>
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                navigate({ name: 'artist', artistId: tr.artistId, artistName: tr.artist || 'Unknown Artist' })
+              }}
+              onDoubleClick={(e) => e.stopPropagation()}
+              className="min-w-0 truncate text-left text-sm text-muted transition hover:text-fg hover:underline"
+            >
+              {tr.artist}
+            </button>
+            {tr.releaseDate && (
+              <span className="shrink-0 rounded-md bg-fg/[0.08] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-fg/75">
+                {fmtReleaseDate(tr.releaseDate, lang)}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 

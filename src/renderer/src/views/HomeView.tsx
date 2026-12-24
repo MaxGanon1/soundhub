@@ -165,8 +165,8 @@ export function HomeView(): JSX.Element {
       kind: 'friday',
       title: ru ? 'Новинки по пятницам' : 'Release Radar',
       subtitle: ru
-        ? `Свежие релизы: ${names.join(', ')} и похожих артистов`
-        : `Fresh releases from ${names.join(', ')} and similar artists`,
+        ? `Только релизы за последние 2 недели: ${names.join(', ')} и твоя сцена`
+        : `Only drops from the last 2 weeks: ${names.join(', ')} and your scene`,
       badge: ru ? 'НОВИНКИ' : 'NEW',
       color: '#ff1e3a',
       cover: topArtists[0]?.cover,
@@ -296,7 +296,9 @@ export function HomeView(): JSX.Element {
             </div>
             <div className="min-w-0 flex-1 text-white">
               <div className="text-xs font-bold uppercase tracking-[0.14em] text-white/75">
-                {ru ? 'Свежие релизы • YouTube Music' : 'Fresh Releases • YouTube Music'}
+                {ru
+                  ? 'Свежие релизы за 14 дней • YouTube Music и SoundCloud'
+                  : 'Fresh Releases (14 days) • YouTube Music & SoundCloud'}
               </div>
               <div className="mt-1 text-3xl font-black tracking-tight sm:text-5xl">
                 {fridayMix.title}
