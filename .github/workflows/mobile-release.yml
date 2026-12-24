@@ -122,14 +122,15 @@ jobs:
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           TAG="mobile-v${{ steps.ver.outputs.version }}"
           APK="artifacts/soundhub-android-apk/SoundHub-Mobile-Android.apk"
           IPA="artifacts/soundhub-ios-ipa/SoundHub-Mobile-iOS.ipa"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" "$IPA" --clobber
+          if gh release view "$TAG" -R "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$IPA" --clobber -R "$GH_REPO"
           else
-            gh release create "$TAG" "$APK" "$IPA" \
+            gh release create "$TAG" "$APK" "$IPA" -R "$GH_REPO" \
               --title "SoundHub Mobile v${{ steps.ver.outputs.version }}" \
               --notes "Android APK (direct install) and unsigned iOS IPA (install via Sideloadly / AltStore / SideStore). Shares accounts, friends, Live Activity & E2EE chat with SoundHub Desktop."
           fi
