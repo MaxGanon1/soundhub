@@ -23,6 +23,7 @@
       <nav class="nav-links">
         <a href="#preview" id="nav-preview">Превью</a>
         <a href="#mobile" id="nav-mobile">Android / iOS</a>
+        <a href="#ios-guide" id="nav-ios-guide">Гайд iPhone</a>
         <a href="#features" id="nav-features">Возможности</a>
         <a href="#changelog" id="nav-changelog">Обновления</a>
       </nav>
@@ -211,9 +212,24 @@
               <span id="mob-ios-btn-label">Скачать IPA</span>
             </a>
             <button class="btn-ghost btn-sm" id="altstore-copy-btn" type="button">AltStore / SideStore URL</button>
+            <a class="btn-ghost btn-sm" href="#ios-guide" id="mob-ios-guide-btn">Как установить?</a>
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- Free iPhone Install Guide -->
+    <section class="section" id="ios-guide">
+      <div class="section-head">
+        <h2 class="section-title" id="ios-guide-title">Как бесплатно установить на iPhone</h2>
+        <p class="section-sub" id="ios-guide-sub">Без платного сертификата разработчика — занимает 5 минут через Sideloadly или SideStore / AltStore</p>
+      </div>
+      <div class="preset-bar" id="ios-guide-tabs">
+        <button class="preset-btn active" data-guide="sideloadly" id="tab-sideloadly" type="button">Sideloadly (рекомендуем)</button>
+        <button class="preset-btn" data-guide="altstore" id="tab-altstore" type="button">SideStore / AltStore</button>
+      </div>
+      <div class="guide-steps" id="ios-guide-steps"></div>
+      <div class="guide-faq" id="ios-guide-faq"></div>
     </section>
 
     <!-- Features -->
