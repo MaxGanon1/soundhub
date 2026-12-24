@@ -757,20 +757,19 @@ export function SettingsView(): JSX.Element {
         {tab === 'updates' && (() => {
           const highlights = ru
             ? [
-                'Жёсткий фильтр свежести в «Новинках по пятницам»: показываются только релизы не старше 14 дней с датой выхода (приоритет — авторизованный YouTube Music + похожая сцена и свежий SoundCloud).',
-                'Автообновление окна релизов привязано к пятничным дропам (четверг 22:00 Варшава / 00:00 МСК).',
+                'Добавлены профили, друзья, «Друзья слушают» и личный чат со сквозным шифрованием E2EE (ECDH P-256 + AES-256-GCM). Вход строго по желанию.',
+                'Ключи шифрования и сессия хранятся в защищённом хранилище Windows (DPAPI), аватарки сжимаются в WebP без EXIF, а сервер защищён FORCE RLS и антиспам-лимитом.',
+                'Жёсткий фильтр свежести в «Новинках по пятницам»: только релизы не старше 14 дней с датой выхода и расписанием четверг 22:00 Варшава / 00:00 МСК.',
                 'Автоудаление старых скачанных установщиков из %APPDATA%\\soundhub\\updates при каждом запуске и перед новым обновлением.',
-                'Возвращены альбомы и дискография на страницах исполнителей (клик открывает полный альбом).',
-                'Персональные миксы на Главной: «Микс дня #1–#4», «Открытия недели» и карточки «THIS IS <Артист>».',
+                'Возвращены альбомы и дискография на страницах исполнителей, персональные миксы «Микс дня #1–#4», «Открытия недели» и «THIS IS <Артист>».',
                 'Автосинхронизация плейлистов из YouTube Music и SoundCloud прямо в Медиатеке и на Главной.'
               ]
             : [
-                'Strict 14-day freshness filter for Release Radar: only releases from the last 2 weeks with visible release dates (powered by authenticated YouTube Music, related scene releases, and fresh SoundCloud uploads).',
-                'Drop window rolls over automatically for Friday releases (Thursday 22:00 Warsaw / 00:00 Moscow).',
+                'Added optional Profiles, Friends, live Friend Activity ("Now Playing"), and End-to-End Encrypted Chat (ECDH P-256 + AES-256-GCM) with one-click track sharing.',
+                'Keys & sessions protected by Windows DPAPI (safeStorage), avatars compressed to WebP with EXIF stripped, plus FORCE RLS & message rate limits on the server.',
+                'Strict 14-day freshness filter for Release Radar with visible release dates aligned to Thursday 22:00 Warsaw / 00:00 Moscow drops.',
                 'Automatic cleanup of old update installers in %APPDATA%\\soundhub\\updates on startup and before downloading updates.',
-                'Restored artist albums & discography on every artist page.',
-                'Spotify-style personalized mixes: Daily Mix #1–#4, Discover Weekly, and THIS IS artist cards.',
-                'Auto-synced YouTube Music & SoundCloud playlists right inside Library and Home.'
+                'Restored artist albums, Spotify-style Daily Mixes / Discover Weekly / THIS IS cards, and auto-synced YT Music & SoundCloud playlists.'
               ]
           const statusLabel = updateResult?.updateAvailable
             ? ru

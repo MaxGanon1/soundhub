@@ -11,6 +11,7 @@ import {
   Minus,
   Plus,
   Radio,
+  Send,
   SlidersHorizontal,
   User
 } from 'lucide-react'
@@ -19,6 +20,7 @@ import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
+import { useSocial } from '@renderer/store/social'
 import { useSpotify } from '@renderer/store/spotify'
 import { toast, useUI } from '@renderer/store/ui'
 
@@ -38,7 +40,9 @@ function Item({ icon, children, onClick, trailing }: { icon: ReactNode; children
 }
 
 export function ContextMenu(): JSX.Element | null {
-  const { t } = useT()
+  const { t, lang } = useT()
+  const ru = lang === 'ru'
+  const socialSignedIn = useSocial((s) => Boolean(s.status?.signedIn && s.status?.enabled))
   const menu = useUI((s) => s.menu)
   const close = useUI((s) => s.closeMenu)
   const navigate = useUI((s) => s.navigate)
@@ -99,6 +103,11 @@ export function ContextMenu(): JSX.Element | null {
       <Item icon={<Radio size={16} />} onClick={done(() => void usePlayer.getState().startTrackRadio(tr))}>
         {t('menu.startRadio')}
       </Item>
+      {socialSignedIn && tr.source !== 'local' && (
+        <Item icon={<Send size={15} />} onClick={done(() => useSocial.getState().openShareTrack(tr))}>
+          {ru ? 'Отправить другу в чат' : 'Send to friend'}
+        </Item>
+      )}
       <Item icon={<ListStart size={16} />} onClick={done(() => { usePlayer.getState().playNext([tr]); toast(t('toast.playNext')) })}>
         {t('menu.playNext')}
       </Item>

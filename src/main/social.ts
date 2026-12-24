@@ -1,0 +1,944 @@
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
+import WebSocket from 'ws'
+import type {
+  ChatMessage,
+  FriendEntry,
+  FriendRequestEntry,
+  FriendsOverview,
+  ListeningActivity,
+  SharedTrackPayload,
+  SocialEvent,
+  SocialProfile,
+  SocialStatus
+} from '../shared/types'
+import {
+  decryptDirectPayload,
+  decryptPrivateKeyBackup,
+  encryptDirectPayload,
+  encryptPrivateKeyBackup,
+  generateIdentityKeyPair,
+  generateRecoveryCode,
+  normalizeRecoveryCode
+} from './e2ee'
+import { clearVault, loadVault, saveVault, type SocialVaultData } from './socialVault'
+import { dataPath, readJson, writeJson } from './store'
+
+/**
+ * Public Supabase project credentials (populated once the project is created).
+ * NOTE: ONLY the public anon key is ever placed here — NEVER service_role!
+ */
+const DEFAULT_SUPABASE_URL = 'https://xvnghwzpybkhiicktlvt.supabase.co'
+const DEFAULT_SUPABASE_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh2bmdod3pweWJraGlpY2t0bHZ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxMTkxMjMsImV4cCI6MjExMzY5NTEyM30.4_zikCYTlQjgwRIOq__AS3Jz8w8lTvHVpHEKkdMtyRc'
+
+interface SocialServerConfig {
+  url: string
+  anonKey: string
+}
+
+interface ProfileRow {
+  id: string
+  username: string
+  display_name: string
+  bio: string
+  avatar_data: string | null
+  public_key_jwk: JsonWebKey
+  share_activity: boolean
+  created_at?: string
+}
+
+interface ActivityRow {
+  user_id: string
+  is_playing: boolean
+  track_id: string | null
+  track_source: 'youtube' | 'soundcloud' | 'spotify' | 'local' | null
+  track_title: string | null
+  track_artist: string | null
+  track_cover: string | null
+  track_source_url: string | null
+  track_duration: number | null
+  updated_at: string
+}
+
+interface FriendshipRow {
+  id: string
+  requester_id: string
+  addressee_id: string
+  status: 'pending' | 'accepted'
+  created_at: string
+  updated_at: string
+}
+
+interface MessageRow {
+  id: string
+  sender_id: string
+  recipient_id: string
+  ciphertext: string
+  iv: string
+  sender_pub_jwk: JsonWebKey
+  created_at: string
+}
+
+interface KeyBackupRow {
+  user_id: string
+  encrypted_jwk: string
+  iv: string
+  salt: string
+  iterations: number
+  recovery_encrypted_jwk: string | null
+  recovery_iv: string | null
+  recovery_salt: string | null
+}
+
+function unwrapMediaUrl(raw?: string | null): string | undefined {
+  if (!raw) return undefined
+  if (/^https:\/\//i.test(raw)) return raw.slice(0, 500)
+  if (raw.startsWith('soundhub-media://image')) {
+    try {
+      const u = new URL(raw)
+      const inner = u.searchParams.get('url')
+      if (inner && /^https:\/\//i.test(inner)) return inner.slice(0, 500)
+    } catch {
+      return undefined
+    }
+  }
+  return undefined
+}
+
+function mapProfile(r: ProfileRow): SocialProfile {
+  return {
+    id: r.id,
+    username: r.username,
+    displayName: r.display_name,
+    bio: r.bio ?? '',
+    avatarData: r.avatar_data ?? undefined,
+    publicKeyJwk: (r.public_key_jwk ?? {}) as Record<string, unknown>,
+    shareActivity: Boolean(r.share_activity),
+    createdAt: r.created_at
+  }
+}
+
+function mapActivity(r: ActivityRow): ListeningActivity {
+  return {
+    userId: r.user_id,
+    isPlaying: Boolean(r.is_playing),
+    trackId: r.track_id ?? undefined,
+    trackSource: r.track_source ?? undefined,
+    trackTitle: r.track_title ?? undefined,
+    trackArtist: r.track_artist ?? undefined,
+    trackCover: r.track_cover ?? undefined,
+    trackSourceUrl: r.track_source_url ?? undefined,
+    trackDuration: r.track_duration ?? undefined,
+    updatedAt: r.updated_at
+  }
+}
+
+function normalizeUsername(raw: string): string {
+  return raw.trim().toLowerCase().replace(/^@/, '')
+}
+
+function isValidAvatar(data: string): boolean {
+  return data.startsWith('data:image/webp;base64,') && Buffer.byteLength(data, 'utf8') <= 120_000
+}
+
+export class SocialService {
+  private client: SupabaseClient | null = null
+  private cfg: SocialServerConfig = { url: '', anonKey: '' }
+  private enabled = true
+  private disabledReason: string | undefined
+  private vault: SocialVaultData | null = null
+  private profile: SocialProfile | null = null
+  private channel: RealtimeChannel | null = null
+  private listeners = new Set<(ev: SocialEvent) => void>()
+  private profileCache = new Map<string, ProfileRow>()
+  private initPromise: Promise<void> | null = null
+  private lastActivityKey = ''
+
+  constructor() {
+    this.cfg = this.loadServerConfig()
+    this.vault = loadVault()
+    if (this.isConfigured()) {
+      this.buildClient()
+    }
+  }
+
+  private loadServerConfig(): SocialServerConfig {
+    const saved = readJson<Partial<SocialServerConfig>>(dataPath('social-config.json'), {})
+    const url = (
+      process.env.SOUNDHUB_SUPABASE_URL ||
+      saved.url ||
+      DEFAULT_SUPABASE_URL ||
+      ''
+    )
+      .trim()
+      .replace(/\/+$/, '')
+    const anonKey = (
+      process.env.SOUNDHUB_SUPABASE_ANON_KEY ||
+      saved.anonKey ||
+      DEFAULT_SUPABASE_ANON_KEY ||
+      ''
+    ).trim()
+    return { url, anonKey }
+  }
+
+  private isConfigured(): boolean {
+    return /^https:\/\//i.test(this.cfg.url) && this.cfg.anonKey.length >= 20
+  }
+
+  private buildClient(): void {
+    this.teardownRealtime()
+    if (!this.isConfigured()) {
+      this.client = null
+      return
+    }
+    this.client = createClient(this.cfg.url, this.cfg.anonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false
+      },
+      realtime: {
+        transport: WebSocket as unknown as typeof globalThis.WebSocket
+      }
+    })
+  }
+
+  private emit(ev: SocialEvent): void {
+    for (const cb of this.listeners) {
+      try {
+        cb(ev)
+      } catch {
+        /* ignore listener errors */
+      }
+    }
+  }
+
+  onEvent(cb: (ev: SocialEvent) => void): () => void {
+    this.listeners.add(cb)
+    return () => {
+      this.listeners.delete(cb)
+    }
+  }
+
+  applyRemoteFlags(enabled?: boolean, reason?: string): void {
+    const nextEnabled = enabled !== false
+    const changed = nextEnabled !== this.enabled || reason !== this.disabledReason
+    this.enabled = nextEnabled
+    this.disabledReason = nextEnabled ? undefined : reason
+    if (!nextEnabled) {
+      this.teardownRealtime()
+    } else if (changed && this.vault && this.client) {
+      this.setupRealtime()
+    }
+    if (changed) {
+      this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+    }
+  }
+
+  private snapshotStatus(): SocialStatus {
+    return {
+      configured: this.isConfigured(),
+      enabled: this.enabled,
+      disabledReason: this.disabledReason,
+      signedIn: Boolean(this.vault && this.profile),
+      email: this.vault?.email,
+      profile: this.profile ?? undefined,
+      keyUnlocked: Boolean(this.vault?.privateKeyJwk),
+      supabaseUrl: this.cfg.url || undefined
+    }
+  }
+
+  private async ensureReady(): Promise<void> {
+    if (this.initPromise) return this.initPromise
+    this.initPromise = this.restoreSession().catch(() => {
+      this.initPromise = null
+    })
+    return this.initPromise
+  }
+
+  private async restoreSession(): Promise<void> {
+    if (!this.client || !this.vault || !this.enabled) return
+    try {
+      const { data, error } = await this.client.auth.setSession({
+        access_token: this.vault.accessToken,
+        refresh_token: this.vault.refreshToken
+      })
+      if (error || !data.session || !data.user) {
+        clearVault()
+        this.vault = null
+        this.profile = null
+        this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+        return
+      }
+      this.vault = {
+        ...this.vault,
+        accessToken: data.session.access_token,
+        refreshToken: data.session.refresh_token,
+        expiresAt: data.session.expires_at,
+        userId: data.user.id,
+        email: data.user.email ?? this.vault.email
+      }
+      saveVault(this.vault)
+      await this.loadMyProfile()
+      if (this.profile) {
+        this.setupRealtime()
+      }
+      this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+    } catch {
+      /* keep offline state */
+    }
+  }
+
+  private async requireClient(): Promise<SupabaseClient> {
+    await this.ensureReady()
+    if (!this.enabled) {
+      throw new Error(this.disabledReason || 'Social features are temporarily disabled for maintenance.')
+    }
+    if (!this.client || !this.isConfigured()) {
+      throw new Error('Supabase server is not configured yet.')
+    }
+    if (this.vault?.expiresAt && this.vault.expiresAt * 1000 - Date.now() < 5 * 60 * 1000) {
+      const { data } = await this.client.auth.refreshSession()
+      if (data.session) {
+        this.vault = {
+          ...this.vault,
+          accessToken: data.session.access_token,
+          refreshToken: data.session.refresh_token,
+          expiresAt: data.session.expires_at
+        }
+        saveVault(this.vault)
+      }
+    }
+    return this.client
+  }
+
+  private async requireAuth(): Promise<{ client: SupabaseClient; userId: string }> {
+    const client = await this.requireClient()
+    if (!this.vault?.userId) throw new Error('Please sign in to SoundHub Social first.')
+    return { client, userId: this.vault.userId }
+  }
+
+  private async loadMyProfile(): Promise<void> {
+    if (!this.client || !this.vault?.userId) return
+    const { data } = await this.client
+      .from('profiles')
+      .select('*')
+      .eq('id', this.vault.userId)
+      .maybeSingle()
+    if (data) {
+      const row = data as ProfileRow
+      this.profileCache.set(row.id, row)
+      this.profile = mapProfile(row)
+    }
+  }
+
+  private async fetchProfilesByIds(ids: string[]): Promise<Map<string, ProfileRow>> {
+    const unique = [...new Set(ids.filter(Boolean))]
+    const out = new Map<string, ProfileRow>()
+    const missing: string[] = []
+    for (const id of unique) {
+      const hit = this.profileCache.get(id)
+      if (hit) out.set(id, hit)
+      else missing.push(id)
+    }
+    if (missing.length > 0 && this.client) {
+      const { data } = await this.client.from('profiles').select('*').in('id', missing)
+      for (const row of (data ?? []) as ProfileRow[]) {
+        this.profileCache.set(row.id, row)
+        out.set(row.id, row)
+      }
+    }
+    return out
+  }
+
+  private async decryptMessageRow(row: MessageRow): Promise<ChatMessage> {
+    const myId = this.vault?.userId
+    const myPriv = this.vault?.privateKeyJwk
+    const peerId = row.sender_id === myId ? row.recipient_id : row.sender_id
+    if (!myPriv) {
+      return {
+        id: row.id,
+        senderId: row.sender_id,
+        recipientId: row.recipient_id,
+        createdAt: row.created_at,
+        decrypted: false
+      }
+    }
+
+    let peerPubJwk: JsonWebKey | undefined
+    if (row.sender_id === myId) {
+      const profiles = await this.fetchProfilesByIds([peerId])
+      peerPubJwk = profiles.get(peerId)?.public_key_jwk
+    } else {
+      peerPubJwk = row.sender_pub_jwk
+      if (!peerPubJwk?.x) {
+        const profiles = await this.fetchProfilesByIds([row.sender_id])
+        peerPubJwk = profiles.get(row.sender_id)?.public_key_jwk
+      }
+    }
+
+    if (!peerPubJwk) {
+      return {
+        id: row.id,
+        senderId: row.sender_id,
+        recipientId: row.recipient_id,
+        createdAt: row.created_at,
+        decrypted: false
+      }
+    }
+
+    const payload = await decryptDirectPayload(myPriv, peerPubJwk, row.ciphertext, row.iv)
+    return {
+      id: row.id,
+      senderId: row.sender_id,
+      recipientId: row.recipient_id,
+      text: payload?.text,
+      track: payload?.track,
+      createdAt: row.created_at,
+      decrypted: Boolean(payload)
+    }
+  }
+
+  private teardownRealtime(): void {
+    if (this.channel && this.client) {
+      void this.client.removeChannel(this.channel)
+    }
+    this.channel = null
+  }
+
+  private setupRealtime(): void {
+    this.teardownRealtime()
+    if (!this.client || !this.vault?.userId || !this.enabled) return
+    const myId = this.vault.userId
+    this.client.realtime.setAuth(this.vault.accessToken)
+
+    const ch = this.client
+      .channel(`social:${myId}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages', filter: `recipient_id=eq.${myId}` },
+        async (payload) => {
+          const msg = await this.decryptMessageRow(payload.new as MessageRow)
+          this.emit({ type: 'message', message: msg })
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'messages' },
+        (payload) => {
+          const old = payload.old as Partial<MessageRow>
+          if (!old?.id) return
+          const peerId = old.sender_id === myId ? old.recipient_id : old.sender_id
+          this.emit({ type: 'message-deleted', messageId: old.id, peerId: peerId ?? '' })
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'listening_activity' },
+        (payload) => {
+          const row = payload.new as ActivityRow | undefined
+          if (!row?.user_id || row.user_id === myId) return
+          this.emit({ type: 'activity', activity: mapActivity(row) })
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'friendships' },
+        () => {
+          this.emit({ type: 'friends-changed' })
+        }
+      )
+
+    ch.subscribe()
+    this.channel = ch
+  }
+
+  async getStatus(): Promise<SocialStatus> {
+    await this.ensureReady()
+    return this.snapshotStatus()
+  }
+
+  async setServerConfig(cfg: { url: string; anonKey: string }): Promise<SocialStatus> {
+    const url = cfg.url.trim().replace(/\/+$/, '')
+    const anonKey = cfg.anonKey.trim()
+    if (url && !/^https:\/\//i.test(url)) {
+      throw new Error('Supabase URL must start with https://')
+    }
+    this.cfg = { url, anonKey }
+    writeJson(dataPath('social-config.json'), this.cfg)
+    this.teardownRealtime()
+    clearVault()
+    this.vault = null
+    this.profile = null
+    this.profileCache.clear()
+    this.initPromise = null
+    this.buildClient()
+    const status = this.snapshotStatus()
+    this.emit({ type: 'status-changed', status })
+    return status
+  }
+
+  async signUp(req: {
+    email: string
+    password: string
+    username: string
+    displayName: string
+  }): Promise<{ status: SocialStatus; recoveryCode: string }> {
+    const client = await this.requireClient()
+    const email = req.email.trim().toLowerCase()
+    const username = normalizeUsername(req.username)
+    const displayName = req.displayName.trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address')
+    if (req.password.length < 8) throw new Error('Password must be at least 8 characters')
+    if (!/^[a-z0-9_]{3,24}$/.test(username)) {
+      throw new Error('Username must be 3–24 lowercase letters, digits, or _')
+    }
+    if (!displayName || displayName.length > 40) throw new Error('Display name must be 1–40 characters')
+
+    const { data: available, error: availErr } = await client.rpc('is_username_available', { uname: username })
+    if (!availErr && available === false) throw new Error('This @username is already taken')
+
+    const { data, error } = await client.auth.signUp({ email, password: req.password })
+    if (error) throw new Error(error.message)
+    if (!data.session || !data.user) {
+      throw new Error(
+        'Check your email to confirm your account, or disable "Confirm email" in Supabase Auth settings for instant sign-up.'
+      )
+    }
+
+    const keys = await generateIdentityKeyPair()
+    const recoveryCode = generateRecoveryCode()
+    const [pwBackup, recBackup] = await Promise.all([
+      encryptPrivateKeyBackup(keys.privateKeyJwk, req.password),
+      encryptPrivateKeyBackup(keys.privateKeyJwk, normalizeRecoveryCode(recoveryCode))
+    ])
+
+    const { data: profData, error: profErr } = await client
+      .from('profiles')
+      .insert({
+        id: data.user.id,
+        username,
+        display_name: displayName,
+        bio: '',
+        public_key_jwk: keys.publicKeyJwk,
+        share_activity: true
+      })
+      .select('*')
+      .single()
+    if (profErr) throw new Error(profErr.message)
+
+    const { error: bkErr } = await client.from('user_key_backups').upsert({
+      user_id: data.user.id,
+      encrypted_jwk: pwBackup.encryptedJwk,
+      iv: pwBackup.iv,
+      salt: pwBackup.salt,
+      iterations: pwBackup.iterations,
+      recovery_encrypted_jwk: recBackup.encryptedJwk,
+      recovery_iv: recBackup.iv,
+      recovery_salt: recBackup.salt
+    })
+    if (bkErr) throw new Error(bkErr.message)
+
+    const row = profData as ProfileRow
+    this.profileCache.set(row.id, row)
+    this.profile = mapProfile(row)
+    this.vault = {
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+      expiresAt: data.session.expires_at,
+      userId: data.user.id,
+      email: data.user.email ?? email,
+      privateKeyJwk: keys.privateKeyJwk,
+      publicKeyJwk: keys.publicKeyJwk
+    }
+    saveVault(this.vault)
+    this.setupRealtime()
+    const status = this.snapshotStatus()
+    this.emit({ type: 'status-changed', status })
+    return { status, recoveryCode }
+  }
+
+  async signIn(req: { email: string; password: string }): Promise<SocialStatus> {
+    const client = await this.requireClient()
+    const email = req.email.trim().toLowerCase()
+    const { data, error } = await client.auth.signInWithPassword({ email, password: req.password })
+    if (error || !data.session || !data.user) {
+      throw new Error(error?.message || 'Sign in failed')
+    }
+
+    let privateKeyJwk: JsonWebKey | undefined
+    const { data: backupRow } = await client
+      .from('user_key_backups')
+      .select('*')
+      .eq('user_id', data.user.id)
+      .maybeSingle()
+
+    if (backupRow) {
+      const b = backupRow as KeyBackupRow
+      const restored = await decryptPrivateKeyBackup(
+        {
+          encryptedJwk: b.encrypted_jwk,
+          iv: b.iv,
+          salt: b.salt,
+          iterations: b.iterations
+        },
+        req.password
+      )
+      if (restored) privateKeyJwk = restored
+    }
+
+    this.vault = {
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+      expiresAt: data.session.expires_at,
+      userId: data.user.id,
+      email: data.user.email ?? email,
+      privateKeyJwk
+    }
+    await this.loadMyProfile()
+    if (this.profile) {
+      this.vault.publicKeyJwk = this.profile.publicKeyJwk as JsonWebKey
+    }
+    saveVault(this.vault)
+    this.setupRealtime()
+    const status = this.snapshotStatus()
+    this.emit({ type: 'status-changed', status })
+    return status
+  }
+
+  async unlockWithRecoveryCode(code: string): Promise<SocialStatus> {
+    const { client, userId } = await this.requireAuth()
+    const { data: backupRow, error } = await client
+      .from('user_key_backups')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle()
+    if (error || !backupRow) throw new Error('Key backup not found')
+    const b = backupRow as KeyBackupRow
+    if (!b.recovery_encrypted_jwk || !b.recovery_iv || !b.recovery_salt) {
+      throw new Error('Recovery code backup is not available for this account')
+    }
+    const restored = await decryptPrivateKeyBackup(
+      {
+        encryptedJwk: b.recovery_encrypted_jwk,
+        iv: b.recovery_iv,
+        salt: b.recovery_salt,
+        iterations: b.iterations
+      },
+      normalizeRecoveryCode(code)
+    )
+    if (!restored) throw new Error('Invalid recovery code')
+    if (this.vault) {
+      this.vault = { ...this.vault, privateKeyJwk: restored }
+      saveVault(this.vault)
+    }
+    const status = this.snapshotStatus()
+    this.emit({ type: 'status-changed', status })
+    return status
+  }
+
+  async signOut(): Promise<SocialStatus> {
+    if (this.client && this.vault?.userId) {
+      await this.updateActivity({ isPlaying: false, track: null }).catch(() => undefined)
+      await this.client.auth.signOut().catch(() => undefined)
+    }
+    this.teardownRealtime()
+    clearVault()
+    this.vault = null
+    this.profile = null
+    this.profileCache.clear()
+    this.lastActivityKey = ''
+    const status = this.snapshotStatus()
+    this.emit({ type: 'status-changed', status })
+    return status
+  }
+
+  async updateProfile(patch: {
+    displayName?: string
+    bio?: string
+    avatarData?: string | null
+    shareActivity?: boolean
+  }): Promise<SocialProfile> {
+    const { client, userId } = await this.requireAuth()
+    const update: Record<string, unknown> = {}
+    if (typeof patch.displayName === 'string') {
+      const name = patch.displayName.trim()
+      if (!name || name.length > 40) throw new Error('Display name must be 1–40 characters')
+      update.display_name = name
+    }
+    if (typeof patch.bio === 'string') {
+      update.bio = patch.bio.trim().slice(0, 160)
+    }
+    if (patch.avatarData === null) {
+      update.avatar_data = null
+    } else if (typeof patch.avatarData === 'string') {
+      if (!isValidAvatar(patch.avatarData)) throw new Error('Avatar must be a compressed WebP image under 120 KB')
+      update.avatar_data = patch.avatarData
+    }
+    if (typeof patch.shareActivity === 'boolean') {
+      update.share_activity = patch.shareActivity
+      if (!patch.shareActivity) {
+        await this.updateActivity({ isPlaying: false, track: null }).catch(() => undefined)
+      }
+    }
+
+    const { data, error } = await client
+      .from('profiles')
+      .update(update)
+      .eq('id', userId)
+      .select('*')
+      .single()
+    if (error || !data) throw new Error(error?.message || 'Could not update profile')
+    const row = data as ProfileRow
+    this.profileCache.set(row.id, row)
+    this.profile = mapProfile(row)
+    this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+    return this.profile
+  }
+
+  async searchUsers(query: string): Promise<SocialProfile[]> {
+    const { client, userId } = await this.requireAuth()
+    const clean = normalizeUsername(query).replace(/[^a-z0-9_]/g, '')
+    if (clean.length < 2) return []
+    const { data, error } = await client
+      .from('profiles')
+      .select('*')
+      .ilike('username', `%${clean}%`)
+      .neq('id', userId)
+      .limit(15)
+    if (error) throw new Error(error.message)
+    const rows = (data ?? []) as ProfileRow[]
+    rows.forEach((r) => this.profileCache.set(r.id, r))
+    return rows.map(mapProfile)
+  }
+
+  async getFriends(): Promise<FriendsOverview> {
+    const { client, userId } = await this.requireAuth()
+    const [fsRes, blocksRes] = await Promise.all([
+      client
+        .from('friendships')
+        .select('*')
+        .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`),
+      client.from('blocks').select('blocked_id').eq('blocker_id', userId)
+    ])
+    if (fsRes.error) throw new Error(fsRes.error.message)
+
+    const friendships = (fsRes.data ?? []) as FriendshipRow[]
+    const blockedIds = ((blocksRes.data ?? []) as { blocked_id: string }[]).map((b) => b.blocked_id)
+    const otherIds = [
+      ...friendships.map((f) => (f.requester_id === userId ? f.addressee_id : f.requester_id)),
+      ...blockedIds
+    ]
+    const profilesMap = await this.fetchProfilesByIds(otherIds)
+
+    const acceptedFriendIds = friendships
+      .filter((f) => f.status === 'accepted')
+      .map((f) => (f.requester_id === userId ? f.addressee_id : f.requester_id))
+
+    const activityMap = new Map<string, ListeningActivity>()
+    if (acceptedFriendIds.length > 0) {
+      const { data: acts } = await client
+        .from('listening_activity')
+        .select('*')
+        .in('user_id', acceptedFriendIds)
+      for (const a of (acts ?? []) as ActivityRow[]) {
+        activityMap.set(a.user_id, mapActivity(a))
+      }
+    }
+
+    const friends: FriendEntry[] = []
+    const incoming: FriendRequestEntry[] = []
+    const outgoing: FriendRequestEntry[] = []
+
+    for (const f of friendships) {
+      const otherId = f.requester_id === userId ? f.addressee_id : f.requester_id
+      const profRow = profilesMap.get(otherId)
+      if (!profRow) continue
+      const profile = mapProfile(profRow)
+      if (f.status === 'accepted') {
+        friends.push({
+          friendshipId: f.id,
+          profile,
+          activity: activityMap.get(otherId),
+          since: f.updated_at
+        })
+      } else if (f.addressee_id === userId) {
+        incoming.push({ friendshipId: f.id, profile, createdAt: f.created_at })
+      } else {
+        outgoing.push({ friendshipId: f.id, profile, createdAt: f.created_at })
+      }
+    }
+
+    const blocked = blockedIds
+      .map((id) => profilesMap.get(id))
+      .filter((r): r is ProfileRow => Boolean(r))
+      .map(mapProfile)
+
+    return { friends, incoming, outgoing, blocked }
+  }
+
+  async sendFriendRequest(targetUserId: string): Promise<void> {
+    const { client, userId } = await this.requireAuth()
+    if (!targetUserId || targetUserId === userId) throw new Error('Invalid user')
+    const { error } = await client.from('friendships').insert({
+      requester_id: userId,
+      addressee_id: targetUserId,
+      status: 'pending'
+    })
+    if (error) throw new Error(error.message)
+    this.emit({ type: 'friends-changed' })
+  }
+
+  async acceptFriendRequest(friendshipId: string): Promise<void> {
+    const { client, userId } = await this.requireAuth()
+    const { error } = await client
+      .from('friendships')
+      .update({ status: 'accepted' })
+      .eq('id', friendshipId)
+      .eq('addressee_id', userId)
+    if (error) throw new Error(error.message)
+    this.emit({ type: 'friends-changed' })
+  }
+
+  async removeFriendship(friendshipId: string): Promise<void> {
+    const { client } = await this.requireAuth()
+    const { error } = await client.from('friendships').delete().eq('id', friendshipId)
+    if (error) throw new Error(error.message)
+    this.emit({ type: 'friends-changed' })
+  }
+
+  async blockUser(targetUserId: string): Promise<void> {
+    const { client, userId } = await this.requireAuth()
+    if (!targetUserId || targetUserId === userId) throw new Error('Invalid user')
+    await client.from('blocks').upsert({ blocker_id: userId, blocked_id: targetUserId })
+    await client
+      .from('friendships')
+      .delete()
+      .or(
+        `and(requester_id.eq.${userId},addressee_id.eq.${targetUserId}),and(requester_id.eq.${targetUserId},addressee_id.eq.${userId})`
+      )
+    this.emit({ type: 'friends-changed' })
+  }
+
+  async unblockUser(targetUserId: string): Promise<void> {
+    const { client, userId } = await this.requireAuth()
+    await client.from('blocks').delete().eq('blocker_id', userId).eq('blocked_id', targetUserId)
+    this.emit({ type: 'friends-changed' })
+  }
+
+  async updateActivity(act: { isPlaying: boolean; track?: SharedTrackPayload | null }): Promise<void> {
+    if (!this.enabled || !this.client || !this.vault?.userId || !this.profile) return
+    const allowed = this.profile.shareActivity && act.isPlaying && act.track
+    const track = allowed ? act.track : null
+    const cover = track ? unwrapMediaUrl(track.cover) : undefined
+    const sourceUrl = track ? unwrapMediaUrl(track.sourceUrl) : undefined
+    const key = track ? `1:${track.id}:${track.title}` : '0'
+    if (key === this.lastActivityKey) return
+    this.lastActivityKey = key
+
+    await this.client.from('listening_activity').upsert({
+      user_id: this.vault.userId,
+      is_playing: Boolean(track),
+      track_id: track ? track.id.slice(0, 120) : null,
+      track_source: track ? track.source : null,
+      track_title: track ? track.title.slice(0, 160) : null,
+      track_artist: track ? track.artist.slice(0, 160) : null,
+      track_cover: cover ?? null,
+      track_source_url: sourceUrl ?? null,
+      track_duration: track ? Math.max(0, Math.round(track.duration || 0)) : 0
+    })
+  }
+
+  async getMessages(peerUserId: string, limit = 80): Promise<ChatMessage[]> {
+    const { client, userId } = await this.requireAuth()
+    const capped = Math.min(Math.max(limit, 1), 150)
+    const { data, error } = await client
+      .from('messages')
+      .select('*')
+      .or(
+        `and(sender_id.eq.${userId},recipient_id.eq.${peerUserId}),and(sender_id.eq.${peerUserId},recipient_id.eq.${userId})`
+      )
+      .order('created_at', { ascending: false })
+      .limit(capped)
+    if (error) throw new Error(error.message)
+
+    const rows = ((data ?? []) as MessageRow[]).reverse()
+    return Promise.all(rows.map((r) => this.decryptMessageRow(r)))
+  }
+
+  async sendMessage(
+    peerUserId: string,
+    payload: { text?: string; track?: SharedTrackPayload }
+  ): Promise<ChatMessage> {
+    const { client, userId } = await this.requireAuth()
+    if (!this.vault?.privateKeyJwk || !this.profile?.publicKeyJwk) {
+      throw new Error('Encryption key is locked. Enter your recovery code to send encrypted messages.')
+    }
+    const text = payload.text?.trim()
+    const track: SharedTrackPayload | undefined = payload.track
+      ? {
+          id: payload.track.id.slice(0, 120),
+          source: payload.track.source,
+          title: payload.track.title.slice(0, 160),
+          artist: payload.track.artist.slice(0, 160),
+          cover: unwrapMediaUrl(payload.track.cover),
+          sourceUrl: unwrapMediaUrl(payload.track.sourceUrl),
+          duration: Math.max(0, Math.round(payload.track.duration || 0))
+        }
+      : undefined
+
+    if (!text && !track) throw new Error('Enter a message or attach a track')
+    if (text && text.length > 2000) throw new Error('Message is too long (max 2000 characters)')
+
+    const profiles = await this.fetchProfilesByIds([peerUserId])
+    const peerProfile = profiles.get(peerUserId)
+    if (!peerProfile?.public_key_jwk) throw new Error('Recipient encryption key not found')
+
+    const encrypted = await encryptDirectPayload(
+      this.vault.privateKeyJwk,
+      peerProfile.public_key_jwk,
+      { text, track }
+    )
+
+    const { data, error } = await client
+      .from('messages')
+      .insert({
+        sender_id: userId,
+        recipient_id: peerUserId,
+        ciphertext: encrypted.ciphertext,
+        iv: encrypted.iv,
+        sender_pub_jwk: this.profile.publicKeyJwk
+      })
+      .select('*')
+      .single()
+    if (error || !data) throw new Error(error?.message || 'Failed to send message')
+    const row = data as MessageRow
+    const msg: ChatMessage = {
+      id: row.id,
+      senderId: row.sender_id,
+      recipientId: row.recipient_id,
+      text,
+      track,
+      createdAt: row.created_at,
+      decrypted: true
+    }
+    return msg
+  }
+
+  async deleteMessage(messageId: string): Promise<void> {
+    const { client, userId } = await this.requireAuth()
+    const { error } = await client
+      .from('messages')
+      .delete()
+      .eq('id', messageId)
+      .eq('sender_id', userId)
+    if (error) throw new Error(error.message)
+  }
+
+  async dispose(): Promise<void> {
+    if (this.client && this.vault?.userId) {
+      await this.updateActivity({ isPlaying: false, track: null }).catch(() => undefined)
+    }
+    this.teardownRealtime()
+  }
+}

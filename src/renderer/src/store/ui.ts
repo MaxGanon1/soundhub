@@ -12,6 +12,7 @@ export type View =
   | { name: 'mix'; mix: MixCardData }
   | { name: 'artist'; artistId?: string; artistName: string }
   | { name: 'online-album'; albumId: string; title?: string }
+  | { name: 'social'; tab?: 'chat' | 'friends' | 'profile'; peerId?: string }
   | { name: 'settings' }
 
 export interface Toast {
@@ -45,6 +46,7 @@ interface UIState {
   filter: SourceFilter
   queueOpen: boolean
   nowPlayingOpen: boolean
+  friendsOpen: boolean
   fullscreenOpen: boolean
   toasts: Toast[]
   menu: MenuState | null
@@ -57,6 +59,7 @@ interface UIState {
   setFilter: (f: SourceFilter) => void
   toggleQueue: (open?: boolean) => void
   toggleNowPlaying: (open?: boolean) => void
+  toggleFriends: (open?: boolean) => void
   toggleFullscreen: (open?: boolean) => void
   openMenu: (m: MenuState) => void
   closeMenu: () => void
@@ -76,6 +79,7 @@ export const useUI = create<UIState>()((set, get) => ({
   filter: 'all',
   queueOpen: false,
   nowPlayingOpen: false,
+  friendsOpen: false,
   fullscreenOpen: false,
   toasts: [],
   menu: null,
@@ -94,12 +98,17 @@ export const useUI = create<UIState>()((set, get) => ({
   toggleQueue: (open) =>
     set((s) => {
       const next = open ?? !s.queueOpen
-      return { queueOpen: next, nowPlayingOpen: next ? false : s.nowPlayingOpen }
+      return { queueOpen: next, nowPlayingOpen: next ? false : s.nowPlayingOpen, friendsOpen: next ? false : s.friendsOpen }
     }),
   toggleNowPlaying: (open) =>
     set((s) => {
       const next = open ?? !s.nowPlayingOpen
-      return { nowPlayingOpen: next, queueOpen: next ? false : s.queueOpen }
+      return { nowPlayingOpen: next, queueOpen: next ? false : s.queueOpen, friendsOpen: next ? false : s.friendsOpen }
+    }),
+  toggleFriends: (open) =>
+    set((s) => {
+      const next = open ?? !s.friendsOpen
+      return { friendsOpen: next, queueOpen: next ? false : s.queueOpen, nowPlayingOpen: next ? false : s.nowPlayingOpen }
     }),
   toggleFullscreen: (open) => set((s) => ({ fullscreenOpen: open ?? !s.fullscreenOpen })),
   openMenu: (m) => set({ menu: m }),

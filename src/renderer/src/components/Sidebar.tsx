@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Heart, Home, Layers, Library, Link2, Plus, Search, Settings, Volume2 } from 'lucide-react'
+import { Heart, Home, Layers, Library, Link2, Plus, Search, Settings, Users, Volume2 } from 'lucide-react'
 import { Cover } from './ui'
 import { SourceIcon } from './SourceIcon'
 import { useCollections } from '@renderer/hooks/useCollections'
@@ -7,10 +7,23 @@ import { cx, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
+import { useSocial } from '@renderer/store/social'
 import { useSpotify } from '@renderer/store/spotify'
 import { useUI, useView, type View } from '@renderer/store/ui'
 
-function NavItem({ icon, label, active, onClick }: { icon: ReactNode; label: string; active: boolean; onClick: () => void }): JSX.Element {
+function NavItem({
+  icon,
+  label,
+  active,
+  badge,
+  onClick
+}: {
+  icon: ReactNode
+  label: string
+  active: boolean
+  badge?: number
+  onClick: () => void
+}): JSX.Element {
   return (
     <button
       onClick={onClick}
@@ -21,13 +34,19 @@ function NavItem({ icon, label, active, onClick }: { icon: ReactNode; label: str
     >
       {active && <span className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-accent" />}
       <span className={active ? 'text-accent' : ''}>{icon}</span>
-      {label}
+      <span className="flex-1 truncate text-left">{label}</span>
+      {badge && badge > 0 ? (
+        <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-accent px-1.5 text-[10px] font-black text-black">
+          {badge}
+        </span>
+      ) : null}
     </button>
   )
 }
 
 export function Sidebar(): JSX.Element {
-  const { t } = useT()
+  const { t, lang } = useT()
+  const ru = lang === 'ru'
   const view = useView()
   const navigate = useUI((s) => s.navigate)
   const pinned = useLibrary((s) => s.pinned)
@@ -35,6 +54,9 @@ export function Sidebar(): JSX.Element {
   const createPlaylist = useLibrary((s) => s.createPlaylist)
   const contextId = usePlayer((s) => s.context?.id)
   const playing = usePlayer((s) => s.playing)
+  const unreadTotal = useSocial((s) =>
+    Object.values(s.unreadByPeer).reduce((a, b) => a + b, 0) + s.incoming.length
+  )
   const { get } = useCollections()
   const go = (v: View) => () => navigate(v)
   const items = pinned
@@ -61,6 +83,13 @@ export function Sidebar(): JSX.Element {
           label={t('nav.library')}
           active={view.name === 'library'}
           onClick={go({ name: 'library' })}
+        />
+        <NavItem
+          icon={<Users size={20} />}
+          label={ru ? 'Друзья и чат' : 'Friends & Chat'}
+          active={view.name === 'social'}
+          badge={unreadTotal}
+          onClick={go({ name: 'social', tab: 'friends' })}
         />
       </nav>
 

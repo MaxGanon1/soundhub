@@ -67,7 +67,9 @@ export async function checkForUpdates(currentVersion: string, rawUrl: string): P
       sha256: data.sha256,
       sizeBytes: typeof data.sizeBytes === 'number' ? data.sizeBytes : undefined,
       notes: Array.isArray(data.notes) ? data.notes.map(String) : [],
-      history: Array.isArray(data.history) ? data.history : []
+      history: Array.isArray(data.history) ? data.history : [],
+      socialEnabled: typeof data.socialEnabled === 'boolean' ? data.socialEnabled : undefined,
+      socialDisabledReason: typeof data.socialDisabledReason === 'string' ? data.socialDisabledReason : undefined
     }
     return {
       currentVersion,

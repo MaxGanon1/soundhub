@@ -1,12 +1,14 @@
-import { AudioLines, ChevronLeft, ChevronRight, Paintbrush, Search, X } from 'lucide-react'
+import { AudioLines, ChevronLeft, ChevronRight, Paintbrush, Search, Users, X } from 'lucide-react'
 import { IconButton } from './ui'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
+import { useSocial } from '@renderer/store/social'
 import { useTheme } from '@renderer/store/theme'
 import { useUI, useView } from '@renderer/store/ui'
 
 export function TopBar(): JSX.Element {
-  const { t } = useT()
+  const { t, lang } = useT()
+  const ru = lang === 'ru'
   const cursor = useUI((s) => s.cursor)
   const historyLen = useUI((s) => s.history.length)
   const back = useUI((s) => s.back)
@@ -19,6 +21,9 @@ export function TopBar(): JSX.Element {
   const view = useView()
   const panelOpen = useTheme((s) => s.panelOpen)
   const togglePanel = useTheme((s) => s.togglePanel)
+  const friendsOpen = useUI((s) => s.friendsOpen)
+  const toggleFriends = useUI((s) => s.toggleFriends)
+  const hasLiveFriend = useSocial((s) => s.friends.some((f) => f.activity?.isPlaying && f.activity.trackTitle))
 
   const placeholder =
     filter === 'youtube'
@@ -92,6 +97,20 @@ export function TopBar(): JSX.Element {
           )}
         </div>
       </div>
+
+      <button
+        onClick={() => toggleFriends()}
+        title={ru ? 'Друзья слушают' : 'Friend Activity'}
+        className={cx(
+          'no-drag relative grid h-9 w-9 place-items-center rounded-full transition',
+          friendsOpen ? 'accent-btn' : 'bg-black/20 text-muted hover:text-fg'
+        )}
+      >
+        <Users size={17} />
+        {hasLiveFriend && !friendsOpen && (
+          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-canvas" />
+        )}
+      </button>
 
       <button
         onClick={() => togglePanel()}

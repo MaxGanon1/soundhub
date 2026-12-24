@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { DownloadProgress, MediaKeyAction, ScanProgress, SoundHubApi, UpdateDownloadProgress } from '../shared/types'
+import type {
+  DownloadProgress,
+  MediaKeyAction,
+  ScanProgress,
+  SocialEvent,
+  SoundHubApi,
+  UpdateDownloadProgress
+} from '../shared/types'
 
 const api: SoundHubApi = {
   platform: process.platform,
@@ -94,6 +101,33 @@ const api: SoundHubApi = {
       ipcRenderer.on('updater:progress', handler)
       return () => {
         ipcRenderer.removeListener('updater:progress', handler)
+      }
+    }
+  },
+  social: {
+    getStatus: () => ipcRenderer.invoke('social:status'),
+    setServerConfig: (cfg) => ipcRenderer.invoke('social:set-config', cfg),
+    signUp: (req) => ipcRenderer.invoke('social:sign-up', req),
+    signIn: (req) => ipcRenderer.invoke('social:sign-in', req),
+    unlockWithRecoveryCode: (code) => ipcRenderer.invoke('social:unlock-recovery', code),
+    signOut: () => ipcRenderer.invoke('social:sign-out'),
+    updateProfile: (patch) => ipcRenderer.invoke('social:update-profile', patch),
+    searchUsers: (query) => ipcRenderer.invoke('social:search-users', query),
+    getFriends: () => ipcRenderer.invoke('social:friends'),
+    sendFriendRequest: (userId) => ipcRenderer.invoke('social:friend-request', userId),
+    acceptFriendRequest: (friendshipId) => ipcRenderer.invoke('social:friend-accept', friendshipId),
+    removeFriendship: (friendshipId) => ipcRenderer.invoke('social:friend-remove', friendshipId),
+    blockUser: (userId) => ipcRenderer.invoke('social:block', userId),
+    unblockUser: (userId) => ipcRenderer.invoke('social:unblock', userId),
+    updateActivity: (act) => ipcRenderer.invoke('social:activity', act),
+    getMessages: (peerUserId, limit) => ipcRenderer.invoke('social:messages', peerUserId, limit),
+    sendMessage: (peerUserId, payload) => ipcRenderer.invoke('social:send-message', peerUserId, payload),
+    deleteMessage: (messageId) => ipcRenderer.invoke('social:delete-message', messageId),
+    onEvent: (cb) => {
+      const handler = (_e: IpcRendererEvent, ev: SocialEvent): void => cb(ev)
+      ipcRenderer.on('social:event', handler)
+      return () => {
+        ipcRenderer.removeListener('social:event', handler)
       }
     }
   },

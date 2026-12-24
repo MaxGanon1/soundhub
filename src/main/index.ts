@@ -3,9 +3,11 @@ import fs from 'fs'
 import path from 'path'
 import zlib from 'zlib'
 import { CatalogService } from './catalog'
+import { runE2eeSelfTest } from './e2ee'
 import { Library } from './library'
 import { LyricsService } from './lyrics'
 import { handleMediaProtocol, registerMediaScheme } from './protocol'
+import { SocialService } from './social'
 import { SoundCloudService } from './soundcloud'
 import { SpotifyService } from './spotify'
 import { dataPath, readJson, writeJson } from './store'
@@ -33,6 +35,7 @@ import type {
   RadioRequest,
   ResolvedStream,
   ScanProgress,
+  SharedTrackPayload,
   SoundCloudAuthStatus,
   StreamResolveRequest,
   TitleBarOverlayOptions,
@@ -58,6 +61,7 @@ let soundcloud: SoundCloudService
 let spotify: SpotifyService
 let catalog: CatalogService
 let lyrics: LyricsService
+let social: SocialService
 const DEFAULT_UPDATE_URL = 'https://maxganon1.github.io/soundhub/latest.json'
 
 let appSettings: AppBehaviorSettings = {
@@ -846,9 +850,13 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('updater:version', () => app.getVersion())
-  ipcMain.handle('updater:check', (_e, customUrl?: string) =>
-    checkForUpdates(app.getVersion(), customUrl ?? appSettings.updateUrl)
-  )
+  ipcMain.handle('updater:check', async (_e, customUrl?: string) => {
+    const res = await checkForUpdates(app.getVersion(), customUrl ?? appSettings.updateUrl)
+    if (res.manifest && typeof res.manifest.socialEnabled === 'boolean') {
+      social.applyRemoteFlags(res.manifest.socialEnabled, res.manifest.socialDisabledReason)
+    }
+    return res
+  })
   ipcMain.handle('updater:download-install', async (_e, manifest: UpdateManifest) => {
     const res = await downloadAndInstallUpdate(manifest, (p) => {
       mainWindow?.webContents.send('updater:progress', p)
@@ -1062,6 +1070,39 @@ function registerIpc(): void {
     throw new Error(`Unsupported stream source: ${String(req.source)}`)
   })
 
+  // ─── Social & E2EE Chat IPC ──────────────────────────────────────────────────
+  ipcMain.handle('social:status', () => social.getStatus())
+  ipcMain.handle('social:set-config', (_e, cfg: { url: string; anonKey: string }) => social.setServerConfig(cfg))
+  ipcMain.handle(
+    'social:sign-up',
+    (_e, req: { email: string; password: string; username: string; displayName: string }) => social.signUp(req)
+  )
+  ipcMain.handle('social:sign-in', (_e, req: { email: string; password: string }) => social.signIn(req))
+  ipcMain.handle('social:unlock-recovery', (_e, code: string) => social.unlockWithRecoveryCode(code))
+  ipcMain.handle('social:sign-out', () => social.signOut())
+  ipcMain.handle(
+    'social:update-profile',
+    (_e, patch: { displayName?: string; bio?: string; avatarData?: string | null; shareActivity?: boolean }) =>
+      social.updateProfile(patch)
+  )
+  ipcMain.handle('social:search-users', (_e, query: string) => social.searchUsers(query))
+  ipcMain.handle('social:friends', () => social.getFriends())
+  ipcMain.handle('social:friend-request', (_e, userId: string) => social.sendFriendRequest(userId))
+  ipcMain.handle('social:friend-accept', (_e, friendshipId: string) => social.acceptFriendRequest(friendshipId))
+  ipcMain.handle('social:friend-remove', (_e, friendshipId: string) => social.removeFriendship(friendshipId))
+  ipcMain.handle('social:block', (_e, userId: string) => social.blockUser(userId))
+  ipcMain.handle('social:unblock', (_e, userId: string) => social.unblockUser(userId))
+  ipcMain.handle('social:activity', (_e, act: { isPlaying: boolean; track?: SharedTrackPayload | null }) =>
+    social.updateActivity(act)
+  )
+  ipcMain.handle('social:messages', (_e, peerUserId: string, limit?: number) => social.getMessages(peerUserId, limit))
+  ipcMain.handle(
+    'social:send-message',
+    (_e, peerUserId: string, payload: { text?: string; track?: SharedTrackPayload }) =>
+      social.sendMessage(peerUserId, payload)
+  )
+  ipcMain.handle('social:delete-message', (_e, messageId: string) => social.deleteMessage(messageId))
+
   ipcMain.handle('window:set-titlebar', (_e, o: TitleBarOverlayOptions) => {
     try {
       mainWindow?.setTitleBarOverlay({ color: o.color, symbolColor: o.symbolColor, height: TITLEBAR_HEIGHT })
@@ -1206,6 +1247,20 @@ function runSmokeTest(win: BrowserWindow): void {
       if (!res.ok) errors.push(`live yt play failed: ${String(res.error ?? JSON.stringify(res))}`)
     }
 
+    if (process.env.SOUNDHUB_SMOKE_SOCIAL === '1') {
+      try {
+        const e2eeRes = await runE2eeSelfTest()
+        console.log(`[smoke] e2ee self-test: ${e2eeRes.ok ? 'PASSED' : 'FAILED'} ${e2eeRes.error ?? ''}`.trim())
+        if (!e2eeRes.ok) errors.push(`e2ee self-test failed: ${e2eeRes.error ?? 'unknown'}`)
+        const st = await social.getStatus()
+        console.log(
+          `[smoke] social status: configured=${st.configured} enabled=${st.enabled} signedIn=${st.signedIn} keyUnlocked=${st.keyUnlocked}`
+        )
+      } catch (e) {
+        errors.push(`social smoke failed: ${(e as Error).message}`)
+      }
+    }
+
     const shot = process.env.SOUNDHUB_SCREENSHOT
     if (shot) {
       const img = await win.webContents.capturePage()
@@ -1223,6 +1278,7 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
   app.on('second-instance', showMainWindow)
   app.on('before-quit', () => {
     isQuitting = true
+    void social?.dispose()
   })
   app.on('will-quit', () => {
     globalShortcut.unregisterAll()
@@ -1246,6 +1302,10 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
     spotify = new SpotifyService()
     catalog = new CatalogService()
     lyrics = new LyricsService()
+    social = new SocialService()
+    social.onEvent((ev) => {
+      mainWindow?.webContents.send('social:event', ev)
+    })
     if (!SMOKE) cleanupOldUpdates()
     soundcloud.ensureClientId().catch(() => undefined)
     handleMediaProtocol((p) => library.isAllowed(p) || ytdlp.isCacheFile(p))

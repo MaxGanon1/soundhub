@@ -263,6 +263,9 @@ export interface UpdateManifest {
   sizeBytes?: number
   notes?: string[]
   history?: UpdateHistoryEntry[]
+  /** Remote kill-switch for social features (defaults to enabled when omitted) */
+  socialEnabled?: boolean
+  socialDisabledReason?: string
 }
 
 export interface UpdateCheckResult {
@@ -283,6 +286,90 @@ export interface UpdateDownloadProgress {
 }
 
 export type MediaKeyAction = 'toggle' | 'next' | 'prev' | 'stop'
+
+// ─── Social & E2EE Chat (v1.3.0) ──────────────────────────────────────────────
+
+export interface SocialProfile {
+  id: string
+  username: string
+  displayName: string
+  bio: string
+  avatarData?: string
+  publicKeyJwk: Record<string, unknown>
+  shareActivity: boolean
+  createdAt?: string
+}
+
+export interface ListeningActivity {
+  userId: string
+  isPlaying: boolean
+  trackId?: string
+  trackSource?: SourceId
+  trackTitle?: string
+  trackArtist?: string
+  trackCover?: string
+  trackSourceUrl?: string
+  trackDuration?: number
+  updatedAt: string
+}
+
+export interface FriendEntry {
+  friendshipId: string
+  profile: SocialProfile
+  activity?: ListeningActivity
+  since?: string
+}
+
+export interface FriendRequestEntry {
+  friendshipId: string
+  profile: SocialProfile
+  createdAt: string
+}
+
+export interface FriendsOverview {
+  friends: FriendEntry[]
+  incoming: FriendRequestEntry[]
+  outgoing: FriendRequestEntry[]
+  blocked: SocialProfile[]
+}
+
+export interface SharedTrackPayload {
+  id: string
+  source: 'youtube' | 'soundcloud' | 'spotify'
+  title: string
+  artist: string
+  cover?: string
+  sourceUrl?: string
+  duration: number
+}
+
+export interface ChatMessage {
+  id: string
+  senderId: string
+  recipientId: string
+  text?: string
+  track?: SharedTrackPayload
+  createdAt: string
+  decrypted: boolean
+}
+
+export interface SocialStatus {
+  configured: boolean
+  enabled: boolean
+  disabledReason?: string
+  signedIn: boolean
+  email?: string
+  profile?: SocialProfile
+  keyUnlocked: boolean
+  supabaseUrl?: string
+}
+
+export type SocialEvent =
+  | { type: 'message'; message: ChatMessage }
+  | { type: 'message-deleted'; messageId: string; peerId: string }
+  | { type: 'activity'; activity: ListeningActivity }
+  | { type: 'friends-changed' }
+  | { type: 'status-changed'; status: SocialStatus }
 
 export interface MatchCandidate {
   id: string
@@ -415,6 +502,35 @@ export interface SoundHubApi {
     check(customUrl?: string): Promise<UpdateCheckResult>
     downloadAndInstall(manifest: UpdateManifest): Promise<{ ok: boolean; filePath?: string; error?: string }>
     onProgress(cb: (p: UpdateDownloadProgress) => void): () => void
+  }
+  social: {
+    getStatus(): Promise<SocialStatus>
+    setServerConfig(cfg: { url: string; anonKey: string }): Promise<SocialStatus>
+    signUp(req: { email: string; password: string; username: string; displayName: string }): Promise<{
+      status: SocialStatus
+      recoveryCode: string
+    }>
+    signIn(req: { email: string; password: string }): Promise<SocialStatus>
+    unlockWithRecoveryCode(code: string): Promise<SocialStatus>
+    signOut(): Promise<SocialStatus>
+    updateProfile(patch: {
+      displayName?: string
+      bio?: string
+      avatarData?: string | null
+      shareActivity?: boolean
+    }): Promise<SocialProfile>
+    searchUsers(query: string): Promise<SocialProfile[]>
+    getFriends(): Promise<FriendsOverview>
+    sendFriendRequest(userId: string): Promise<void>
+    acceptFriendRequest(friendshipId: string): Promise<void>
+    removeFriendship(friendshipId: string): Promise<void>
+    blockUser(userId: string): Promise<void>
+    unblockUser(userId: string): Promise<void>
+    updateActivity(act: { isPlaying: boolean; track?: SharedTrackPayload | null }): Promise<void>
+    getMessages(peerUserId: string, limit?: number): Promise<ChatMessage[]>
+    sendMessage(peerUserId: string, payload: { text?: string; track?: SharedTrackPayload }): Promise<ChatMessage>
+    deleteMessage(messageId: string): Promise<void>
+    onEvent(cb: (ev: SocialEvent) => void): () => void
   }
   search: {
     online(req: OnlineSearchRequest): Promise<OnlineSearchResponse>

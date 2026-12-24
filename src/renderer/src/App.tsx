@@ -1,12 +1,14 @@
 import { useEffect } from 'react'
 import { Ambient } from './components/Ambient'
 import { ContextMenu } from './components/ContextMenu'
+import { FriendsPanel } from './components/FriendsPanel'
 import { FullscreenPlayer } from './components/FullscreenPlayer'
 import { LibraryImportModal } from './components/LibraryImportModal'
 import { MatchPickerModal } from './components/MatchPickerModal'
 import { NowPlayingPanel } from './components/NowPlayingPanel'
 import { PlayerBar } from './components/PlayerBar'
 import { QueuePanel } from './components/QueuePanel'
+import { ShareTrackModal } from './components/ShareTrackModal'
 import { Sidebar } from './components/Sidebar'
 import { SpotifyImportModal } from './components/SpotifyImportModal'
 import { SpotifyPlaylistsModal } from './components/SpotifyPlaylistsModal'
@@ -19,6 +21,7 @@ import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { useLibrary } from './store/library'
 import { useImporter } from './store/importer'
 import { initPlayer, usePlayer } from './store/player'
+import { useSocial } from './store/social'
 import { useSpotify } from './store/spotify'
 import { toast, useView } from './store/ui'
 import { useYouTube } from './store/youtube'
@@ -32,6 +35,7 @@ import { OnlineAlbumView } from './views/OnlineAlbumView'
 import { RemotePlaylistView } from './views/RemotePlaylistView'
 import { SearchView } from './views/SearchView'
 import { SettingsView } from './views/SettingsView'
+import { SocialView } from './views/SocialView'
 
 function ViewRouter(): JSX.Element {
   const view = useView()
@@ -52,6 +56,7 @@ function ViewRouter(): JSX.Element {
       {view.name === 'mix' && <MixView mix={view.mix} />}
       {view.name === 'artist' && <ArtistView artistId={view.artistId} artistName={view.artistName} />}
       {view.name === 'online-album' && <OnlineAlbumView albumId={view.albumId} />}
+      {view.name === 'social' && <SocialView initialTab={view.tab} initialPeerId={view.peerId} />}
       {view.name === 'settings' && <SettingsView />}
     </div>
   )
@@ -72,6 +77,14 @@ export default function App(): JSX.Element {
       .then(() => useImporter.getState().syncPlaylists(true))
       .catch(() => undefined)
     useSpotify.getState().loadConfig().catch(() => undefined)
+    useSocial.getState().init().catch(() => undefined)
+    const unsubActivity = usePlayer.subscribe((state, prev) => {
+      const cur = state.queue[state.index]
+      const old = prev.queue[prev.index]
+      if (cur?.id !== old?.id || state.playing !== prev.playing) {
+        useSocial.getState().syncPlayerActivity(cur, state.playing)
+      }
+    })
     const updateTimer = window.setTimeout(() => {
       window.soundhub.app
         .getSettings()
@@ -178,6 +191,7 @@ export default function App(): JSX.Element {
     }
     return () => {
       window.clearTimeout(updateTimer)
+      unsubActivity()
       offScan()
       offDl()
       offMedia()
@@ -196,6 +210,7 @@ export default function App(): JSX.Element {
         </main>
         <NowPlayingPanel />
         <QueuePanel />
+        <FriendsPanel />
       </div>
       <PlayerBar />
       <ThemePanel />
@@ -204,6 +219,7 @@ export default function App(): JSX.Element {
       <SpotifyImportModal />
       <SpotifyPlaylistsModal />
       <MatchPickerModal />
+      <ShareTrackModal />
       <ContextMenu />
       <Toasts />
     </div>
