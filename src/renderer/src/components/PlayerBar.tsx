@@ -31,7 +31,10 @@ import { toast, useUI } from '@renderer/store/ui'
 
 function qualityLabel(t: Track, matchedSc: string, matchedYt: string): string {
   if (t.source === 'spotify') return t.matchedSource === 'youtube' ? matchedYt : matchedSc
-  if (t.source !== 'local') return t.source === 'youtube' ? 'HQ Stream • YT' : 'HLS • SoundCloud'
+  if (t.source !== 'local') {
+    const active = t.matchedSource ?? t.source
+    return active === 'youtube' ? 'HQ Stream • YT' : 'HLS • SoundCloud'
+  }
   const fmt = t.format ?? t.codec ?? 'Audio'
   if (t.lossless) return `${fmt} • Lossless${t.sampleRate ? ` ${(t.sampleRate / 1000).toFixed(1)} kHz` : ''}`
   return t.bitrate ? `${fmt} • ${t.bitrate} kbps` : `${fmt} • Local`

@@ -179,7 +179,7 @@ export function ContextMenu(): JSX.Element | null {
       >
         {t('menu.goArtist')}
       </Item>
-      {tr.source === 'spotify' && (
+      {tr.source !== 'local' && (
         <Item icon={<SlidersHorizontal size={16} />} onClick={done(() => useSpotify.getState().openMatchPicker(tr))}>
           {t('menu.chooseMatch')}
         </Item>

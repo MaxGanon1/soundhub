@@ -93,12 +93,16 @@ export function NowPlayingPanel(): JSX.Element | null {
 
           <div className="mt-2.5 flex shrink-0 flex-wrap items-center gap-2">
             <SourceBadge source={track.source} />
-            {track.source === 'spotify' && (
+            {track.source !== 'local' && (
               <button
                 onClick={() => useSpotify.getState().openMatchPicker(track)}
                 className="rounded-full bg-surface2/60 px-2.5 py-0.5 text-[11px] font-semibold text-fg/80 transition hover:bg-surface2 hover:text-accent"
               >
-                {track.matchedSource === 'youtube' ? t('player.matchedYt') : t('player.matchedSc')}
+                {track.matchedSource === 'youtube'
+                  ? t('player.matchedYt')
+                  : track.matchedSource === 'soundcloud'
+                    ? t('player.matchedSc')
+                    : 'YT / SC'}
               </button>
             )}
           </div>

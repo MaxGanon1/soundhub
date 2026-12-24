@@ -86,7 +86,7 @@ export function MatchPickerModal(): JSX.Element | null {
             <Cover src={track.cover} seed={track.title} className="h-14 w-14 shrink-0 rounded-xl shadow-lg" />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
-                <SourceIcon source="spotify" size={13} />
+                <SourceIcon source={track.source} size={13} />
                 {t('modal.matchTitle')}
               </div>
               <h2 className="mt-0.5 truncate text-lg font-bold">{track.title}</h2>

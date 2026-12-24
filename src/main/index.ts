@@ -1031,13 +1031,105 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('stream:resolve', async (_e, req: StreamResolveRequest) => {
-    if (req.source === 'youtube') {
-      if (!req.sourceUrl) throw new Error('Missing YouTube URL')
-      return ytdlp.resolveYouTubeStream(req.sourceUrl)
+    const resolveAlternateSource = async (
+      target: 'youtube' | 'soundcloud',
+      title: string,
+      artist: string,
+      duration?: number
+    ): Promise<ResolvedStream> => {
+      if (target === 'youtube') {
+        let ytCands = await findYouTubeMusicMatches(title, artist, duration, 5).catch(() => [])
+        if (!ytCands.length) {
+          ytCands = await ytdlp.findYouTubeMatches(title, artist, duration, 5).catch(() => [])
+        }
+        let lastErr: Error | null = null
+        for (const best of ytCands.slice(0, 2)) {
+          try {
+            const stream = await ytdlp.resolveYouTubeStream(best.sourceUrl)
+            return {
+              ...stream,
+              matchedTrack: {
+                source: 'youtube' as const,
+                sourceUrl: best.sourceUrl,
+                title: best.title,
+                artist: best.artist,
+                duration: best.duration,
+                cover: best.cover
+              }
+            }
+          } catch (err) {
+            lastErr = err as Error
+          }
+        }
+        throw lastErr ?? new Error('No working YouTube Music stream found')
+      }
+
+      let scCands = await soundcloud.findMatches(title, artist, duration, 6).catch(() => [])
+      if (!scCands.length) {
+        scCands = await ytdlp.findSoundCloudMatches(title, artist, duration, 6).catch(() => [])
+      }
+      let lastErr: Error | null = null
+      for (const best of scCands.slice(0, 3)) {
+        try {
+          const stream = await resolveSoundCloudFast(best.sourceUrl)
+          return {
+            ...stream,
+            matchedTrack: {
+              source: 'soundcloud' as const,
+              sourceUrl: best.sourceUrl,
+              title: best.title,
+              artist: best.artist,
+              duration: best.duration,
+              cover: best.cover
+            }
+          }
+        } catch (err) {
+          lastErr = err as Error
+        }
+      }
+      throw lastErr ?? new Error('No working SoundCloud stream found')
     }
-    if (req.source === 'soundcloud') {
-      if (!req.sourceUrl) throw new Error('Missing SoundCloud URL')
-      return resolveSoundCloudFast(req.sourceUrl)
+
+    if (req.source === 'youtube' || req.source === 'soundcloud') {
+      const activeSrc: 'youtube' | 'soundcloud' = req.matchSource ?? req.source
+      const altSrc: 'youtube' | 'soundcloud' = activeSrc === 'youtube' ? 'soundcloud' : 'youtube'
+
+      if (req.tryAlternate && req.title) {
+        return resolveAlternateSource(altSrc, req.title, req.artist ?? '', req.duration)
+      }
+
+      if (req.matchUrl && req.matchSource) {
+        try {
+          return await resolveCandidateStream(req.matchSource, req.matchUrl)
+        } catch (err) {
+          if (req.title) {
+            console.warn('Saved alternate match failed, trying fallback:', (err as Error).message)
+            return resolveAlternateSource(altSrc, req.title, req.artist ?? '', req.duration)
+          }
+          throw err
+        }
+      }
+
+      if (!req.sourceUrl) {
+        if (req.title) return resolveAlternateSource(altSrc, req.title, req.artist ?? '', req.duration)
+        throw new Error(`Missing ${req.source} URL`)
+      }
+
+      try {
+        return req.source === 'youtube'
+          ? await ytdlp.resolveYouTubeStream(req.sourceUrl)
+          : await resolveSoundCloudFast(req.sourceUrl)
+      } catch (primaryErr) {
+        if (req.title) {
+          console.warn(`${req.source} stream failed, falling back to ${altSrc}:`, (primaryErr as Error).message)
+          try {
+            return await resolveAlternateSource(altSrc, req.title, req.artist ?? '', req.duration)
+          } catch {
+            throw primaryErr
+          }
+        }
+        throw primaryErr
+      }
     }
     if (req.source === 'spotify') {
       const coverPromise =

@@ -53,7 +53,7 @@ interface PlayerState {
 const RESUME_KEY = 'soundhub-resume'
 let resumePosition = Number(localStorage.getItem(RESUME_KEY) ?? 0) || 0
 let pendingSeek: number | null = null
-let consecutiveErrors = 0
+let fallbackAttemptedKey: string | null = null
 let currentLoadSeq = 0
 const prefetchedIds = new Set<string>()
 let prefetchTimer: ReturnType<typeof setTimeout> | null = null
@@ -67,8 +67,8 @@ function prefetchTrack(track: Track | undefined): void {
   prefetchedIds.add(track.id)
 
   const stored = useLibrary.getState().remoteTracks[track.id]
-  const matchUrl = track.source === 'spotify' ? (track.matchedSourceUrl ?? stored?.matchedSourceUrl) : undefined
-  const matchSource = track.source === 'spotify' ? (track.matchedSource ?? stored?.matchedSource) : undefined
+  const matchUrl = track.matchedSourceUrl ?? stored?.matchedSourceUrl
+  const matchSource = track.matchedSource ?? stored?.matchedSource
   window.soundhub.stream
     .resolve({
       id: track.id,
@@ -137,11 +137,15 @@ function formatStreamQuality(format?: string, bitrate?: number, sampleRate?: num
   return parts.length ? parts.join(' • ') : undefined
 }
 
-async function load(autoplay: boolean): Promise<void> {
+async function load(autoplay: boolean, opts?: { tryAlternate?: boolean }): Promise<void> {
   const seq = ++currentLoadSeq
   const { queue, index } = usePlayer.getState()
   const t = queue[index]
   if (!t) return
+
+  if (!opts?.tryAlternate) {
+    fallbackAttemptedKey = null
+  }
 
   useLibrary.getState().rememberTrack(t)
   useLibrary.getState().pushRecentTrack(t.id)
@@ -158,7 +162,7 @@ async function load(autoplay: boolean): Promise<void> {
   }
 
   if (t.source === 'soundcloud' || t.source === 'spotify' || t.source === 'youtube') {
-    if ((t.source === 'soundcloud' || t.source === 'youtube') && !t.sourceUrl) {
+    if ((t.source === 'soundcloud' || t.source === 'youtube') && !t.sourceUrl && !t.title) {
       toast(`"${t.title}" has no stream URL`, 'error')
       return
     }
@@ -168,8 +172,8 @@ async function load(autoplay: boolean): Promise<void> {
 
     try {
       const stored = useLibrary.getState().remoteTracks[t.id]
-      const matchUrl = t.source === 'spotify' ? (t.matchedSourceUrl ?? stored?.matchedSourceUrl) : undefined
-      const matchSource = t.source === 'spotify' ? (t.matchedSource ?? stored?.matchedSource) : undefined
+      const matchUrl = t.matchedSourceUrl ?? stored?.matchedSourceUrl
+      const matchSource = t.matchedSource ?? stored?.matchedSource
       const res = await window.soundhub.stream.resolve({
         id: t.id,
         source: t.source,
@@ -178,7 +182,8 @@ async function load(autoplay: boolean): Promise<void> {
         artist: t.artist,
         duration: t.duration,
         matchUrl,
-        matchSource
+        matchSource,
+        tryAlternate: Boolean(opts?.tryAlternate)
       })
       if (seq !== currentLoadSeq) return
 
@@ -197,6 +202,14 @@ async function load(autoplay: boolean): Promise<void> {
         matchedTitle: res.matchedTrack?.title ?? t.matchedTitle ?? stored?.matchedTitle,
         matchedArtist: res.matchedTrack?.artist ?? t.matchedArtist ?? stored?.matchedArtist
       }
+      if (
+        res.matchedTrack &&
+        res.matchedTrack.source !== t.source &&
+        res.matchedTrack.sourceUrl !== matchUrl
+      ) {
+        const label = res.matchedTrack.source === 'youtube' ? 'YouTube Music' : 'SoundCloud'
+        toast(`Переключили «${t.title}» на ${label}`, 'info')
+      }
       useLibrary.getState().rememberTrack(enriched)
       usePlayer.setState((s) => ({
         queue: s.queue.map((item, idx) => (idx === s.index && item.id === t.id ? enriched : item)),
@@ -211,7 +224,7 @@ async function load(autoplay: boolean): Promise<void> {
       if (/yt-dlp is not installed/i.test(msg)) {
         toast('Download yt-dlp in Settings to stream YouTube & SoundCloud', 'error')
       } else {
-        toast(`Can't play "${t.title}": ${msg}`, 'error')
+        toast(`Не удалось запустить «${t.title}» — попробуй выбрать другую версию`, 'error')
       }
     }
     return
@@ -515,7 +528,6 @@ export function initPlayer(): void {
   audio.addEventListener('pause', () => usePlayer.setState({ playing: false }))
   audio.addEventListener('waiting', () => usePlayer.setState({ buffering: true }))
   audio.addEventListener('playing', () => {
-    consecutiveErrors = 0
     usePlayer.setState({ buffering: false })
     scheduleUpcomingPrefetch()
   })
@@ -558,11 +570,18 @@ export function initPlayer(): void {
     if (!hasAudioSource() || !t) return
     if (t.source === 'local') {
       toast(`Can't play "${t.title}" — file missing or unsupported`, 'error')
-    } else {
-      toast(`Can't stream "${t.title}" — try again or pick another match`, 'error')
+      return
     }
-    consecutiveErrors++
-    if (consecutiveErrors < 5 && st().index < st().queue.length - 1) setTimeout(() => st().next(true), 1200)
+    // Never auto-skip to the next track — retry the SAME track on the alternate platform instead!
+    if (fallbackAttemptedKey !== t.id) {
+      fallbackAttemptedKey = t.id
+      const activeSrc = t.matchedSource ?? (t.source === 'youtube' ? 'youtube' : 'soundcloud')
+      const altLabel = activeSrc === 'youtube' ? 'SoundCloud' : 'YouTube Music'
+      toast(`Поток недоступен — пробуем «${t.title}» на ${altLabel}…`, 'info')
+      void load(true, { tryAlternate: true })
+      return
+    }
+    toast(`Не удалось воспроизвести «${t.title}» — выбери другую версию (ПКМ → Выбрать аудио)`, 'error')
   })
 
   const saveResume = (): void => {

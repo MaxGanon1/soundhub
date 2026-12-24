@@ -414,6 +414,8 @@ export interface StreamResolveRequest {
   duration?: number
   matchUrl?: string
   matchSource?: 'soundcloud' | 'youtube'
+  /** Force resolving from the alternate platform (YouTube Music <-> SoundCloud) on playback error */
+  tryAlternate?: boolean
 }
 
 export interface ResolvedStream {
