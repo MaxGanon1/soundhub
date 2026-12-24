@@ -1,13 +1,22 @@
 const FALLBACK_MANIFEST = {
-  version: '1.2.1',
+  version: '1.2.2',
   releaseDate: '2026-12-24',
-  downloadUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/v1.2.1/SoundHub.Setup.1.2.1.exe',
-  sha256: '206c1bf04d1a009da7055fa8440e89a600467846a5b388a7d49c9c14191b5ccb',
-  sizeBytes: 117717934,
+  downloadUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/v1.2.2/SoundHub.Setup.1.2.2.exe',
+  sha256: 'aa973ad0ee2e340263940bbe902ad1e60603e369ed1e38a430acfb302107dfa8',
+  sizeBytes: 117719210,
   notes: [
-    'Автоматическое удаление старых скачанных установщиков из %APPDATA%\\soundhub\\updates\\ при каждом запуске и перед новым обновлением.'
+    'Полностью переделаны «Новинки по пятницам»: персональный Release Radar по твоим любимым и похожим артистам (RU→RU, EN→EN), без случайного кликбейта.',
+    'На баннер «Новинки по пятницам» на Главной подставляется обложка твоего топ-артиста.'
   ],
   history: [
+    {
+      version: '1.2.2',
+      date: '2026-12-24',
+      notes: [
+        'Полностью переделаны «Новинки по пятницам»: персональный Release Radar по твоим любимым и похожим артистам (RU→RU, EN→EN), без случайного кликбейта.',
+        'На баннер «Новинки по пятницам» на Главной подставляется обложка твоего топ-артиста.'
+      ]
+    },
     {
       version: '1.2.1',
       date: '2026-12-24',
