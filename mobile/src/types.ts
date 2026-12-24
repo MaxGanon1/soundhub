@@ -185,6 +185,7 @@ export interface SocialStatus {
   email?: string
   profile?: SocialProfile
   keyUnlocked: boolean
+  keyUnlocking?: boolean
 }
 
 export type SocialEvent =

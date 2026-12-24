@@ -128,14 +128,23 @@ export function SocialScreen(): JSX.Element {
         <TouchableOpacity
           disabled={busy}
           onPress={async () => {
+            if (!email.trim() || !password) {
+              setErr(ru ? 'Введи email и пароль' : 'Enter email and password')
+              return
+            }
             setBusy(true)
             setErr(null)
             try {
               if (authMode === 'login') {
-                const st = await mobileSocial.signIn(email, password)
+                const st = await mobileSocial.signIn(email.trim(), password)
                 useSocial.getState().setStatus(st)
               } else {
-                const res = await mobileSocial.signUp({ email, password, username, displayName })
+                const res = await mobileSocial.signUp({
+                  email: email.trim(),
+                  password,
+                  username,
+                  displayName
+                })
                 useSocial.getState().setStatus(res.status)
                 useSocial.getState().setRecoveryCodeModal(res.recoveryCode)
               }
@@ -148,7 +157,14 @@ export function SocialScreen(): JSX.Element {
           }}
           style={[styles.primaryBtn, { backgroundColor: c.accent }]}
         >
-          {busy ? <ActivityIndicator color="#0b0b0b" /> : (
+          {busy ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <ActivityIndicator color="#0b0b0b" size="small" />
+              <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 14 }}>
+                {ru ? 'Подключаемся…' : 'Connecting…'}
+              </Text>
+            </View>
+          ) : (
             <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 15 }}>
               {authMode === 'login' ? (ru ? 'Войти' : 'Sign In') : ru ? 'Создать профиль' : 'Create Profile'}
             </Text>
@@ -184,7 +200,16 @@ export function SocialScreen(): JSX.Element {
         ))}
       </View>
 
-      {!status.keyUnlocked && (
+      {!status.keyUnlocked && status.keyUnlocking && (
+        <View style={[styles.card, { borderColor: `${c.accent}44`, backgroundColor: `${c.accent}14`, marginBottom: 10 }]}>
+          <ActivityIndicator color={c.accent} size="small" />
+          <Text style={{ color: c.fg, fontSize: 12, fontWeight: '700', flex: 1 }}>
+            {ru ? 'Расшифровываем ключ чата E2EE…' : 'Decrypting E2EE chat key…'}
+          </Text>
+        </View>
+      )}
+
+      {!status.keyUnlocked && !status.keyUnlocking && (
         <View style={[styles.card, { borderColor: '#f59e0b55', backgroundColor: '#f59e0b18', flexDirection: 'column' }]}>
           <Text style={{ color: '#fbbf24', fontSize: 12, fontWeight: '700' }}>
             {ru ? 'Ключ E2EE заблокирован — введи код восстановления:' : 'E2EE key locked — enter recovery code:'}

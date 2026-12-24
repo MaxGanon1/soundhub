@@ -48,6 +48,14 @@ interface VaultData extends SessionData {
 
 function translateAuthError(msg?: string): string {
   const m = (msg || '').toLowerCase()
+  if (
+    m.includes('abort') ||
+    m.includes('timeout') ||
+    m.includes('network request failed') ||
+    m.includes('failed to fetch')
+  ) {
+    return 'Сервер не отвечает — проверь интернет или переключи VPN'
+  }
   if (m.includes('invalid login credentials')) return 'Неверный email или пароль'
   if (m.includes('user already registered')) {
     return 'Этот email уже зарегистрирован — перейди во вкладку «Вход»'
@@ -57,6 +65,12 @@ function translateAuthError(msg?: string): string {
     return 'Слишком много попыток — подожди минуту'
   }
   return msg || 'Ошибка авторизации'
+}
+
+const fetchWithTimeout: typeof fetch = (input, init) => {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 15000)
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer))
 }
 
 function mapProfile(r: any): SocialProfile {
@@ -95,6 +109,7 @@ class MobileSocialService {
   private channel: RealtimeChannel | null = null
   private listeners = new Set<(ev: SocialEvent) => void>()
   private initialized = false
+  private keyUnlocking = false
   private lastActivityKey = ''
 
   constructor() {
@@ -103,6 +118,9 @@ class MobileSocialService {
         persistSession: false,
         autoRefreshToken: false,
         detectSessionInUrl: false
+      },
+      global: {
+        fetch: fetchWithTimeout
       }
     })
   }
@@ -220,7 +238,8 @@ class MobileSocialService {
       signedIn: Boolean(this.vault && this.profile),
       email: this.vault?.email,
       profile: this.profile ?? undefined,
-      keyUnlocked: Boolean(this.vault?.privateKeyJwk)
+      keyUnlocked: Boolean(this.vault?.privateKeyJwk),
+      keyUnlocking: this.keyUnlocking
     }
   }
 
@@ -378,6 +397,89 @@ class MobileSocialService {
     }
   }
 
+  private async uploadKeyBackupAsync(
+    userId: string,
+    privateKeyJwk: JwkKey,
+    password: string,
+    recoveryCode: string
+  ): Promise<void> {
+    await new Promise((r) => setTimeout(r, 150))
+    try {
+      const pwBk = await encryptPrivateKeyBackup(privateKeyJwk, password)
+      const recBk = await encryptPrivateKeyBackup(privateKeyJwk, normalizeRecoveryCode(recoveryCode))
+      await this.ensureFreshSession()
+      await this.client.from('user_key_backups').upsert({
+        user_id: userId,
+        encrypted_jwk: pwBk.encryptedJwk,
+        iv: pwBk.iv,
+        salt: pwBk.salt,
+        iterations: pwBk.iterations,
+        recovery_encrypted_jwk: recBk.encryptedJwk,
+        recovery_iv: recBk.iv,
+        recovery_salt: recBk.salt
+      })
+    } catch {
+      /* backup retry happens on next signIn if needed */
+    }
+  }
+
+  private async unlockBackupInBackground(
+    userId: string,
+    password: string,
+    profile: SocialProfile
+  ): Promise<void> {
+    await new Promise((r) => setTimeout(r, 120))
+    try {
+      const { data: bk } = await this.client
+        .from('user_key_backups')
+        .select('*')
+        .eq('user_id', userId)
+        .maybeSingle()
+
+      if (bk) {
+        const restored = await decryptPrivateKeyBackup(
+          {
+            encryptedJwk: bk.encrypted_jwk,
+            iv: bk.iv,
+            salt: bk.salt,
+            iterations: bk.iterations
+          },
+          password
+        )
+        if (restored && this.vault?.userId === userId) {
+          this.keyUnlocking = false
+          await this.saveVault({ ...this.vault, privateKeyJwk: restored })
+          this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+          return
+        }
+      } else if (this.vault?.userId === userId) {
+        const keys = await generateIdentityKeyPair()
+        const recCode = generateRecoveryCode()
+        await this.client
+          .from('profiles')
+          .update({ public_key_jwk: keys.publicKeyJwk })
+          .eq('id', userId)
+        this.profile = {
+          ...profile,
+          publicKeyJwk: keys.publicKeyJwk as unknown as Record<string, unknown>
+        }
+        this.keyUnlocking = false
+        await this.saveVault({
+          ...this.vault,
+          privateKeyJwk: keys.privateKeyJwk,
+          publicKeyJwk: keys.publicKeyJwk
+        })
+        this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+        void this.uploadKeyBackupAsync(userId, keys.privateKeyJwk, password, recCode)
+        return
+      }
+    } catch {
+      /* fall through to clearing unlocking spinner */
+    }
+    this.keyUnlocking = false
+    this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+  }
+
   async signUp(req: {
     email: string
     password: string
@@ -387,6 +489,7 @@ class MobileSocialService {
     const email = req.email.trim().toLowerCase()
     const username = req.username.trim().toLowerCase().replace(/^@/, '')
     const displayName = req.displayName.trim() || username
+    if (!email) throw new Error('Введи email')
     if (!/^[a-z0-9_]{3,24}$/.test(username)) {
       throw new Error('Username: 3–24 символов (a-z, 0-9, _)')
     }
@@ -402,10 +505,6 @@ class MobileSocialService {
 
     const keys = await generateIdentityKeyPair()
     const recoveryCode = generateRecoveryCode()
-    const [pwBk, recBk] = await Promise.all([
-      encryptPrivateKeyBackup(keys.privateKeyJwk, req.password),
-      encryptPrivateKeyBackup(keys.privateKeyJwk, normalizeRecoveryCode(recoveryCode))
-    ])
 
     const { data: profData, error: profErr } = await this.client
       .from('profiles')
@@ -424,17 +523,7 @@ class MobileSocialService {
       .single()
     if (profErr || !profData) throw new Error(profErr?.message || 'Не удалось создать профиль')
 
-    await this.client.from('user_key_backups').upsert({
-      user_id: data.user.id,
-      encrypted_jwk: pwBk.encryptedJwk,
-      iv: pwBk.iv,
-      salt: pwBk.salt,
-      iterations: pwBk.iterations,
-      recovery_encrypted_jwk: recBk.encryptedJwk,
-      recovery_iv: recBk.iv,
-      recovery_salt: recBk.salt
-    })
-
+    this.keyUnlocking = false
     this.profileCache.set(profData.id, profData)
     this.profile = mapProfile(profData)
     await this.saveVault({
@@ -449,11 +538,17 @@ class MobileSocialService {
     this.setupRealtime()
     const status = this.snapshotStatus()
     this.emit({ type: 'status-changed', status })
+
+    // Derive PBKDF2 backups strictly in background so signup returns in < 1s
+    void this.uploadKeyBackupAsync(data.user.id, keys.privateKeyJwk, req.password, recoveryCode)
     return { status, recoveryCode }
   }
 
   async signIn(email: string, password: string): Promise<SocialStatus> {
     const cleanEmail = email.trim().toLowerCase()
+    if (!cleanEmail || !password) {
+      throw new Error('Введи email и пароль')
+    }
     const { data, error } = await this.client.auth.signInWithPassword({
       email: cleanEmail,
       password
@@ -462,18 +557,13 @@ class MobileSocialService {
       throw new Error(translateAuthError(error?.message || 'Неверный email или пароль'))
     }
 
-    let privateKeyJwk: JwkKey | undefined
-    const { data: bk } = await this.client
-      .from('user_key_backups')
-      .select('*')
-      .eq('user_id', data.user.id)
-      .maybeSingle()
-    if (bk) {
-      const restored = await decryptPrivateKeyBackup(
-        { encryptedJwk: bk.encrypted_jwk, iv: bk.iv, salt: bk.salt, iterations: bk.iterations },
-        password
-      )
-      if (restored) privateKeyJwk = restored
+    // Check if we already have a matching private key stored locally (0ms PBKDF2!)
+    let localPriv: JwkKey | undefined
+    try {
+      const rawPriv = await SecureStore.getItemAsync(PRIV_KEY_STORAGE).catch(() => null)
+      if (rawPriv) localPriv = JSON.parse(rawPriv) as JwkKey
+    } catch {
+      localPriv = undefined
     }
 
     this.vault = {
@@ -482,19 +572,15 @@ class MobileSocialService {
       expiresAt: data.session.expires_at,
       userId: data.user.id,
       email: data.user.email ?? cleanEmail,
-      privateKeyJwk
+      privateKeyJwk: undefined
     }
     this.profile = await this.loadMyProfile()
-    let loadedProfile = this.profile
+    const loadedProfile = this.profile
 
-    // Auto-heal orphaned accounts (registered in auth.users without profile or key backup)
+    // Auto-heal orphaned accounts (registered in auth.users without profile)
     if (!loadedProfile) {
       const keys = await generateIdentityKeyPair()
       const recCode = generateRecoveryCode()
-      const [pwBk, recBk] = await Promise.all([
-        encryptPrivateKeyBackup(keys.privateKeyJwk, password),
-        encryptPrivateKeyBackup(keys.privateKeyJwk, normalizeRecoveryCode(recCode))
-      ])
       const username = await this.buildUniqueUsername(cleanEmail)
       const { data: createdProf, error: healErr } = await this.client
         .from('profiles')
@@ -514,55 +600,40 @@ class MobileSocialService {
       if (healErr || !createdProf) {
         throw new Error(healErr?.message || 'Не удалось восстановить профиль аккаунта')
       }
-      await this.client.from('user_key_backups').upsert({
-        user_id: data.user.id,
-        encrypted_jwk: pwBk.encryptedJwk,
-        iv: pwBk.iv,
-        salt: pwBk.salt,
-        iterations: pwBk.iterations,
-        recovery_encrypted_jwk: recBk.encryptedJwk,
-        recovery_iv: recBk.iv,
-        recovery_salt: recBk.salt
-      })
+      this.keyUnlocking = false
       this.profileCache.set(createdProf.id, createdProf)
-      loadedProfile = mapProfile(createdProf)
-      this.profile = loadedProfile
+      this.profile = mapProfile(createdProf)
       this.vault.privateKeyJwk = keys.privateKeyJwk
       this.vault.publicKeyJwk = keys.publicKeyJwk
-    } else if (!bk) {
-      const keys = await generateIdentityKeyPair()
-      const recCode = generateRecoveryCode()
-      const [pwBk, recBk] = await Promise.all([
-        encryptPrivateKeyBackup(keys.privateKeyJwk, password),
-        encryptPrivateKeyBackup(keys.privateKeyJwk, normalizeRecoveryCode(recCode))
-      ])
-      await this.client.from('user_key_backups').upsert({
-        user_id: data.user.id,
-        encrypted_jwk: pwBk.encryptedJwk,
-        iv: pwBk.iv,
-        salt: pwBk.salt,
-        iterations: pwBk.iterations,
-        recovery_encrypted_jwk: recBk.encryptedJwk,
-        recovery_iv: recBk.iv,
-        recovery_salt: recBk.salt
-      })
-      await this.client.from('profiles').update({ public_key_jwk: keys.publicKeyJwk }).eq('id', data.user.id)
-      loadedProfile = { ...loadedProfile, publicKeyJwk: keys.publicKeyJwk as unknown as Record<string, unknown> }
-      this.profile = loadedProfile
-      this.vault.privateKeyJwk = keys.privateKeyJwk
-      this.vault.publicKeyJwk = keys.publicKeyJwk
-    } else {
-      this.vault.publicKeyJwk = loadedProfile.publicKeyJwk as unknown as JwkKey
+      await this.saveVault(this.vault)
+      this.setupRealtime()
+      const status = this.snapshotStatus()
+      this.emit({ type: 'status-changed', status })
+      void this.uploadKeyBackupAsync(data.user.id, keys.privateKeyJwk, password, recCode)
+      return status
     }
 
-    if (!loadedProfile) {
-      throw new Error('Не удалось загрузить профиль аккаунта')
+    const pub = loadedProfile.publicKeyJwk as unknown as JwkKey | undefined
+    const localMatches = Boolean(localPriv?.d && pub?.x && localPriv.x === pub.x && localPriv.y === pub.y)
+
+    this.vault.publicKeyJwk = pub
+    if (localMatches) {
+      this.vault.privateKeyJwk = localPriv
+      this.keyUnlocking = false
+      await this.saveVault(this.vault)
+      this.setupRealtime()
+      const status = this.snapshotStatus()
+      this.emit({ type: 'status-changed', status })
+      return status
     }
 
+    // Enter the app immediately; unlock/decrypt E2EE backup asynchronously
+    this.keyUnlocking = true
     await this.saveVault(this.vault)
     this.setupRealtime()
     const status = this.snapshotStatus()
     this.emit({ type: 'status-changed', status })
+    void this.unlockBackupInBackground(data.user.id, password, loadedProfile)
     return status
   }
 

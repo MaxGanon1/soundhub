@@ -7,7 +7,7 @@ import { useSocial } from '../store/social'
 import { ACCENT_COLORS, THEME_PRESETS, useColors, useTheme } from '../store/theme'
 import type { PreferredAudioSource, ThemePresetId } from '../types'
 
-const MOBILE_VERSION = '1.2.0'
+const MOBILE_VERSION = '1.2.1'
 
 export function SettingsScreen(): JSX.Element {
   const c = useColors()

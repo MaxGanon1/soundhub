@@ -37,7 +37,7 @@ export interface EncryptedKeyBackup {
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-const DEFAULT_PBKDF2_ITERATIONS = 310000
+export const MOBILE_PBKDF2_ITERATIONS = 100000
 
 const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder()
@@ -248,13 +248,14 @@ export async function decryptDirectPayload(
 export async function encryptPrivateKeyBackup(
   privateKeyJwk: JwkKey,
   secret: string,
-  iterations = DEFAULT_PBKDF2_ITERATIONS
+  iterations = MOBILE_PBKDF2_ITERATIONS
 ): Promise<EncryptedKeyBackup> {
   const salt = randomBytes(16)
   const iv = randomBytes(12)
   const key = await pbkdf2Async(sha256, textEncoder.encode(secret), salt, {
     c: iterations,
-    dkLen: 32
+    dkLen: 32,
+    asyncTick: 8
   })
   const cipher = gcm(key, iv).encrypt(textEncoder.encode(JSON.stringify(privateKeyJwk)))
   return {
@@ -274,8 +275,9 @@ export async function decryptPrivateKeyBackup(
     const iv = base64ToBytes(backup.iv)
     const cipher = base64ToBytes(backup.encryptedJwk)
     const key = await pbkdf2Async(sha256, textEncoder.encode(secret), salt, {
-      c: backup.iterations || DEFAULT_PBKDF2_ITERATIONS,
-      dkLen: 32
+      c: backup.iterations || MOBILE_PBKDF2_ITERATIONS,
+      dkLen: 32,
+      asyncTick: 8
     })
     const plain = gcm(key, iv).decrypt(cipher)
     const parsed = JSON.parse(textDecoder.decode(plain)) as JwkKey
