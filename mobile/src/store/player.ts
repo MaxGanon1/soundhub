@@ -1,0 +1,257 @@
+import { create } from 'zustand'
+import { loadAndPlayAudio, seekAudio, setAudioPlaying, unloadAudio } from '../lib/audio'
+import { getSoundCloudRelated } from '../lib/soundcloud'
+import { getYouTubeMusicRadio, resolveMobileStream } from '../lib/ytmusic'
+import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
+import { useLibrary } from './library'
+import { useSocial } from './social'
+
+export type RepeatMode = 'off' | 'all' | 'one'
+
+interface PlayerState {
+  queue: Track[]
+  index: number
+  playing: boolean
+  buffering: boolean
+  position: number
+  duration: number
+  shuffle: boolean
+  repeat: RepeatMode
+  autoplayRadio: boolean
+  error: string | null
+  fullPlayerOpen: boolean
+  actionTrack: Track | null
+
+  playQueue: (tracks: Track[], startIndex?: number) => Promise<void>
+  toggle: () => Promise<void>
+  next: (auto?: boolean) => Promise<void>
+  prev: () => Promise<void>
+  seek: (seconds: number) => Promise<void>
+  toggleShuffle: () => void
+  cycleRepeat: () => void
+  toggleRadio: () => void
+  playNext: (track: Track) => void
+  switchTrackMatch: (track: Track, cand: MatchCandidate) => Promise<void>
+  setFullPlayerOpen: (open: boolean) => void
+  setActionTrack: (track: Track | null) => void
+  setNotice: (msg: string | null) => void
+}
+
+let loadSeq = 0
+let fallbackTriedForId: string | null = null
+let radioLoading = false
+
+function toShared(track: Track | undefined): SharedTrackPayload | null {
+  if (!track) return null
+  return {
+    id: track.id,
+    source: track.source,
+    title: track.title,
+    artist: track.artist,
+    cover: track.cover,
+    sourceUrl: track.sourceUrl,
+    duration: Math.round(track.duration || 0)
+  }
+}
+
+export const usePlayer = create<PlayerState>()((set, get) => {
+  const startTrackAt = async (track: Track, forceAlternate = false): Promise<void> => {
+    const seq = ++loadSeq
+    if (!forceAlternate) fallbackTriedForId = null
+    useLibrary.getState().pushRecent(track)
+    set({ buffering: true, playing: false, position: 0, duration: track.duration || 0, error: null })
+    await unloadAudio()
+
+    try {
+      const resolved = await resolveMobileStream(track, forceAlternate)
+      if (seq !== loadSeq) return
+
+      const enriched: Track = {
+        ...track,
+        duration: track.duration || resolved.duration || 0,
+        cover: track.cover ?? resolved.cover,
+        matchedSource: resolved.matchedTrack?.source ?? track.matchedSource,
+        matchedSourceUrl: resolved.matchedTrack?.sourceUrl ?? track.matchedSourceUrl,
+        matchedTitle: resolved.matchedTrack?.title ?? track.matchedTitle,
+        matchedArtist: resolved.matchedTrack?.artist ?? track.matchedArtist
+      }
+      set((s) => ({
+        queue: s.queue.map((it, idx) => (idx === s.index && it.id === track.id ? enriched : it)),
+        duration: enriched.duration || s.duration
+      }))
+      if (resolved.matchedTrack && resolved.matchedTrack.source !== track.source) {
+        const label = resolved.matchedTrack.source === 'youtube' ? 'YouTube Music' : 'SoundCloud'
+        set({ error: `Переключили на ${label}` })
+        setTimeout(() => {
+          if (get().error === `Переключили на ${label}`) set({ error: null })
+        }, 2500)
+      }
+
+      await loadAndPlayAudio(resolved.url, {
+        onStatus: (info) => {
+          if (seq !== loadSeq) return
+          set({
+            playing: info.playing,
+            buffering: info.buffering,
+            position: info.position,
+            duration: info.duration || get().duration
+          })
+          // Auto-load radio when nearing end of queue
+          const st = get()
+          if (
+            st.autoplayRadio &&
+            !radioLoading &&
+            st.index >= st.queue.length - 1 &&
+            info.duration > 15 &&
+            info.duration - info.position < 20
+          ) {
+            radioLoading = true
+            const seed = st.queue[st.index]
+            const fetchRadio =
+              seed.source === 'soundcloud'
+                ? getSoundCloudRelated(seed.sourceUrl || seed.id, 10)
+                : seed.source === 'youtube'
+                  ? getYouTubeMusicRadio(seed.id.replace(/^yt:/, ''), 10)
+                  : Promise.resolve([])
+            void fetchRadio
+              .then((more) => {
+                if (more.length) {
+                  const seen = new Set(get().queue.map((x) => x.id))
+                  const fresh = more.filter((x) => !seen.has(x.id))
+                  if (fresh.length) set((s) => ({ queue: [...s.queue, ...fresh] }))
+                }
+              })
+              .finally(() => {
+                radioLoading = false
+              })
+          }
+        },
+        onEnded: () => {
+          if (seq !== loadSeq) return
+          if (get().repeat === 'one') {
+            void seekAudio(0).then(() => setAudioPlaying(true))
+          } else {
+            void get().next(true)
+          }
+        },
+        onError: () => {
+          if (seq !== loadSeq) return
+          // Never auto-skip to next track — retry SAME track on alternate platform!
+          if (fallbackTriedForId !== track.id) {
+            fallbackTriedForId = track.id
+            void startTrackAt(enriched, true)
+            return
+          }
+          set({ buffering: false, playing: false, error: 'Не удалось воспроизвести — выбери другую версию' })
+        }
+      })
+      void useSocial.getState().syncActivity(true, toShared(enriched))
+    } catch {
+      if (seq !== loadSeq) return
+      set({ buffering: false, playing: false, error: 'Поток недоступен — выбери другую версию' })
+      void useSocial.getState().syncActivity(false, null)
+    }
+  }
+
+  return {
+    queue: [],
+    index: 0,
+    playing: false,
+    buffering: false,
+    position: 0,
+    duration: 0,
+    shuffle: false,
+    repeat: 'off',
+    autoplayRadio: true,
+    error: null,
+    fullPlayerOpen: false,
+    actionTrack: null,
+
+    playQueue: async (tracks, startIndex = 0) => {
+      if (!tracks.length) return
+      const idx = Math.min(Math.max(0, startIndex), tracks.length - 1)
+      set({ queue: tracks.slice(), index: idx })
+      await startTrackAt(tracks[idx])
+    },
+
+    toggle: async () => {
+      const s = get()
+      if (!s.queue[s.index]) return
+      if (s.buffering) return
+      const nextPlay = !s.playing
+      await setAudioPlaying(nextPlay)
+      set({ playing: nextPlay })
+      void useSocial.getState().syncActivity(nextPlay, nextPlay ? toShared(s.queue[s.index]) : null)
+    },
+
+    next: async () => {
+      const s = get()
+      if (!s.queue.length) return
+      let nextIdx = s.index + 1
+      if (s.shuffle && s.queue.length > 1) {
+        nextIdx = Math.floor(Math.random() * s.queue.length)
+      } else if (nextIdx >= s.queue.length) {
+        if (s.repeat === 'all') nextIdx = 0
+        else {
+          set({ playing: false })
+          return
+        }
+      }
+      set({ index: nextIdx })
+      await startTrackAt(s.queue[nextIdx])
+    },
+
+    prev: async () => {
+      const s = get()
+      if (!s.queue.length) return
+      if (s.position > 4) {
+        await seekAudio(0)
+        return
+      }
+      const prevIdx = s.index > 0 ? s.index - 1 : s.repeat === 'all' ? s.queue.length - 1 : 0
+      set({ index: prevIdx })
+      await startTrackAt(s.queue[prevIdx])
+    },
+
+    seek: async (seconds) => {
+      set({ position: seconds })
+      await seekAudio(seconds)
+    },
+
+    toggleShuffle: () => set((s) => ({ shuffle: !s.shuffle })),
+    cycleRepeat: () =>
+      set((s) => ({ repeat: s.repeat === 'off' ? 'all' : s.repeat === 'all' ? 'one' : 'off' })),
+    toggleRadio: () => set((s) => ({ autoplayRadio: !s.autoplayRadio })),
+
+    playNext: (track) =>
+      set((s) => {
+        if (!s.queue.length) return { queue: [track], index: 0 }
+        const copy = s.queue.slice()
+        copy.splice(s.index + 1, 0, track)
+        return { queue: copy }
+      }),
+
+    switchTrackMatch: async (track, cand) => {
+      const patched: Track = {
+        ...track,
+        matchedSource: cand.source,
+        matchedSourceUrl: cand.sourceUrl,
+        matchedTitle: cand.title,
+        matchedArtist: cand.artist
+      }
+      set((s) => ({
+        queue: s.queue.map((it) => (it.id === track.id ? patched : it))
+      }))
+      const cur = get().queue[get().index]
+      if (cur?.id === track.id) {
+        await startTrackAt(patched)
+      }
+    },
+
+    setFullPlayerOpen: (fullPlayerOpen) => set({ fullPlayerOpen }),
+    setActionTrack: (actionTrack) => set({ actionTrack }),
+    setNotice: (error) => set({ error })
+  }
+})
+
+export const useCurrentTrack = (): Track | null => usePlayer((s) => s.queue[s.index] ?? null)

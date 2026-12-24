@@ -3,6 +3,10 @@ dist/
 out/
 build/bin/
 .smoke-userdata/
+mobile/node_modules/
+mobile/.expo/
+mobile/android/
+mobile/ios/
 *.log
 .DS_Store
 Thumbs.db

@@ -1,0 +1,94 @@
+import { StatusBar } from 'expo-status-bar'
+import { Home, Library, Search, Settings, Users } from 'lucide-react-native'
+import React, { useEffect, useState } from 'react'
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { FullPlayerModal } from './src/components/FullPlayerModal'
+import { MiniPlayer } from './src/components/MiniPlayer'
+import { TrackActionSheet } from './src/components/TrackActionSheet'
+import { HomeScreen } from './src/screens/HomeScreen'
+import { LibraryScreen } from './src/screens/LibraryScreen'
+import { SearchScreen } from './src/screens/SearchScreen'
+import { SettingsScreen } from './src/screens/SettingsScreen'
+import { SocialScreen } from './src/screens/SocialScreen'
+import { useSocial } from './src/store/social'
+import { useColors, useTheme } from './src/store/theme'
+
+type Tab = 'home' | 'search' | 'library' | 'social' | 'settings'
+
+function Shell(): JSX.Element {
+  const c = useColors()
+  const ru = useTheme((s) => s.lang) === 'ru'
+  const [tab, setTab] = useState<Tab>('home')
+  const badge = useSocial(
+    (s) => Object.values(s.unreadByPeer).reduce((a, b) => a + b, 0) + s.incoming.length
+  )
+
+  useEffect(() => {
+    void useSocial.getState().init()
+  }, [])
+
+  const navItems: { id: Tab; label: string; Icon: typeof Home }[] = [
+    { id: 'home', label: ru ? 'Главная' : 'Home', Icon: Home },
+    { id: 'search', label: ru ? 'Поиск' : 'Search', Icon: Search },
+    { id: 'library', label: ru ? 'Медиатека' : 'Library', Icon: Library },
+    { id: 'social', label: ru ? 'Друзья' : 'Friends', Icon: Users },
+    { id: 'settings', label: ru ? 'Настройки' : 'Settings', Icon: Settings }
+  ]
+
+  return (
+    <SafeAreaView style={[styles.root, { backgroundColor: c.bg }]} edges={['top', 'bottom']}>
+      <StatusBar style={c.isLight ? 'dark' : 'light'} />
+      <View style={styles.content}>
+        {tab === 'home' && <HomeScreen />}
+        {tab === 'search' && <SearchScreen />}
+        {tab === 'library' && <LibraryScreen />}
+        {tab === 'social' && <SocialScreen />}
+        {tab === 'settings' && <SettingsScreen />}
+      </View>
+
+      <MiniPlayer />
+
+      <View style={[styles.tabBar, { backgroundColor: c.surface, borderTopColor: c.border }]}>
+        {navItems.map(({ id, label, Icon }) => {
+          const active = tab === id
+          return (
+            <TouchableOpacity key={id} onPress={() => setTab(id)} style={styles.tabItem}>
+              <View>
+                <Icon size={21} color={active ? c.accent : c.muted} />
+                {id === 'social' && badge > 0 && <View style={[styles.dot, { backgroundColor: c.accent }]} />}
+              </View>
+              <Text style={{ fontSize: 10, fontWeight: active ? '800' : '600', color: active ? c.accent : c.muted }}>
+                {label}
+              </Text>
+            </TouchableOpacity>
+          )
+        })}
+      </View>
+
+      <FullPlayerModal />
+      <TrackActionSheet />
+    </SafeAreaView>
+  )
+}
+
+export default function App(): JSX.Element {
+  return (
+    <SafeAreaProvider>
+      <Shell />
+    </SafeAreaProvider>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  content: { flex: 1 },
+  tabBar: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    paddingTop: 8,
+    paddingBottom: 6
+  },
+  tabItem: { flex: 1, alignItems: 'center', gap: 3 },
+  dot: { position: 'absolute', top: -2, right: -4, width: 8, height: 8, borderRadius: 4 }
+})

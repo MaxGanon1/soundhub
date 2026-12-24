@@ -1,0 +1,366 @@
+import type { MatchCandidate, ResolvedStream, Track } from '../types'
+import { findSoundCloudMatches, resolveSoundCloudStream } from './soundcloud'
+
+const UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1'
+const IOS_YT_UA = 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
+
+interface YtRun {
+  text?: string
+}
+interface YtThumb {
+  url?: string
+}
+
+function parseDuration(text: string): number {
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(text.trim())
+  if (!m) return 0
+  return (m[1] ? Number(m[1]) * 3600 : 0) + Number(m[2]) * 60 + Number(m[3])
+}
+
+function upgradeThumb(thumbs?: YtThumb[], videoId?: string): string | undefined {
+  const valid = (thumbs ?? []).filter((t): t is { url: string } => typeof t.url === 'string' && t.url.startsWith('https://'))
+  let url = valid.length ? valid[valid.length - 1].url : undefined
+  if (url && (url.includes('googleusercontent.com') || url.includes('ggpht.com'))) {
+    url = url.replace(/=w\d+-h\d+[^&]*/, '=w544-h544-l90-rj')
+  }
+  if (!url && videoId) url = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+  return url
+}
+
+function isNoiseMeta(part: string): boolean {
+  return (
+    /^(Song|Video|Podcast|Episode|Album|Single|EP|Песня|Видео|Трек|Альбом|Сингл|Подкаст)$/i.test(part) ||
+    /\b(?:views|plays)$/i.test(part) ||
+    /просмотр/i.test(part)
+  )
+}
+
+function cleanArtistSegment(seg: string): string {
+  return seg.replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').trim()
+}
+
+function parseMetaRuns(runs: YtRun[], extraDurationRuns: YtRun[] = []): { artist: string; album?: string; duration: number } {
+  let duration = 0
+  const metaParts: string[] = []
+  const segments = runs
+    .map((r) => r.text ?? '')
+    .join('')
+    .split(/\s*[•·]\s*/)
+    .map(cleanArtistSegment)
+    .filter(Boolean)
+
+  for (const part of segments) {
+    const d = parseDuration(part)
+    if (d > 0) {
+      duration = d
+      continue
+    }
+    if (!isNoiseMeta(part)) metaParts.push(part)
+  }
+  if (duration === 0) {
+    for (const r of extraDurationRuns) {
+      const d = parseDuration(r.text ?? '')
+      if (d > 0) {
+        duration = d
+        break
+      }
+    }
+  }
+  return { artist: metaParts[0] || 'YouTube Music', album: metaParts[1], duration }
+}
+
+export async function searchYouTubeMusic(query: string, limit = 20): Promise<Track[]> {
+  const q = query.trim()
+  if (!q) return []
+  const res = await fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+    body: JSON.stringify({
+      context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'ru', gl: 'RU' } },
+      query: q
+    })
+  })
+  if (!res.ok) throw new Error(`YouTube Music HTTP ${res.status}`)
+  const data = (await res.json()) as any
+  const sections: any[] =
+    data?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents ?? []
+
+  const out: Track[] = []
+  const seen = new Set<string>()
+  const now = Date.now()
+
+  const push = (vid: string | undefined, title: string, metaRuns: YtRun[], thumbs?: YtThumb[], durRuns?: YtRun[]): void => {
+    if (!vid || !title || seen.has(vid)) return
+    seen.add(vid)
+    const { artist, album, duration } = parseMetaRuns(metaRuns, durRuns)
+    out.push({
+      id: `yt:${vid}`,
+      source: 'youtube',
+      title,
+      artist,
+      album,
+      duration,
+      cover: upgradeThumb(thumbs, vid),
+      sourceUrl: `https://www.youtube.com/watch?v=${vid}`,
+      addedAt: now
+    })
+  }
+
+  for (const s of sections) {
+    const card = s?.musicCardShelfRenderer
+    if (card) {
+      push(
+        card.onTap?.watchEndpoint?.videoId,
+        (card.title?.runs ?? []).map((r: YtRun) => r.text ?? '').join('').trim(),
+        card.subtitle?.runs ?? [],
+        card.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails
+      )
+      for (const row of card.contents ?? []) {
+        const m = row?.musicResponsiveListItemRenderer
+        if (!m) continue
+        push(
+          m.playlistItemData?.videoId,
+          (m.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? []).map((r: YtRun) => r.text ?? '').join('').trim(),
+          m.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [],
+          m.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails,
+          m.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs
+        )
+      }
+    }
+    for (const row of s?.musicShelfRenderer?.contents ?? []) {
+      const m = row?.musicResponsiveListItemRenderer
+      if (!m) continue
+      push(
+        m.playlistItemData?.videoId ||
+          m.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId,
+        (m.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? []).map((r: YtRun) => r.text ?? '').join('').trim(),
+        m.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [],
+        m.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails,
+        m.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs
+      )
+    }
+  }
+
+  return out.slice(0, limit)
+}
+
+export async function getYouTubeMusicRadio(videoId: string, limit = 15): Promise<Track[]> {
+  const res = await fetch('https://music.youtube.com/youtubei/v1/next?prettyPrint=false', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+    body: JSON.stringify({
+      context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'ru', gl: 'RU' } },
+      videoId,
+      playlistId: `RDAMVM${videoId}`,
+      isAudioOnly: true
+    })
+  })
+  if (!res.ok) return []
+  const data = (await res.json()) as any
+  const items: any[] =
+    data?.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.[0]
+      ?.tabRenderer?.content?.musicQueueRenderer?.content?.playlistPanelRenderer?.contents ?? []
+
+  const seen = new Set<string>([videoId])
+  const out: Track[] = []
+  const now = Date.now()
+  for (const row of items) {
+    const m = row?.playlistPanelVideoRenderer
+    if (!m?.videoId || seen.has(m.videoId)) continue
+    seen.add(m.videoId)
+    const title = (m.title?.runs ?? []).map((r: YtRun) => r.text ?? '').join('').trim()
+    if (!title) continue
+    const artist =
+      (m.longBylineText?.runs ?? m.shortBylineText?.runs ?? [])
+        .map((r: YtRun) => r.text ?? '')
+        .join('')
+        .split(/\s*[•·]\s*/)
+        .map(cleanArtistSegment)
+        .find((t: string) => t && !isNoiseMeta(t)) || 'YouTube Music'
+    const durText = (m.lengthText?.runs ?? []).map((r: YtRun) => r.text ?? '').join('')
+    out.push({
+      id: `yt:${m.videoId}`,
+      source: 'youtube',
+      title,
+      artist,
+      duration: parseDuration(durText),
+      cover: upgradeThumb(m.thumbnail?.thumbnails, m.videoId),
+      sourceUrl: `https://www.youtube.com/watch?v=${m.videoId}`,
+      addedAt: now
+    })
+    if (out.length >= limit) break
+  }
+  return out
+}
+
+export function extractYouTubeVideoId(idOrUrl: string): string | null {
+  if (idOrUrl.startsWith('yt:')) return idOrUrl.slice(3)
+  if (/^[a-zA-Z0-9_-]{11}$/.test(idOrUrl)) return idOrUrl
+  const m = /(?:[?&]v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/.exec(idOrUrl)
+  return m?.[1] ?? null
+}
+
+/**
+ * Resolves YouTube audio directly on mobile via Innertube IOS client (no yt-dlp needed).
+ * Verifies Range GET returns 200/206; if blocked with 403, caller falls back to SoundCloud.
+ */
+export async function resolveYouTubeDirect(videoId: string): Promise<ResolvedStream | null> {
+  try {
+    const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': IOS_YT_UA },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: 'IOS',
+            clientVersion: '20.10.4',
+            deviceMake: 'Apple',
+            deviceModel: 'iPhone16,2',
+            osName: 'iPhone',
+            osVersion: '18.3.2.22D82',
+            hl: 'en',
+            gl: 'US'
+          }
+        },
+        videoId,
+        contentCheckOk: true,
+        racyCheckOk: true
+      })
+    })
+    if (!res.ok) return null
+    const data = (await res.json()) as any
+    const fmts: any[] = (data?.streamingData?.adaptiveFormats ?? []).filter(
+      (f: any) => typeof f.mimeType === 'string' && f.mimeType.startsWith('audio/') && typeof f.url === 'string'
+    )
+    const best = fmts.find((f: any) => f.mimeType.includes('mp4')) ?? fmts[0]
+    if (!best?.url) return null
+
+    const probe = await fetch(best.url, { headers: { 'User-Agent': IOS_YT_UA, Range: 'bytes=0-1023' } }).catch(() => null)
+    if (!probe || (probe.status !== 200 && probe.status !== 206)) return null
+
+    return {
+      url: best.url,
+      duration: Number(data?.videoDetails?.lengthSeconds) || 0,
+      cover: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function findYouTubeMatches(title: string, artist: string, targetDuration?: number, limit = 6): Promise<MatchCandidate[]> {
+  const tracks = await searchYouTubeMusic(`${artist.split(/[,&]/)[0] || artist} ${title}`, 8)
+  return tracks
+    .filter((t) => t.sourceUrl)
+    .map((t) => {
+      const diff = targetDuration && t.duration ? Math.abs(t.duration - targetDuration) : 10
+      const score = Math.max(20, Math.min(98, 95 - diff))
+      return {
+        id: t.id,
+        source: 'youtube' as const,
+        title: t.title,
+        artist: t.artist,
+        duration: t.duration,
+        cover: t.cover,
+        sourceUrl: t.sourceUrl!,
+        score
+      }
+    })
+    .slice(0, limit)
+}
+
+export async function resolveMobileStream(
+  track: Track,
+  forceAlternate = false
+): Promise<ResolvedStream> {
+  const activeSrc = track.matchedSource ?? (track.source === 'youtube' ? 'youtube' : track.source === 'soundcloud' ? 'soundcloud' : 'soundcloud')
+  const altSrc = activeSrc === 'youtube' ? 'soundcloud' : 'youtube'
+
+  const tryYt = async (urlOrId: string, asMatch?: MatchCandidate): Promise<ResolvedStream | null> => {
+    const vid = extractYouTubeVideoId(urlOrId)
+    if (!vid) return null
+    const st = await resolveYouTubeDirect(vid)
+    if (!st) return null
+    return asMatch
+      ? {
+          ...st,
+          matchedTrack: {
+            source: 'youtube',
+            sourceUrl: asMatch.sourceUrl,
+            title: asMatch.title,
+            artist: asMatch.artist,
+            duration: asMatch.duration,
+            cover: asMatch.cover
+          }
+        }
+      : st
+  }
+
+  const trySc = async (url: string, asMatch?: MatchCandidate): Promise<ResolvedStream | null> => {
+    try {
+      const st = await resolveSoundCloudStream(url)
+      return asMatch
+        ? {
+            ...st,
+            matchedTrack: {
+              source: 'soundcloud',
+              sourceUrl: asMatch.sourceUrl,
+              title: asMatch.title,
+              artist: asMatch.artist,
+              duration: asMatch.duration,
+              cover: asMatch.cover
+            }
+          }
+        : st
+    } catch {
+      return null
+    }
+  }
+
+  const resolveAlt = async (target: 'youtube' | 'soundcloud'): Promise<ResolvedStream> => {
+    if (target === 'soundcloud') {
+      const cands = await findSoundCloudMatches(track.title, track.artist, track.duration, 4).catch(() => [])
+      for (const c of cands) {
+        const hit = await trySc(c.sourceUrl, c)
+        if (hit) return hit
+      }
+      throw new Error('SoundCloud fallback not found')
+    }
+    const cands = await findYouTubeMatches(track.title, track.artist, track.duration, 3).catch(() => [])
+    for (const c of cands) {
+      const hit = await tryYt(c.sourceUrl, c)
+      if (hit) return hit
+    }
+    throw new Error('YouTube fallback not found')
+  }
+
+  if (forceAlternate) {
+    return resolveAlt(altSrc)
+  }
+
+  if (track.matchedSourceUrl && track.matchedSource) {
+    const hit =
+      track.matchedSource === 'youtube'
+        ? await tryYt(track.matchedSourceUrl)
+        : await trySc(track.matchedSourceUrl)
+    if (hit) return hit
+  }
+
+  if (track.source === 'soundcloud' && track.sourceUrl) {
+    const hit = await trySc(track.sourceUrl)
+    if (hit) return hit
+    return resolveAlt('youtube')
+  }
+
+  if (track.source === 'youtube') {
+    const hit = await tryYt(track.sourceUrl || track.id)
+    if (hit) return hit
+    return resolveAlt('soundcloud')
+  }
+
+  // spotify / catalog track
+  const scHit = await resolveAlt('soundcloud').catch(() => null)
+  if (scHit) return scHit
+  return resolveAlt('youtube')
+}

@@ -1,0 +1,554 @@
+import {
+  Check,
+  KeyRound,
+  Lock,
+  LogOut,
+  MessageCircle,
+  Play,
+  Search,
+  Send,
+  ShieldCheck,
+  UserPlus,
+  Users
+} from 'lucide-react-native'
+import React, { useState } from 'react'
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native'
+import { mobileSocial } from '../lib/social'
+import { useCurrentTrack, usePlayer } from '../store/player'
+import { useSocial } from '../store/social'
+import { useColors, useTheme } from '../store/theme'
+import type { SocialProfile, Track } from '../types'
+
+export function SocialScreen(): JSX.Element {
+  const c = useColors()
+  const ru = useTheme((s) => s.lang) === 'ru'
+  const status = useSocial((s) => s.status)
+  const friends = useSocial((s) => s.friends)
+  const incoming = useSocial((s) => s.incoming)
+  const messagesByPeer = useSocial((s) => s.messagesByPeer)
+  const activePeerId = useSocial((s) => s.activePeerId)
+  const recoveryCodeModal = useSocial((s) => s.recoveryCodeModal)
+  const shareTrackDraft = useSocial((s) => s.shareTrackDraft)
+  const currentTrack = useCurrentTrack()
+
+  const [tab, setTab] = useState<'friends' | 'chat' | 'profile'>('friends')
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [username, setUsername] = useState('')
+  const [displayName, setDisplayName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [unlockCode, setUnlockCode] = useState('')
+  const [searchQ, setSearchQ] = useState('')
+  const [searchRes, setSearchRes] = useState<SocialProfile[]>([])
+  const [msgText, setMsgText] = useState('')
+
+  if (!status?.signedIn) {
+    return (
+      <ScrollView style={styles.root} contentContainerStyle={{ paddingBottom: 32 }}>
+        <View style={styles.heroHeader}>
+          <Lock size={22} color="#10b981" />
+          <Text style={[styles.heading, { color: c.fg, marginBottom: 0 }]}>SoundHub Social</Text>
+        </View>
+        <Text style={{ color: c.muted, fontSize: 13, marginBottom: 18 }}>
+          {ru
+            ? 'Единый аккаунт с ПК-версией: друзья, Live Activity и чат со сквозным шифрованием E2EE (AES-256-GCM).'
+            : 'Shared account with Desktop: friends, Live Activity & E2EE chat (AES-256-GCM).'}
+        </Text>
+
+        <View style={[styles.seg, { backgroundColor: c.surface2 }]}>
+          {(['login', 'signup'] as const).map((m) => (
+            <TouchableOpacity
+              key={m}
+              onPress={() => { setAuthMode(m); setErr(null) }}
+              style={[styles.segBtn, authMode === m && { backgroundColor: c.surface }]}
+            >
+              <Text style={{ color: c.fg, fontWeight: '700', fontSize: 13 }}>
+                {m === 'login' ? (ru ? 'Вход' : 'Sign In') : ru ? 'Регистрация' : 'Sign Up'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {authMode === 'signup' && (
+          <>
+            <TextInput
+              value={displayName}
+              onChangeText={setDisplayName}
+              placeholder={ru ? 'Имя' : 'Display name'}
+              placeholderTextColor={c.muted}
+              style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+            />
+            <TextInput
+              value={username}
+              onChangeText={setUsername}
+              autoCapitalize="none"
+              placeholder={ru ? '@username (латиница, цифры, _)' : '@username'}
+              placeholderTextColor={c.muted}
+              style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+            />
+          </>
+        )}
+        <TextInput
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          keyboardType="email-address"
+          placeholder="Email"
+          placeholderTextColor={c.muted}
+          style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+        />
+        <TextInput
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          placeholder={ru ? 'Пароль (мин. 8 символов)' : 'Password (min 8)'}
+          placeholderTextColor={c.muted}
+          style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+        />
+
+        {err && <Text style={{ color: '#ff6b6b', fontSize: 12, marginBottom: 8 }}>{err}</Text>}
+
+        <TouchableOpacity
+          disabled={busy}
+          onPress={async () => {
+            setBusy(true)
+            setErr(null)
+            try {
+              if (authMode === 'login') {
+                const st = await mobileSocial.signIn(email, password)
+                useSocial.getState().setStatus(st)
+              } else {
+                const res = await mobileSocial.signUp({ email, password, username, displayName })
+                useSocial.getState().setStatus(res.status)
+                useSocial.getState().setRecoveryCodeModal(res.recoveryCode)
+              }
+              setPassword('')
+            } catch (e) {
+              setErr((e as Error).message)
+            } finally {
+              setBusy(false)
+            }
+          }}
+          style={[styles.primaryBtn, { backgroundColor: c.accent }]}
+        >
+          {busy ? <ActivityIndicator color="#0b0b0b" /> : (
+            <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 15 }}>
+              {authMode === 'login' ? (ru ? 'Войти' : 'Sign In') : ru ? 'Создать профиль' : 'Create Profile'}
+            </Text>
+          )}
+        </TouchableOpacity>
+      </ScrollView>
+    )
+  }
+
+  const me = status.profile!
+  const activeFriend = friends.find((f) => f.profile.id === activePeerId)
+  const activeMsgs = activePeerId ? messagesByPeer[activePeerId] ?? [] : []
+
+  return (
+    <View style={styles.root}>
+      {/* Tabs */}
+      <View style={[styles.seg, { backgroundColor: c.surface2, marginBottom: 12 }]}>
+        {([
+          ['friends', ru ? 'Друзья' : 'Friends', Users],
+          ['chat', ru ? 'Чат E2EE' : 'E2EE Chat', MessageCircle],
+          ['profile', ru ? 'Профиль' : 'Profile', ShieldCheck]
+        ] as const).map(([id, label, Icon]) => (
+          <TouchableOpacity
+            key={id}
+            onPress={() => setTab(id)}
+            style={[styles.segBtn, tab === id && { backgroundColor: c.surface }]}
+          >
+            <Icon size={14} color={tab === id ? c.accent : c.muted} />
+            <Text style={{ color: tab === id ? c.fg : c.muted, fontWeight: '700', fontSize: 12 }}>
+              {label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {!status.keyUnlocked && (
+        <View style={[styles.card, { borderColor: '#f59e0b55', backgroundColor: '#f59e0b18', flexDirection: 'column' }]}>
+          <Text style={{ color: '#fbbf24', fontSize: 12, fontWeight: '700' }}>
+            {ru ? 'Ключ E2EE заблокирован — введи код восстановления:' : 'E2EE key locked — enter recovery code:'}
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+            <TextInput
+              value={unlockCode}
+              onChangeText={setUnlockCode}
+              placeholder="XXXX-XXXX-..."
+              placeholderTextColor={c.muted}
+              style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+            />
+            <TouchableOpacity
+              onPress={async () => {
+                try {
+                  const st = await mobileSocial.unlockWithRecoveryCode(unlockCode)
+                  useSocial.getState().setStatus(st)
+                  setUnlockCode('')
+                } catch (e) {
+                  setErr((e as Error).message)
+                }
+              }}
+              style={[styles.smallBtn, { backgroundColor: c.accent }]}
+            >
+              <KeyRound size={16} color="#0b0b0b" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {tab === 'friends' && (
+        <ScrollView contentContainerStyle={{ paddingBottom: 24, gap: 8 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TextInput
+              value={searchQ}
+              onChangeText={setSearchQ}
+              autoCapitalize="none"
+              placeholder={ru ? 'Поиск по @username…' : 'Search @username…'}
+              placeholderTextColor={c.muted}
+              style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+            />
+            <TouchableOpacity
+              onPress={async () => setSearchRes(await mobileSocial.searchUsers(searchQ))}
+              style={[styles.smallBtn, { backgroundColor: c.accent }]}
+            >
+              <Search size={18} color="#0b0b0b" />
+            </TouchableOpacity>
+          </View>
+
+          {searchRes.map((u) => (
+            <View key={u.id} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: c.fg, fontWeight: '700' }}>{u.displayName}</Text>
+                <Text style={{ color: c.muted, fontSize: 12 }}>@{u.username}</Text>
+              </View>
+              <TouchableOpacity
+                onPress={async () => {
+                  await mobileSocial.sendFriendRequest(u.id).catch(() => undefined)
+                  void useSocial.getState().refreshFriends()
+                }}
+                style={[styles.smallBtn, { backgroundColor: c.accent }]}
+              >
+                <UserPlus size={16} color="#0b0b0b" />
+              </TouchableOpacity>
+            </View>
+          ))}
+
+          {incoming.map((r) => (
+            <View key={r.friendshipId} style={[styles.card, { backgroundColor: `${c.accent}18`, borderColor: `${c.accent}44` }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: c.fg, fontWeight: '700' }}>{r.profile.displayName}</Text>
+                <Text style={{ color: c.muted, fontSize: 12 }}>@{r.profile.username} • {ru ? 'заявка' : 'request'}</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => void mobileSocial.acceptFriendRequest(r.friendshipId).then(() => useSocial.getState().refreshFriends())}
+                style={[styles.smallBtn, { backgroundColor: c.accent }]}
+              >
+                <Check size={16} color="#0b0b0b" />
+              </TouchableOpacity>
+            </View>
+          ))}
+
+          {friends.map((f) => {
+            const act = f.activity
+            const live: Track | null =
+              act?.isPlaying && act.trackId && act.trackTitle && act.trackSource
+                ? {
+                    id: act.trackId,
+                    source: act.trackSource,
+                    title: act.trackTitle,
+                    artist: act.trackArtist || 'Artist',
+                    cover: act.trackCover,
+                    sourceUrl: act.trackSourceUrl,
+                    duration: act.trackDuration || 0,
+                    addedAt: Date.now()
+                  }
+                : null
+            return (
+              <View key={f.friendshipId} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: c.fg, fontWeight: '700', fontSize: 15 }}>{f.profile.displayName}</Text>
+                  <Text numberOfLines={1} style={{ color: live ? '#10b981' : c.muted, fontSize: 12 }}>
+                    {live ? `♫ ${live.artist} — ${live.title}` : `@${f.profile.username}`}
+                  </Text>
+                </View>
+                {live && (
+                  <TouchableOpacity
+                    onPress={() => void usePlayer.getState().playQueue([live], 0)}
+                    style={[styles.smallBtn, { backgroundColor: c.accent }]}
+                  >
+                    <Play size={15} color="#0b0b0b" fill="#0b0b0b" />
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  onPress={() => {
+                    setTab('chat')
+                    void useSocial.getState().openChat(f.profile.id)
+                  }}
+                  style={[styles.smallBtn, { backgroundColor: c.surface2 }]}
+                >
+                  <MessageCircle size={16} color={c.fg} />
+                </TouchableOpacity>
+              </View>
+            )
+          })}
+        </ScrollView>
+      )}
+
+      {tab === 'chat' && (
+        <View style={{ flex: 1 }}>
+          {!activeFriend ? (
+            <ScrollView contentContainerStyle={{ gap: 8 }}>
+              {friends.length === 0 ? (
+                <Text style={{ color: c.muted, textAlign: 'center', marginTop: 32 }}>
+                  {ru ? 'Добавь друзей во вкладке «Друзья»' : 'Add friends first'}
+                </Text>
+              ) : (
+                friends.map((f) => (
+                  <TouchableOpacity
+                    key={f.friendshipId}
+                    onPress={() => void useSocial.getState().openChat(f.profile.id)}
+                    style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: c.fg, fontWeight: '700' }}>{f.profile.displayName}</Text>
+                      <Text style={{ color: c.muted, fontSize: 12 }}>@{f.profile.username}</Text>
+                    </View>
+                    <Lock size={14} color="#10b981" />
+                  </TouchableOpacity>
+                ))
+              )}
+            </ScrollView>
+          ) : (
+            <View style={{ flex: 1 }}>
+              <TouchableOpacity onPress={() => void useSocial.getState().openChat(null)} style={{ marginBottom: 8 }}>
+                <Text style={{ color: c.accent, fontWeight: '700' }}>
+                  ← {activeFriend.profile.displayName} (E2EE)
+                </Text>
+              </TouchableOpacity>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
+                {activeMsgs.map((m) => {
+                  const mine = m.senderId === me.id
+                  return (
+                    <View
+                      key={m.id}
+                      style={[
+                        styles.bubble,
+                        {
+                          alignSelf: mine ? 'flex-end' : 'flex-start',
+                          backgroundColor: mine ? `${c.accent}33` : c.surface2
+                        }
+                      ]}
+                    >
+                      {!m.decrypted ? (
+                        <Text style={{ color: c.muted, fontStyle: 'italic', fontSize: 12 }}>🔒 Encrypted</Text>
+                      ) : (
+                        <>
+                          {m.track && (
+                            <TouchableOpacity
+                              onPress={() =>
+                                void usePlayer.getState().playQueue(
+                                  [{ ...m.track!, addedAt: Date.now() }],
+                                  0
+                                )
+                              }
+                              style={styles.trackCard}
+                            >
+                              {m.track.cover && <Image source={{ uri: m.track.cover }} style={styles.trackCover} />}
+                              <View style={{ flex: 1 }}>
+                                <Text numberOfLines={1} style={{ color: c.fg, fontWeight: '700', fontSize: 12 }}>
+                                  {m.track.title}
+                                </Text>
+                                <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11 }}>
+                                  {m.track.artist}
+                                </Text>
+                              </View>
+                              <Play size={16} color={c.accent} fill={c.accent} />
+                            </TouchableOpacity>
+                          )}
+                          {m.text && <Text style={{ color: c.fg, fontSize: 14 }}>{m.text}</Text>}
+                        </>
+                      )}
+                    </View>
+                  )
+                })}
+              </ScrollView>
+              <View style={{ flexDirection: 'row', gap: 8, paddingTop: 8 }}>
+                <TextInput
+                  value={msgText}
+                  onChangeText={setMsgText}
+                  placeholder={ru ? 'Сообщение (E2EE)…' : 'Encrypted message…'}
+                  placeholderTextColor={c.muted}
+                  style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+                />
+                <TouchableOpacity
+                  onPress={async () => {
+                    if (!msgText.trim() && !currentTrack) return
+                    const text = msgText.trim() || undefined
+                    setMsgText('')
+                    await useSocial.getState().sendMessage(activeFriend.profile.id, { text }).catch(() => undefined)
+                  }}
+                  style={[styles.smallBtn, { backgroundColor: c.accent }]}
+                >
+                  <Send size={16} color="#0b0b0b" />
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+      )}
+
+      {tab === 'profile' && (
+        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, flexDirection: 'column', alignItems: 'stretch' }]}>
+          <Text style={{ color: c.fg, fontSize: 20, fontWeight: '800' }}>{me.displayName}</Text>
+          <Text style={{ color: c.muted, fontSize: 13 }}>@{me.username}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 }}>
+            <Text style={{ color: c.fg, fontSize: 14 }}>
+              {ru ? 'Показывать друзьям, что я слушаю' : 'Share listening activity'}
+            </Text>
+            <Switch
+              value={me.shareActivity}
+              trackColor={{ true: c.accent }}
+              onValueChange={(v) => void mobileSocial.updateProfile({ shareActivity: v })}
+            />
+          </View>
+          <TouchableOpacity
+            onPress={() => void mobileSocial.signOut()}
+            style={[styles.primaryBtn, { backgroundColor: '#ef444426', marginTop: 20 }]}
+          >
+            <LogOut size={16} color="#ef4444" />
+            <Text style={{ color: '#ef4444', fontWeight: '700', marginLeft: 8 }}>
+              {ru ? 'Выйти из аккаунта' : 'Sign Out'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Share Track Modal */}
+      <Modal visible={Boolean(shareTrackDraft)} transparent animationType="fade">
+        <View style={styles.modalBg}>
+          <View style={[styles.modalCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <Text style={{ color: c.fg, fontSize: 17, fontWeight: '800', marginBottom: 10 }}>
+              {ru ? 'Отправить трек другу' : 'Send track to friend'}
+            </Text>
+            {friends.map((f) => (
+              <TouchableOpacity
+                key={f.friendshipId}
+                style={[styles.card, { backgroundColor: c.surface2, borderColor: c.border }]}
+                onPress={async () => {
+                  if (!shareTrackDraft) return
+                  await useSocial.getState().sendMessage(f.profile.id, { track: shareTrackDraft })
+                  useSocial.getState().closeShareTrack()
+                }}
+              >
+                <Text style={{ color: c.fg, fontWeight: '700', flex: 1 }}>{f.profile.displayName}</Text>
+                <Send size={15} color={c.accent} />
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity onPress={() => useSocial.getState().closeShareTrack()} style={{ marginTop: 8, alignSelf: 'center' }}>
+              <Text style={{ color: c.muted }}>{ru ? 'Закрыть' : 'Close'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Recovery Code Modal */}
+      <Modal visible={Boolean(recoveryCodeModal)} transparent animationType="fade">
+        <View style={styles.modalBg}>
+          <View style={[styles.modalCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <Text style={{ color: c.fg, fontSize: 18, fontWeight: '800' }}>
+              {ru ? 'Сохрани код восстановления!' : 'Save your recovery code!'}
+            </Text>
+            <Text style={{ color: c.muted, fontSize: 12, marginVertical: 8 }}>
+              {ru ? 'Нужен для расшифровки старых чатов при входе на новом устройстве.' : 'Needed to decrypt old messages on a new device.'}
+            </Text>
+            <Text selectable style={styles.recCode}>{recoveryCodeModal}</Text>
+            <TouchableOpacity
+              onPress={() => useSocial.getState().setRecoveryCodeModal(null)}
+              style={[styles.primaryBtn, { backgroundColor: c.accent, marginTop: 12 }]}
+            >
+              <Text style={{ color: '#0b0b0b', fontWeight: '800' }}>{ru ? 'Сохранил(а)' : 'Saved'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, paddingHorizontal: 14, paddingTop: 14 },
+  heroHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  heading: { fontSize: 28, fontWeight: '900', marginBottom: 12 },
+  seg: { flexDirection: 'row', borderRadius: 14, padding: 3, gap: 4, marginBottom: 14 },
+  segBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    borderRadius: 11
+  },
+  input: {
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    marginBottom: 10
+  },
+  primaryBtn: {
+    height: 46,
+    borderRadius: 99,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6
+  },
+  smallBtn: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1
+  },
+  bubble: { maxWidth: '78%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
+  trackCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+    padding: 8,
+    borderRadius: 10,
+    marginBottom: 4
+  },
+  trackCover: { width: 38, height: 38, borderRadius: 7 },
+  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 20 },
+  modalCard: { borderRadius: 22, borderWidth: 1, padding: 20 },
+  recCode: {
+    color: '#fbbf24',
+    fontSize: 16,
+    fontWeight: '800',
+    textAlign: 'center',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    padding: 12,
+    borderRadius: 12
+  }
+})

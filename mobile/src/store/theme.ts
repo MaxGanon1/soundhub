@@ -1,0 +1,93 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import type { ThemePresetId } from '../types'
+
+export interface ThemeTokens {
+  bg: string
+  surface: string
+  surface2: string
+  fg: string
+  muted: string
+  border: string
+  isLight?: boolean
+}
+
+export const THEME_PRESETS: Record<ThemePresetId, { name: string; tokens: ThemeTokens }> = {
+  'ambient-glass': {
+    name: 'Ambient Glass',
+    tokens: {
+      bg: '#0c0c12',
+      surface: 'rgba(26, 26, 36, 0.72)',
+      surface2: 'rgba(46, 46, 62, 0.65)',
+      fg: '#f4f4f8',
+      muted: '#9b9bad',
+      border: 'rgba(255, 255, 255, 0.10)'
+    }
+  },
+  'midnight-neon': {
+    name: 'Midnight Neon',
+    tokens: {
+      bg: '#05050a',
+      surface: 'rgba(14, 14, 24, 0.90)',
+      surface2: 'rgba(28, 28, 44, 0.85)',
+      fg: '#f7f7ff',
+      muted: '#8d8eaa',
+      border: 'rgba(168, 85, 247, 0.24)'
+    }
+  },
+  'spotify-classic': {
+    name: 'Spotify Classic',
+    tokens: {
+      bg: '#0b0b0b',
+      surface: '#161616',
+      surface2: '#242424',
+      fg: '#ffffff',
+      muted: '#a7a7a7',
+      border: 'rgba(255, 255, 255, 0.08)'
+    }
+  },
+  'frosted-light': {
+    name: 'Frosted Light',
+    tokens: {
+      bg: '#f2f3f7',
+      surface: 'rgba(255, 255, 255, 0.82)',
+      surface2: 'rgba(232, 235, 243, 0.86)',
+      fg: '#12131a',
+      muted: '#5d6073',
+      border: 'rgba(18, 19, 26, 0.10)',
+      isLight: true
+    }
+  }
+}
+
+export const ACCENT_COLORS = ['#1ed760', '#ff7a1a', '#a855f7', '#22d3ee', '#f472b6', '#facc15']
+
+interface ThemeState {
+  preset: ThemePresetId
+  accent: string
+  lang: 'ru' | 'en'
+  setPreset: (p: ThemePresetId) => void
+  setAccent: (c: string) => void
+  setLang: (l: 'ru' | 'en') => void
+}
+
+export const useTheme = create<ThemeState>()(
+  persist(
+    (set) => ({
+      preset: 'ambient-glass',
+      accent: '#a855f7',
+      lang: 'ru',
+      setPreset: (preset) => set({ preset }),
+      setAccent: (accent) => set({ accent }),
+      setLang: (lang) => set({ lang })
+    }),
+    { name: 'soundhub-mobile-theme', storage: createJSONStorage(() => AsyncStorage) }
+  )
+)
+
+export function useColors(): ThemeTokens & { accent: string } {
+  const preset = useTheme((s) => s.preset)
+  const accent = useTheme((s) => s.accent)
+  return { ...THEME_PRESETS[preset].tokens, accent }
+}
