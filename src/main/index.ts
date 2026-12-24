@@ -9,7 +9,7 @@ import { handleMediaProtocol, registerMediaScheme } from './protocol'
 import { SoundCloudService } from './soundcloud'
 import { SpotifyService } from './spotify'
 import { dataPath, readJson, writeJson } from './store'
-import { checkForUpdates, downloadAndInstallUpdate } from './updater'
+import { checkForUpdates, cleanupOldUpdates, downloadAndInstallUpdate } from './updater'
 import { isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
 import {
   findYouTubeMusicMatches,
@@ -1119,6 +1119,7 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
     spotify = new SpotifyService()
     catalog = new CatalogService()
     lyrics = new LyricsService()
+    if (!SMOKE) cleanupOldUpdates()
     soundcloud.ensureClientId().catch(() => undefined)
     handleMediaProtocol((p) => library.isAllowed(p) || ytdlp.isCacheFile(p))
     registerIpc()

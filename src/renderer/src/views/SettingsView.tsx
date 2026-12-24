@@ -135,7 +135,7 @@ export function SettingsView(): JSX.Element {
     updateUrl: DEFAULT_UPDATE_URL
   })
   const [urlDraft, setUrlDraft] = useState(DEFAULT_UPDATE_URL)
-  const [appVersion, setAppVersion] = useState('1.2.0')
+  const [appVersion, setAppVersion] = useState('1.2.1')
   const [updateChecking, setUpdateChecking] = useState(false)
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
   const [updateProgress, setUpdateProgress] = useState<UpdateDownloadProgress | null>(null)
@@ -757,12 +757,14 @@ export function SettingsView(): JSX.Element {
         {tab === 'updates' && (() => {
           const highlights = ru
             ? [
+                'Автоудаление старых скачанных установщиков из %APPDATA%\\soundhub\\updates при каждом запуске и перед новым обновлением.',
                 'Возвращены альбомы и дискография на страницах исполнителей (клик открывает полный альбом).',
                 'Новинки по пятницам: яркий баннер на Главной со свежими релизами YouTube Music.',
                 'Персональные миксы на Главной: «Микс дня #1–#4», «Открытия недели» и карточки «THIS IS <Артист>».',
                 'Автосинхронизация плейлистов из YouTube Music и SoundCloud прямо в Медиатеке и на Главной.'
               ]
             : [
+                'Automatic cleanup of old update installers in %APPDATA%\\soundhub\\updates on startup and before downloading updates.',
                 'Restored artist albums & discography on every artist page.',
                 'Friday Release Radar hero banner on Home powered by YouTube Music new releases.',
                 'Spotify-style personalized mixes: Daily Mix #1–#4, Discover Weekly, and THIS IS artist cards.',

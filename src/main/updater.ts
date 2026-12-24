@@ -85,10 +85,28 @@ export async function checkForUpdates(currentVersion: string, rawUrl: string): P
   }
 }
 
+export function cleanupOldUpdates(): void {
+  const dir = dataPath('updates')
+  if (!fs.existsSync(dir)) return
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (!/\.(exe|part)$/i.test(name)) continue
+      try {
+        fs.rmSync(path.join(dir, name), { force: true })
+      } catch {
+        /* file may still be locked by installer */
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function downloadAndInstallUpdate(
   manifest: UpdateManifest,
   onProgress: (p: UpdateDownloadProgress) => void
 ): Promise<{ ok: boolean; filePath?: string; error?: string }> {
+  cleanupOldUpdates()
   const safeVersion = manifest.version.replace(/[^0-9a-zA-Z._-]/g, '') || 'latest'
   const dir = dataPath('updates')
   fs.mkdirSync(dir, { recursive: true })
