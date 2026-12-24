@@ -1,16 +1,52 @@
 import { useUI } from '@renderer/store/ui'
 
+const KEEP_AMP_DUOS = new Set([
+  'miyagi & andy panda',
+  'above & beyond',
+  'simon & garfunkel',
+  'chase & status',
+  'hall & oates',
+  'mumford & sons',
+  'angus & julia stone',
+  'brooks & dunn',
+  'bell & sebastian',
+  'belle & sebastian',
+  'iron & wine',
+  'she & him',
+  'nick cave & the bad seeds',
+  'tom petty & the heartbreakers',
+  'bob marley & the wailers',
+  'huey lewis & the news'
+])
+
 /**
  * Splits collaboration strings into individual artist names while preserving
- * duo names using "&" (e.g. "Miyagi & Andy Panda").
+ * well-known duo names containing "&" (e.g. "Miyagi & Andy Panda").
  */
 export function splitArtists(artistStr: string): string[] {
   const raw = (artistStr || '').trim()
   if (!raw) return []
-  const parts = raw
+  if (KEEP_AMP_DUOS.has(raw.toLowerCase())) return [raw]
+
+  const firstPass = raw
     .split(/\s*(?:,|(?:\b(?:feat\.?|ft\.?|featuring|при уч\.?)\s+)|\s*×\s*|\s+и\s+)\s*/i)
     .map((s) => s.trim())
     .filter((s) => s.length > 0 && !/^(feat\.?|ft\.?|featuring)$/i.test(s))
+
+  const parts: string[] = []
+  for (const seg of firstPass) {
+    if (KEEP_AMP_DUOS.has(seg.toLowerCase())) {
+      parts.push(seg)
+    } else {
+      parts.push(
+        ...seg
+          .split(/\s+&\s+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+    }
+  }
+
   const seen = new Set<string>()
   const out: string[] = []
   for (const p of parts) {
