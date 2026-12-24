@@ -1,9 +1,9 @@
 const FALLBACK_MANIFEST = {
   version: '1.1.0',
   releaseDate: '2026-12-24',
-  downloadUrl: '../dist/SoundHub%20Setup%201.1.0.exe',
-  sha256: '63028a131a1f497ccf39bed54f9d483eab549c85e1f21b3bf179085ed89e79b1',
-  sizeBytes: 117711978,
+  downloadUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/v1.1.0/SoundHub.Setup.1.1.0.exe',
+  sha256: '8aa1d2157c64a72a754641c13ca62f1d18c1c341d9376bab2c287de04966f445',
+  sizeBytes: 117711742,
   notes: [
     'Исправлен контраст заголовка «Сейчас играет» и добавлена светлая тема Frosted Light.',
     'Исправлено наложение кнопок в полноэкранном плеере на системные кнопки Windows.',
