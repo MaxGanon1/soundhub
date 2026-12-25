@@ -17,6 +17,14 @@
       "tintColor": "#a855f7",
       "versions": [
         {
+          "version": "1.4.1",
+          "date": "2026-12-25",
+          "localizedDescription": "Fixed app version display in Settings and update checker (now read automatically from app config). Includes all v1.4.0 features: Market tab & Listening Points (+1 pt / 20s), Leaderboard, Profile Gifts, Spotify-style Search, playback speed, and playlist checkmarks. / Исправлено отображение версии в Настройках и проверке обновлений (теперь берётся автоматически из конфига сборки). Включает все функции v1.4.0: Маркет, поинты, лидерборд, подарки, поиск как в Spotify, скорость и галочки плейлистов.",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.4.1/SoundHub-Mobile-iOS.ipa",
+          "size": 7903955,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.4.0",
           "date": "2026-12-25",
           "localizedDescription": "New Market tab & Listening Points (+1 pt per 20s, synced with Desktop), Points Leaderboard, Profile Gifts showcase (buy for yourself or gift a friend), special rewards (+1 username slot up to 5, Rich badge, Custom badge, TG Bear, TG NFT), Spotify-style unified Search with categories & recent searches, playback speed (Slowed / Sped Up), and playlist checkmarks. / Новая вкладка «Маркет» и очки за прослушивание (+1 / 20 сек, единый баланс с ПК), Лидерборд, подарки на витрину профиля, особые награды (+1 юзернейм, бейдж «Богач», кастомный бейдж, Мишка в ТГ, NFT в ТГ), поиск как в Spotify, скорость (Slowed / Sped Up) и галочки плейлистов.",

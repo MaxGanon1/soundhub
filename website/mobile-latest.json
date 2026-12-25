@@ -1,14 +1,12 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "releaseDate": "2026-12-25",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.4.0/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67183221,
-  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.4.0/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 7903304,
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.4.1/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 67183369,
+  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.4.1/SoundHub-Mobile-iOS.ipa",
+  "iosSizeBytes": 7903955,
   "notes": [
-    "Новая вкладка «Маркет» и система очков: +1 поинт каждые 20 сек прослушивания музыки (единый баланс с ПК).",
-    "Лидерборд по очкам, коллекционные подарки на витрину профиля (можно купить себе или подарить другу), а также особые награды: +1 к юзернейму (до 5 всего), бейдж «Богач», кастомный бейдж под вас, Мишка в ТГ и NFT в ТГ.",
-    "Обновлённый поиск в стиле Spotify: категории «Все», «Треки», «Исполнители», «Альбомы», «Плейлисты» и «Профили», карточка лучшего результата и недавние запросы.",
-    "Регулировка скорости воспроизведения (Slowed / Sped Up) в плеере и удобное добавление треков в плейлисты галочками."
+    "Исправлено отображение версии приложения в Настройках и проверке обновлений (теперь версия автоматически читается из конфига сборки).",
+    "Включает все новинки v1.4.0: вкладку «Маркет» и очки за прослушивание (+1 поинт / 20 сек), лидерборд, подарки на витрину профиля, поиск как в Spotify, скорость воспроизведения и галочки плейлистов."
   ]
 }
