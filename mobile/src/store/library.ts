@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { mobileSocial } from '../lib/social'
 import type { Playlist, Track } from '../types'
 
 interface LibraryState {
@@ -51,6 +52,7 @@ export const useLibrary = create<LibraryState>()(
 
       toggleLike: (track) => {
         const has = get().likedIds.includes(track.id)
+        const nowLiked = !has
         set((s) => {
           const prev = s.tracksById[track.id]
           const merged = prev
@@ -61,7 +63,21 @@ export const useLibrary = create<LibraryState>()(
             likedIds: has ? s.likedIds.filter((id) => id !== track.id) : [track.id, ...s.likedIds]
           }
         })
-        return !has
+        void mobileSocial
+          .setAccountLike(
+            {
+              id: track.id,
+              source: track.source,
+              title: track.title,
+              artist: track.artist,
+              cover: track.cover,
+              sourceUrl: track.sourceUrl,
+              duration: Math.round(track.duration || 0)
+            },
+            nowLiked
+          )
+          .catch(() => undefined)
+        return nowLiked
       },
 
       pushRecent: (track) =>

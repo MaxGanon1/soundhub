@@ -1,6 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient'
 import {
   ChevronDown,
+  ChevronRight,
+  Disc3,
   Heart,
   Mic2,
   Moon,
@@ -15,7 +17,9 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
-  SlidersHorizontal
+  SlidersHorizontal,
+  User,
+  X
 } from 'lucide-react-native'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -31,6 +35,7 @@ import {
   View
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { searchAlbums, searchArtists } from '../lib/catalog'
 import { hapticLight } from '../lib/haptics'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
@@ -45,6 +50,14 @@ function fmt(sec: number): string {
   const m = Math.floor((sec || 0) / 60)
   const s = Math.floor((sec || 0) % 60)
   return `${m}:${String(s).padStart(2, '0')}`
+}
+
+function splitArtistNames(artist: string): string[] {
+  const parts = (artist || '')
+    .split(/\s*(?:,|&|×|\bfeat\.?|\bft\.?)\s*/i)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+  return [...new Set(parts.length ? parts : [artist || 'Artist'])]
 }
 
 export function FullPlayerModal(): JSX.Element | null {
@@ -71,6 +84,8 @@ export function FullPlayerModal(): JSX.Element | null {
   const [mounted, setMounted] = useState(false)
   const [showLyrics, setShowLyrics] = useState(false)
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false)
+  const [creditsOpen, setCreditsOpen] = useState(false)
+  const [creditPhotos, setCreditPhotos] = useState<Record<string, string>>({})
   const [scrubPos, setScrubPos] = useState<number | null>(null)
 
   const translateY = useRef(new Animated.Value(SCREEN_H)).current
@@ -380,7 +395,30 @@ export function FullPlayerModal(): JSX.Element | null {
           <View style={styles.infoRow}>
             <View style={{ flex: 1 }}>
               <Text numberOfLines={1} style={[styles.title, { color: c.fg }]}>{track.title}</Text>
-              <Text numberOfLines={1} style={[styles.artist, { color: c.muted }]}>{track.artist}</Text>
+              <TouchableOpacity
+                activeOpacity={0.6}
+                hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+                onPress={() => {
+                  hapticLight()
+                  const names = splitArtistNames(track.artist)
+                  if (names.length === 1 && !track.album) {
+                    usePlayer.getState().setFullPlayerOpen(false)
+                    usePlayer.getState().openDetail({ kind: 'artist', name: names[0] })
+                    return
+                  }
+                  setCreditsOpen(true)
+                  names.forEach((n) => {
+                    searchArtists(n, 1)
+                      .then((res) => {
+                        const url = res[0]?.cover
+                        if (url) setCreditPhotos((prev) => ({ ...prev, [n]: url }))
+                      })
+                      .catch(() => undefined)
+                  })
+                }}
+              >
+                <Text numberOfLines={1} style={[styles.artist, { color: c.muted }]}>{track.artist}</Text>
+              </TouchableOpacity>
             </View>
             <TouchableOpacity
               onPress={() => {
@@ -615,6 +653,98 @@ export function FullPlayerModal(): JSX.Element | null {
           </View>
         </View>
       </Animated.View>
+
+      {/* Spotify-style Artists / Album Credits Bottom Sheet */}
+      {creditsOpen && (
+        <View style={styles.creditsBackdrop}>
+          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setCreditsOpen(false)} />
+          <View
+            style={[
+              styles.creditsSheet,
+              {
+                backgroundColor: c.isLight ? '#ffffff' : '#181822',
+                borderColor: c.border,
+                paddingBottom: Math.max(insets.bottom + 14, 24)
+              }
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <Text style={{ color: c.fg, fontSize: 16, fontWeight: '900' }}>
+                {ru ? 'Исполнители и альбом' : 'Artists & Album'}
+              </Text>
+              <TouchableOpacity onPress={() => setCreditsOpen(false)}>
+                <X size={20} color={c.muted} />
+              </TouchableOpacity>
+            </View>
+            {splitArtistNames(track.artist).map((name) => (
+              <TouchableOpacity
+                key={name}
+                onPress={() => {
+                  setCreditsOpen(false)
+                  usePlayer.getState().setFullPlayerOpen(false)
+                  usePlayer.getState().openDetail({ kind: 'artist', name, cover: creditPhotos[name] })
+                }}
+                style={styles.creditRow}
+              >
+                {creditPhotos[name] ? (
+                  <Image source={{ uri: creditPhotos[name] }} style={styles.creditAvatar} />
+                ) : (
+                  <View style={[styles.creditAvatar, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
+                    <User size={20} color={c.muted} />
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: c.fg, fontSize: 15, fontWeight: '800' }}>{name}</Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
+                </View>
+                <ChevronRight size={18} color={c.muted} />
+              </TouchableOpacity>
+            ))}
+            {track.album ? (
+              <TouchableOpacity
+                onPress={async () => {
+                  setCreditsOpen(false)
+                  usePlayer.getState().setFullPlayerOpen(false)
+                  if (track.albumId) {
+                    usePlayer.getState().openDetail({
+                      kind: 'album',
+                      id: track.albumId,
+                      title: track.album!,
+                      artist: splitArtistNames(track.artist)[0],
+                      cover: track.cover
+                    })
+                  } else {
+                    const hit = await searchAlbums(`${track.album} ${splitArtistNames(track.artist)[0]}`, 1).catch(() => [])
+                    if (hit[0]) {
+                      usePlayer.getState().openDetail({
+                        kind: 'album',
+                        id: hit[0].id,
+                        title: hit[0].name,
+                        artist: hit[0].artist,
+                        cover: hit[0].cover || track.cover
+                      })
+                    }
+                  }
+                }}
+                style={styles.creditRow}
+              >
+                {track.cover ? (
+                  <Image source={{ uri: track.cover }} style={styles.creditAlbum} />
+                ) : (
+                  <View style={[styles.creditAlbum, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
+                    <Disc3 size={20} color={c.muted} />
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '800' }}>{track.album}</Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>{ru ? 'Альбом' : 'Album'}</Text>
+                </View>
+                <ChevronRight size={18} color={c.muted} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+      )}
     </View>
   )
 }
@@ -703,5 +833,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 99
-  }
+  },
+  creditsBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    justifyContent: 'flex-end',
+    zIndex: 120
+  },
+  creditsSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    padding: 18,
+    gap: 6
+  },
+  creditRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8
+  },
+  creditAvatar: { width: 46, height: 46, borderRadius: 23 },
+  creditAlbum: { width: 46, height: 46, borderRadius: 8 }
 })

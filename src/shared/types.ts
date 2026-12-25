@@ -657,6 +657,9 @@ export type SocialEvent =
   | { type: 'activity'; activity: ListeningActivity }
   | { type: 'friends-changed' }
   | { type: 'status-changed'; status: SocialStatus }
+  | { type: 'like-added'; track: SharedTrackPayload }
+  | { type: 'like-removed'; trackId: string }
+  | { type: 'library-changed' }
 
 export interface MatchCandidate {
   id: string
@@ -835,6 +838,9 @@ export interface SoundHubApi {
     deleteMessage(messageId: string): Promise<void>
     pullLibrarySync(): Promise<SyncedLibraryPayload | null>
     pushLibrarySync(payload: SyncedLibraryPayload): Promise<void>
+    getAccountLikes(): Promise<SharedTrackPayload[]>
+    setAccountLike(track: SharedTrackPayload, liked: boolean): Promise<void>
+    bulkUpsertAccountLikes(tracks: SharedTrackPayload[]): Promise<void>
     getDonatorsWall(): Promise<DonatorEntry[]>
     getSupportMessages(userId?: string): Promise<SupportMessage[]>
     sendSupportMessage(body: string, targetUserId?: string): Promise<SupportMessage>

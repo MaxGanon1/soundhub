@@ -274,12 +274,29 @@ export const useLibrary = create<LibraryState>()(
           nowLiked = true
           return { likedIds: [track.id, ...s.likedIds] }
         })
+        if (track.source === 'youtube' || track.source === 'soundcloud' || track.source === 'spotify') {
+          void window.soundhub.social
+            .setAccountLike(
+              {
+                id: track.id,
+                source: track.source,
+                title: track.title,
+                artist: track.artist,
+                cover: track.cover,
+                sourceUrl: track.sourceUrl,
+                duration: Math.max(0, Math.round(track.duration || 0))
+              },
+              nowLiked
+            )
+            .catch(() => undefined)
+        }
         return nowLiked
       },
       addLikedTracks: (tracks) => {
         if (!tracks.length) return 0
         get().rememberTracks(tracks)
         let added = 0
+        const addedTracks: Track[] = []
         set((s) => {
           const existing = new Set(s.likedIds)
           const fresh: string[] = []
@@ -287,11 +304,26 @@ export const useLibrary = create<LibraryState>()(
             if (!tr?.id || existing.has(tr.id)) continue
             existing.add(tr.id)
             fresh.push(tr.id)
+            addedTracks.push(tr)
           }
           added = fresh.length
           if (added === 0) return {}
           return { likedIds: [...fresh, ...s.likedIds] }
         })
+        const remote = addedTracks
+          .filter((tr) => tr.source === 'youtube' || tr.source === 'soundcloud' || tr.source === 'spotify')
+          .map((tr) => ({
+            id: tr.id,
+            source: tr.source as 'youtube' | 'soundcloud' | 'spotify',
+            title: tr.title,
+            artist: tr.artist,
+            cover: tr.cover,
+            sourceUrl: tr.sourceUrl,
+            duration: Math.max(0, Math.round(tr.duration || 0))
+          }))
+        if (remote.length > 0) {
+          void window.soundhub.social.bulkUpsertAccountLikes(remote).catch(() => undefined)
+        }
         return added
       },
       isLiked: (id) => get().likedIds.includes(id),

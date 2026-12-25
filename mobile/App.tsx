@@ -3,6 +3,7 @@ import { ArrowLeft, Home, Library, Search } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
 import { AppState, BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { ArtistAlbumOverlay } from './src/components/ArtistAlbumOverlay'
 import { DrawerAvatarButton } from './src/components/DrawerAvatarButton'
 import { FullPlayerModal } from './src/components/FullPlayerModal'
 import { LaunchIntro } from './src/components/LaunchIntro'
@@ -81,11 +82,13 @@ function Shell(): JSX.Element {
     })
     const pullSyncTimer = setInterval(() => {
       if (useSocial.getState().status?.signedIn) {
+        void useSocial.getState().syncAccountLikes(false)
         void useSocial.getState().syncLibrary(false)
       }
     }, 30_000)
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active' && useSocial.getState().status?.signedIn) {
+        void useSocial.getState().syncAccountLikes(false)
         void useSocial.getState().syncLibrary(false)
       }
     })
@@ -238,6 +241,7 @@ function Shell(): JSX.Element {
       />
       <FullPlayerModal />
       <TrackActionSheet />
+      <ArtistAlbumOverlay />
       <SnowOverlay />
       <NotificationBanner />
       <LaunchIntro />

@@ -2391,3 +2391,55 @@ $$;
 
 grant execute on function public.admin_upsert_market_item(uuid, text, text, text, text, bigint, text, text, text, boolean, int, int, boolean) to authenticated;
 
+
+
+-- SoundHub v1.6.1: Account-bound instant Realtime likes across Phone & PC
+
+create table if not exists public.user_liked_tracks (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  track_id text not null,
+  track_data jsonb not null,
+  liked_at timestamptz not null default now(),
+  primary key (user_id, track_id)
+);
+
+create index if not exists idx_user_liked_tracks_user_time
+  on public.user_liked_tracks (user_id, liked_at desc);
+
+alter table public.user_liked_tracks replica identity full;
+
+alter table public.user_liked_tracks enable row level security;
+alter table public.user_liked_tracks force row level security;
+
+drop policy if exists user_liked_tracks_all_self on public.user_liked_tracks;
+create policy user_liked_tracks_all_self on public.user_liked_tracks
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+grant select, insert, update, delete on public.user_liked_tracks to authenticated;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.user_liked_tracks;
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.user_library_sync;
+exception when duplicate_object then null;
+end $$;
+
+insert into public.user_liked_tracks (user_id, track_id, track_data, liked_at)
+select
+  s.user_id,
+  (t.elem->>'id')::text as track_id,
+  t.elem as track_data,
+  now() - (t.ord * interval '1 second') as liked_at
+from public.user_library_sync s
+cross join lateral jsonb_array_elements(
+  case when jsonb_typeof(s.liked_tracks) = 'array' then s.liked_tracks else '[]'::jsonb end
+) with ordinality as t(elem, ord)
+where coalesce(t.elem->>'id', '') <> ''
+on conflict (user_id, track_id) do nothing;

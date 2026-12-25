@@ -65,10 +65,13 @@ interface SocialState {
   requestNavMarket: (marketTab?: 'shop' | 'leaderboard' | 'orders') => void
   clearPendingNav: () => void
   syncLibrary: (pushOnly?: boolean) => Promise<void>
+  syncAccountLikes: (firstRun?: boolean) => Promise<void>
   lastSyncedAt: string | null
 }
 
 let libSyncBusy = false
+let likesSyncBusy = false
+let accountLikesBootstrapped = false
 let initialIncomingLoaded = false
 const seenIncomingIds = new Set<string>()
 
@@ -110,6 +113,20 @@ export const useSocial = create<SocialState>()((set, get) => ({
         })
       } else if (ev.type === 'friends-changed') {
         void s.refreshFriends()
+      } else if (ev.type === 'like-added') {
+        const lib = useLibrary.getState()
+        const tr: Track = { ...ev.track, addedAt: Date.now() }
+        lib.rememberTracks([tr])
+        if (!lib.likedIds.includes(tr.id)) {
+          useLibrary.setState({ likedIds: [tr.id, ...lib.likedIds] })
+        }
+      } else if (ev.type === 'like-removed') {
+        const lib = useLibrary.getState()
+        if (lib.likedIds.includes(ev.trackId)) {
+          useLibrary.setState({ likedIds: lib.likedIds.filter((id) => id !== ev.trackId) })
+        }
+      } else if (ev.type === 'library-changed') {
+        void get().syncLibrary(false)
       } else if (ev.type === 'activity') {
         set((st) => ({
           friends: st.friends.map((f) => (f.profile.id === ev.activity.userId ? { ...f, activity: ev.activity } : f))
@@ -195,6 +212,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
     set({ status })
     if (status.signedIn) {
       await get().refreshFriends()
+      void get().syncAccountLikes(true)
       void get().syncLibrary(false)
     }
   },
@@ -233,7 +251,10 @@ export const useSocial = create<SocialState>()((set, get) => ({
     set({ status })
     if (status.signedIn) {
       void get().refreshFriends()
+      void get().syncAccountLikes(true)
       void get().syncLibrary(false)
+    } else {
+      accountLikesBootstrapped = false
     }
   },
 
@@ -304,6 +325,50 @@ export const useSocial = create<SocialState>()((set, get) => ({
   requestNavAdmin: (adminTab) => set({ pendingNavTab: { tab: 'admin', adminTab } }),
   requestNavMarket: (marketTab) => set({ pendingNavTab: { tab: 'market', marketTab } }),
   clearPendingNav: () => set({ pendingNavTab: null }),
+
+  syncAccountLikes: async (firstRun = false) => {
+    if (!get().status?.signedIn || likesSyncBusy) return
+    likesSyncBusy = true
+    try {
+      const lib = useLibrary.getState()
+      let remoteLikes = await mobileSocial.getAccountLikes()
+      if ((firstRun || !accountLikesBootstrapped) && remoteLikes) {
+        const remoteSet = new Set(remoteLikes.map((t) => t.id))
+        const localOnly = lib.likedIds
+          .filter((id) => !remoteSet.has(id))
+          .map((id) => lib.tracksById[id])
+          .filter((tr): tr is Track => Boolean(tr))
+          .map((tr) => ({
+            id: tr.id,
+            source: tr.source,
+            title: tr.title,
+            artist: tr.artist,
+            cover: tr.cover,
+            sourceUrl: tr.sourceUrl,
+            duration: Math.round(tr.duration || 0)
+          }))
+        if (localOnly.length > 0) {
+          await mobileSocial.bulkUpsertAccountLikes(localOnly).catch(() => undefined)
+          remoteLikes = await mobileSocial.getAccountLikes()
+        }
+        accountLikesBootstrapped = true
+      }
+      const tracks: Track[] = remoteLikes.map((t) => ({ ...t, addedAt: Date.now() }))
+      if (tracks.length > 0) lib.rememberTracks(tracks)
+      const fresh = useLibrary.getState()
+      const nextIds = [...new Set(tracks.map((t) => t.id))]
+      const same =
+        nextIds.length === fresh.likedIds.length &&
+        nextIds.every((id, i) => id === fresh.likedIds[i])
+      if (!same) {
+        useLibrary.setState({ likedIds: nextIds })
+      }
+    } catch {
+      /* ignore temporary error */
+    } finally {
+      likesSyncBusy = false
+    }
+  },
 
   syncLibrary: async (pushOnly = false) => {
     if (!get().status?.signedIn || libSyncBusy) return

@@ -19,6 +19,7 @@ interface DzAlbum {
   cover_xl?: string
   release_date?: string
   nb_tracks?: number
+  record_type?: string
   artist?: { id?: number; name?: string }
 }
 
@@ -74,11 +75,12 @@ export async function getArtistProfile(name: string): Promise<ArtistProfile> {
     r.json()
   )
   const pick: DzArtist | undefined = search?.data?.[0]
-  if (!pick?.id) return { name, topTracks: [], albums: [] }
+  if (!pick?.id) return { name, topTracks: [], albums: [], relatedArtists: [] }
 
-  const [top, alb] = await Promise.all([
+  const [top, alb, rel] = await Promise.all([
     fetch(`https://api.deezer.com/artist/${pick.id}/top?limit=20`).then((r) => r.json()).catch(() => ({ data: [] })),
-    fetch(`https://api.deezer.com/artist/${pick.id}/albums?limit=12`).then((r) => r.json()).catch(() => ({ data: [] }))
+    fetch(`https://api.deezer.com/artist/${pick.id}/albums?limit=25`).then((r) => r.json()).catch(() => ({ data: [] })),
+    fetch(`https://api.deezer.com/artist/${pick.id}/related?limit=10`).then((r) => r.json()).catch(() => ({ data: [] }))
   ])
 
   const albums: AlbumSummary[] = (alb?.data ?? []).map((a: DzAlbum) => ({
@@ -87,7 +89,18 @@ export async function getArtistProfile(name: string): Promise<ArtistProfile> {
     artist: pick.name,
     cover: a.cover_big || a.cover_medium,
     year: parseYear(a.release_date),
-    trackCount: a.nb_tracks
+    trackCount: a.nb_tracks,
+    recordType: a.record_type || 'album'
+  }))
+
+  // Sort newest first
+  albums.sort((a, b) => (b.year ?? 0) - (a.year ?? 0))
+
+  const relatedArtists: ArtistSummary[] = (rel?.data ?? []).slice(0, 10).map((r: DzArtist) => ({
+    id: String(r.id),
+    name: r.name,
+    cover: r.picture_big || r.picture_medium,
+    fans: r.nb_fan
   }))
 
   return {
@@ -96,7 +109,120 @@ export async function getArtistProfile(name: string): Promise<ArtistProfile> {
     cover: pick.picture_xl || pick.picture_big || pick.picture_medium,
     fans: pick.nb_fan,
     topTracks: (top?.data ?? []).map((t: DzTrack) => mapDzTrack(t, undefined, undefined, pick.name)),
-    albums
+    albums,
+    relatedArtists
+  }
+}
+
+/**
+ * Builds a rich Spotify-style multi-artist Mix or Radio station tracklist.
+ */
+export async function getMixedArtistTracks(
+  seedArtists: string[],
+  limit = 24
+): Promise<{ tracks: Track[]; artists: string[]; cover?: string }> {
+  const cleanSeeds = [...new Set(seedArtists.map((s) => s.trim()).filter(Boolean))].slice(0, 4)
+  if (!cleanSeeds.length) return { tracks: [], artists: [] }
+
+  const resolvedArtists: DzArtist[] = []
+  const seenArtistIds = new Set<string>()
+  const artistBuckets: Track[][] = []
+
+  // Fetch lead + up to 2 extra seeds
+  const lead = await fetch(
+    `https://api.deezer.com/search/artist?q=${encodeURIComponent(cleanSeeds[0])}&limit=1`
+  )
+    .then((r) => r.json())
+    .then((d) => d?.data?.[0] as DzArtist | undefined)
+    .catch(() => undefined)
+
+  if (lead?.id) {
+    resolvedArtists.push(lead)
+    seenArtistIds.add(String(lead.id))
+    const rel = await fetch(`https://api.deezer.com/artist/${lead.id}/related?limit=6`)
+      .then((r) => r.json())
+      .then((d) => (d?.data ?? []) as DzArtist[])
+      .catch(() => [])
+    for (const r of rel) {
+      if (resolvedArtists.length >= 4) break
+      if (r?.id && !seenArtistIds.has(String(r.id))) {
+        seenArtistIds.add(String(r.id))
+        resolvedArtists.push(r)
+      }
+    }
+  }
+
+  for (const extraName of cleanSeeds.slice(1)) {
+    if (resolvedArtists.length >= 5) break
+    const hit = await fetch(
+      `https://api.deezer.com/search/artist?q=${encodeURIComponent(extraName)}&limit=1`
+    )
+      .then((r) => r.json())
+      .then((d) => d?.data?.[0] as DzArtist | undefined)
+      .catch(() => undefined)
+    if (hit?.id && !seenArtistIds.has(String(hit.id))) {
+      seenArtistIds.add(String(hit.id))
+      resolvedArtists.push(hit)
+    }
+  }
+
+  if (resolvedArtists.length > 0) {
+    await Promise.all(
+      resolvedArtists.map(async (ar) => {
+        try {
+          const td = await fetch(`https://api.deezer.com/artist/${ar.id}/top?limit=8`).then((r) => r.json())
+          const mapped = ((td?.data ?? []) as DzTrack[]).map((t) => mapDzTrack(t, undefined, undefined, ar.name))
+          if (mapped.length) artistBuckets.push(mapped)
+        } catch {
+          /* ignore */
+        }
+      })
+    )
+  }
+
+  // Fallback to SoundCloud / YT search if Deezer had no results
+  if (artistBuckets.length === 0) {
+    const [sc, yt] = await Promise.all([
+      findSoundCloudMatches(cleanSeeds[0], cleanSeeds[0], 0, 10).catch(() => []),
+      searchYouTubeMusic(cleanSeeds[0], 10).catch(() => [])
+    ])
+    const fallbackTracks: Track[] = [
+      ...sc.map((m) => ({
+        id: m.id,
+        source: 'soundcloud' as const,
+        title: m.title,
+        artist: m.artist,
+        duration: m.duration,
+        cover: m.cover,
+        sourceUrl: m.sourceUrl,
+        addedAt: Date.now()
+      })),
+      ...yt
+    ]
+    return { tracks: fallbackTracks.slice(0, limit), artists: cleanSeeds }
+  }
+
+  // Interleave tracks across all artists just like Spotify Daily Mix / Radio
+  const out: Track[] = []
+  const seenKeys = new Set<string>()
+  const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '')
+  const maxRound = Math.max(...artistBuckets.map((b) => b.length))
+  for (let round = 0; round < maxRound && out.length < limit; round++) {
+    for (const bucket of artistBuckets) {
+      const tr = bucket[round]
+      if (!tr) continue
+      const k = `${norm(tr.artist)}|${norm(tr.title)}`
+      if (seenKeys.has(k)) continue
+      seenKeys.add(k)
+      out.push(tr)
+      if (out.length >= limit) break
+    }
+  }
+
+  return {
+    tracks: out,
+    artists: resolvedArtists.map((a) => a.name),
+    cover: resolvedArtists[0]?.picture_xl || resolvedArtists[0]?.picture_big || resolvedArtists[0]?.picture_medium
   }
 }
 

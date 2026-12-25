@@ -1,7 +1,8 @@
-import { Check, Heart, ListPlus, ListStart, Music2, Plus, Repeat, Send, X } from 'lucide-react-native'
+import { Check, Disc3, Heart, ListPlus, ListStart, Music2, Plus, Repeat, Send, User, X } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Image, Modal, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { searchAlbums } from '../lib/catalog'
 import { findSoundCloudMatches } from '../lib/soundcloud'
 import { findYouTubeMatches } from '../lib/ytmusic'
 import { useLibrary } from '../store/library'
@@ -161,6 +162,43 @@ export function TrackActionSheet(): JSX.Element | null {
                       {liked ? (ru ? 'Убрать из любимых' : 'Remove from Liked') : ru ? 'Добавить в любимые' : 'Like track'}
                     </Text>
                   </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.item}
+                    onPress={() => {
+                      const primary = (track.artist || '').split(/\s*(?:,|&|×|\bfeat\.?|\bft\.?)\s*/i)[0]?.trim() || track.artist
+                      close()
+                      usePlayer.getState().setFullPlayerOpen(false)
+                      usePlayer.getState().openDetail({ kind: 'artist', name: primary })
+                    }}
+                  >
+                    <User size={19} color={c.fg} />
+                    <Text style={[styles.itemText, { color: c.fg }]}>
+                      {ru ? 'Перейти к исполнителю' : 'Go to artist'}
+                    </Text>
+                  </TouchableOpacity>
+                  {track.album ? (
+                    <TouchableOpacity
+                      style={styles.item}
+                      onPress={async () => {
+                        const primary = (track.artist || '').split(/\s*(?:,|&|×|\bfeat\.?|\bft\.?)\s*/i)[0]?.trim() || ''
+                        close()
+                        usePlayer.getState().setFullPlayerOpen(false)
+                        if (track.albumId) {
+                          usePlayer.getState().openDetail({ kind: 'album', id: track.albumId, title: track.album!, artist: primary, cover: track.cover })
+                        } else {
+                          const hit = await searchAlbums(`${track.album} ${primary}`, 1).catch(() => [])
+                          if (hit[0]) {
+                            usePlayer.getState().openDetail({ kind: 'album', id: hit[0].id, title: hit[0].name, artist: hit[0].artist, cover: hit[0].cover || track.cover })
+                          }
+                        }
+                      }}
+                    >
+                      <Disc3 size={19} color={c.fg} />
+                      <Text style={[styles.itemText, { color: c.fg }]}>
+                        {ru ? 'Перейти к альбому' : 'Go to album'}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
                   <TouchableOpacity
                     style={styles.item}
                     onPress={() => {

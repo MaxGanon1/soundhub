@@ -10,13 +10,10 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
-import { ArtistAlbumOverlay, type DetailTarget } from '../components/ArtistAlbumOverlay'
 import { BrandLogo } from '../components/BrandLogo'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { TrackRow } from '../components/TrackRow'
 import { getFridayDropsMobile, searchArtists } from '../lib/catalog'
-import { searchSoundCloud } from '../lib/soundcloud'
-import { searchYouTubeMusic } from '../lib/ytmusic'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
@@ -48,7 +45,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
 
   const [drops, setDrops] = useState<Track[]>([])
   const [loadingDrops, setLoadingDrops] = useState(true)
-  const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null)
+  const openDetail = usePlayer((s) => s.openDetail)
 
   const [artistPhotos, setArtistPhotos] = useState<Record<string, string>>(() => {
     const out: Record<string, string> = {}
@@ -128,18 +125,6 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
     void loadDrops()
   }, [seedNames.join('|')])
 
-  const playMixForArtist = async (artist: string): Promise<void> => {
-    const [sc, yt] = await Promise.all([
-      searchSoundCloud(artist, 8).catch(() => []),
-      searchYouTubeMusic(artist, 8).catch(() => [])
-    ])
-    const list = [...sc, ...yt].slice(0, 16)
-    if (list.length) {
-      useLibrary.getState().rememberTracks(list)
-      await usePlayer.getState().playQueue(list, 0)
-    }
-  }
-
   const h = new Date().getHours()
   const greet = ru
     ? h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'
@@ -147,15 +132,18 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
 
   const quickItems = useMemo(() => {
     const items: Array<{ id: string; title: string; cover?: string; liked?: boolean; onPress: () => void }> = []
-    if (likedIds.length > 0) {
-      const likedTracks = likedIds.map((id) => tracksById[id]).filter(Boolean)
-      items.push({
-        id: 'liked',
-        title: ru ? 'Любимые треки' : 'Liked Songs',
-        liked: true,
-        onPress: () => likedTracks.length && void usePlayer.getState().playQueue(likedTracks, 0)
-      })
-    }
+    items.push({
+      id: 'liked',
+      title: ru ? 'Любимые треки' : 'Liked Songs',
+      liked: true,
+      onPress: () =>
+        openDetail({
+          kind: 'collection',
+          collectionType: 'liked',
+          id: 'liked',
+          title: ru ? 'Любимые треки' : 'Liked Songs'
+        })
+    })
     for (const pl of playlists.slice(0, 3)) {
       if (items.length >= 8) break
       const trs = pl.trackIds.map((id) => tracksById[id]).filter(Boolean)
@@ -163,20 +151,28 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
         id: `pl:${pl.id}`,
         title: pl.name,
         cover: pl.cover || trs[0]?.cover,
-        onPress: () => trs.length && void usePlayer.getState().playQueue(trs, 0)
+        onPress: () =>
+          openDetail({
+            kind: 'collection',
+            collectionType: 'playlist',
+            id: pl.id,
+            title: pl.name,
+            cover: pl.cover || trs[0]?.cover
+          })
       })
     }
     for (const a of topArtists) {
       if (items.length >= 8) break
+      const artCover = getCover(a.name, a.cover)
       items.push({
         id: `ar:${a.name}`,
         title: a.name,
-        cover: getCover(a.name, a.cover),
-        onPress: () => setDetailTarget({ kind: 'artist', name: a.name, cover: getCover(a.name, a.cover) })
+        cover: artCover,
+        onPress: () => openDetail({ kind: 'artist', name: a.name, cover: artCover })
       })
     }
     return items.slice(0, 8)
-  }, [likedIds, playlists, tracksById, topArtists, artistPhotos, ru])
+  }, [likedIds, playlists, tracksById, topArtists, artistPhotos, ru, openDetail])
 
   const madeForYouTitle = profileName
     ? ru ? `Только для тебя, ${profileName}` : `Made for you, ${profileName}`
@@ -223,7 +219,20 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
         {/* Friday Drops Hero Card */}
         <TouchableOpacity
           activeOpacity={0.88}
-          onPress={() => drops.length > 0 && void usePlayer.getState().playQueue(drops, 0)}
+          onPress={() =>
+            openDetail({
+              kind: 'collection',
+              collectionType: 'friday',
+              id: 'friday-drops',
+              title: ru ? 'Пятничные новинки' : 'Release Radar',
+              subtitle: ru
+                ? `Свежие релизы за 14 дней: ${seedNames.slice(0, 3).join(', ')} и твоя сцена`
+                : `Fresh releases (14d): ${seedNames.slice(0, 3).join(', ')}`,
+              cover: leadArtist ? getCover(leadArtist.name, leadArtist.cover) : undefined,
+              tracks: drops.length ? drops : undefined,
+              seedArtists: seedNames
+            })
+          }
         >
           <LinearGradient colors={['#dc001c', '#8e0019', '#200308']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
             {leadArtist && getCover(leadArtist.name, leadArtist.cover) ? (
@@ -239,9 +248,13 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
                 {seedNames.slice(0, 3).join(', ')} {ru ? 'и твоя сцена' : '& your scene'}
               </Text>
             </View>
-            <View style={[styles.heroPlay, { backgroundColor: c.accent }]}>
+            <TouchableOpacity
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              onPress={() => drops.length > 0 && void usePlayer.getState().playQueue(drops, 0)}
+              style={[styles.heroPlay, { backgroundColor: c.accent }]}
+            >
               <Play size={20} color="#0b0b0b" fill="#0b0b0b" />
-            </View>
+            </TouchableOpacity>
           </LinearGradient>
         </TouchableOpacity>
 
@@ -251,11 +264,23 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           {topArtists.slice(0, 4).map((a, i) => {
             const artCover = getCover(a.name, a.cover)
             const ribbon = DAILY_COLORS[i % DAILY_COLORS.length]
+            const mates = topArtists.filter((x) => x.name !== a.name).slice(0, 2).map((x) => x.name)
             return (
               <TouchableOpacity
                 key={`mix-${a.name}-${i}`}
                 activeOpacity={0.85}
-                onPress={() => void playMixForArtist(a.name)}
+                onPress={() =>
+                  openDetail({
+                    kind: 'collection',
+                    collectionType: 'mix',
+                    id: `daily-${i + 1}-${a.name}`,
+                    title: ru ? `Микс дня #${i + 1}` : `Daily Mix #${i + 1}`,
+                    subtitle: `${a.name}, ${mates.join(', ')}`,
+                    cover: artCover,
+                    accent: ribbon,
+                    seedArtists: [a.name, ...mates]
+                  })
+                }
                 style={{ width: 140 }}
               >
                 <View style={[styles.mixCard, { backgroundColor: c.surface2 }]}>
@@ -286,11 +311,23 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           {topArtists.slice(0, 5).map((a, i) => {
             const pair = STATION_COLORS[i % STATION_COLORS.length]
             const artCover = getCover(a.name, a.cover)
+            const mates = topArtists.filter((x) => x.name !== a.name).slice(0, 2).map((x) => x.name)
             return (
               <TouchableOpacity
                 key={`st-${a.name}-${i}`}
                 activeOpacity={0.85}
-                onPress={() => void playMixForArtist(a.name)}
+                onPress={() =>
+                  openDetail({
+                    kind: 'collection',
+                    collectionType: 'station',
+                    id: `station-${a.name}`,
+                    title: `${a.name}: ${ru ? 'радио' : 'Radio'}`,
+                    subtitle: `${a.name}, ${mates.join(', ')}`,
+                    cover: artCover,
+                    accent: pair[0],
+                    seedArtists: [a.name, ...mates]
+                  })
+                }
                 style={{ width: 140 }}
               >
                 <LinearGradient colors={pair} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.stationCard}>
@@ -302,7 +339,9 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
                     {artCover ? (
                       <Image source={{ uri: artCover }} style={styles.stationAvatar} />
                     ) : (
-                      <View style={[styles.stationAvatar, { backgroundColor: 'rgba(0,0,0,0.28)' }]} />
+                      <View style={[styles.stationAvatar, { backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }]}>
+                        <Radio size={26} color="#fff" />
+                      </View>
                     )}
                   </View>
                 </LinearGradient>
@@ -327,7 +366,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
                   <TouchableOpacity
                     key={`sim-${a.name}`}
                     activeOpacity={0.85}
-                    onPress={() => setDetailTarget({ kind: 'artist', name: a.name, cover: artCover })}
+                    onPress={() => openDetail({ kind: 'artist', name: a.name, cover: artCover })}
                     style={{ width: 132 }}
                   >
                     {artCover ? (
@@ -356,7 +395,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
               <TouchableOpacity
                 key={`thisis-${a.name}`}
                 activeOpacity={0.85}
-                onPress={() => setDetailTarget({ kind: 'artist', name: a.name, cover: artCover })}
+                onPress={() => openDetail({ kind: 'artist', name: a.name, cover: artCover })}
                 style={{ width: 138 }}
               >
                 <View style={styles.thisIsCard}>
@@ -388,7 +427,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
               <TouchableOpacity
                 key={`circ-${a.name}`}
                 activeOpacity={0.85}
-                onPress={() => setDetailTarget({ kind: 'artist', name: a.name, cover: artCover })}
+                onPress={() => openDetail({ kind: 'artist', name: a.name, cover: artCover })}
                 style={{ width: 104, alignItems: 'center' }}
               >
                 {artCover ? (
@@ -429,8 +468,6 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           </View>
         )}
       </ScrollView>
-
-      <ArtistAlbumOverlay target={detailTarget} onClose={() => setDetailTarget(null)} />
     </View>
   )
 }

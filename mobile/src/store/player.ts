@@ -10,6 +10,22 @@ import { useTheme } from './theme'
 
 export type RepeatMode = 'off' | 'all' | 'one'
 
+export type DetailTarget =
+  | { kind: 'artist'; name: string; cover?: string }
+  | { kind: 'album'; id: string; title: string; artist?: string; cover?: string }
+  | {
+      kind: 'collection'
+      collectionType: 'liked' | 'playlist' | 'friday' | 'mix' | 'station' | 'custom'
+      id: string
+      title: string
+      subtitle?: string
+      cover?: string
+      accent?: string
+      tracks?: Track[]
+      seedArtists?: string[]
+      badge?: string
+    }
+
 interface PlayerState {
   queue: Track[]
   index: number
@@ -23,6 +39,7 @@ interface PlayerState {
   error: string | null
   fullPlayerOpen: boolean
   actionTrack: Track | null
+  detailTarget: DetailTarget | null
   sleepTimerEndsAt: number | null
   sleepAfterTrack: boolean
   playbackRate: number
@@ -41,6 +58,7 @@ interface PlayerState {
   switchTrackMatch: (track: Track, cand: MatchCandidate) => Promise<void>
   setFullPlayerOpen: (open: boolean) => void
   setActionTrack: (track: Track | null) => void
+  openDetail: (target: DetailTarget | null) => void
   setNotice: (msg: string | null) => void
 }
 
@@ -197,6 +215,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     error: null,
     fullPlayerOpen: false,
     actionTrack: null,
+    detailTarget: null,
     sleepTimerEndsAt: null,
     sleepAfterTrack: false,
     playbackRate: 1,
@@ -322,6 +341,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     setFullPlayerOpen: (fullPlayerOpen) => set({ fullPlayerOpen }),
     setActionTrack: (actionTrack) => set({ actionTrack }),
+    openDetail: (detailTarget) => set({ detailTarget }),
     setNotice: (error) => set({ error })
   }
 })

@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
-import { ArtistAlbumOverlay, type DetailTarget } from '../components/ArtistAlbumOverlay'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { TrackRow } from '../components/TrackRow'
 import { BadgeList, EquippedGiftBadge, FramedAvatar } from '../components/UserBadges'
@@ -54,8 +53,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
 
-  // Full-screen Spotify-style Artist / Album page
-  const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null)
+  const openDetail = usePlayer((s) => s.openDetail)
 
   const runSearch = async (overrideQ?: string, overrideFilter?: SourceFilter): Promise<void> => {
     const q = (overrideQ ?? query).trim()
@@ -96,11 +94,11 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
   )
 
   const openArtist = (a: ArtistSummary): void => {
-    setDetailTarget({ kind: 'artist', name: a.name, cover: a.cover })
+    openDetail({ kind: 'artist', name: a.name, cover: a.cover })
   }
 
   const openAlbum = (al: AlbumSummary): void => {
-    setDetailTarget({ kind: 'album', id: al.id, title: al.name, artist: al.artist, cover: al.cover })
+    openDetail({ kind: 'album', id: al.id, title: al.name, artist: al.artist, cover: al.cover })
   }
 
   const heroTrack = tracks[0] ?? null
@@ -463,9 +461,6 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
             ))}
         </ScrollView>
       )}
-
-      {/* Full-screen Spotify-style Artist / Album page */}
-      <ArtistAlbumOverlay target={detailTarget} onClose={() => setDetailTarget(null)} />
     </View>
   )
 }

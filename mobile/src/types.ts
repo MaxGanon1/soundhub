@@ -57,6 +57,7 @@ export interface AlbumSummary {
   cover?: string
   year?: number
   trackCount?: number
+  recordType?: 'album' | 'single' | 'ep' | 'compile' | string
 }
 
 export interface ArtistProfile {
@@ -66,6 +67,7 @@ export interface ArtistProfile {
   fans?: number
   topTracks: Track[]
   albums: AlbumSummary[]
+  relatedArtists?: ArtistSummary[]
 }
 
 export interface MatchCandidate {
@@ -413,3 +415,6 @@ export type SocialEvent =
   | { type: 'activity'; activity: ListeningActivity }
   | { type: 'friends-changed' }
   | { type: 'status-changed'; status: SocialStatus }
+  | { type: 'like-added'; track: SharedTrackPayload }
+  | { type: 'like-removed'; trackId: string }
+  | { type: 'library-changed' }

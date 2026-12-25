@@ -159,6 +159,7 @@ export default function App(): JSX.Element {
     // Bilateral library sync: pull+merge likes & playlists from mobile every 30s and on window focus
     const onFocusSync = (): void => {
       if (useSocial.getState().status?.signedIn) {
+        void useSocial.getState().syncAccountLikes(false)
         void useSocial.getState().syncLibrary(false)
       }
     }

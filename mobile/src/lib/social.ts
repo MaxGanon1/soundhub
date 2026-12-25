@@ -472,6 +472,40 @@ class MobileSocialService {
           this.emit({ type: 'support-message', message: mapSupportMessage(row) })
         }
       )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'user_liked_tracks', filter: `user_id=eq.${myId}` },
+        (payload) => {
+          const row = payload.new as any
+          if (!row?.track_data?.id) return
+          this.emit({ type: 'like-added', track: row.track_data as SharedTrackPayload })
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'user_liked_tracks', filter: `user_id=eq.${myId}` },
+        (payload) => {
+          const row = payload.new as any
+          if (!row?.track_data?.id) return
+          this.emit({ type: 'like-added', track: row.track_data as SharedTrackPayload })
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'user_liked_tracks' },
+        (payload) => {
+          const old = payload.old as any
+          if (!old?.track_id || (old.user_id && old.user_id !== myId)) return
+          this.emit({ type: 'like-removed', trackId: String(old.track_id) })
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'user_library_sync', filter: `user_id=eq.${myId}` },
+        () => {
+          this.emit({ type: 'library-changed' })
+        }
+      )
 
     ch.subscribe()
     this.channel = ch
@@ -1160,11 +1194,84 @@ class MobileSocialService {
   async pushLibrarySync(payload: SyncedLibraryPayload): Promise<void> {
     if (!this.vault?.userId) return
     await this.ensureFreshSession()
-    await this.client.from('user_library_sync').upsert({
+    const { error } = await this.client.from('user_library_sync').upsert({
       user_id: this.vault.userId,
       liked_tracks: payload.likedTracks.slice(0, 500),
       playlists: payload.playlists.slice(0, 50)
     })
+    if (error) throw new Error(error.message)
+  }
+
+  async getAccountLikes(): Promise<SharedTrackPayload[]> {
+    if (!this.vault?.userId) return []
+    await this.ensureFreshSession()
+    const { data, error } = await this.client
+      .from('user_liked_tracks')
+      .select('track_id, track_data, liked_at')
+      .eq('user_id', this.vault.userId)
+      .order('liked_at', { ascending: false })
+      .limit(1000)
+    if (error) throw new Error(error.message)
+    return (data ?? [])
+      .map((r: any) => r.track_data as SharedTrackPayload)
+      .filter((t): t is SharedTrackPayload => Boolean(t?.id && t?.source))
+  }
+
+  async setAccountLike(track: SharedTrackPayload, liked: boolean): Promise<void> {
+    if (!this.vault?.userId) return
+    await this.ensureFreshSession()
+    if (liked) {
+      const clean: SharedTrackPayload = {
+        id: track.id.slice(0, 120),
+        source: track.source,
+        title: track.title.slice(0, 160),
+        artist: track.artist.slice(0, 160),
+        cover: track.cover,
+        sourceUrl: track.sourceUrl,
+        duration: Math.max(0, Math.round(track.duration || 0))
+      }
+      const { error } = await this.client.from('user_liked_tracks').upsert({
+        user_id: this.vault.userId,
+        track_id: clean.id,
+        track_data: clean,
+        liked_at: new Date().toISOString()
+      })
+      if (error) throw new Error(error.message)
+    } else {
+      const { error } = await this.client
+        .from('user_liked_tracks')
+        .delete()
+        .eq('user_id', this.vault.userId)
+        .eq('track_id', track.id.slice(0, 120))
+      if (error) throw new Error(error.message)
+    }
+  }
+
+  async bulkUpsertAccountLikes(tracks: SharedTrackPayload[]): Promise<void> {
+    if (!this.vault?.userId || !tracks.length) return
+    await this.ensureFreshSession()
+    const baseMs = Date.now()
+    const rows = tracks.slice(0, 500).map((track, idx) => ({
+      user_id: this.vault!.userId,
+      track_id: track.id.slice(0, 120),
+      track_data: {
+        id: track.id.slice(0, 120),
+        source: track.source,
+        title: track.title.slice(0, 160),
+        artist: track.artist.slice(0, 160),
+        cover: track.cover,
+        sourceUrl: track.sourceUrl,
+        duration: Math.max(0, Math.round(track.duration || 0))
+      },
+      liked_at: new Date(baseMs - idx * 1000).toISOString()
+    }))
+    for (let i = 0; i < rows.length; i += 100) {
+      const chunk = rows.slice(i, i + 100)
+      const { error } = await this.client
+        .from('user_liked_tracks')
+        .upsert(chunk, { onConflict: 'user_id,track_id', ignoreDuplicates: true })
+      if (error) throw new Error(error.message)
+    }
   }
 
   async getDonatorsWall(): Promise<DonatorEntry[]> {

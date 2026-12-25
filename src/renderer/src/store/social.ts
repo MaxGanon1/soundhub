@@ -88,12 +88,15 @@ interface SocialState {
   setRecoveryCodeModal: (code: string | null) => void
   setStatus: (status: SocialStatus) => void
   syncLibrary: (pushOnly?: boolean) => Promise<void>
+  syncAccountLikes: (firstRun?: boolean) => Promise<void>
   syncPlayerActivity: (track: Track | null | undefined, playing: boolean) => void
 }
 
 let unsubEvents: (() => void) | null = null
 let activityTimer: ReturnType<typeof setTimeout> | null = null
 let libSyncing = false
+let likesSyncing = false
+let accountLikesBootstrapped = false
 
 async function notifyIncoming(
   title: string,
@@ -160,6 +163,26 @@ export const useSocial = create<SocialState>()((set, get) => ({
         }
         if (ev.type === 'friends-changed') {
           void s.refreshFriends()
+          return
+        }
+        if (ev.type === 'like-added') {
+          const lib = useLibrary.getState()
+          const tr = sharedPayloadToTrack(ev.track)
+          lib.rememberTrack(tr)
+          if (!lib.likedIds.includes(tr.id)) {
+            useLibrary.setState({ likedIds: [tr.id, ...lib.likedIds] })
+          }
+          return
+        }
+        if (ev.type === 'like-removed') {
+          const lib = useLibrary.getState()
+          if (lib.likedIds.includes(ev.trackId)) {
+            useLibrary.setState({ likedIds: lib.likedIds.filter((id) => id !== ev.trackId) })
+          }
+          return
+        }
+        if (ev.type === 'library-changed') {
+          void get().syncLibrary(false)
           return
         }
         if (ev.type === 'activity') {
@@ -244,6 +267,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
       set({ status })
       if (status.signedIn) {
         await get().refreshFriends()
+        void get().syncAccountLikes(true)
         void get().syncLibrary(false)
       }
     } catch {
@@ -353,8 +377,10 @@ export const useSocial = create<SocialState>()((set, get) => ({
     set({ status })
     if (status.signedIn) {
       void get().refreshFriends()
+      void get().syncAccountLikes(true)
       void get().syncLibrary(false)
     } else {
+      accountLikesBootstrapped = false
       set({
         friends: [],
         incoming: [],
@@ -366,6 +392,48 @@ export const useSocial = create<SocialState>()((set, get) => ({
         unreadSupport: 0,
         activePeerId: null
       })
+    }
+  },
+
+  syncAccountLikes: async (firstRun = false) => {
+    const st = get().status
+    if (!st?.signedIn || !st.enabled || likesSyncing) return
+    likesSyncing = true
+    try {
+      const lib = useLibrary.getState()
+      let remoteLikes = await window.soundhub.social.getAccountLikes()
+      if ((firstRun || !accountLikesBootstrapped) && remoteLikes) {
+        const remoteIdSet = new Set(remoteLikes.map((t) => t.id))
+        const localOnlyOnline = lib.likedIds
+          .filter((id) => !remoteIdSet.has(id))
+          .map((id) => lib.byId[id] ?? lib.remoteTracks[id])
+          .filter((tr): tr is Track => Boolean(tr && tr.source !== 'local'))
+          .map(toSharedTrack)
+          .filter((t): t is SharedTrackPayload => Boolean(t))
+        if (localOnlyOnline.length > 0) {
+          await window.soundhub.social.bulkUpsertAccountLikes(localOnlyOnline).catch(() => undefined)
+          remoteLikes = await window.soundhub.social.getAccountLikes()
+        }
+        accountLikesBootstrapped = true
+      }
+      const tracks = remoteLikes.map(sharedPayloadToTrack)
+      if (tracks.length > 0) lib.rememberTracks(tracks)
+      const freshLib = useLibrary.getState()
+      const localFiles = freshLib.likedIds.filter((id) => {
+        const tr = freshLib.byId[id]
+        return tr?.source === 'local'
+      })
+      const nextLikedIds = [...new Set([...tracks.map((t) => t.id), ...localFiles])]
+      const same =
+        nextLikedIds.length === freshLib.likedIds.length &&
+        nextLikedIds.every((id, i) => id === freshLib.likedIds[i])
+      if (!same) {
+        useLibrary.setState({ likedIds: nextLikedIds })
+      }
+    } catch {
+      /* ignore temporary network error */
+    } finally {
+      likesSyncing = false
     }
   },
 
