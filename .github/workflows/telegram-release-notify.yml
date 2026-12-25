@@ -1,0 +1,35 @@
+name: Notify Telegram on Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to announce (e.g. v1.3.7 or mobile-v1.2.4). Leave empty for latest release.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  notify-telegram:
+    name: Post release to Telegram channel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Send Telegram announcement
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          STRICT_SECRETS: '1'
+        run: node .github/scripts/notify-telegram.mjs

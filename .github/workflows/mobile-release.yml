@@ -148,3 +148,19 @@ jobs:
               --title "SoundHub Mobile v${{ steps.ver.outputs.version }}" \
               --notes "Android APK (direct install) and unsigned iOS IPA (install via Sideloadly / AltStore / SideStore). Shares accounts, friends, Live Activity & E2EE chat with SoundHub Desktop."
           fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Notify Telegram channel
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: mobile-v${{ steps.ver.outputs.version }}
+        run: node .github/scripts/notify-telegram.mjs
