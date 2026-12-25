@@ -3,8 +3,9 @@ import * as IntentLauncher from 'expo-intent-launcher'
 import { Linking, Platform } from 'react-native'
 import { create } from 'zustand'
 import { useTheme } from './theme'
+import appConfig from '../../app.json'
 
-export const MOBILE_VERSION = '1.3.0'
+export const MOBILE_VERSION: string = appConfig.expo.version
 
 const MOBILE_MANIFEST_URL = 'https://maxganon1.github.io/soundhub/mobile-latest.json'
 const ALTSTORE_FALLBACK_URL = 'https://maxganon1.github.io/soundhub/altstore-source.json'

@@ -12,6 +12,11 @@ on:
         required: false
         type: boolean
         default: false
+      skip_telegram:
+        description: 'Skip posting Telegram release notification'
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - 'mobile-v*'
@@ -156,6 +161,7 @@ jobs:
           node-version: '20'
 
       - name: Notify Telegram channel
+        if: ${{ github.event.inputs.skip_telegram != 'true' }}
         continue-on-error: true
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
