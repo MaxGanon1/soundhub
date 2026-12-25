@@ -27,6 +27,7 @@ import { useImporter } from './store/importer'
 import { initPlayer, usePlayer } from './store/player'
 import { useSocial } from './store/social'
 import { useSpotify } from './store/spotify'
+import { useStats } from './store/stats'
 import { useUI, useView } from './store/ui'
 import { useYouTube } from './store/youtube'
 import { useYtDlp } from './store/ytdlp'
@@ -38,10 +39,12 @@ import { LibraryView } from './views/LibraryView'
 import { MarketView } from './views/MarketView'
 import { MixView } from './views/MixView'
 import { OnlineAlbumView } from './views/OnlineAlbumView'
+import { RecentView } from './views/RecentView'
 import { RemotePlaylistView } from './views/RemotePlaylistView'
 import { SearchView } from './views/SearchView'
 import { SettingsView } from './views/SettingsView'
 import { SocialView } from './views/SocialView'
+import { StatsView } from './views/StatsView'
 
 function ViewRouter(): JSX.Element {
   const view = useView()
@@ -64,6 +67,8 @@ function ViewRouter(): JSX.Element {
       {view.name === 'online-album' && <OnlineAlbumView albumId={view.albumId} />}
       {view.name === 'social' && <SocialView initialTab={view.tab} initialPeerId={view.peerId} />}
       {view.name === 'market' && <MarketView initialTab={view.tab} />}
+      {view.name === 'recent' && <RecentView />}
+      {view.name === 'stats' && <StatsView />}
       {view.name === 'settings' && <SettingsView initialTab={view.tab} />}
       {view.name === 'admin' && <AdminView initialTab={view.tab} />}
     </div>
@@ -142,12 +147,32 @@ export default function App(): JSX.Element {
     let syncLibTimer: ReturnType<typeof setTimeout> | null = null
     const unsubLibSync = useLibrary.subscribe((state, prev) => {
       if (state.likedIds !== prev.likedIds || state.playlists !== prev.playlists) {
+        const removed =
+          prev.likedIds.some((id) => !state.likedIds.includes(id)) ||
+          prev.playlists.some((p) => !state.playlists.some((np) => np.id === p.id))
         if (syncLibTimer) clearTimeout(syncLibTimer)
         syncLibTimer = setTimeout(() => {
-          void useSocial.getState().syncLibrary(true)
-        }, 2500)
+          void useSocial.getState().syncLibrary(removed)
+        }, 1800)
       }
     })
+    // Bilateral library sync: pull+merge likes & playlists from mobile every 30s and on window focus
+    const onFocusSync = (): void => {
+      if (useSocial.getState().status?.signedIn) {
+        void useSocial.getState().syncLibrary(false)
+      }
+    }
+    window.addEventListener('focus', onFocusSync)
+    const pullSyncTimer = window.setInterval(onFocusSync, 30_000)
+
+    // Listening Stats heartbeat: +10s while music plays
+    const statsTimer = window.setInterval(() => {
+      const pl = usePlayer.getState()
+      const cur = pl.queue[pl.index]
+      if (!pl.playing || !cur || !hasAudioSource()) return
+      useStats.getState().addListeningSeconds(cur, 10)
+    }, 10_000)
+
     // Listening Points heartbeat: +1 point every 20s while music plays unmuted
     const pointsTimer = window.setInterval(() => {
       const soc = useSocial.getState()
@@ -288,6 +313,9 @@ export default function App(): JSX.Element {
       offMiniAction()
       window.clearInterval(miniTimer)
       window.clearInterval(pointsTimer)
+      window.clearInterval(pullSyncTimer)
+      window.clearInterval(statsTimer)
+      window.removeEventListener('focus', onFocusSync)
       if (syncLibTimer) clearTimeout(syncLibTimer)
       offScan()
       offDl()

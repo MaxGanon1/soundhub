@@ -165,6 +165,7 @@ const api: SoundHubApi = {
     getMarketCatalog: () => ipcRenderer.invoke('social:market-catalog'),
     getPointsLeaderboard: (limit) => ipcRenderer.invoke('social:market-leaderboard', limit),
     getProfileGifts: (userId) => ipcRenderer.invoke('social:profile-gifts', userId),
+    equipProfileGift: (giftId) => ipcRenderer.invoke('social:equip-gift', giftId),
     purchaseMarketItem: (req) => ipcRenderer.invoke('social:market-purchase', req),
     setMyExtraUsernames: (extraUsernames) => ipcRenderer.invoke('social:set-my-extra-usernames', extraUsernames),
     getMyMarketOrders: () => ipcRenderer.invoke('social:market-my-orders'),

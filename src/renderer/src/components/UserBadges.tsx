@@ -1,6 +1,7 @@
 import { Crown, Gem, Shield, Zap } from 'lucide-react'
 import type { UserBadge } from '@shared/types'
 import { cx } from '@renderer/lib/format'
+import { resolveGiftImage } from '@renderer/lib/giftAssets'
 
 const BADGE_ORDER: UserBadge[] = ['owner', 'boss', 'rich', 'vip', 'mod']
 
@@ -48,6 +49,43 @@ const BADGE_META: Record<
     iconColor: 'text-white',
     ring: 'ring-cyan-200/60'
   }
+}
+
+export function EquippedGiftBadge({
+  imageKey,
+  imageData,
+  title,
+  serial,
+  size = 'sm'
+}: {
+  imageKey?: string | null
+  imageData?: string | null
+  title?: string | null
+  serial?: number | null
+  size?: 'xs' | 'sm' | 'md'
+}): JSX.Element | null {
+  const src = resolveGiftImage(imageKey, imageData)
+  if (!src) return null
+  const dim = size === 'xs' ? 'h-5 w-5' : size === 'md' ? 'h-8 w-8' : 'h-6 w-6'
+  const tip = `${title || 'Подарок'}${serial ? ` #${serial}` : ''}`
+  return (
+    <span
+      title={tip}
+      className={cx(
+        'group/giftbadge relative inline-grid shrink-0 cursor-help place-items-center transition-transform hover:z-[120] hover:scale-125',
+        dim
+      )}
+    >
+      <img
+        src={src}
+        alt={tip}
+        className="h-full w-full object-contain drop-shadow-[0_0_6px_rgba(168,85,247,0.55)]"
+      />
+      <span className="pointer-events-none absolute bottom-full left-1/2 z-[130] mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-amber-300/30 bg-[#121218]/95 px-2.5 py-1 text-[11px] font-bold text-amber-200 opacity-0 shadow-xl transition-opacity duration-150 group-hover/giftbadge:opacity-100">
+        {tip}
+      </span>
+    </span>
+  )
 }
 
 export function BadgeList({

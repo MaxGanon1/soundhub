@@ -321,9 +321,9 @@ export const useSocial = create<SocialState>()((set, get) => ({
             remoteLikedIds.push(tr.id)
           }
           if (added.length) lib.rememberTracks(added)
-          const mergedLikes = [...new Set([...lib.likedIds, ...remoteLikedIds])]
-          if (mergedLikes.length !== lib.likedIds.length) {
-            useLibrary.setState({ likedIds: mergedLikes })
+          const newlyAddedFromRemote = remoteLikedIds.filter((id) => !lib.likedIds.includes(id))
+          if (newlyAddedFromRemote.length > 0) {
+            useLibrary.setState({ likedIds: [...newlyAddedFromRemote, ...lib.likedIds] })
           }
           const existingPl = new Set(lib.playlists.map((p) => p.id))
           const nextPlaylists = [...lib.playlists]

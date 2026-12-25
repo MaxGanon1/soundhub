@@ -34,24 +34,47 @@ export const useLibrary = create<LibraryState>()(
       rememberTracks: (tracks) =>
         set((s) => {
           const next = { ...s.tracksById }
-          for (const tr of tracks) next[tr.id] = { ...(next[tr.id] ?? {}), ...tr }
+          for (const tr of tracks) {
+            const prev = next[tr.id]
+            next[tr.id] = prev
+              ? {
+                  ...prev,
+                  ...tr,
+                  cover: tr.cover || prev.cover,
+                  album: tr.album || prev.album,
+                  duration: tr.duration || prev.duration
+                }
+              : tr
+          }
           return { tracksById: next }
         }),
 
       toggleLike: (track) => {
         const has = get().likedIds.includes(track.id)
-        set((s) => ({
-          tracksById: { ...s.tracksById, [track.id]: track },
-          likedIds: has ? s.likedIds.filter((id) => id !== track.id) : [track.id, ...s.likedIds]
-        }))
+        set((s) => {
+          const prev = s.tracksById[track.id]
+          const merged = prev
+            ? { ...prev, ...track, cover: track.cover || prev.cover, album: track.album || prev.album, duration: track.duration || prev.duration }
+            : track
+          return {
+            tracksById: { ...s.tracksById, [track.id]: merged },
+            likedIds: has ? s.likedIds.filter((id) => id !== track.id) : [track.id, ...s.likedIds]
+          }
+        })
         return !has
       },
 
       pushRecent: (track) =>
-        set((s) => ({
-          tracksById: { ...s.tracksById, [track.id]: track },
-          recentIds: [track.id, ...s.recentIds.filter((id) => id !== track.id)].slice(0, 60)
-        })),
+        set((s) => {
+          const prev = s.tracksById[track.id]
+          const merged = prev
+            ? { ...prev, ...track, cover: track.cover || prev.cover, album: track.album || prev.album, duration: track.duration || prev.duration }
+            : track
+          return {
+            tracksById: { ...s.tracksById, [track.id]: merged },
+            recentIds: [track.id, ...s.recentIds.filter((id) => id !== track.id)].slice(0, 60)
+          }
+        }),
 
       clearRecent: () => set({ recentIds: [] }),
 

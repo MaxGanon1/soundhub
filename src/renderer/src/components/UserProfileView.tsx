@@ -23,7 +23,7 @@ import {
 import type { FavoriteArtist, ProfileComment, ProfilePageData } from '@shared/types'
 import { Cover, Eq, Toggle } from './ui'
 import { ImageCropModal } from './ImageCropModal'
-import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from './UserBadges'
+import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from './UserBadges'
 import { cx } from '@renderer/lib/format'
 import { resolveGiftImage } from '@renderer/lib/giftAssets'
 import { useT } from '@renderer/lib/i18n'
@@ -178,6 +178,8 @@ export function UserProfileView({
   const [postingComment, setPostingComment] = useState(false)
   const [myAliasDraft, setMyAliasDraft] = useState('')
   const [savingMyAliases, setSavingMyAliases] = useState(false)
+  const [selectedGift, setSelectedGift] = useState<NonNullable<ProfilePageData['gifts']>[number] | null>(null)
+  const [equippingGift, setEquippingGift] = useState(false)
 
   // Interactive cropper state
   const [cropDraft, setCropDraft] = useState<{ file: File; mode: 'avatar' | 'banner' } | null>(null)
@@ -564,9 +566,13 @@ export function UserProfileView({
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-2xl font-black tracking-tight text-fg">{profile.displayName}</h2>
               <BadgeList badges={profile.badges} size="md" ru={ru} />
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
-                <Lock size={10} /> E2EE
-              </span>
+              <EquippedGiftBadge
+                imageKey={profile.equippedGiftKey}
+                imageData={profile.equippedGiftData}
+                title={profile.equippedGiftTitle}
+                serial={profile.equippedGiftSerial}
+                size="md"
+              />
               {(profile.statusText || '') && (
                 <span
                   className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
@@ -962,53 +968,231 @@ export function UserProfileView({
         </section>
       )}
 
-      {/* Gifts Showcase (Telegram-style Profile Gifts) */}
+      {/* Gifts Showcase (Telegram Collectibles style) */}
       {(data.gifts ?? []).length > 0 && (
-        <section className="rounded-3xl border border-amber-400/20 bg-gradient-to-br from-amber-500/[0.06] via-purple-500/[0.05] to-surface2/20 p-5">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-black uppercase tracking-wider text-muted">
+        <section className="rounded-3xl border border-fg/10 bg-surface2/20 p-5">
+          <h3 className="mb-4 flex items-center gap-2 text-sm font-black uppercase tracking-wider text-muted">
             <Gift size={15} className="text-amber-300" />
             {ru ? `Подарки (${(data.gifts ?? []).length})` : `Gifts (${(data.gifts ?? []).length})`}
           </h3>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
             {(data.gifts ?? []).map((g) => {
               const img = resolveGiftImage(g.imageKey, g.imageData)
+              const isEq = Boolean(g.isEquipped || (profile.equippedGiftId && profile.equippedGiftId === g.id))
+              const glowBg =
+                g.rarity === 'legendary'
+                  ? 'radial-gradient(circle at 50% 42%, rgba(251,191,36,0.28), transparent 68%)'
+                  : g.rarity === 'epic'
+                    ? 'radial-gradient(circle at 50% 42%, rgba(168,85,247,0.28), transparent 68%)'
+                    : g.rarity === 'rare'
+                      ? 'radial-gradient(circle at 50% 42%, rgba(56,189,248,0.25), transparent 68%)'
+                      : 'radial-gradient(circle at 50% 42%, rgba(255,255,255,0.12), transparent 68%)'
               const rarityBorder =
                 g.rarity === 'legendary'
-                  ? 'border-amber-400/50 shadow-[0_0_16px_rgba(251,191,36,0.16)]'
+                  ? 'border-amber-400/45 shadow-[0_0_24px_rgba(251,191,36,0.14)]'
                   : g.rarity === 'epic'
-                    ? 'border-purple-400/40'
+                    ? 'border-purple-400/40 shadow-[0_0_20px_rgba(168,85,247,0.12)]'
                     : g.rarity === 'rare'
                       ? 'border-sky-400/35'
-                      : 'border-fg/10'
+                      : 'border-fg/12'
+              const serialText = g.serialNumber
+                ? g.maxSupply
+                  ? `#${g.serialNumber} из ${g.maxSupply}`
+                  : `#${g.serialNumber}`
+                : null
               return (
-                <div
+                <button
                   key={g.id}
-                  title={g.note || g.itemTitle}
+                  type="button"
+                  onClick={() => setSelectedGift(g)}
+                  style={{ backgroundImage: glowBg }}
                   className={cx(
-                    'flex flex-col items-center rounded-2xl border bg-black/25 p-3 text-center transition hover:scale-[1.03]',
+                    'group relative flex flex-col items-center rounded-2xl border bg-[#141422]/85 p-3.5 text-center transition hover:-translate-y-0.5 hover:border-accent/60',
                     rarityBorder
                   )}
                 >
-                  {img ? (
-                    <img src={img} alt={g.itemTitle} className="h-16 w-16 object-contain drop-shadow" />
-                  ) : (
-                    <Gift size={36} className="my-3 text-amber-300" />
-                  )}
-                  <div className="mt-1.5 w-full truncate text-xs font-black text-fg">{g.itemTitle}</div>
-                  {g.senderUsername && g.senderId !== g.ownerId ? (
-                    <div className="w-full truncate text-[10px] text-muted">
-                      {ru ? 'от ' : 'from '}@{g.senderUsername}
+                  <div className="mb-1 flex w-full items-center justify-between gap-1">
+                    {g.serialNumber ? (
+                      <span className="rounded-full border border-amber-300/35 bg-amber-500/20 px-2 py-0.5 text-[10px] font-black text-amber-200">
+                        #{g.serialNumber}
+                      </span>
+                    ) : <span />}
+                    {isEq && (
+                      <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-black text-emerald-300">
+                        {ru ? 'Надет ✓' : 'Worn ✓'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="my-2 grid h-20 w-20 place-items-center transition group-hover:scale-105">
+                    {img ? (
+                      <img src={img} alt={g.itemTitle} className="h-20 w-20 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.45)]" />
+                    ) : (
+                      <Gift size={40} className="text-amber-300" />
+                    )}
+                  </div>
+                  <div className="w-full truncate text-sm font-black text-fg">{g.itemTitle}</div>
+                  <div className="mt-1 flex items-center justify-center gap-1.5 text-[11px] text-muted">
+                    {g.senderUsername && g.senderId !== g.ownerId ? (
+                      <>
+                        <FramedAvatar
+                          src={g.senderAvatarData ?? undefined}
+                          name={g.senderDisplayName || g.senderUsername}
+                          size={16}
+                          badges={undefined}
+                        />
+                        <span className="truncate">{ru ? 'от ' : 'from '}@{g.senderUsername}</span>
+                      </>
+                    ) : (
+                      <span>{ru ? 'Куплен в Маркете' : 'Bought in Market'}</span>
+                    )}
+                  </div>
+                  {serialText && (
+                    <div className="mt-2 rounded-full border border-amber-300/25 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black text-amber-200">
+                      {serialText}
                     </div>
-                  ) : null}
-                  {g.note && (
-                    <div className="mt-1 line-clamp-2 text-[10px] italic text-fg/75">«{g.note}»</div>
                   )}
-                </div>
+                </button>
               )
             })}
           </div>
         </section>
       )}
+
+      {/* Gift Detail Modal */}
+      {selectedGift && (() => {
+        const img = resolveGiftImage(selectedGift.imageKey, selectedGift.imageData)
+        const isEq = Boolean(selectedGift.isEquipped || (profile.equippedGiftId && profile.equippedGiftId === selectedGift.id))
+        const dt = new Date(selectedGift.createdAt)
+        const dateLabel = Number.isNaN(dt.getTime())
+          ? ''
+          : `${String(dt.getDate()).padStart(2, '0')}.${String(dt.getMonth() + 1).padStart(2, '0')}.${dt.getFullYear()}`
+        const serialLabel = selectedGift.maxSupply
+          ? `#${selectedGift.serialNumber ?? 1} из ${selectedGift.maxSupply}`
+          : `#${selectedGift.serialNumber ?? 1}`
+        const supplyLabel = selectedGift.maxSupply
+          ? (ru ? `Лимитированный (${selectedGift.maxSupply} шт.)` : `Limited (${selectedGift.maxSupply})`)
+          : (ru ? 'Обычный тираж' : 'Open edition')
+        return (
+          <div
+            onClick={() => !equippingGift && setSelectedGift(null)}
+            className="fixed inset-0 z-[200] grid place-items-center bg-black/70 p-4 backdrop-blur-sm"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-sm overflow-hidden rounded-3xl border border-fg/15 bg-[#161524] p-6 shadow-2xl"
+              style={{ backgroundImage: 'radial-gradient(circle at 50% 18%, rgba(251,191,36,0.22), rgba(168,85,247,0.12) 38%, transparent 72%)' }}
+            >
+              <button
+                onClick={() => setSelectedGift(null)}
+                className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-full bg-black/30 text-muted hover:text-fg"
+              >
+                <X size={16} />
+              </button>
+              <div className="mt-2 grid place-items-center">
+                {img ? (
+                  <img src={img} alt={selectedGift.itemTitle} className="h-32 w-32 object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.55)]" />
+                ) : (
+                  <Gift size={64} className="text-amber-300" />
+                )}
+              </div>
+              <div className="mt-3 text-center">
+                <span className="inline-block rounded-full border border-amber-300/35 bg-amber-500/20 px-3 py-0.5 text-xs font-black text-amber-200">
+                  {serialLabel}
+                </span>
+                <h3 className="mt-2 text-2xl font-black text-fg">{selectedGift.itemTitle}</h3>
+              </div>
+              <div className="mt-4 space-y-2 rounded-2xl border border-fg/10 bg-black/30 p-3.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">{ru ? 'От кого:' : 'From:'}</span>
+                  <span className="font-bold text-accent">
+                    {selectedGift.senderUsername && selectedGift.senderId !== selectedGift.ownerId
+                      ? `@${selectedGift.senderUsername}`
+                      : ru ? 'Маркет SoundHub' : 'SoundHub Market'}
+                  </span>
+                </div>
+                {dateLabel && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted">{ru ? 'Получен:' : 'Received:'}</span>
+                    <span className="font-bold text-fg">{dateLabel}</span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">{ru ? 'Тираж:' : 'Edition:'}</span>
+                  <span className="font-bold text-fg">{supplyLabel}</span>
+                </div>
+                {selectedGift.note && (
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-muted">{ru ? 'Подпись:' : 'Note:'}</span>
+                    <span className="text-right font-semibold italic text-fg/90">«{selectedGift.note}»</span>
+                  </div>
+                )}
+              </div>
+              {isSelf && (
+                <button
+                  disabled={equippingGift}
+                  onClick={async () => {
+                    setEquippingGift(true)
+                    try {
+                      const nextId = isEq ? null : selectedGift.id
+                      const res = await window.soundhub.social.equipProfileGift(nextId)
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              profile: {
+                                ...prev.profile,
+                                equippedGiftId: res.equipped ? selectedGift.id : null,
+                                equippedGiftKey: res.equipped ? res.imageKey ?? null : null,
+                                equippedGiftData: res.equipped ? res.imageData ?? null : null,
+                                equippedGiftTitle: res.equipped ? res.title ?? null : null,
+                                equippedGiftSerial: res.equipped ? res.serialNumber ?? null : null
+                              },
+                              gifts: (prev.gifts ?? []).map((it) => ({
+                                ...it,
+                                isEquipped: res.equipped ? it.id === selectedGift.id : false
+                              }))
+                            }
+                          : prev
+                      )
+                      if (status?.profile) {
+                        setStatus({
+                          ...status,
+                          profile: {
+                            ...status.profile,
+                            equippedGiftId: res.equipped ? selectedGift.id : null,
+                            equippedGiftKey: res.equipped ? res.imageKey ?? null : null,
+                            equippedGiftData: res.equipped ? res.imageData ?? null : null,
+                            equippedGiftTitle: res.equipped ? res.title ?? null : null,
+                            equippedGiftSerial: res.equipped ? res.serialNumber ?? null : null
+                          }
+                        })
+                      }
+                      setSelectedGift(null)
+                      toast(res.equipped ? (ru ? 'Подарок надет возле ника!' : 'Gift equipped!') : (ru ? 'Подарок снят' : 'Gift unequipped'), 'success')
+                    } catch (e) {
+                      toast((e as Error).message, 'error')
+                    } finally {
+                      setEquippingGift(false)
+                    }
+                  }}
+                  className={cx(
+                    'mt-4 flex h-11 w-full items-center justify-center rounded-full text-sm font-black transition disabled:opacity-50',
+                    isEq ? 'bg-surface2 text-fg hover:bg-red-500/20 hover:text-red-300' : 'accent-btn hover:brightness-110'
+                  )}
+                >
+                  {equippingGift ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : isEq ? (
+                    ru ? 'Снять с ника' : 'Remove badge'
+                  ) : (
+                    ru ? 'Надеть возле ника' : 'Equip next to name'
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Favorite Artists Showcase */}
       {favs.length > 0 && (

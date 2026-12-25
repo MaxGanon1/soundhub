@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { ExternalLink, Lock, MessageCircle, Play, ShieldCheck, Users, X } from 'lucide-react'
 import { Cover, Eq } from './ui'
-import { BadgeList, FramedAvatar } from './UserBadges'
+import { BadgeList, EquippedGiftBadge, FramedAvatar } from './UserBadges'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { usePlayer } from '@renderer/store/player'
@@ -86,7 +86,7 @@ export function FriendsPanel(): JSX.Element | null {
           <div className="space-y-3 rounded-2xl border border-fg/10 bg-surface2/30 p-4">
             <div className="flex items-center gap-2 text-sm font-bold text-fg">
               <ShieldCheck size={17} className="text-emerald-400" />
-              {ru ? 'Друзья и чат (E2EE)' : 'Friends & E2EE Chat'}
+              {ru ? 'Друзья и чат' : 'Friends & Chat'}
             </div>
             <p className="text-xs leading-relaxed text-muted">
               {ru
@@ -150,6 +150,13 @@ export function FriendsPanel(): JSX.Element | null {
                         <div className="flex items-center gap-1">
                           <span className="truncate text-xs font-bold text-fg">{f.profile.displayName}</span>
                           <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
+                          <EquippedGiftBadge
+                            imageKey={f.profile.equippedGiftKey}
+                            imageData={f.profile.equippedGiftData}
+                            title={f.profile.equippedGiftTitle}
+                            serial={f.profile.equippedGiftSerial}
+                            size="xs"
+                          />
                         </div>
                         <div className="truncate text-[11px] text-muted">@{f.profile.username}</div>
                       </div>

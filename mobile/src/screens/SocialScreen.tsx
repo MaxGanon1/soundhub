@@ -26,7 +26,7 @@ import {
   View
 } from 'react-native'
 import { MobileProfileView } from '../components/MobileProfileView'
-import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from '../components/UserBadges'
+import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from '../components/UserBadges'
 import { mobileSocial } from '../lib/social'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
@@ -92,8 +92,8 @@ export function SocialScreen(): JSX.Element {
         </View>
         <Text style={{ color: c.muted, fontSize: 13, marginBottom: 18 }}>
           {ru
-            ? 'Единый аккаунт с ПК-версией: друзья, Live Activity и чат со сквозным шифрованием E2EE (AES-256-GCM).'
-            : 'Shared account with Desktop: friends, Live Activity & E2EE chat (AES-256-GCM).'}
+            ? 'Единый аккаунт с ПК-версией: друзья, Live Activity и защищённый чат.'
+            : 'Shared account with Desktop: friends, Live Activity & encrypted chat.'}
         </Text>
 
         <View style={[styles.seg, { backgroundColor: c.surface2 }]}>
@@ -238,7 +238,7 @@ export function SocialScreen(): JSX.Element {
         <View style={[styles.card, { borderColor: `${c.accent}44`, backgroundColor: `${c.accent}14`, marginBottom: 10 }]}>
           <ActivityIndicator color={c.accent} size="small" />
           <Text style={{ color: c.fg, fontSize: 12, fontWeight: '700', flex: 1 }}>
-            {ru ? 'Расшифровываем ключ чата E2EE…' : 'Decrypting E2EE chat key…'}
+            {ru ? 'Расшифровываем ключ чата…' : 'Decrypting chat key…'}
           </Text>
         </View>
       )}
@@ -246,7 +246,7 @@ export function SocialScreen(): JSX.Element {
       {!status.keyUnlocked && !status.keyUnlocking && (
         <View style={[styles.card, { borderColor: '#f59e0b55', backgroundColor: '#f59e0b18', flexDirection: 'column' }]}>
           <Text style={{ color: '#fbbf24', fontSize: 12, fontWeight: '700' }}>
-            {ru ? 'Ключ E2EE заблокирован — введи код восстановления:' : 'E2EE key locked — enter recovery code:'}
+            {ru ? 'Ключ чата заблокирован — введи код восстановления:' : 'Chat key locked — enter recovery code:'}
           </Text>
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
             <TextInput
@@ -304,6 +304,7 @@ export function SocialScreen(): JSX.Element {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <Text style={{ color: c.fg, fontWeight: '700' }}>{u.displayName}</Text>
                     <BadgeList badges={u.badges} size="xs" ru={ru} />
+                    <EquippedGiftBadge imageKey={u.equippedGiftKey} imageData={u.equippedGiftData} title={u.equippedGiftTitle} serial={u.equippedGiftSerial} size="xs" />
                   </View>
                   <Text style={{ color: c.muted, fontSize: 12 }}>@{u.username}</Text>
                 </View>
@@ -370,6 +371,7 @@ export function SocialScreen(): JSX.Element {
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                       <Text numberOfLines={1} style={{ color: c.fg, fontWeight: '700', fontSize: 15 }}>{f.profile.displayName}</Text>
                       <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
+                      <EquippedGiftBadge imageKey={f.profile.equippedGiftKey} imageData={f.profile.equippedGiftData} title={f.profile.equippedGiftTitle} serial={f.profile.equippedGiftSerial} size="xs" />
                     </View>
                     <Text numberOfLines={1} style={{ color: live ? '#10b981' : c.muted, fontSize: 12 }}>
                       {live ? `♫ ${live.artist} — ${live.title}` : `@${f.profile.username}`}
@@ -431,7 +433,7 @@ export function SocialScreen(): JSX.Element {
             <View style={{ flex: 1 }}>
               <TouchableOpacity onPress={() => void useSocial.getState().openChat(null)} style={{ marginBottom: 8 }}>
                 <Text style={{ color: c.accent, fontWeight: '700' }}>
-                  ← {activeFriend.profile.displayName} (E2EE)
+                  ← {activeFriend.profile.displayName}
                 </Text>
               </TouchableOpacity>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
@@ -492,7 +494,7 @@ export function SocialScreen(): JSX.Element {
                   <TextInput
                     value={msgText}
                     onChangeText={setMsgText}
-                    placeholder={ru ? 'Сообщение (E2EE)…' : 'Encrypted message…'}
+                    placeholder={ru ? 'Сообщение…' : 'Message…'}
                     placeholderTextColor={c.muted}
                     style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
                   />

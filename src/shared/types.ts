@@ -374,6 +374,8 @@ export interface MarketItem {
   rarity: MarketRarity
   isActive: boolean
   sortOrder: number
+  maxSupply?: number | null
+  mintedCount?: number
   createdAt?: string
 }
 
@@ -383,11 +385,17 @@ export interface ProfileGift {
   senderId?: string | null
   senderUsername?: string | null
   senderDisplayName?: string | null
+  senderAvatarData?: string | null
+  senderBadges?: UserBadge[]
   itemId: string
   itemTitle: string
   imageKey?: string | null
   imageData?: string | null
   rarity: MarketRarity
+  serialNumber?: number
+  maxSupply?: number | null
+  mintedCount?: number
+  isEquipped?: boolean
   note: string
   createdAt: string
 }
@@ -417,6 +425,10 @@ export interface LeaderboardEntry {
   avatarData?: string
   profileAccent?: string
   badges?: UserBadge[]
+  equippedGiftKey?: string | null
+  equippedGiftData?: string | null
+  equippedGiftTitle?: string | null
+  equippedGiftSerial?: number | null
   pointsBalance: number
   pointsEarnedTotal: number
   giftsCount: number
@@ -436,6 +448,8 @@ export interface MarketPurchaseResult {
   status: 'pending' | 'fulfilled' | 'refunded'
   extraUsernameSlots: number
   badges: UserBadge[]
+  serialNumber?: number | null
+  maxSupply?: number | null
 }
 
 export interface FavoriteArtist {
@@ -473,6 +487,11 @@ export interface SocialProfile {
   statusText?: string
   favoriteArtists?: FavoriteArtist[]
   badges?: UserBadge[]
+  equippedGiftId?: string | null
+  equippedGiftKey?: string | null
+  equippedGiftData?: string | null
+  equippedGiftTitle?: string | null
+  equippedGiftSerial?: number | null
   pointsBalance?: number
   pointsEarnedTotal?: number
   extraUsernameSlots?: number
@@ -831,6 +850,14 @@ export interface SoundHubApi {
     getMarketCatalog(): Promise<MarketItem[]>
     getPointsLeaderboard(limit?: number): Promise<LeaderboardEntry[]>
     getProfileGifts(userId: string): Promise<ProfileGift[]>
+    equipProfileGift(giftId: string | null): Promise<{
+      equipped: boolean
+      id?: string
+      imageKey?: string | null
+      imageData?: string | null
+      title?: string | null
+      serialNumber?: number | null
+    }>
     purchaseMarketItem(req: { itemId: string; recipientId?: string; note?: string }): Promise<MarketPurchaseResult>
     setMyExtraUsernames(extraUsernames: string[]): Promise<string[]>
     getMyMarketOrders(): Promise<MarketOrder[]>
@@ -846,6 +873,8 @@ export interface SoundHubApi {
       rarity?: MarketRarity
       isActive?: boolean
       sortOrder?: number
+      maxSupply?: number | null
+      clearMaxSupply?: boolean
     }): Promise<MarketItem>
     adminDeleteMarketItem(itemId: string): Promise<void>
     adminListMarketOrders(statusFilter?: string): Promise<MarketOrder[]>

@@ -24,6 +24,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Switch,
@@ -38,8 +39,8 @@ import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
-import type { FavoriteArtist, ProfileComment, ProfilePageData, Track } from '../types'
-import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from './UserBadges'
+import type { FavoriteArtist, ProfileComment, ProfileGift, ProfilePageData, Track } from '../types'
+import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from './UserBadges'
 
 const BANNER_PRESETS: { id: string; colors: [string, string, string] }[] = [
   { id: 'purple', colors: ['#4c1d95', '#9333ea', '#0f0a1e'] },
@@ -125,6 +126,8 @@ export function MobileProfileView({
   const [draftFavs, setDraftFavs] = useState<FavoriteArtist[]>([])
   const [commentText, setCommentText] = useState('')
   const [posting, setPosting] = useState(false)
+  const [selectedGift, setSelectedGift] = useState<ProfileGift | null>(null)
+  const [equippingId, setEquippingId] = useState<string | null>(null)
 
   const loadProfile = async (): Promise<void> => {
     setLoading(true)
@@ -365,6 +368,13 @@ export function MobileProfileView({
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
             <Text style={{ color: c.fg, fontSize: 22, fontWeight: '900' }}>{profile.displayName}</Text>
             <BadgeList badges={profile.badges} size="md" ru={ru} />
+            <EquippedGiftBadge
+              imageKey={profile.equippedGiftKey}
+              imageData={profile.equippedGiftData}
+              title={profile.equippedGiftTitle}
+              serial={profile.equippedGiftSerial}
+              size="md"
+            />
           </View>
 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
@@ -604,56 +614,90 @@ export function MobileProfileView({
 
       {/* Gifts Showcase */}
       {(data.gifts?.length ?? 0) > 0 && (
-        <View style={[styles.card, { backgroundColor: c.surface, borderColor: 'rgba(251,191,36,0.28)', gap: 10 }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Gift size={15} color="#fbbf24" />
-            <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800' }}>
-              {ru ? `ПОДАРКИ (${data.gifts!.length})` : `GIFTS (${data.gifts!.length})`}
-            </Text>
+        <View style={[styles.card, { backgroundColor: c.surface, borderColor: 'rgba(168,85,247,0.3)', gap: 10 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Gift size={15} color="#fbbf24" />
+              <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800' }}>
+                {ru ? `ПОДАРКИ (${data.gifts!.length})` : `GIFTS (${data.gifts!.length})`}
+              </Text>
+            </View>
+            {isSelf && (
+              <Text style={{ color: c.muted, fontSize: 10 }}>
+                {ru ? 'Нажми, чтобы надеть возле ника' : 'Tap to equip next to name'}
+              </Text>
+            )}
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
             {data.gifts!.map((g) => {
               const imgSrc = resolveGiftImageSource(g.imageKey, g.imageData)
-              const bColor =
+              const equipped = Boolean(g.isEquipped || (profile.equippedGiftId && profile.equippedGiftId === g.id))
+              const rarityPalette =
                 g.rarity === 'legendary'
-                  ? 'rgba(251,191,36,0.55)'
+                  ? { border: 'rgba(251,191,36,0.65)', grad: ['rgba(245,158,11,0.28)', 'rgba(18,14,24,0.92)'] as [string, string], badge: '#fbbf24' }
                   : g.rarity === 'epic'
-                    ? 'rgba(168,85,247,0.45)'
+                    ? { border: 'rgba(168,85,247,0.6)', grad: ['rgba(147,51,234,0.28)', 'rgba(18,14,26,0.92)'] as [string, string], badge: '#c084fc' }
                     : g.rarity === 'rare'
-                      ? 'rgba(56,189,248,0.4)'
-                      : c.border
+                      ? { border: 'rgba(56,189,248,0.5)', grad: ['rgba(14,165,233,0.24)', 'rgba(14,18,28,0.92)'] as [string, string], badge: '#7dd3fc' }
+                      : { border: c.border, grad: ['rgba(255,255,255,0.09)', 'rgba(15,15,22,0.9)'] as [string, string], badge: '#cbd5e1' }
+              const fromFriend = Boolean(g.senderUsername && g.senderId !== g.ownerId)
               return (
-                <View
+                <TouchableOpacity
                   key={g.id}
+                  activeOpacity={0.85}
+                  onPress={() => setSelectedGift(g)}
                   style={{
-                    width: '48%',
-                    alignItems: 'center',
-                    borderRadius: 14,
-                    borderWidth: 1,
-                    borderColor: bColor,
-                    backgroundColor: 'rgba(0,0,0,0.25)',
-                    padding: 10
+                    width: '48.2%',
+                    borderRadius: 18,
+                    overflow: 'hidden',
+                    borderWidth: equipped ? 1.8 : 1,
+                    borderColor: equipped ? '#22d3ee' : rarityPalette.border
                   }}
                 >
-                  {imgSrc ? (
-                    <Image source={imgSrc} style={{ width: 58, height: 58 }} resizeMode="contain" />
-                  ) : (
-                    <Gift size={32} color="#fbbf24" style={{ marginVertical: 12 }} />
-                  )}
-                  <Text numberOfLines={1} style={{ color: c.fg, fontSize: 12, fontWeight: '900', marginTop: 4 }}>
-                    {g.itemTitle}
-                  </Text>
-                  {g.senderUsername && g.senderId !== g.ownerId ? (
-                    <Text numberOfLines={1} style={{ color: c.muted, fontSize: 10 }}>
-                      от @{g.senderUsername}
-                    </Text>
-                  ) : null}
-                  {g.note ? (
-                    <Text numberOfLines={2} style={{ color: c.fg, fontSize: 10, opacity: 0.78, fontStyle: 'italic', textAlign: 'center', marginTop: 2 }}>
-                      «{g.note}»
-                    </Text>
-                  ) : null}
-                </View>
+                  <LinearGradient
+                    colors={rarityPalette.grad}
+                    style={{ alignItems: 'center', padding: 11, minHeight: 158, justifyContent: 'space-between' }}
+                  >
+                    <View style={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      {g.serialNumber ? (
+                        <View style={{ backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99 }}>
+                          <Text style={{ color: rarityPalette.badge, fontSize: 10, fontWeight: '900' }}>
+                            #{g.serialNumber}
+                          </Text>
+                        </View>
+                      ) : (
+                        <View />
+                      )}
+                      {equipped && (
+                        <View style={{ backgroundColor: 'rgba(34,211,238,0.22)', borderWidth: 1, borderColor: 'rgba(34,211,238,0.55)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 99 }}>
+                          <Text style={{ color: '#67e8f9', fontSize: 9, fontWeight: '900' }}>
+                            {ru ? 'Надет ✓' : 'On ✓'}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {imgSrc ? (
+                      <Image source={imgSrc} style={{ width: 68, height: 68, marginVertical: 4 }} resizeMode="contain" />
+                    ) : (
+                      <Gift size={38} color="#fbbf24" style={{ marginVertical: 14 }} />
+                    )}
+
+                    <View style={{ width: '100%', alignItems: 'center', gap: 3 }}>
+                      <Text numberOfLines={1} style={{ color: '#fff', fontSize: 12, fontWeight: '900' }}>
+                        {g.itemTitle}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        {fromFriend && g.senderAvatarData ? (
+                          <Image source={{ uri: g.senderAvatarData }} style={{ width: 14, height: 14, borderRadius: 7 }} />
+                        ) : null}
+                        <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.68)', fontSize: 10, fontWeight: '600' }}>
+                          {fromFriend ? `от @${g.senderUsername}` : ru ? 'Куплен в Маркете' : 'From Market'}
+                        </Text>
+                      </View>
+                    </View>
+                  </LinearGradient>
+                </TouchableOpacity>
               )
             })}
           </View>
@@ -740,6 +784,154 @@ export function MobileProfileView({
           )
         })}
       </View>
+
+      {/* Telegram-style Collectible Gift Detail Modal */}
+      <Modal
+        visible={Boolean(selectedGift)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedGift(null)}
+      >
+        <View style={styles.giftModalBg}>
+          {selectedGift && (() => {
+            const imgSrc = resolveGiftImageSource(selectedGift.imageKey, selectedGift.imageData)
+            const equipped = Boolean(
+              selectedGift.isEquipped || (profile.equippedGiftId && profile.equippedGiftId === selectedGift.id)
+            )
+            const fromFriend = Boolean(selectedGift.senderUsername && selectedGift.senderId !== selectedGift.ownerId)
+            const rarityColors: [string, string] =
+              selectedGift.rarity === 'legendary'
+                ? ['#451a03', '#111018']
+                : selectedGift.rarity === 'epic'
+                  ? ['#3b0764', '#111018']
+                  : selectedGift.rarity === 'rare'
+                    ? ['#082f49', '#111018']
+                    : ['#27272a', '#111018']
+            const dateStr = (() => {
+              const d = new Date(selectedGift.createdAt)
+              if (Number.isNaN(d.getTime())) return ''
+              return d.toLocaleDateString(ru ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' })
+            })()
+            return (
+              <View style={[styles.giftModalCard, { borderColor: 'rgba(168,85,247,0.45)' }]}>
+                <LinearGradient colors={rarityColors} style={{ padding: 20, alignItems: 'center' }}>
+                  <TouchableOpacity
+                    onPress={() => setSelectedGift(null)}
+                    style={{ position: 'absolute', top: 12, right: 12, padding: 6 }}
+                  >
+                    <X size={20} color="#cbd5e1" />
+                  </TouchableOpacity>
+
+                  {imgSrc ? (
+                    <Image source={imgSrc} style={{ width: 128, height: 128, marginVertical: 6 }} resizeMode="contain" />
+                  ) : (
+                    <Gift size={64} color="#fbbf24" style={{ marginVertical: 24 }} />
+                  )}
+
+                  <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900', textAlign: 'center' }}>
+                    {selectedGift.itemTitle}
+                  </Text>
+                  <Text style={{ color: '#fde68a', fontSize: 13, fontWeight: '800', marginTop: 4 }}>
+                    {selectedGift.serialNumber
+                      ? selectedGift.maxSupply
+                        ? `#${selectedGift.serialNumber} ${ru ? 'из' : 'of'} ${selectedGift.maxSupply}`
+                        : `#${selectedGift.serialNumber}`
+                      : ru ? 'Коллекционный подарок' : 'Collectible gift'}
+                  </Text>
+
+                  <View style={styles.giftMetaBox}>
+                    <View style={styles.giftMetaRow}>
+                      <Text style={styles.giftMetaKey}>{ru ? 'От кого' : 'From'}</Text>
+                      <TouchableOpacity
+                        disabled={!fromFriend || !selectedGift.senderId}
+                        onPress={() => {
+                          if (selectedGift.senderId) {
+                            setSelectedGift(null)
+                            onOpenProfile(selectedGift.senderId)
+                          }
+                        }}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                      >
+                        {fromFriend && selectedGift.senderAvatarData && (
+                          <Image source={{ uri: selectedGift.senderAvatarData }} style={{ width: 18, height: 18, borderRadius: 9 }} />
+                        )}
+                        <Text style={styles.giftMetaVal}>
+                          {fromFriend ? `@${selectedGift.senderUsername}` : ru ? 'Маркет SoundHub' : 'SoundHub Market'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.giftMetaRow}>
+                      <Text style={styles.giftMetaKey}>{ru ? 'Редкость' : 'Rarity'}</Text>
+                      <Text style={styles.giftMetaVal}>{selectedGift.rarity.toUpperCase()}</Text>
+                    </View>
+                    {dateStr ? (
+                      <View style={styles.giftMetaRow}>
+                        <Text style={styles.giftMetaKey}>{ru ? 'Дата' : 'Date'}</Text>
+                        <Text style={styles.giftMetaVal}>{dateStr}</Text>
+                      </View>
+                    ) : null}
+                    {selectedGift.note ? (
+                      <View style={{ paddingTop: 6, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)' }}>
+                        <Text style={{ color: '#e2e8f0', fontSize: 12, fontStyle: 'italic', textAlign: 'center' }}>
+                          «{selectedGift.note}»
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  {isSelf && (
+                    <TouchableOpacity
+                      disabled={equippingId === selectedGift.id}
+                      onPress={async () => {
+                        setEquippingId(selectedGift.id)
+                        try {
+                          const targetId = equipped ? null : selectedGift.id
+                          const updatedProf = await mobileSocial.equipProfileGift(targetId)
+                          setData((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  profile: updatedProf ?? prev.profile,
+                                  gifts: (prev.gifts ?? []).map((item) => ({
+                                    ...item,
+                                    isEquipped: item.id === targetId
+                                  }))
+                                }
+                              : prev
+                          )
+                          setSelectedGift((prev) => (prev ? { ...prev, isEquipped: !equipped } : prev))
+                        } catch (e) {
+                          Alert.alert('Ошибка', (e as Error).message)
+                        } finally {
+                          setEquippingId(null)
+                        }
+                      }}
+                      style={[
+                        styles.saveBtn,
+                        {
+                          width: '100%',
+                          marginTop: 14,
+                          backgroundColor: equipped ? 'rgba(255,255,255,0.12)' : '#22d3ee'
+                        }
+                      ]}
+                    >
+                      {equippingId === selectedGift.id ? (
+                        <ActivityIndicator color={equipped ? '#fff' : '#0b0b0b'} />
+                      ) : (
+                        <Text style={{ color: equipped ? '#fff' : '#0b0b0b', fontWeight: '900', fontSize: 14 }}>
+                          {equipped
+                            ? ru ? 'Снять с ника' : 'Unequip badge'
+                            : ru ? 'Надеть возле ника' : 'Equip next to name'}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  )}
+                </LinearGradient>
+              </View>
+            )
+          })()}
+        </View>
+      </Modal>
     </ScrollView>
   )
 }
@@ -757,5 +949,11 @@ const styles = StyleSheet.create({
   input: { height: 42, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, fontSize: 14 },
   saveBtn: { height: 44, borderRadius: 99, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   sendBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  commentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: 'rgba(0,0,0,0.2)', padding: 10, borderRadius: 14 }
+  commentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: 'rgba(0,0,0,0.2)', padding: 10, borderRadius: 14 },
+  giftModalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'center', padding: 20 },
+  giftModalCard: { borderRadius: 26, overflow: 'hidden', borderWidth: 1 },
+  giftMetaBox: { width: '100%', marginTop: 14, backgroundColor: 'rgba(0,0,0,0.34)', borderRadius: 16, padding: 12, gap: 8 },
+  giftMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  giftMetaKey: { color: '#94a3b8', fontSize: 12, fontWeight: '600' },
+  giftMetaVal: { color: '#f8fafc', fontSize: 12, fontWeight: '800' }
 })

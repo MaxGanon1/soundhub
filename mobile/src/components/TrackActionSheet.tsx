@@ -191,7 +191,7 @@ export function TrackActionSheet(): JSX.Element | null {
                     >
                       <Send size={19} color={c.accent} />
                       <Text style={[styles.itemText, { color: c.fg }]}>
-                        {ru ? 'Отправить другу в чат (E2EE)' : 'Send to friend (E2EE)'}
+                        {ru ? 'Отправить другу в чат' : 'Send to friend'}
                       </Text>
                     </TouchableOpacity>
                   )}

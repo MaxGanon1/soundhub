@@ -16,6 +16,7 @@ import {
 import { tr } from '@renderer/lib/i18n'
 import { useAudioFx } from './audioFx'
 import { useLibrary } from './library'
+import { useStats } from './stats'
 import { toast } from './ui'
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -160,6 +161,7 @@ async function load(autoplay: boolean, opts?: { tryAlternate?: boolean }): Promi
 
   if (!opts?.tryAlternate) {
     fallbackAttemptedKey = null
+    useStats.getState().recordPlay(t)
   }
 
   useLibrary.getState().rememberTrack(t)

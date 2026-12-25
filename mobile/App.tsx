@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar'
 import { ArrowLeft, Home, Library, Search } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
-import { BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { AppState, BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { DrawerAvatarButton } from './src/components/DrawerAvatarButton'
 import { FullPlayerModal } from './src/components/FullPlayerModal'
@@ -72,8 +72,21 @@ function Shell(): JSX.Element {
     let syncTimer: ReturnType<typeof setTimeout> | null = null
     const unsubLib = useLibrary.subscribe((st, prev) => {
       if (st.likedIds !== prev.likedIds || st.playlists !== prev.playlists) {
+        const removed =
+          prev.likedIds.some((id) => !st.likedIds.includes(id)) ||
+          prev.playlists.some((p) => !st.playlists.some((np) => np.id === p.id))
         if (syncTimer) clearTimeout(syncTimer)
-        syncTimer = setTimeout(() => void useSocial.getState().syncLibrary(true), 2000)
+        syncTimer = setTimeout(() => void useSocial.getState().syncLibrary(removed), 1800)
+      }
+    })
+    const pullSyncTimer = setInterval(() => {
+      if (useSocial.getState().status?.signedIn) {
+        void useSocial.getState().syncLibrary(false)
+      }
+    }, 30_000)
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && useSocial.getState().status?.signedIn) {
+        void useSocial.getState().syncLibrary(false)
       }
     })
     const pointsTimer = setInterval(() => {
@@ -109,6 +122,8 @@ function Shell(): JSX.Element {
       clearTimeout(updTimer)
       clearInterval(pointsTimer)
       clearInterval(statsTimer)
+      clearInterval(pullSyncTimer)
+      appStateSub.remove()
       offTap()
       unsubLib()
       if (syncTimer) clearTimeout(syncTimer)

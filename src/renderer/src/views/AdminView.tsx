@@ -124,6 +124,8 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
     sortOrder: number
     imageKey?: string | null
     imageData?: string | null
+    maxSupply?: number | null
+    clearMaxSupply?: boolean
   } | null>(null)
   const [savingItem, setSavingItem] = useState(false)
   const giftImgInputRef = useRef<HTMLInputElement>(null)
@@ -226,7 +228,11 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
     }
     setSavingItem(true)
     try {
-      await window.soundhub.social.adminUpsertMarketItem(editingItem)
+      await window.soundhub.social.adminUpsertMarketItem({
+        ...editingItem,
+        maxSupply: editingItem.maxSupply && editingItem.maxSupply > 0 ? editingItem.maxSupply : null,
+        clearMaxSupply: !editingItem.maxSupply || editingItem.maxSupply <= 0
+      })
       setEditingItem(null)
       await loadMarketAdmin()
       toast(ru ? 'Товар сохранён!' : 'Item saved!', 'success')
@@ -1213,7 +1219,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                     <X size={15} />
                   </button>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   <input
                     value={editingItem.title}
                     onChange={(e) => setEditingItem({ ...editingItem, title: e.target.value })}
@@ -1226,6 +1232,21 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                     value={editingItem.price}
                     onChange={(e) => setEditingItem({ ...editingItem, price: Number(e.target.value) || 1 })}
                     placeholder="Цена (поинты)"
+                    className="field h-9 rounded-xl px-3 text-xs outline-none"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={editingItem.maxSupply ?? ''}
+                    onChange={(e) => {
+                      const v = e.target.value.trim()
+                      setEditingItem({
+                        ...editingItem,
+                        maxSupply: v ? Math.max(1, Number(v) || 1) : null,
+                        clearMaxSupply: !v
+                      })
+                    }}
+                    placeholder="Лимит (пусто = ∞)"
                     className="field h-9 rounded-xl px-3 text-xs outline-none"
                   />
                   <select
@@ -1318,7 +1339,10 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-black text-fg">{it.title}</div>
-                      <div className="text-[11px] font-bold text-amber-300">{it.price} pts • {it.rarity}</div>
+                      <div className="text-[11px] font-bold text-amber-300">
+                        {it.price} pts • {it.rarity}
+                        {it.maxSupply ? ` • ${Math.max(0, it.maxSupply - (it.mintedCount ?? 0))}/${it.maxSupply}` : (it.mintedCount ? ` • выд. ${it.mintedCount}` : '')}
+                      </div>
                     </div>
                     <button
                       onClick={() =>
@@ -1332,7 +1356,9 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                           isActive: it.isActive,
                           sortOrder: it.sortOrder,
                           imageKey: it.imageKey,
-                          imageData: it.imageData
+                          imageData: it.imageData,
+                          maxSupply: it.maxSupply ?? null,
+                          clearMaxSupply: !it.maxSupply
                         })
                       }
                       className="rounded-full bg-surface2/80 px-2.5 py-1 text-[10px] font-bold text-fg hover:bg-surface2"

@@ -137,6 +137,8 @@ export interface MarketItem {
   rarity: MarketRarity
   isActive: boolean
   sortOrder: number
+  maxSupply?: number | null
+  mintedCount?: number
   createdAt?: string
 }
 
@@ -146,12 +148,17 @@ export interface ProfileGift {
   senderId?: string | null
   senderUsername?: string | null
   senderDisplayName?: string | null
+  senderAvatarData?: string | null
+  senderBadges?: UserBadge[]
   itemId: string
   itemTitle: string
   imageKey?: string | null
   imageData?: string | null
   rarity: MarketRarity
   note: string
+  serialNumber?: number | null
+  maxSupply?: number | null
+  isEquipped?: boolean
   createdAt: string
 }
 
@@ -183,6 +190,10 @@ export interface LeaderboardEntry {
   pointsBalance: number
   pointsEarnedTotal: number
   giftsCount: number
+  equippedGiftKey?: string | null
+  equippedGiftData?: string | null
+  equippedGiftTitle?: string | null
+  equippedGiftSerial?: number | null
 }
 
 export interface PointsClaimResult {
@@ -199,6 +210,7 @@ export interface MarketPurchaseResult {
   status: 'pending' | 'fulfilled' | 'refunded'
   extraUsernameSlots: number
   badges: UserBadge[]
+  serialNumber?: number | null
 }
 
 export interface OnlineAlbum {
@@ -245,6 +257,11 @@ export interface SocialProfile {
   statusText?: string
   favoriteArtists?: FavoriteArtist[]
   badges?: UserBadge[]
+  equippedGiftId?: string | null
+  equippedGiftKey?: string | null
+  equippedGiftData?: string | null
+  equippedGiftTitle?: string | null
+  equippedGiftSerial?: number | null
   pointsBalance?: number
   pointsEarnedTotal?: number
   extraUsernameSlots?: number

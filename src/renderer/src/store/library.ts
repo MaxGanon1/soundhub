@@ -37,6 +37,7 @@ interface LibraryState {
   addLikedTracks: (tracks: Track[]) => number
   isLiked: (id: string) => boolean
   pushRecentTrack: (id: string) => void
+  clearRecentTracks: () => void
   pushRecentCollection: (id: string) => void
 }
 
@@ -108,8 +109,16 @@ export const useLibrary = create<LibraryState>()(
         if (t.source === 'local') return
         const clean = stripTransient(t)
         set((st) => {
+          const prev = st.remoteTracks[clean.id]
+          const merged: Track = {
+            ...prev,
+            ...clean,
+            cover: clean.cover ?? prev?.cover,
+            album: clean.album ?? prev?.album,
+            duration: clean.duration || prev?.duration || 0
+          }
           const remoteTracks = pruneRemoteTracks(
-            { ...st.remoteTracks, [clean.id]: { ...st.remoteTracks[clean.id], ...clean } },
+            { ...st.remoteTracks, [clean.id]: merged },
             st.playlists,
             st.recentTracks,
             st.likedIds
@@ -124,7 +133,14 @@ export const useLibrary = create<LibraryState>()(
           const next = { ...st.remoteTracks }
           for (const t of remotes) {
             const clean = stripTransient(t)
-            next[clean.id] = { ...next[clean.id], ...clean }
+            const prev = next[clean.id]
+            next[clean.id] = {
+              ...prev,
+              ...clean,
+              cover: clean.cover ?? prev?.cover,
+              album: clean.album ?? prev?.album,
+              duration: clean.duration || prev?.duration || 0
+            }
           }
           const remoteTracks = pruneRemoteTracks(next, st.playlists, st.recentTracks, st.likedIds)
           return { remoteTracks, byId: mergeById(st.tracks, remoteTracks) }
@@ -280,6 +296,7 @@ export const useLibrary = create<LibraryState>()(
       },
       isLiked: (id) => get().likedIds.includes(id),
       pushRecentTrack: (id) => set((s) => ({ recentTracks: [id, ...s.recentTracks.filter((x) => x !== id)].slice(0, 50) })),
+      clearRecentTracks: () => set({ recentTracks: [] }),
       pushRecentCollection: (id) =>
         set((s) => ({ recentCollections: [id, ...s.recentCollections.filter((x) => x !== id)].slice(0, 20) }))
     }),

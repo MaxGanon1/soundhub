@@ -1468,6 +1468,7 @@ function registerIpc(): void {
   ipcMain.handle('social:market-catalog', () => social.getMarketCatalog())
   ipcMain.handle('social:market-leaderboard', (_e, limit?: number) => social.getPointsLeaderboard(limit))
   ipcMain.handle('social:profile-gifts', (_e, userId: string) => social.getProfileGifts(userId))
+  ipcMain.handle('social:equip-gift', (_e, giftId: string | null) => social.equipProfileGift(giftId))
   ipcMain.handle('social:market-purchase', (_e, req: { itemId: string; recipientId?: string; note?: string }) =>
     social.purchaseMarketItem(req)
   )

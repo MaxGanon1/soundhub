@@ -2,6 +2,7 @@ import { Crown, Gem, Shield, Zap } from 'lucide-react-native'
 import React from 'react'
 import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
+import { resolveGiftImageSource } from '../lib/giftAssets'
 import type { UserBadge } from '../types'
 
 const BADGE_ORDER: UserBadge[] = ['owner', 'boss', 'rich', 'vip', 'mod']
@@ -50,6 +51,34 @@ const BADGE_META: Record<
     iconColor: '#ffffff',
     ring: '#7dd3fc'
   }
+}
+
+export function EquippedGiftBadge({
+  imageKey,
+  imageData,
+  title,
+  serial,
+  size = 'sm'
+}: {
+  imageKey?: string | null
+  imageData?: string | null
+  title?: string | null
+  serial?: number | null
+  size?: 'xs' | 'sm' | 'md'
+}): JSX.Element | null {
+  const src = resolveGiftImageSource(imageKey, imageData)
+  if (!src) return null
+  const dim = size === 'xs' ? 18 : size === 'md' ? 28 : 22
+  const label = `${title || 'Подарок'}${serial ? ` #${serial}` : ''}`
+  return (
+    <TouchableOpacity
+      activeOpacity={0.75}
+      onPress={() => Alert.alert(label, 'Коллекционный подарок SoundHub')}
+      style={{ width: dim, height: dim, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Image source={src} style={{ width: dim, height: dim }} resizeMode="contain" />
+    </TouchableOpacity>
+  )
 }
 
 export function BadgeList({

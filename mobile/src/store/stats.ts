@@ -17,6 +17,11 @@ export interface TrackStat {
   lastPlayedAt: number
 }
 
+export interface RecentHistoryEntry {
+  trackId: string
+  playedAt: number
+}
+
 interface StatsState {
   totalSeconds: number
   totalPlays: number
@@ -24,9 +29,11 @@ interface StatsState {
   trackPlays: Record<string, TrackStat>
   sourcePlays: { youtube: number; soundcloud: number }
   dailySeconds: Record<string, number>
+  history: RecentHistoryEntry[]
   recordPlay: (track: Track) => void
   addListeningSeconds: (track: Track, seconds: number) => void
   clearStats: () => void
+  clearHistory: () => void
 }
 
 function getPrimaryArtist(artist: string): string {
@@ -63,9 +70,11 @@ export const useStats = create<StatsState>()(
       trackPlays: {},
       sourcePlays: { youtube: 0, soundcloud: 0 },
       dailySeconds: {},
+      history: [],
 
       recordPlay: (track) =>
         set((s) => {
+          const now = Date.now()
           const aName = getPrimaryArtist(track.artist)
           const aKey = artistKey(track.artist)
           const prevA = s.artistPlays[aKey]
@@ -74,6 +83,10 @@ export const useStats = create<StatsState>()(
             track.matchedSource === 'youtube' || track.source === 'youtube'
               ? 'youtube'
               : 'soundcloud'
+          const nextHistory = [
+            { trackId: track.id, playedAt: now },
+            ...(s.history ?? []).filter((h) => !(h.trackId === track.id && now - h.playedAt < 30_000))
+          ].slice(0, 120)
           return {
             totalPlays: s.totalPlays + 1,
             sourcePlays: {
@@ -92,12 +105,13 @@ export const useStats = create<StatsState>()(
             trackPlays: {
               ...s.trackPlays,
               [track.id]: {
-                track: { ...(prevT?.track ?? {}), ...track },
+                track: { ...(prevT?.track ?? {}), ...track, cover: track.cover || prevT?.track?.cover },
                 plays: (prevT?.plays ?? 0) + 1,
                 seconds: prevT?.seconds ?? 0,
-                lastPlayedAt: Date.now()
+                lastPlayedAt: now
               }
-            }
+            },
+            history: nextHistory
           }
         }),
 
@@ -145,7 +159,9 @@ export const useStats = create<StatsState>()(
           trackPlays: {},
           sourcePlays: { youtube: 0, soundcloud: 0 },
           dailySeconds: {}
-        })
+        }),
+
+      clearHistory: () => set({ history: [] })
     }),
     { name: 'soundhub-mobile-stats', storage: createJSONStorage(() => AsyncStorage) }
   )

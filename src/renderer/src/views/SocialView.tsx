@@ -25,7 +25,7 @@ import {
 } from 'lucide-react'
 import type { SocialProfile } from '@shared/types'
 import { Cover, Eq } from '@renderer/components/ui'
-import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from '@renderer/components/UserBadges'
+import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from '@renderer/components/UserBadges'
 import { UserProfileView } from '@renderer/components/UserProfileView'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -292,7 +292,7 @@ export function SocialView({
               <ShieldCheck size={24} />
             </div>
             <div>
-              <h1 className="text-2xl font-black tracking-tight text-fg">SoundHub Social (E2EE)</h1>
+              <h1 className="text-2xl font-black tracking-tight text-fg">SoundHub Social</h1>
               <p className="text-xs text-muted">
                 {ru ? 'Сквозное шифрование • Windows DPAPI • Supabase Free' : 'End-to-End Encrypted • Windows DPAPI • Supabase Free'}
               </p>
@@ -302,7 +302,7 @@ export function SocialView({
           <p className="mt-4 text-sm leading-relaxed text-fg/80">
             {ru
               ? 'Клиент профилей, друзей и зашифрованного чата уже готов. Осталось подключить твой бесплатный проект Supabase (введи Project URL и публичный anon key — секретный service_role НЕ нужен).'
-              : 'The profiles, friends, and E2EE chat client is ready. Connect your free Supabase project using its Project URL and public anon key (never paste service_role).'}
+              : 'The profiles, friends, and encrypted chat client is ready. Connect your free Supabase project using its Project URL and public anon key (never paste service_role).'}
           </p>
 
           <div className="mt-5 space-y-3">
@@ -358,7 +358,7 @@ export function SocialView({
               <h1 className="text-xl font-black tracking-tight text-fg">SoundHub Social</h1>
               <p className="flex items-center gap-1 text-[11px] text-emerald-400">
                 <ShieldCheck size={12} />
-                {ru ? 'Сквозное шифрование E2EE (AES-256-GCM)' : 'End-to-End Encrypted (AES-256-GCM)'}
+                {ru ? 'Сквозное шифрование (AES-256-GCM)' : 'End-to-End Encrypted (AES-256-GCM)'}
               </p>
             </div>
           </div>
@@ -480,9 +480,14 @@ export function SocialView({
             <div className="flex items-center gap-1.5">
               <h1 className="text-lg font-black tracking-tight text-fg">{me.displayName}</h1>
               <BadgeList badges={me.badges} size="sm" ru={ru} />
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
-                <Lock size={10} /> E2EE
-              </span>
+              <EquippedGiftBadge
+                imageKey={me.equippedGiftKey}
+                imageData={me.equippedGiftData}
+                title={me.equippedGiftTitle}
+                serial={me.equippedGiftSerial}
+                size="sm"
+              />
+              <span className="sr-only">Protected</span>
             </div>
             <div className="text-xs text-muted">@{me.username}</div>
           </div>
@@ -521,8 +526,8 @@ export function SocialView({
           <KeyRound size={18} className="shrink-0 text-amber-300" />
           <div className="min-w-0 flex-1 text-amber-100">
             {ru
-              ? 'Ключ E2EE заблокирован (например, после смены пароля). Введи свой код восстановления, чтобы читать и отправлять сообщения.'
-              : 'Your E2EE key is locked. Enter your recovery code to decrypt and send messages.'}
+              ? 'Ключ шифрования заблокирован (например, после смены пароля). Введи свой код восстановления, чтобы читать и отправлять сообщения.'
+              : 'Your encryption key is locked. Enter your recovery code to decrypt and send messages.'}
           </div>
           <div className="flex items-center gap-2">
             <input
@@ -581,6 +586,13 @@ export function SocialView({
                       <div className="flex items-center gap-1">
                         <span className="truncate text-xs font-bold text-fg">{f.profile.displayName}</span>
                         <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
+                        <EquippedGiftBadge
+                          imageKey={f.profile.equippedGiftKey}
+                          imageData={f.profile.equippedGiftData}
+                          title={f.profile.equippedGiftTitle}
+                          serial={f.profile.equippedGiftSerial}
+                          size="xs"
+                        />
                       </div>
                       <div className="truncate text-[11px] text-muted">
                         {live ? `♫ ${f.activity?.trackTitle}` : `@${f.profile.username}`}
@@ -624,6 +636,13 @@ export function SocialView({
                       <div className="flex items-center gap-1.5 text-sm font-bold text-fg">
                         {activeFriend.profile.displayName}
                         <BadgeList badges={activeFriend.profile.badges} size="xs" ru={ru} />
+                        <EquippedGiftBadge
+                          imageKey={activeFriend.profile.equippedGiftKey}
+                          imageData={activeFriend.profile.equippedGiftData}
+                          title={activeFriend.profile.equippedGiftTitle}
+                          serial={activeFriend.profile.equippedGiftSerial}
+                          size="xs"
+                        />
                       </div>
                       <div className="flex items-center gap-1 text-[11px] text-emerald-400">
                         <Lock size={10} />
@@ -820,6 +839,13 @@ export function SocialView({
                           <div className="flex items-center gap-1">
                             <span className="truncate text-sm font-bold text-fg">{u.displayName}</span>
                             <BadgeList badges={u.badges} size="xs" ru={ru} />
+                            <EquippedGiftBadge
+                              imageKey={u.equippedGiftKey}
+                              imageData={u.equippedGiftData}
+                              title={u.equippedGiftTitle}
+                              serial={u.equippedGiftSerial}
+                              size="xs"
+                            />
                           </div>
                           <div className="truncate text-xs text-muted">@{u.username}</div>
                         </div>
@@ -924,6 +950,13 @@ export function SocialView({
                           <div className="flex items-center gap-1.5">
                             <span className="truncate text-sm font-bold text-fg">{f.profile.displayName}</span>
                             <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
+                            <EquippedGiftBadge
+                              imageKey={f.profile.equippedGiftKey}
+                              imageData={f.profile.equippedGiftData}
+                              title={f.profile.equippedGiftTitle}
+                              serial={f.profile.equippedGiftSerial}
+                              size="xs"
+                            />
                           </div>
                           <div className="flex items-center gap-1.5 text-xs text-muted">
                             <span>@{f.profile.username}</span>

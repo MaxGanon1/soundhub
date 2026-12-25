@@ -14,6 +14,8 @@ export type View =
   | { name: 'online-album'; albumId: string; title?: string }
   | { name: 'social'; tab?: 'chat' | 'friends' | 'profile' | 'support'; peerId?: string }
   | { name: 'market'; tab?: 'shop' | 'leaderboard' | 'orders' }
+  | { name: 'recent' }
+  | { name: 'stats' }
   | { name: 'settings'; tab?: 'general' | 'accounts' | 'library' | 'updates' | 'donate' }
   | { name: 'admin'; tab?: 'users' | 'support' | 'donators' | 'market' }
 

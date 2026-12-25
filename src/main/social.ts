@@ -69,6 +69,11 @@ interface ProfileRow {
   points_balance?: number | null
   points_earned_total?: number | null
   extra_username_slots?: number | null
+  equipped_gift_id?: string | null
+  equipped_gift_key?: string | null
+  equipped_gift_data?: string | null
+  equipped_gift_title?: string | null
+  equipped_gift_serial?: number | null
   chat_ban_until?: string | null
   chat_ban_reason?: string | null
   profile_ban_until?: string | null
@@ -210,6 +215,11 @@ function mapProfile(r: ProfileRow): SocialProfile {
     statusText: r.status_text ?? '',
     favoriteArtists: favs,
     badges: normalizeBadges(r.badges),
+    equippedGiftId: r.equipped_gift_id ?? null,
+    equippedGiftKey: r.equipped_gift_key ?? null,
+    equippedGiftData: r.equipped_gift_data ?? null,
+    equippedGiftTitle: r.equipped_gift_title ?? null,
+    equippedGiftSerial: typeof r.equipped_gift_serial === 'number' ? r.equipped_gift_serial : null,
     pointsBalance: Number(r.points_balance ?? 0),
     pointsEarnedTotal: Number(r.points_earned_total ?? 0),
     extraUsernameSlots: Number(r.extra_username_slots ?? 0),
@@ -1428,6 +1438,10 @@ export class SocialService {
       bannerData: typeof r.banner_data === 'string' ? r.banner_data : undefined,
       profileAccent: typeof r.profile_accent === 'string' ? r.profile_accent : undefined,
       badges: normalizeBadges(r.badges as string[] | null),
+      equippedGiftKey: typeof r.equipped_gift_key === 'string' ? r.equipped_gift_key : null,
+      equippedGiftData: typeof r.equipped_gift_data === 'string' ? r.equipped_gift_data : null,
+      equippedGiftTitle: typeof r.equipped_gift_title === 'string' ? r.equipped_gift_title : null,
+      equippedGiftSerial: typeof r.equipped_gift_serial === 'number' ? r.equipped_gift_serial : null,
       pointsBalance: Number(r.points_balance ?? 0),
       pointsEarnedTotal: Number(r.points_earned_total ?? 0),
       extraUsernameSlots: Number(r.extra_username_slots ?? 0),
@@ -1563,6 +1577,8 @@ export class SocialService {
       rarity: (String(r.rarity || 'common') as MarketRarity),
       isActive: Boolean(r.is_active),
       sortOrder: Number(r.sort_order ?? 100),
+      maxSupply: typeof r.max_supply === 'number' ? r.max_supply : null,
+      mintedCount: Number(r.minted_count ?? 0),
       createdAt: typeof r.created_at === 'string' ? r.created_at : undefined
     }
   }
@@ -1625,6 +1641,10 @@ export class SocialService {
       avatarData: typeof r.avatar_data === 'string' ? r.avatar_data : undefined,
       profileAccent: typeof r.profile_accent === 'string' ? r.profile_accent : undefined,
       badges: normalizeBadges(r.badges as string[] | null),
+      equippedGiftKey: typeof r.equipped_gift_key === 'string' ? r.equipped_gift_key : null,
+      equippedGiftData: typeof r.equipped_gift_data === 'string' ? r.equipped_gift_data : null,
+      equippedGiftTitle: typeof r.equipped_gift_title === 'string' ? r.equipped_gift_title : null,
+      equippedGiftSerial: typeof r.equipped_gift_serial === 'number' ? r.equipped_gift_serial : null,
       pointsBalance: Number(r.points_balance ?? 0),
       pointsEarnedTotal: Number(r.points_earned_total ?? 0),
       giftsCount: Number(r.gifts_count ?? 0)
@@ -1642,14 +1662,56 @@ export class SocialService {
       senderId: typeof r.sender_id === 'string' ? r.sender_id : null,
       senderUsername: typeof r.sender_username === 'string' ? r.sender_username : null,
       senderDisplayName: typeof r.sender_display_name === 'string' ? r.sender_display_name : null,
+      senderAvatarData: typeof r.sender_avatar_data === 'string' ? r.sender_avatar_data : null,
+      senderBadges: normalizeBadges(r.sender_badges as string[] | null),
       itemId: String(r.item_id),
       itemTitle: String(r.item_title || ''),
       imageKey: typeof r.image_key === 'string' ? r.image_key : null,
       imageData: typeof r.image_data === 'string' ? r.image_data : null,
       rarity: String(r.rarity || 'common') as MarketRarity,
+      serialNumber: typeof r.serial_number === 'number' ? r.serial_number : 1,
+      maxSupply: typeof r.max_supply === 'number' ? r.max_supply : null,
+      mintedCount: Number(r.minted_count ?? 0),
+      isEquipped: Boolean(r.is_equipped),
       note: String(r.note || ''),
       createdAt: String(r.created_at || '')
     }))
+  }
+
+  async equipProfileGift(giftId: string | null): Promise<{
+    equipped: boolean
+    id?: string
+    imageKey?: string | null
+    imageData?: string | null
+    title?: string | null
+    serialNumber?: number | null
+  }> {
+    const { client } = await this.requireAuth()
+    const { data, error } = await client.rpc('equip_profile_gift', {
+      target_gift_id: giftId ?? null
+    })
+    if (error) throw new Error(error.message)
+    const obj = (data ?? {}) as Record<string, unknown>
+    const equipped = Boolean(obj.equipped)
+    if (this.profile) {
+      this.profile = {
+        ...this.profile,
+        equippedGiftId: equipped ? String(obj.id || '') : null,
+        equippedGiftKey: equipped && typeof obj.image_key === 'string' ? obj.image_key : null,
+        equippedGiftData: equipped && typeof obj.image_data === 'string' ? obj.image_data : null,
+        equippedGiftTitle: equipped && typeof obj.title === 'string' ? obj.title : null,
+        equippedGiftSerial: equipped && typeof obj.serial_number === 'number' ? obj.serial_number : null
+      }
+      this.emit({ type: 'status-changed', status: await this.getStatus() })
+    }
+    return {
+      equipped,
+      id: typeof obj.id === 'string' ? obj.id : undefined,
+      imageKey: typeof obj.image_key === 'string' ? obj.image_key : null,
+      imageData: typeof obj.image_data === 'string' ? obj.image_data : null,
+      title: typeof obj.title === 'string' ? obj.title : null,
+      serialNumber: typeof obj.serial_number === 'number' ? obj.serial_number : null
+    }
   }
 
   async purchaseMarketItem(req: {
@@ -1670,7 +1732,9 @@ export class SocialService {
       orderId: String(obj.order_id || ''),
       status: String(obj.status || 'fulfilled') as 'pending' | 'fulfilled' | 'refunded',
       extraUsernameSlots: Number(obj.extra_username_slots ?? 0),
-      badges: normalizeBadges(obj.badges as string[] | null)
+      badges: normalizeBadges(obj.badges as string[] | null),
+      serialNumber: typeof obj.serial_number === 'number' ? obj.serial_number : null,
+      maxSupply: typeof obj.max_supply === 'number' ? obj.max_supply : null
     }
     if (this.profile) {
       this.profile = {
@@ -1716,6 +1780,8 @@ export class SocialService {
     rarity?: MarketRarity
     isActive?: boolean
     sortOrder?: number
+    maxSupply?: number | null
+    clearMaxSupply?: boolean
   }): Promise<MarketItem> {
     const { client } = await this.requireAuth()
     const { data, error } = await client.rpc('admin_upsert_market_item', {
@@ -1729,7 +1795,9 @@ export class SocialService {
       item_image_data: req.imageData ?? null,
       item_rarity: req.rarity ?? 'common',
       item_is_active: req.isActive ?? true,
-      item_sort_order: req.sortOrder ?? 100
+      item_sort_order: req.sortOrder ?? 100,
+      item_max_supply: req.maxSupply && req.maxSupply > 0 ? Math.round(req.maxSupply) : null,
+      clear_max_supply: Boolean(req.clearMaxSupply)
     })
     if (error) throw new Error(error.message)
     return this.mapMarketItem((data ?? {}) as Record<string, unknown>)

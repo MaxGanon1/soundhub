@@ -15,7 +15,7 @@ import {
   X
 } from 'lucide-react'
 import type { LeaderboardEntry, MarketItem, MarketOrder, MarketRarity } from '@shared/types'
-import { BadgeList, FramedAvatar } from '@renderer/components/UserBadges'
+import { BadgeList, EquippedGiftBadge, FramedAvatar } from '@renderer/components/UserBadges'
 import { cx } from '@renderer/lib/format'
 import { resolveGiftImage } from '@renderer/lib/giftAssets'
 import { useT } from '@renderer/lib/i18n'
@@ -333,19 +333,38 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
               {giftItems.map((item) => {
                 const r = RARITY_STYLE[item.rarity] ?? RARITY_STYLE.common
                 const canAfford = balance >= item.price
+                const maxS = item.maxSupply ?? null
+                const minted = item.mintedCount ?? 0
+                const left = maxS !== null ? Math.max(0, maxS - minted) : null
+                const soldOut = left !== null && left <= 0
+                const pctLeft = maxS && maxS > 0 ? Math.max(0, Math.min(100, Math.round((left! / maxS) * 100))) : 100
+                const glowStyle =
+                  item.rarity === 'legendary'
+                    ? 'radial-gradient(circle at 50% 42%, rgba(251,191,36,0.24), transparent 65%)'
+                    : item.rarity === 'epic'
+                      ? 'radial-gradient(circle at 50% 42%, rgba(168,85,247,0.24), transparent 65%)'
+                      : 'radial-gradient(circle at 50% 42%, rgba(56,189,248,0.22), transparent 65%)'
                 return (
                   <div
                     key={item.id}
+                    style={{ backgroundImage: soldOut ? undefined : glowStyle }}
                     className={cx(
-                      'flex flex-col rounded-2xl border bg-surface2/30 p-4 transition hover:bg-surface2/50',
-                      r.border,
-                      r.glow
+                      'flex flex-col rounded-2xl border bg-[#141422]/85 p-4 transition',
+                      soldOut ? 'border-fg/10 opacity-60 grayscale-[0.4]' : 'hover:bg-[#19192b]',
+                      !soldOut && r.border,
+                      !soldOut && r.glow
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider', r.badge)}>
-                        {r.label}
-                      </span>
+                      {soldOut ? (
+                        <span className="rounded-full bg-fg/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+                          {ru ? `Распродано • 0 / ${maxS}` : `Sold out • 0 / ${maxS}`}
+                        </span>
+                      ) : (
+                        <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider', r.badge)}>
+                          {r.label}
+                        </span>
+                      )}
                       <span className="flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-xs font-black tabular-nums text-amber-300">
                         <Coins size={12} /> {item.price.toLocaleString('ru-RU')}
                       </span>
@@ -360,24 +379,52 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                       {item.description && <p className="mt-1 text-xs text-muted">{item.description}</p>}
                     </div>
 
+                    {maxS !== null && (
+                      <div className="mt-3">
+                        <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-muted">
+                          <span>{soldOut ? (ru ? 'Тираж исчерпан' : 'Out of stock') : (ru ? `Осталось ${left} / ${maxS}` : `${left} / ${maxS} left`)}</span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{
+                              width: `${pctLeft}%`,
+                              backgroundColor: soldOut ? '#64748b' : item.rarity === 'legendary' ? '#fbbf24' : '#a855f7'
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
                     <div className="mt-4 flex gap-2">
-                      <button
-                        onClick={() => openPurchase(item, false)}
-                        className={cx(
-                          'h-9 flex-1 rounded-full text-xs font-bold transition',
-                          canAfford || !status?.signedIn
-                            ? 'accent-btn hover:brightness-110'
-                            : 'bg-surface2/70 text-muted hover:bg-surface2'
-                        )}
-                      >
-                        {ru ? 'Себе' : 'Buy for me'}
-                      </button>
-                      <button
-                        onClick={() => openPurchase(item, true)}
-                        className="h-9 flex-1 rounded-full border border-fg/15 bg-black/25 text-xs font-bold text-fg transition hover:bg-surface2"
-                      >
-                        {ru ? 'Подарить другу' : 'Gift friend'}
-                      </button>
+                      {soldOut ? (
+                        <button
+                          disabled
+                          className="h-9 flex-1 cursor-not-allowed rounded-full bg-surface2/60 text-xs font-bold text-muted"
+                        >
+                          {ru ? 'Распродано' : 'Sold out'}
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => openPurchase(item, false)}
+                            className={cx(
+                              'h-9 flex-1 rounded-full text-xs font-bold transition',
+                              canAfford || !status?.signedIn
+                                ? 'accent-btn hover:brightness-110'
+                                : 'bg-surface2/70 text-muted hover:bg-surface2'
+                            )}
+                          >
+                            {ru ? 'Себе' : 'Buy for me'}
+                          </button>
+                          <button
+                            onClick={() => openPurchase(item, true)}
+                            className="h-9 flex-1 rounded-full border border-fg/15 bg-black/25 text-xs font-bold text-fg transition hover:bg-surface2"
+                          >
+                            {ru ? 'Подарить другу' : 'Gift friend'}
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 )
@@ -479,6 +526,13 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                     <div className="mt-2.5 flex max-w-full items-center gap-1">
                       <span className="truncate text-sm font-black text-fg">{entry.displayName}</span>
                       <BadgeList badges={entry.badges} size="xs" ru={ru} />
+                      <EquippedGiftBadge
+                        imageKey={entry.equippedGiftKey}
+                        imageData={entry.equippedGiftData}
+                        title={entry.equippedGiftTitle}
+                        serial={entry.equippedGiftSerial}
+                        size="xs"
+                      />
                     </div>
                     <div className="text-[11px] text-muted">@{entry.username}</div>
                     <div className="mt-2 flex items-center gap-1 rounded-full bg-amber-400/20 px-3 py-0.5 text-xs font-black tabular-nums text-amber-300">
@@ -521,6 +575,13 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-sm font-bold text-fg">{entry.displayName}</span>
                         <BadgeList badges={entry.badges} size="xs" ru={ru} />
+                        <EquippedGiftBadge
+                          imageKey={entry.equippedGiftKey}
+                          imageData={entry.equippedGiftData}
+                          title={entry.equippedGiftTitle}
+                          serial={entry.equippedGiftSerial}
+                          size="xs"
+                        />
                         {isMe && (
                           <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[9px] font-black text-accent">
                             {ru ? 'ТЫ' : 'YOU'}

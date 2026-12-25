@@ -26,6 +26,7 @@ export function Cover({
         alt=""
         draggable={false}
         loading="lazy"
+        referrerPolicy="no-referrer"
         onError={() => setFailed(src)}
         className={cx('bg-surface2 object-cover', className)}
       />

@@ -1932,3 +1932,462 @@ grant execute on function public.admin_list_market_orders(text) to authenticated
 grant execute on function public.admin_update_market_order(uuid, text, text) to authenticated;
 grant execute on function public.admin_adjust_user_points(uuid, bigint) to authenticated;
 
+
+-- =============================================================================
+-- SoundHub v1.6.0 Migration: Limited Gifts, Serial Numbers, Equipped Gift Badge
+-- & Exclude Admin from Points Leaderboard
+-- Safe & idempotent (can be executed multiple times without errors)
+-- =============================================================================
+
+-- 1. Limited supply columns on market_items
+alter table public.market_items
+  add column if not exists max_supply int,
+  add column if not exists minted_count int not null default 0;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'chk_market_items_max_supply') then
+    alter table public.market_items
+      add constraint chk_market_items_max_supply check (max_supply is null or max_supply >= 1);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'chk_market_items_minted_nonneg') then
+    alter table public.market_items
+      add constraint chk_market_items_minted_nonneg check (minted_count >= 0);
+  end if;
+end $$;
+
+-- 2. Serial number column on user_gifts
+alter table public.user_gifts
+  add column if not exists serial_number int not null default 1;
+
+-- Backfill serial numbers chronologically per item_id
+with ranked as (
+  select id, row_number() over (partition by item_id order by created_at asc, id asc)::int as rn
+  from public.user_gifts
+)
+update public.user_gifts ug
+set serial_number = r.rn
+from ranked r
+where ug.id = r.id;
+
+-- Backfill minted_count on market_items
+update public.market_items mi
+set minted_count = coalesce((
+  select count(*)::int from public.user_gifts ug where ug.item_id = mi.id
+), 0);
+
+-- 3. Equipped gift columns on profiles
+alter table public.profiles
+  add column if not exists equipped_gift_id uuid references public.user_gifts(id) on delete set null,
+  add column if not exists equipped_gift_key text,
+  add column if not exists equipped_gift_data text,
+  add column if not exists equipped_gift_title text,
+  add column if not exists equipped_gift_serial int;
+
+-- 4. Update protect_profile_admin_fields() so equipped_gift_* is RPC-managed
+create or replace function public.protect_profile_admin_fields()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(current_setting('soundhub.rpc_bypass', true), '') = '1' then
+    return new;
+  end if;
+  if auth.uid() is not null and not public.is_admin(auth.uid()) then
+    if old.profile_ban_until is not null and old.profile_ban_until > now() then
+      raise exception 'Ваш профиль временно ограничен до %',
+        to_char(old.profile_ban_until at time zone 'UTC', 'DD.MM.YYYY HH24:MI UTC');
+    end if;
+    new.badges := old.badges;
+    new.extra_usernames := old.extra_usernames;
+    new.extra_username_slots := old.extra_username_slots;
+    new.points_balance := old.points_balance;
+    new.points_earned_total := old.points_earned_total;
+    new.points_last_claim_at := old.points_last_claim_at;
+    new.points_today := old.points_today;
+    new.points_today_date := old.points_today_date;
+    new.equipped_gift_id := old.equipped_gift_id;
+    new.equipped_gift_key := old.equipped_gift_key;
+    new.equipped_gift_data := old.equipped_gift_data;
+    new.equipped_gift_title := old.equipped_gift_title;
+    new.equipped_gift_serial := old.equipped_gift_serial;
+    new.chat_ban_until := old.chat_ban_until;
+    new.chat_ban_reason := old.chat_ban_reason;
+    new.profile_ban_until := old.profile_ban_until;
+    new.profile_ban_reason := old.profile_ban_reason;
+  end if;
+  return new;
+end;
+$$;
+
+-- 5. Update get_market_catalog() to include max_supply & minted_count
+create or replace function public.get_market_catalog()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  show_all boolean := public.is_admin(auth.uid());
+  res jsonb;
+begin
+  select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb) into res
+  from (
+    select id, slug, kind, title, description, price, image_key, image_data,
+           rarity, is_active, sort_order, max_supply, minted_count, created_at
+    from public.market_items
+    where is_active = true or show_all
+    order by sort_order asc, price asc, created_at asc
+  ) t;
+  return res;
+end;
+$$;
+
+grant execute on function public.get_market_catalog() to anon, authenticated;
+
+-- 6. Update get_points_leaderboard() to hide admins and return equipped gift badge
+create or replace function public.get_points_leaderboard(lim int default 50)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  capped int := greatest(1, least(coalesce(lim, 50), 100));
+  res jsonb;
+begin
+  select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb) into res
+  from (
+    select
+      p.id as user_id,
+      p.username,
+      p.display_name,
+      p.avatar_data,
+      p.profile_accent,
+      p.badges,
+      p.equipped_gift_key,
+      p.equipped_gift_data,
+      p.equipped_gift_title,
+      p.equipped_gift_serial,
+      p.points_balance,
+      p.points_earned_total,
+      (select count(*)::int from public.user_gifts ug where ug.owner_id = p.id) as gifts_count
+    from public.profiles p
+    where not public.is_admin(p.id)
+    order by p.points_balance desc, p.points_earned_total desc, p.created_at asc
+    limit capped
+  ) t;
+  return res;
+end;
+$$;
+
+grant execute on function public.get_points_leaderboard(int) to anon, authenticated;
+
+-- 7. Update get_profile_gifts() to include serial_number, supply, sender avatar/badges & is_equipped
+create or replace function public.get_profile_gifts(target_user_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  res jsonb;
+begin
+  select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb) into res
+  from (
+    select
+      ug.id,
+      ug.owner_id,
+      ug.sender_id,
+      s.username as sender_username,
+      s.display_name as sender_display_name,
+      s.avatar_data as sender_avatar_data,
+      s.badges as sender_badges,
+      ug.item_id,
+      mi.title as item_title,
+      mi.image_key,
+      mi.image_data,
+      mi.rarity,
+      ug.serial_number,
+      mi.max_supply,
+      mi.minted_count,
+      coalesce(p.equipped_gift_id = ug.id, false) as is_equipped,
+      ug.note,
+      ug.created_at
+    from public.user_gifts ug
+    join public.market_items mi on mi.id = ug.item_id
+    join public.profiles p on p.id = ug.owner_id
+    left join public.profiles s on s.id = ug.sender_id
+    where ug.owner_id = target_user_id
+    order by coalesce(p.equipped_gift_id = ug.id, false) desc, ug.created_at desc
+    limit 60
+  ) t;
+  return res;
+end;
+$$;
+
+grant execute on function public.get_profile_gifts(uuid) to anon, authenticated;
+
+-- 8. Update purchase_market_item() to enforce max_supply atomically and assign serial_number
+create or replace function public.purchase_market_item(
+  target_item_id uuid,
+  recipient_user_id uuid default null,
+  note_text text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  buyer public.profiles%rowtype;
+  itm public.market_items%rowtype;
+  clean_note text := left(trim(coalesce(note_text, '')), 250);
+  target_owner uuid;
+  ord_status text := 'fulfilled';
+  ord_id uuid;
+  next_slots int;
+  next_badges text[];
+  next_serial int := null;
+begin
+  if uid is null then
+    raise exception 'Войдите в аккаунт SoundHub Social';
+  end if;
+
+  select * into itm from public.market_items where id = target_item_id and is_active = true for update;
+  if not found then
+    raise exception 'Товар не найден или снят с продажи';
+  end if;
+
+  if itm.max_supply is not null and itm.minted_count >= itm.max_supply then
+    raise exception 'Подарок распродан (лимит % шт. исчерпан)', itm.max_supply;
+  end if;
+
+  select * into buyer from public.profiles where id = uid for update;
+  if not found then
+    raise exception 'Профиль не найден';
+  end if;
+
+  if buyer.points_balance < itm.price then
+    raise exception 'Недостаточно поинтов (нужно %, у вас %)', itm.price, buyer.points_balance;
+  end if;
+
+  next_slots := buyer.extra_username_slots;
+  next_badges := coalesce(buyer.badges, '{}'::text[]);
+  target_owner := coalesce(recipient_user_id, uid);
+
+  if itm.kind = 'gift' then
+    if not exists (select 1 from public.profiles where id = target_owner) then
+      raise exception 'Получатель не найден';
+    end if;
+    ord_status := 'fulfilled';
+  elsif itm.kind = 'extra_username' then
+    if buyer.extra_username_slots >= 4 then
+      raise exception 'У вас уже открыт максимум (5 юзернеймов всего)';
+    end if;
+    next_slots := buyer.extra_username_slots + 1;
+    ord_status := 'fulfilled';
+  elsif itm.kind = 'badge_rich' then
+    if 'rich' = any(next_badges) then
+      raise exception 'У вас уже есть бейдж «Богач»';
+    end if;
+    next_badges := array_append(next_badges, 'rich');
+    ord_status := 'fulfilled';
+  elsif itm.kind in ('tg_bear', 'tg_nft', 'custom_badge') then
+    if char_length(clean_note) < 2 then
+      if itm.kind = 'custom_badge' then
+        raise exception 'Опишите, какой бейдж вы хотите';
+      else
+        raise exception 'Укажите ваш Telegram (@username) для получения подарка';
+      end if;
+    end if;
+    ord_status := 'pending';
+  end if;
+
+  perform set_config('soundhub.rpc_bypass', '1', true);
+
+  update public.profiles
+  set points_balance = points_balance - itm.price,
+      extra_username_slots = next_slots,
+      badges = next_badges
+  where id = uid
+  returning * into buyer;
+
+  if itm.kind = 'gift' then
+    update public.market_items
+    set minted_count = minted_count + 1
+    where id = itm.id
+    returning minted_count into next_serial;
+
+    insert into public.user_gifts (owner_id, sender_id, item_id, note, serial_number)
+    values (target_owner, uid, itm.id, left(clean_note, 140), next_serial);
+  end if;
+
+  insert into public.market_orders (
+    user_id, item_id, item_kind, item_title, price_paid, status, details, recipient_id
+  )
+  values (
+    uid, itm.id, itm.kind, itm.title, itm.price, ord_status, clean_note,
+    case when itm.kind = 'gift' then target_owner else null end
+  )
+  returning id into ord_id;
+
+  return jsonb_build_object(
+    'balance', buyer.points_balance,
+    'order_id', ord_id,
+    'status', ord_status,
+    'extra_username_slots', buyer.extra_username_slots,
+    'badges', buyer.badges,
+    'serial_number', next_serial,
+    'max_supply', itm.max_supply
+  );
+end;
+$$;
+
+grant execute on function public.purchase_market_item(uuid, uuid, text) to authenticated;
+
+-- 9. RPC: Equip or unequip a gift next to user's nickname
+create or replace function public.equip_profile_gift(target_gift_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  rec record;
+begin
+  if uid is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  perform set_config('soundhub.rpc_bypass', '1', true);
+
+  if target_gift_id is null then
+    update public.profiles
+    set equipped_gift_id = null,
+        equipped_gift_key = null,
+        equipped_gift_data = null,
+        equipped_gift_title = null,
+        equipped_gift_serial = null
+    where id = uid;
+    return jsonb_build_object('equipped', false);
+  end if;
+
+  select ug.id, ug.serial_number, mi.image_key, mi.image_data, mi.title
+  into rec
+  from public.user_gifts ug
+  join public.market_items mi on mi.id = ug.item_id
+  where ug.id = target_gift_id and ug.owner_id = uid;
+
+  if not found then
+    raise exception 'Подарок не найден в вашем профиле';
+  end if;
+
+  update public.profiles
+  set equipped_gift_id = rec.id,
+      equipped_gift_key = rec.image_key,
+      equipped_gift_data = rec.image_data,
+      equipped_gift_title = rec.title,
+      equipped_gift_serial = rec.serial_number
+  where id = uid;
+
+  return jsonb_build_object(
+    'equipped', true,
+    'id', rec.id,
+    'image_key', rec.image_key,
+    'image_data', rec.image_data,
+    'title', rec.title,
+    'serial_number', rec.serial_number
+  );
+end;
+$$;
+
+grant execute on function public.equip_profile_gift(uuid) to authenticated;
+
+-- 10. Update admin_upsert_market_item() to support max_supply & clear_max_supply
+drop function if exists public.admin_upsert_market_item(uuid, text, text, text, text, bigint, text, text, text, boolean, int);
+drop function if exists public.admin_upsert_market_item(uuid, text, text, text, text, bigint, text, text, text, boolean, int, int, boolean);
+
+create or replace function public.admin_upsert_market_item(
+  item_id uuid default null,
+  item_slug text default null,
+  item_kind text default 'gift',
+  item_title text default '',
+  item_description text default '',
+  item_price bigint default 100,
+  item_image_key text default null,
+  item_image_data text default null,
+  item_rarity text default 'common',
+  item_is_active boolean default true,
+  item_sort_order int default 100,
+  item_max_supply int default null,
+  clear_max_supply boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  saved public.market_items%rowtype;
+  clean_slug text;
+  clean_title text := left(trim(coalesce(item_title, '')), 80);
+  clean_max int := case when coalesce(item_max_supply, 0) > 0 then item_max_supply else null end;
+begin
+  if not public.is_admin(auth.uid()) then
+    raise exception 'Forbidden';
+  end if;
+  if clean_title = '' then
+    raise exception 'Укажите название товара';
+  end if;
+  if coalesce(item_price, 0) < 1 then
+    raise exception 'Цена должна быть не меньше 1 поинта';
+  end if;
+
+  if item_id is not null then
+    update public.market_items
+    set kind = item_kind,
+        title = clean_title,
+        description = left(trim(coalesce(item_description, '')), 300),
+        price = item_price,
+        image_key = case when item_image_key is not null then nullif(trim(item_image_key), '') else image_key end,
+        image_data = case when item_image_data is not null then nullif(item_image_data, '') else image_data end,
+        rarity = item_rarity,
+        is_active = coalesce(item_is_active, true),
+        sort_order = coalesce(item_sort_order, sort_order),
+        max_supply = case
+          when coalesce(clear_max_supply, false) then null
+          when clean_max is not null then clean_max
+          else max_supply
+        end
+    where id = item_id
+    returning * into saved;
+    if not found then
+      raise exception 'Товар не найден';
+    end if;
+  else
+    clean_slug := lower(regexp_replace(coalesce(nullif(trim(item_slug), ''), 'custom_' || substr(gen_random_uuid()::text, 1, 8)), '[^a-z0-9_]+', '_', 'g'));
+    insert into public.market_items (
+      slug, kind, title, description, price, image_key, image_data, rarity, is_active, sort_order, max_supply
+    )
+    values (
+      clean_slug, item_kind, clean_title, left(trim(coalesce(item_description, '')), 300),
+      item_price, nullif(trim(coalesce(item_image_key, '')), ''), nullif(coalesce(item_image_data, ''), ''),
+      item_rarity, coalesce(item_is_active, true), coalesce(item_sort_order, 100), clean_max
+    )
+    returning * into saved;
+  end if;
+
+  return row_to_json(saved)::jsonb;
+end;
+$$;
+
+grant execute on function public.admin_upsert_market_item(uuid, text, text, text, text, bigint, text, text, text, boolean, int, int, boolean) to authenticated;
+

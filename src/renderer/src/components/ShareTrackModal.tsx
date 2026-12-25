@@ -21,7 +21,7 @@ export function ShareTrackModal(): JSX.Element | null {
     setSendingTo(peerId)
     try {
       await sendMessage(peerId, { text: note.trim() || undefined, track })
-      toast(ru ? `Трек отправлен (E2EE) → ${name}` : `Sent encrypted track to ${name}`, 'success')
+      toast(ru ? `Трек отправлен → ${name}` : `Sent track to ${name}`, 'success')
       setNote('')
       close()
     } catch (e) {
@@ -47,7 +47,7 @@ export function ShareTrackModal(): JSX.Element | null {
             </h3>
             <p className="mt-0.5 flex items-center gap-1 text-[11px] text-emerald-400">
               <Lock size={11} />
-              {ru ? 'Защищено E2EE-шифрованием' : 'Protected with E2EE encryption'}
+              {ru ? 'Личное сообщение другу' : 'Private message to friend'}
             </p>
           </div>
           <button

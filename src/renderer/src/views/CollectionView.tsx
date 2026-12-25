@@ -35,6 +35,37 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
     }
   }, [c?.cover, isLikedCol])
 
+  // Auto-backfill missing covers for online tracks in this collection
+  useEffect(() => {
+    if (!c?.tracks?.length) return
+    const missing = c.tracks.filter((tr) => tr.source !== 'local' && !tr.cover).slice(0, 24)
+    if (!missing.length) return
+    let alive = true
+    const run = async (): Promise<void> => {
+      const lib = useLibrary.getState()
+      for (const tr of missing) {
+        if (!alive) break
+        try {
+          const src = tr.source === 'youtube' ? 'youtube' : 'soundcloud'
+          const q = `${tr.artist} ${tr.title}`.trim()
+          if (!q) continue
+          const res = await window.soundhub.search.online({ query: q, sources: [src, src === 'youtube' ? 'soundcloud' : 'youtube'], limit: 3 })
+          const hit = res.tracks.find((x) => x.cover)
+          if (hit?.cover && alive) {
+            lib.updateRemoteTrack(tr.id, { cover: hit.cover, album: tr.album || hit.album })
+          }
+        } catch {
+          /* ignore single track failure */
+        }
+        await new Promise((r) => setTimeout(r, 120))
+      }
+    }
+    void run()
+    return () => {
+      alive = false
+    }
+  }, [c?.id, c?.tracks.length])
+
   if (!c) {
     return (
       <div className="flex h-full flex-col items-center justify-center text-center">

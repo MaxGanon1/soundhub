@@ -78,6 +78,7 @@ export function AdminScreen(): JSX.Element {
     title: string
     description: string
     price: string
+    maxSupply: string
     rarity: MarketRarity
     isActive: boolean
     imageKey?: string | null
@@ -605,7 +606,7 @@ export function AdminScreen(): JSX.Element {
             </Text>
             <TouchableOpacity
               onPress={() =>
-                setEditItem({ kind: 'gift', title: '', description: '', price: '250', rarity: 'rare', isActive: true })
+                setEditItem({ kind: 'gift', title: '', description: '', price: '250', maxSupply: '', rarity: 'rare', isActive: true })
               }
               style={[styles.chip, { backgroundColor: c.accent, flexDirection: 'row', gap: 4 }]}
             >
@@ -628,6 +629,14 @@ export function AdminScreen(): JSX.Element {
                 onChangeText={(price) => setEditItem({ ...editItem, price: price.replace(/\D/g, '') })}
                 keyboardType="number-pad"
                 placeholder="Цена в поинтах"
+                placeholderTextColor={c.muted}
+                style={[styles.input, { marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+              />
+              <TextInput
+                value={editItem.maxSupply}
+                onChangeText={(maxSupply) => setEditItem({ ...editItem, maxSupply: maxSupply.replace(/\D/g, '') })}
+                keyboardType="number-pad"
+                placeholder="Лимит тиража (пусто = ∞)"
                 placeholderTextColor={c.muted}
                 style={[styles.input, { marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
               />
@@ -671,6 +680,7 @@ export function AdminScreen(): JSX.Element {
                 <TouchableOpacity
                   onPress={async () => {
                     try {
+                      const limNum = editItem.maxSupply.trim() ? Number(editItem.maxSupply.trim()) : null
                       await mobileSocial.adminUpsertMarketItem({
                         id: editItem.id,
                         kind: editItem.kind,
@@ -680,7 +690,9 @@ export function AdminScreen(): JSX.Element {
                         rarity: editItem.rarity,
                         isActive: editItem.isActive,
                         imageKey: editItem.imageKey,
-                        imageData: editItem.imageData
+                        imageData: editItem.imageData,
+                        maxSupply: limNum && limNum > 0 ? limNum : null,
+                        clearMaxSupply: !limNum
                       })
                       setEditItem(null)
                       await loadAll()
@@ -706,7 +718,10 @@ export function AdminScreen(): JSX.Element {
                 {img ? <Image source={img} style={{ width: 40, height: 40 }} resizeMode="contain" /> : <Gift size={24} color="#fbbf24" />}
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.fg, fontSize: 13, fontWeight: '800' }}>{it.title}</Text>
-                  <Text style={{ color: '#fbbf24', fontSize: 11, fontWeight: '700' }}>{it.price} pts • {it.rarity}</Text>
+                  <Text style={{ color: '#fbbf24', fontSize: 11, fontWeight: '700' }}>
+                    {it.price} pts • {it.rarity}
+                    {it.maxSupply != null && it.maxSupply > 0 ? ` • ${it.mintedCount ?? 0}/${it.maxSupply}` : ''}
+                  </Text>
                 </View>
                 <TouchableOpacity
                   onPress={() =>
@@ -716,6 +731,7 @@ export function AdminScreen(): JSX.Element {
                       title: it.title,
                       description: it.description,
                       price: String(it.price),
+                      maxSupply: it.maxSupply != null && it.maxSupply > 0 ? String(it.maxSupply) : '',
                       rarity: it.rarity,
                       isActive: it.isActive,
                       imageKey: it.imageKey,

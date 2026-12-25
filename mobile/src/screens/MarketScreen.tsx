@@ -25,7 +25,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
-import { BadgeList, FramedAvatar } from '../components/UserBadges'
+import { BadgeList, EquippedGiftBadge, FramedAvatar } from '../components/UserBadges'
 import { resolveGiftImageSource } from '../lib/giftAssets'
 import { mobileSocial } from '../lib/social'
 import { useSocial } from '../store/social'
@@ -288,8 +288,19 @@ export function MarketScreen(): JSX.Element {
             <View style={styles.grid}>
               {giftItems.map((item) => {
                 const r = RARITY_COLOR[item.rarity] ?? RARITY_COLOR.common
+                const isLimited = item.maxSupply != null && item.maxSupply > 0
+                const minted = item.mintedCount ?? 0
+                const remaining = isLimited ? Math.max(0, item.maxSupply! - minted) : null
+                const soldOut = isLimited && remaining === 0
+                const pct = isLimited ? Math.min(100, Math.round((remaining! / item.maxSupply!) * 100)) : 100
                 return (
-                  <View key={item.id} style={[styles.card, { backgroundColor: c.surface, borderColor: r.border }]}>
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.card,
+                      { backgroundColor: c.surface, borderColor: soldOut ? 'rgba(239,68,68,0.4)' : r.border, opacity: soldOut ? 0.65 : 1 }
+                    ]}
+                  >
                     <View style={styles.cardTop}>
                       <View style={[styles.rBadge, { backgroundColor: r.bg }]}>
                         <Text style={{ color: r.text, fontSize: 9, fontWeight: '800' }}>{r.label}</Text>
@@ -305,18 +316,34 @@ export function MarketScreen(): JSX.Element {
                     <Text numberOfLines={1} style={{ color: c.fg, fontSize: 13, fontWeight: '900', textAlign: 'center' }}>
                       {item.title}
                     </Text>
+                    {isLimited && (
+                      <View style={{ marginTop: 6, gap: 3 }}>
+                        <Text style={{ color: soldOut ? '#f87171' : '#cbd5e1', fontSize: 10, fontWeight: '800', textAlign: 'center' }}>
+                          {soldOut
+                            ? ru ? `Распродано • 0 / ${item.maxSupply}` : `Sold out • 0 / ${item.maxSupply}`
+                            : ru ? `Осталось ${remaining} / ${item.maxSupply}` : `Left ${remaining} / ${item.maxSupply}`}
+                        </Text>
+                        <View style={{ height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                          <View style={{ height: '100%', width: `${pct}%`, backgroundColor: soldOut ? '#ef4444' : '#a855f7' }} />
+                        </View>
+                      </View>
+                    )}
                     <View style={styles.btnPair}>
                       <TouchableOpacity
+                        disabled={soldOut}
                         onPress={() => openPurchase(item, false)}
-                        style={[styles.smallBtn, { backgroundColor: c.accent }]}
+                        style={[styles.smallBtn, { backgroundColor: soldOut ? c.surface2 : c.accent }]}
                       >
-                        <Text style={{ color: '#0b0b0b', fontSize: 11, fontWeight: '800' }}>{ru ? 'Себе' : 'Buy'}</Text>
+                        <Text style={{ color: soldOut ? c.muted : '#0b0b0b', fontSize: 11, fontWeight: '800' }}>
+                          {soldOut ? (ru ? 'Нет' : 'Out') : ru ? 'Себе' : 'Buy'}
+                        </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
+                        disabled={soldOut}
                         onPress={() => openPurchase(item, true)}
                         style={[styles.smallBtn, { backgroundColor: c.surface2 }]}
                       >
-                        <Text style={{ color: c.fg, fontSize: 11, fontWeight: '800' }}>{ru ? 'Другу' : 'Gift'}</Text>
+                        <Text style={{ color: soldOut ? c.muted : c.fg, fontSize: 11, fontWeight: '800' }}>{ru ? 'Другу' : 'Gift'}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -416,6 +443,13 @@ export function MarketScreen(): JSX.Element {
                           {entry.displayName}
                         </Text>
                         <BadgeList badges={entry.badges} size="xs" ru={ru} />
+                        <EquippedGiftBadge
+                          imageKey={entry.equippedGiftKey}
+                          imageData={entry.equippedGiftData}
+                          title={entry.equippedGiftTitle}
+                          serial={entry.equippedGiftSerial}
+                          size="xs"
+                        />
                       </View>
                       <Text style={{ color: c.muted, fontSize: 11 }}>
                         @{entry.username}{entry.giftsCount > 0 ? ` • 🎁 ${entry.giftsCount}` : ''}

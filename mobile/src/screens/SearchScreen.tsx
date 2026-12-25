@@ -3,7 +3,6 @@ import React, { useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,10 +10,11 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { ArtistAlbumOverlay, type DetailTarget } from '../components/ArtistAlbumOverlay'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { TrackRow } from '../components/TrackRow'
-import { BadgeList, FramedAvatar } from '../components/UserBadges'
-import { getArtistProfile, getOnlineAlbum, searchAlbums, searchArtists } from '../lib/catalog'
+import { BadgeList, EquippedGiftBadge, FramedAvatar } from '../components/UserBadges'
+import { searchAlbums, searchArtists } from '../lib/catalog'
 import { mobileSocial } from '../lib/social'
 import { searchSoundCloud } from '../lib/soundcloud'
 import { searchYouTubeMusic } from '../lib/ytmusic'
@@ -54,11 +54,8 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
 
-  // Detail modal for Artist or Album
-  const [detailTitle, setDetailTitle] = useState('')
-  const [detailCover, setDetailCover] = useState<string | undefined>()
-  const [detailTracks, setDetailTracks] = useState<Track[] | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
+  // Full-screen Spotify-style Artist / Album page
+  const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null)
 
   const runSearch = async (overrideQ?: string, overrideFilter?: SourceFilter): Promise<void> => {
     const q = (overrideQ ?? query).trim()
@@ -98,34 +95,12 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
     [playlists, qNorm]
   )
 
-  const openArtist = async (a: ArtistSummary): Promise<void> => {
-    setDetailTitle(a.name)
-    setDetailCover(a.cover)
-    setDetailTracks([])
-    setDetailLoading(true)
-    try {
-      const prof = await getArtistProfile(a.name)
-      useLibrary.getState().rememberTracks(prof.topTracks)
-      setDetailTracks(prof.topTracks)
-      if (prof.cover) setDetailCover(prof.cover)
-    } finally {
-      setDetailLoading(false)
-    }
+  const openArtist = (a: ArtistSummary): void => {
+    setDetailTarget({ kind: 'artist', name: a.name, cover: a.cover })
   }
 
-  const openAlbum = async (al: AlbumSummary): Promise<void> => {
-    setDetailTitle(al.name)
-    setDetailCover(al.cover)
-    setDetailTracks([])
-    setDetailLoading(true)
-    try {
-      const full = await getOnlineAlbum(al.id)
-      useLibrary.getState().rememberTracks(full.tracks)
-      setDetailTracks(full.tracks)
-      if (full.cover) setDetailCover(full.cover)
-    } finally {
-      setDetailLoading(false)
-    }
+  const openAlbum = (al: AlbumSummary): void => {
+    setDetailTarget({ kind: 'album', id: al.id, title: al.name, artist: al.artist, cover: al.cover })
   }
 
   const heroTrack = tracks[0] ?? null
@@ -198,9 +173,14 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
         )}
       </View>
 
-      {/* Spotify-style category pills */}
+      {/* Spotify-style category pills (fixed vertical clipping on iOS) */}
       {searched && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 40, marginTop: 10 }} contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, minHeight: 44, marginTop: 10 }}
+          contentContainerStyle={{ gap: 7, alignItems: 'center', paddingVertical: 4 }}
+        >
           {([
             ['all', ru ? 'Все' : 'All'],
             ['tracks', ru ? 'Треки' : 'Tracks'],
@@ -391,6 +371,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '700' }}>{it.pr.displayName}</Text>
                         <BadgeList badges={it.pr.badges} size="xs" ru={ru} />
+                        <EquippedGiftBadge imageKey={it.pr.equippedGiftKey} imageData={it.pr.equippedGiftData} title={it.pr.equippedGiftTitle} serial={it.pr.equippedGiftSerial} size="xs" />
                       </View>
                       <Text style={{ color: c.muted, fontSize: 11 }}>@{it.pr.username}</Text>
                     </View>
@@ -483,38 +464,8 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
         </ScrollView>
       )}
 
-      {/* Artist / Album Detail Modal */}
-      <Modal visible={detailTracks !== null} transparent animationType="slide" onRequestClose={() => setDetailTracks(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalSheet, { backgroundColor: c.bg, borderColor: c.border }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-              {detailCover ? <Image source={{ uri: detailCover }} style={styles.sq46} /> : null}
-              <Text numberOfLines={1} style={{ flex: 1, color: c.fg, fontSize: 18, fontWeight: '900' }}>{detailTitle}</Text>
-              <TouchableOpacity onPress={() => setDetailTracks(null)}>
-                <X size={22} color={c.muted} />
-              </TouchableOpacity>
-            </View>
-            {detailLoading ? (
-              <ActivityIndicator color={c.accent} style={{ marginVertical: 28 }} />
-            ) : (
-              <ScrollView style={{ maxHeight: 420 }}>
-                {(detailTracks ?? []).map((tr, i) => (
-                  <TrackRow
-                    key={`${tr.id}-${i}`}
-                    track={tr}
-                    active={current?.id === tr.id}
-                    onPress={() => {
-                      void usePlayer.getState().playQueue(detailTracks ?? [], i)
-                      setDetailTracks(null)
-                    }}
-                    onMore={() => usePlayer.getState().setActionTrack(tr)}
-                  />
-                ))}
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      </Modal>
+      {/* Full-screen Spotify-style Artist / Album page */}
+      <ArtistAlbumOverlay target={detailTarget} onClose={() => setDetailTarget(null)} />
     </View>
   )
 }
@@ -532,7 +483,7 @@ const styles = StyleSheet.create({
     gap: 10
   },
   input: { flex: 1, fontSize: 15 },
-  catPill: { paddingHorizontal: 13, paddingVertical: 6, borderRadius: 99 },
+  catPill: { paddingHorizontal: 14, paddingVertical: 8, minHeight: 34, justifyContent: 'center', alignItems: 'center', borderRadius: 99 },
   pills: { flexDirection: 'row', gap: 8, marginVertical: 10 },
   pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 },
   recentChip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99 },

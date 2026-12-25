@@ -27,7 +27,7 @@ import { hapticLight } from '../lib/haptics'
 import { useLibrary } from '../store/library'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
-import { BadgeList, FramedAvatar } from './UserBadges'
+import { BadgeList, EquippedGiftBadge, FramedAvatar } from './UserBadges'
 
 export type AppScreen =
   | 'home'
@@ -288,6 +288,15 @@ export function SideDrawer({
                   {profile ? profile.displayName || profile.username : 'SoundHub'}
                 </Text>
                 {profile && <BadgeList badges={profile.badges} size="xs" ru={ru} />}
+                {profile && (
+                  <EquippedGiftBadge
+                    imageKey={profile.equippedGiftKey}
+                    imageData={profile.equippedGiftData}
+                    title={profile.equippedGiftTitle}
+                    serial={profile.equippedGiftSerial}
+                    size="xs"
+                  />
+                )}
               </View>
               <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
                 {profile
@@ -352,7 +361,7 @@ export function SideDrawer({
             >
               <UserPlus size={18} color={c.accent} />
               <Text style={{ color: c.muted, fontSize: 13, flex: 1 }}>
-                {ru ? 'Войди, чтобы писать друзьям в E2EE-чате' : 'Sign in to message friends'}
+                {ru ? 'Войди, чтобы писать друзьям в чате' : 'Sign in to message friends'}
               </Text>
             </TouchableOpacity>
           ) : quickFriends.length === 0 ? (
@@ -390,6 +399,13 @@ export function SideDrawer({
                           {f.profile.displayName || f.profile.username}
                         </Text>
                         <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
+                        <EquippedGiftBadge
+                          imageKey={f.profile.equippedGiftKey}
+                          imageData={f.profile.equippedGiftData}
+                          title={f.profile.equippedGiftTitle}
+                          serial={f.profile.equippedGiftSerial}
+                          size="xs"
+                        />
                       </View>
                       <Text numberOfLines={1} style={{ color: trackTitle ? c.accent : c.muted, fontSize: 11, marginTop: 1 }}>
                         {trackTitle ? `♪ ${trackTitle}` : `@${f.profile.username}`}

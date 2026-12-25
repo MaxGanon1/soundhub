@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Download, Heart, Home, Layers, Library, Link2, Plus, RefreshCw, Search, Settings, Shield, ShoppingBag, Users, Volume2 } from 'lucide-react'
+import { Clock, Download, Heart, Home, Layers, Library, Link2, Plus, RefreshCw, Search, Settings, Shield, ShoppingBag, TrendingUp, Users, Volume2 } from 'lucide-react'
 import type { AutoUpdateState } from '@shared/types'
 import { Cover } from './ui'
 import { SourceIcon } from './SourceIcon'
@@ -96,6 +96,18 @@ export function Sidebar(): JSX.Element {
           label={t('nav.library')}
           active={view.name === 'library'}
           onClick={go({ name: 'library' })}
+        />
+        <NavItem
+          icon={<Clock size={20} />}
+          label={ru ? 'Недавние' : 'Recents'}
+          active={view.name === 'recent'}
+          onClick={go({ name: 'recent' })}
+        />
+        <NavItem
+          icon={<TrendingUp size={20} />}
+          label={ru ? 'Статистика' : 'Stats'}
+          active={view.name === 'stats'}
+          onClick={go({ name: 'stats' })}
         />
         <NavItem
           icon={<Users size={20} />}
