@@ -171,7 +171,7 @@ export function PlayerBar(): JSX.Element {
         {/* Right side */}
         <div className="flex w-[30%] min-w-[230px] items-center justify-end gap-2">
           {track &&
-            (track.source === 'spotify' ? (
+            (track.source !== 'local' ? (
               <button
                 type="button"
                 onClick={() => useSpotify.getState().openMatchPicker(track)}
@@ -180,15 +180,15 @@ export function PlayerBar(): JSX.Element {
                     ? `${track.matchedTitle}${track.streamQuality ? ` (${track.streamQuality})` : ''} — ${t('player.clickChangeMatch')}`
                     : t('player.clickChangeMatch')
                 }
-                className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent transition hover:border-accent/60 hover:bg-accent/20 2xl:flex"
+                className="hidden cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent transition hover:border-accent/60 hover:bg-accent/20 active:scale-95 lg:flex"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                 {qualityLabel(track, t('player.matchedSc'), t('player.matchedYt'))}
               </button>
             ) : (
               <span
-                title={track.streamQuality ?? (track.source !== 'local' ? 'Audio stream' : undefined)}
-                className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent 2xl:flex"
+                title={track.streamQuality ?? 'Local audio'}
+                className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent lg:flex"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                 {qualityLabel(track, t('player.matchedSc'), t('player.matchedYt'))}

@@ -378,3 +378,71 @@ create policy library_sync_all_self on public.user_library_sync
   with check (auth.uid() = user_id);
 
 grant select, insert, update, delete on public.user_library_sync to authenticated;
+
+-- ─── Rich Profiles & Wall Comments (v1.3.7) ──────────────────────────────────
+alter table public.profiles
+  add column if not exists banner_preset text not null default 'purple',
+  add column if not exists banner_data text check (
+    banner_data is null
+    or (banner_data like 'data:image/webp;base64,%' and octet_length(banner_data) <= 220000)
+  ),
+  add column if not exists profile_accent text check (
+    profile_accent is null or profile_accent ~ '^#[0-9a-fA-F]{6}$'
+  ),
+  add column if not exists status_text text not null default '' check (char_length(status_text) <= 80),
+  add column if not exists favorite_artists jsonb not null default '[]'::jsonb;
+
+create table if not exists public.profile_comments (
+  id uuid primary key default gen_random_uuid(),
+  profile_id uuid not null references public.profiles(id) on delete cascade,
+  author_id uuid not null references public.profiles(id) on delete cascade,
+  body text not null check (char_length(trim(body)) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_profile_comments_profile
+  on public.profile_comments (profile_id, created_at desc);
+
+create or replace function public.enforce_comment_rate_limit()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare recent_count int;
+begin
+  select count(*) into recent_count from public.profile_comments
+  where author_id = new.author_id and created_at > now() - interval '60 seconds';
+  if recent_count >= 15 then
+    raise exception 'Rate limit exceeded (max 15 comments per minute)';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_profile_comments_rate_limit on public.profile_comments;
+create trigger trg_profile_comments_rate_limit
+  before insert on public.profile_comments
+  for each row execute function public.enforce_comment_rate_limit();
+
+alter table public.profile_comments enable row level security;
+alter table public.profile_comments force row level security;
+
+drop policy if exists profile_comments_select_auth on public.profile_comments;
+create policy profile_comments_select_auth on public.profile_comments
+  for select to authenticated
+  using (
+    not public.is_blocked_pair(auth.uid(), profile_id)
+    and not public.is_blocked_pair(auth.uid(), author_id)
+  );
+
+drop policy if exists profile_comments_insert_auth on public.profile_comments;
+create policy profile_comments_insert_auth on public.profile_comments
+  for insert to authenticated
+  with check (
+    auth.uid() = author_id
+    and not public.is_blocked_pair(auth.uid(), profile_id)
+  );
+
+drop policy if exists profile_comments_delete_owner_or_author on public.profile_comments;
+create policy profile_comments_delete_owner_or_author on public.profile_comments
+  for delete to authenticated
+  using (auth.uid() = author_id or auth.uid() = profile_id);
+
+grant select, insert, delete on public.profile_comments to authenticated;

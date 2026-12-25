@@ -299,15 +299,47 @@ export type MediaKeyAction = 'toggle' | 'next' | 'prev' | 'stop'
 
 // ─── Social & E2EE Chat (v1.3.0) ──────────────────────────────────────────────
 
+export interface FavoriteArtist {
+  name: string
+  cover?: string
+  id?: string
+}
+
+export interface ProfileComment {
+  id: string
+  profileId: string
+  authorId: string
+  body: string
+  createdAt: string
+  author?: {
+    id: string
+    username: string
+    displayName: string
+    avatarData?: string
+    profileAccent?: string
+  }
+}
+
 export interface SocialProfile {
   id: string
   username: string
   displayName: string
   bio: string
   avatarData?: string
+  bannerPreset?: string
+  bannerData?: string
+  profileAccent?: string
+  statusText?: string
+  favoriteArtists?: FavoriteArtist[]
   publicKeyJwk: Record<string, unknown>
   shareActivity: boolean
   createdAt?: string
+}
+
+export interface ProfilePageData {
+  profile: SocialProfile
+  activity?: ListeningActivity
+  comments: ProfileComment[]
 }
 
 export interface ListeningActivity {
@@ -546,8 +578,16 @@ export interface SoundHubApi {
       displayName?: string
       bio?: string
       avatarData?: string | null
+      bannerPreset?: string
+      bannerData?: string | null
+      profileAccent?: string | null
+      statusText?: string
+      favoriteArtists?: FavoriteArtist[]
       shareActivity?: boolean
     }): Promise<SocialProfile>
+    getUserProfile(userId: string): Promise<ProfilePageData>
+    addProfileComment(profileId: string, body: string): Promise<ProfileComment>
+    deleteProfileComment(commentId: string): Promise<void>
     searchUsers(query: string): Promise<SocialProfile[]>
     getFriends(): Promise<FriendsOverview>
     sendFriendRequest(userId: string): Promise<void>

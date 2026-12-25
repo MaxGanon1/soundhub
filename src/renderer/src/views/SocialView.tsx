@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Ban,
-  Camera,
   Check,
   Copy,
   KeyRound,
   Loader2,
   Lock,
-  LogOut,
   MessageCircle,
   Music2,
   Play,
@@ -24,7 +22,8 @@ import {
   X
 } from 'lucide-react'
 import type { SocialProfile } from '@shared/types'
-import { Cover, Eq, Toggle } from '@renderer/components/ui'
+import { Cover, Eq } from '@renderer/components/ui'
+import { UserProfileView } from '@renderer/components/UserProfileView'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useCurrentTrack, usePlayer } from '@renderer/store/player'
@@ -53,27 +52,6 @@ function Avatar({ src, name, size = 40 }: { src?: string; name: string; size?: n
       {initial}
     </div>
   )
-}
-
-async function compressAvatarToWebP(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file)
-  const size = 256
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Canvas not available')
-  const side = Math.min(bitmap.width, bitmap.height)
-  const sx = (bitmap.width - side) / 2
-  const sy = (bitmap.height - side) / 2
-  ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, size, size)
-  bitmap.close()
-  // Drawing to canvas strips all EXIF metadata (GPS, camera info, etc.)
-  const dataUrl = canvas.toDataURL('image/webp', 0.82)
-  if (!dataUrl.startsWith('data:image/webp;base64,') || dataUrl.length > 118000) {
-    return canvas.toDataURL('image/webp', 0.58)
-  }
-  return dataUrl
 }
 
 function fmtMsgTime(iso: string): string {
@@ -114,6 +92,9 @@ export function SocialView({
 
   const currentTrack = useCurrentTrack()
   const [tab, setTab] = useState<SocialTab>(initialTab ?? 'friends')
+  const [viewedProfileId, setViewedProfileId] = useState<string | null>(
+    initialTab === 'profile' && initialPeerId ? initialPeerId : null
+  )
 
   // Server setup form (when not configured)
   const [srvUrl, setSrvUrl] = useState(status?.supabaseUrl ?? '')
@@ -144,13 +125,6 @@ export function SocialView({
   const [searchResults, setSearchResults] = useState<SocialProfile[]>([])
   const [searching, setSearching] = useState(false)
 
-  // Profile editor
-  const [profName, setProfName] = useState(status?.profile?.displayName ?? '')
-  const [profBio, setProfBio] = useState(status?.profile?.bio ?? '')
-  const [profShare, setProfShare] = useState(status?.profile?.shareActivity ?? true)
-  const [profBusy, setProfBusy] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
-
   useEffect(() => {
     void init()
   }, [init])
@@ -161,18 +135,15 @@ export function SocialView({
 
   useEffect(() => {
     if (initialPeerId) {
-      setTab('chat')
-      void openChat(initialPeerId)
+      if (initialTab === 'profile') {
+        setTab('profile')
+        setViewedProfileId(initialPeerId)
+      } else {
+        setTab('chat')
+        void openChat(initialPeerId)
+      }
     }
-  }, [initialPeerId, openChat])
-
-  useEffect(() => {
-    if (status?.profile) {
-      setProfName(status.profile.displayName)
-      setProfBio(status.profile.bio)
-      setProfShare(status.profile.shareActivity)
-    }
-  }, [status?.profile])
+  }, [initialPeerId, initialTab, openChat])
 
   const activeMessages = activePeerId ? messagesByPeer[activePeerId] ?? [] : []
   useEffect(() => {
@@ -266,38 +237,6 @@ export function SocialView({
       toast((e as Error).message, 'error')
     } finally {
       setSearching(false)
-    }
-  }
-
-  const handleAvatarChange = async (file: File | undefined): Promise<void> => {
-    if (!file) return
-    setProfBusy(true)
-    try {
-      const avatarData = await compressAvatarToWebP(file)
-      const prof = await window.soundhub.social.updateProfile({ avatarData })
-      if (status) setStatus({ ...status, profile: prof })
-      toast(ru ? 'Аватар обновлён (EXIF удалены)' : 'Avatar updated (EXIF stripped)', 'success')
-    } catch (e) {
-      toast((e as Error).message, 'error')
-    } finally {
-      setProfBusy(false)
-    }
-  }
-
-  const handleSaveProfile = async (): Promise<void> => {
-    setProfBusy(true)
-    try {
-      const prof = await window.soundhub.social.updateProfile({
-        displayName: profName,
-        bio: profBio,
-        shareActivity: profShare
-      })
-      if (status) setStatus({ ...status, profile: prof })
-      toast(ru ? 'Профиль сохранён' : 'Profile saved', 'success')
-    } catch (e) {
-      toast((e as Error).message, 'error')
-    } finally {
-      setProfBusy(false)
     }
   }
 
@@ -481,7 +420,13 @@ export function SocialView({
     <div className="flex h-full flex-col">
       {/* Top header + tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fg/10 px-6 py-4">
-        <div className="flex items-center gap-3">
+        <button
+          onClick={() => {
+            setViewedProfileId(null)
+            setTab('profile')
+          }}
+          className="flex items-center gap-3 text-left transition hover:opacity-90"
+        >
           <Avatar src={me.avatarData} name={me.displayName} size={40} />
           <div>
             <div className="flex items-center gap-2">
@@ -492,7 +437,7 @@ export function SocialView({
             </div>
             <div className="text-xs text-muted">@{me.username}</div>
           </div>
-        </div>
+        </button>
 
         <div className="flex items-center gap-1 rounded-2xl bg-black/20 p-1">
           {(
@@ -601,7 +546,13 @@ export function SocialView({
               </div>
             ) : (
               <>
-                <div className="flex items-center justify-between border-b border-fg/10 px-5 py-3">
+                <button
+                  onClick={() => {
+                    setViewedProfileId(activeFriend.profile.id)
+                    setTab('profile')
+                  }}
+                  className="flex items-center justify-between border-b border-fg/10 px-5 py-3 text-left transition hover:bg-surface2/25"
+                >
                   <div className="flex items-center gap-2.5">
                     <Avatar src={activeFriend.profile.avatarData} name={activeFriend.profile.displayName} size={34} />
                     <div>
@@ -612,7 +563,7 @@ export function SocialView({
                       </div>
                     </div>
                   </div>
-                </div>
+                </button>
 
                 <div className="flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
                   {loadingMessages ? (
@@ -772,11 +723,19 @@ export function SocialView({
                     incoming.some((r) => r.profile.id === u.id) || outgoing.some((r) => r.profile.id === u.id)
                   return (
                     <div key={u.id} className="flex items-center gap-3 rounded-xl bg-black/20 p-2.5">
-                      <Avatar src={u.avatarData} name={u.displayName} size={36} />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-bold text-fg">{u.displayName}</div>
-                        <div className="truncate text-xs text-muted">@{u.username}</div>
-                      </div>
+                      <button
+                        onClick={() => {
+                          setViewedProfileId(u.id)
+                          setTab('profile')
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left transition hover:opacity-85"
+                      >
+                        <Avatar src={u.avatarData} name={u.displayName} size={36} />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-bold text-fg">{u.displayName}</div>
+                          <div className="truncate text-xs text-muted">@{u.username}</div>
+                        </div>
+                      </button>
                       {isFriend ? (
                         <span className="text-xs font-semibold text-emerald-400">{ru ? 'Уже в друзьях' : 'Friends'}</span>
                       ) : isPending ? (
@@ -813,11 +772,19 @@ export function SocialView({
               <div className="mt-3 space-y-2">
                 {incoming.map((r) => (
                   <div key={r.friendshipId} className="flex items-center gap-3 rounded-xl bg-black/20 p-2.5">
-                    <Avatar src={r.profile.avatarData} name={r.profile.displayName} size={36} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-bold text-fg">{r.profile.displayName}</div>
-                      <div className="truncate text-xs text-muted">@{r.profile.username}</div>
-                    </div>
+                    <button
+                      onClick={() => {
+                        setViewedProfileId(r.profile.id)
+                        setTab('profile')
+                      }}
+                      className="flex min-w-0 flex-1 items-center gap-3 text-left transition hover:opacity-85"
+                    >
+                      <Avatar src={r.profile.avatarData} name={r.profile.displayName} size={36} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-bold text-fg">{r.profile.displayName}</div>
+                        <div className="truncate text-xs text-muted">@{r.profile.username}</div>
+                      </div>
+                    </button>
                     <button
                       onClick={() => void window.soundhub.social.acceptFriendRequest(r.friendshipId).then(refreshFriends)}
                       className="accent-btn flex h-8 items-center gap-1 rounded-full px-3 text-xs font-bold"
@@ -851,20 +818,28 @@ export function SocialView({
                   const live = f.activity?.isPlaying ? activityToTrack(f.activity) : null
                   return (
                     <div key={f.friendshipId} className="flex flex-wrap items-center gap-3 rounded-xl bg-black/20 p-3">
-                      <Avatar src={f.profile.avatarData} name={f.profile.displayName} size={40} />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-bold text-fg">{f.profile.displayName}</div>
-                        <div className="flex items-center gap-1.5 text-xs text-muted">
-                          <span>@{f.profile.username}</span>
-                          {live && (
-                            <>
-                              <span>•</span>
-                              <Eq paused={false} />
-                              <span className="truncate text-emerald-400">{live.title}</span>
-                            </>
-                          )}
+                      <button
+                        onClick={() => {
+                          setViewedProfileId(f.profile.id)
+                          setTab('profile')
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left transition hover:opacity-85"
+                      >
+                        <Avatar src={f.profile.avatarData} name={f.profile.displayName} size={40} />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-bold text-fg">{f.profile.displayName}</div>
+                          <div className="flex items-center gap-1.5 text-xs text-muted">
+                            <span>@{f.profile.username}</span>
+                            {live && (
+                              <>
+                                <span>•</span>
+                                <Eq paused={false} />
+                                <span className="truncate text-emerald-400">{live.title}</span>
+                              </>
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      </button>
                       {live && (
                         <button
                           onClick={() =>
@@ -955,95 +930,20 @@ export function SocialView({
         </div>
       )}
 
-      {/* ─── TAB 3: PROFILE & PRIVACY ───────────────────────────────────────── */}
+      {/* ─── TAB 3: RICH PROFILE & WALL COMMENTS ────────────────────────────── */}
       {tab === 'profile' && (
-        <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-          <section className="max-w-xl rounded-2xl border border-fg/10 bg-surface2/25 p-6">
-            <div className="flex items-center gap-4">
-              <div className="relative">
-                <Avatar src={me.avatarData} name={me.displayName} size={72} />
-                <button
-                  onClick={() => fileRef.current?.click()}
-                  title={ru ? 'Загрузить аватар (авто-сжатие WebP без EXIF)' : 'Upload avatar'}
-                  className="accent-btn absolute -bottom-1 -right-1 grid h-8 w-8 place-items-center rounded-full shadow-lg"
-                >
-                  <Camera size={14} />
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={(e) => {
-                    void handleAvatarChange(e.target.files?.[0])
-                    e.target.value = ''
-                  }}
-                />
-              </div>
-              <div>
-                <div className="text-lg font-black text-fg">{me.displayName}</div>
-                <div className="text-sm text-muted">@{me.username}</div>
-                <div className="mt-1 text-[11px] text-emerald-400">
-                  {ru ? 'E2EE ключ активен (защищён Windows DPAPI)' : 'E2EE key active (Windows DPAPI)'}
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-muted">{ru ? 'Отображаемое имя' : 'Display name'}</label>
-                <input
-                  value={profName}
-                  onChange={(e) => setProfName(e.target.value)}
-                  maxLength={40}
-                  className="field h-10 w-full rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-accent/50"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-muted">{ru ? 'О себе' : 'Bio'}</label>
-                <textarea
-                  value={profBio}
-                  onChange={(e) => setProfBio(e.target.value)}
-                  maxLength={160}
-                  rows={2}
-                  className="field w-full rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/50"
-                />
-              </div>
-              <div className="-mx-3">
-                <Toggle
-                  checked={profShare}
-                  onChange={setProfShare}
-                  label={ru ? 'Показывать друзьям, что я слушаю' : 'Share listening activity with friends'}
-                  description={
-                    ru
-                      ? 'Только принятые друзья видят название текущего трека'
-                      : 'Only accepted friends can see your current track'
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button
-                disabled={profBusy}
-                onClick={() => void handleSaveProfile()}
-                className="accent-btn flex h-9 items-center gap-2 rounded-full px-5 text-xs font-bold disabled:opacity-40"
-              >
-                <Save size={14} /> {ru ? 'Сохранить профиль' : 'Save profile'}
-              </button>
-              <button
-                onClick={async () => {
-                  const next = await window.soundhub.social.signOut()
-                  setStatus(next)
-                  toast(ru ? 'Вы вышли из аккаунта' : 'Signed out', 'info')
-                }}
-                className="flex h-9 items-center gap-2 rounded-full bg-surface2/70 px-4 text-xs font-semibold text-red-400 hover:bg-red-500/15"
-              >
-                <LogOut size={14} /> {ru ? 'Выйти' : 'Sign out'}
-              </button>
-            </div>
-          </section>
-        </div>
+        <UserProfileView
+          userId={viewedProfileId ?? me.id}
+          onOpenProfile={(uid) => {
+            setViewedProfileId(uid === me.id ? null : uid)
+            setTab('profile')
+          }}
+          onOpenChat={(uid) => {
+            setTab('chat')
+            void openChat(uid)
+          }}
+          onBack={viewedProfileId ? () => setViewedProfileId(null) : undefined}
+        />
       )}
 
       {/* One-time Recovery Code Modal right after Sign Up */}

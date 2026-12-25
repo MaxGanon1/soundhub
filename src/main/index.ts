@@ -1251,9 +1251,26 @@ function registerIpc(): void {
   ipcMain.handle('social:sign-out', () => social.signOut())
   ipcMain.handle(
     'social:update-profile',
-    (_e, patch: { displayName?: string; bio?: string; avatarData?: string | null; shareActivity?: boolean }) =>
-      social.updateProfile(patch)
+    (
+      _e,
+      patch: {
+        displayName?: string
+        bio?: string
+        avatarData?: string | null
+        bannerPreset?: string
+        bannerData?: string | null
+        profileAccent?: string | null
+        statusText?: string
+        favoriteArtists?: { name: string; cover?: string; id?: string }[]
+        shareActivity?: boolean
+      }
+    ) => social.updateProfile(patch)
   )
+  ipcMain.handle('social:get-profile', (_e, userId: string) => social.getUserProfile(userId))
+  ipcMain.handle('social:add-comment', (_e, profileId: string, body: string) =>
+    social.addProfileComment(profileId, body)
+  )
+  ipcMain.handle('social:delete-comment', (_e, commentId: string) => social.deleteProfileComment(commentId))
   ipcMain.handle('social:search-users', (_e, query: string) => social.searchUsers(query))
   ipcMain.handle('social:friends', () => social.getFriends())
   ipcMain.handle('social:friend-request', (_e, userId: string) => social.sendFriendRequest(userId))

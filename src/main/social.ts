@@ -2,10 +2,13 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from '@supaba
 import WebSocket from 'ws'
 import type {
   ChatMessage,
+  FavoriteArtist,
   FriendEntry,
   FriendRequestEntry,
   FriendsOverview,
   ListeningActivity,
+  ProfileComment,
+  ProfilePageData,
   SharedTrackPayload,
   SocialEvent,
   SocialProfile,
@@ -43,9 +46,22 @@ interface ProfileRow {
   display_name: string
   bio: string
   avatar_data: string | null
+  banner_preset?: string | null
+  banner_data?: string | null
+  profile_accent?: string | null
+  status_text?: string | null
+  favorite_artists?: FavoriteArtist[] | null
   public_key_jwk: JsonWebKey
   share_activity: boolean
   created_at?: string
+}
+
+interface ProfileCommentRow {
+  id: string
+  profile_id: string
+  author_id: string
+  body: string
+  created_at: string
 }
 
 interface ActivityRow {
@@ -107,12 +123,22 @@ function unwrapMediaUrl(raw?: string | null): string | undefined {
 }
 
 function mapProfile(r: ProfileRow): SocialProfile {
+  const favs = Array.isArray(r.favorite_artists)
+    ? r.favorite_artists
+        .filter((a) => a && typeof a.name === 'string' && a.name.trim().length > 0)
+        .slice(0, 8)
+    : []
   return {
     id: r.id,
     username: r.username,
     displayName: r.display_name,
     bio: r.bio ?? '',
     avatarData: r.avatar_data ?? undefined,
+    bannerPreset: r.banner_preset ?? 'purple',
+    bannerData: r.banner_data ?? undefined,
+    profileAccent: r.profile_accent ?? undefined,
+    statusText: r.status_text ?? '',
+    favoriteArtists: favs,
     publicKeyJwk: (r.public_key_jwk ?? {}) as Record<string, unknown>,
     shareActivity: Boolean(r.share_activity),
     createdAt: r.created_at
@@ -154,6 +180,12 @@ function translateAuthError(msg?: string): string {
 function isValidAvatar(data: string): boolean {
   return data.startsWith('data:image/webp;base64,') && Buffer.byteLength(data, 'utf8') <= 120_000
 }
+
+function isValidBanner(data: string): boolean {
+  return data.startsWith('data:image/webp;base64,') && Buffer.byteLength(data, 'utf8') <= 220_000
+}
+
+const BANNER_PRESET_IDS = new Set(['purple', 'cyber', 'sunset', 'emerald', 'sakura', 'aurora', 'midnight', 'gold'])
 
 export class SocialService {
   private client: SupabaseClient | null = null
@@ -762,6 +794,11 @@ export class SocialService {
     displayName?: string
     bio?: string
     avatarData?: string | null
+    bannerPreset?: string
+    bannerData?: string | null
+    profileAccent?: string | null
+    statusText?: string
+    favoriteArtists?: FavoriteArtist[]
     shareActivity?: boolean
   }): Promise<SocialProfile> {
     const { client, userId } = await this.requireAuth()
@@ -779,6 +816,34 @@ export class SocialService {
     } else if (typeof patch.avatarData === 'string') {
       if (!isValidAvatar(patch.avatarData)) throw new Error('Avatar must be a compressed WebP image under 120 KB')
       update.avatar_data = patch.avatarData
+    }
+    if (typeof patch.bannerPreset === 'string' && BANNER_PRESET_IDS.has(patch.bannerPreset)) {
+      update.banner_preset = patch.bannerPreset
+    }
+    if (patch.bannerData === null) {
+      update.banner_data = null
+    } else if (typeof patch.bannerData === 'string') {
+      if (!isValidBanner(patch.bannerData)) throw new Error('Banner must be a compressed WebP image under 220 KB')
+      update.banner_data = patch.bannerData
+    }
+    if (patch.profileAccent === null) {
+      update.profile_accent = null
+    } else if (typeof patch.profileAccent === 'string') {
+      if (!/^#[0-9a-fA-F]{6}$/.test(patch.profileAccent)) throw new Error('Invalid profile accent color')
+      update.profile_accent = patch.profileAccent
+    }
+    if (typeof patch.statusText === 'string') {
+      update.status_text = patch.statusText.trim().slice(0, 80)
+    }
+    if (Array.isArray(patch.favoriteArtists)) {
+      update.favorite_artists = patch.favoriteArtists
+        .filter((a) => a && typeof a.name === 'string' && a.name.trim().length > 0)
+        .slice(0, 8)
+        .map((a) => ({
+          name: a.name.trim().slice(0, 80),
+          cover: unwrapMediaUrl(a.cover),
+          id: typeof a.id === 'string' ? a.id.slice(0, 80) : undefined
+        }))
     }
     if (typeof patch.shareActivity === 'boolean') {
       update.share_activity = patch.shareActivity
@@ -799,6 +864,88 @@ export class SocialService {
     this.profile = mapProfile(row)
     this.emit({ type: 'status-changed', status: this.snapshotStatus() })
     return this.profile
+  }
+
+  async getUserProfile(targetUserId: string): Promise<ProfilePageData> {
+    const { client } = await this.requireAuth()
+    const [profRes, actRes, comRes] = await Promise.all([
+      client.from('profiles').select('*').eq('id', targetUserId).maybeSingle(),
+      client.from('listening_activity').select('*').eq('user_id', targetUserId).maybeSingle(),
+      client
+        .from('profile_comments')
+        .select('*')
+        .eq('profile_id', targetUserId)
+        .order('created_at', { ascending: false })
+        .limit(50)
+    ])
+    if (profRes.error) throw new Error(profRes.error.message)
+    if (!profRes.data) throw new Error('Профиль не найден')
+
+    const pRow = profRes.data as ProfileRow
+    this.profileCache.set(pRow.id, pRow)
+    const profile = mapProfile(pRow)
+    if (this.vault?.userId === pRow.id) this.profile = profile
+
+    const activity = actRes.data ? mapActivity(actRes.data as ActivityRow) : undefined
+    const rawComments = (comRes.data ?? []) as ProfileCommentRow[]
+    const authorMap = await this.fetchProfilesByIds(rawComments.map((c) => c.author_id))
+    const comments: ProfileComment[] = rawComments.map((c) => {
+      const a = authorMap.get(c.author_id)
+      return {
+        id: c.id,
+        profileId: c.profile_id,
+        authorId: c.author_id,
+        body: c.body,
+        createdAt: c.created_at,
+        author: a
+          ? {
+              id: a.id,
+              username: a.username,
+              displayName: a.display_name,
+              avatarData: a.avatar_data ?? undefined,
+              profileAccent: a.profile_accent ?? undefined
+            }
+          : undefined
+      }
+    })
+    return { profile, activity, comments }
+  }
+
+  async addProfileComment(profileId: string, body: string): Promise<ProfileComment> {
+    const { client, userId } = await this.requireAuth()
+    const text = body.trim()
+    if (!text) throw new Error('Введи текст комментария')
+    if (text.length > 500) throw new Error('Комментарий максимум 500 символов')
+
+    const { data, error } = await client
+      .from('profile_comments')
+      .insert({ profile_id: profileId, author_id: userId, body: text })
+      .select('*')
+      .single()
+    if (error || !data) throw new Error(error?.message || 'Не удалось отправить комментарий')
+    const r = data as ProfileCommentRow
+    return {
+      id: r.id,
+      profileId: r.profile_id,
+      authorId: r.author_id,
+      body: r.body,
+      createdAt: r.created_at,
+      author: this.profile
+        ? {
+            id: this.profile.id,
+            username: this.profile.username,
+            displayName: this.profile.displayName,
+            avatarData: this.profile.avatarData,
+            profileAccent: this.profile.profileAccent
+          }
+        : undefined
+    }
+  }
+
+  async deleteProfileComment(commentId: string): Promise<void> {
+    const { client } = await this.requireAuth()
+    const { error } = await client.from('profile_comments').delete().eq('id', commentId)
+    if (error) throw new Error(error.message)
   }
 
   async searchUsers(query: string): Promise<SocialProfile[]> {

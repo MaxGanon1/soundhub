@@ -129,16 +129,21 @@ export function FriendsPanel(): JSX.Element | null {
                   className="rounded-2xl border border-fg/[0.06] bg-surface2/25 p-2.5 transition hover:bg-surface2/45"
                 >
                   <div className="flex items-center gap-2.5">
-                    <div className="relative">
-                      <Avatar src={f.profile.avatarData} name={f.profile.displayName} size={36} />
-                      {liveTrack && (
-                        <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-canvas" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-bold text-fg">{f.profile.displayName}</div>
-                      <div className="truncate text-[11px] text-muted">@{f.profile.username}</div>
-                    </div>
+                    <button
+                      onClick={() => navigate({ name: 'social', tab: 'profile', peerId: f.profile.id })}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition hover:opacity-85"
+                    >
+                      <div className="relative">
+                        <Avatar src={f.profile.avatarData} name={f.profile.displayName} size={36} />
+                        {liveTrack && (
+                          <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-canvas" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-bold text-fg">{f.profile.displayName}</div>
+                        <div className="truncate text-[11px] text-muted">@{f.profile.username}</div>
+                      </div>
+                    </button>
                     <button
                       onClick={() => navigate({ name: 'social', tab: 'chat', peerId: f.profile.id })}
                       className={cx(
