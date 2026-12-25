@@ -2,16 +2,24 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import * as SecureStore from 'expo-secure-store'
 import type {
+  AdminUserEntry,
   ChatMessage,
+  DonatorEntry,
+  FavoriteArtist,
   FriendEntry,
   FriendRequestEntry,
   FriendsOverview,
   ListeningActivity,
+  ProfileComment,
+  ProfilePageData,
   SharedTrackPayload,
   SocialEvent,
   SocialProfile,
   SocialStatus,
-  SyncedLibraryPayload
+  SupportMessage,
+  SupportThreadSummary,
+  SyncedLibraryPayload,
+  UserBadge
 } from '../types'
 import {
   decryptDirectPayload,
@@ -73,13 +81,90 @@ const fetchWithTimeout: typeof fetch = (input, init) => {
   return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer))
 }
 
+const VALID_BADGES = new Set<UserBadge>(['owner', 'vip', 'mod', 'boss'])
+const VALID_BANNER_PRESETS = new Set([
+  'purple',
+  'cyber',
+  'sunset',
+  'emerald',
+  'sakura',
+  'aurora',
+  'midnight',
+  'gold'
+])
+
+function normalizeBadges(raw?: any): UserBadge[] {
+  if (!Array.isArray(raw)) return []
+  return [
+    ...new Set(
+      raw
+        .map((b) => String(b).toLowerCase())
+        .filter((b): b is UserBadge => VALID_BADGES.has(b as UserBadge))
+    )
+  ]
+}
+
+function normalizeExtraUsernames(raw?: any): string[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .map((u) => String(u).trim().toLowerCase().replace(/^@+/, ''))
+    .filter((u) => /^[a-z0-9_]{3,24}$/.test(u))
+    .slice(0, 4)
+}
+
+function formatBanDateRu(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  if (d.getUTCFullYear() >= 2090) return 'навсегда'
+  const dd = String(d.getDate()).padStart(2, '0')
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mi = String(d.getMinutes()).padStart(2, '0')
+  return `${dd}.${mm}.${d.getFullYear()} ${hh}:${mi}`
+}
+
+function isValidImageData(data: string, maxLen: number): boolean {
+  return (
+    (data.startsWith('data:image/webp;base64,') || data.startsWith('data:image/jpeg;base64,')) &&
+    data.length <= maxLen
+  )
+}
+
+function mapSupportMessage(r: any): SupportMessage {
+  return {
+    id: r.id,
+    userId: r.user_id,
+    senderId: r.sender_id,
+    isFromAdmin: Boolean(r.is_from_admin),
+    body: r.body,
+    createdAt: r.created_at
+  }
+}
+
 function mapProfile(r: any): SocialProfile {
+  const favs: FavoriteArtist[] = Array.isArray(r.favorite_artists)
+    ? r.favorite_artists
+        .filter((a: any) => a && typeof a.name === 'string' && a.name.trim().length > 0)
+        .slice(0, 8)
+    : []
   return {
     id: r.id,
     username: r.username,
+    extraUsernames: normalizeExtraUsernames(r.extra_usernames),
     displayName: r.display_name,
     bio: r.bio ?? '',
     avatarData: r.avatar_data ?? undefined,
+    bannerPreset: r.banner_preset ?? 'purple',
+    bannerData: r.banner_data ?? undefined,
+    profileAccent: r.profile_accent ?? undefined,
+    statusText: r.status_text ?? '',
+    favoriteArtists: favs,
+    badges: normalizeBadges(r.badges),
+    chatBanUntil: r.chat_ban_until ?? null,
+    chatBanReason: r.chat_ban_reason ?? '',
+    profileBanUntil: r.profile_ban_until ?? null,
+    profileBanReason: r.profile_ban_reason ?? '',
     publicKeyJwk: r.public_key_jwk ?? {},
     shareActivity: Boolean(r.share_activity),
     createdAt: r.created_at
@@ -105,6 +190,7 @@ class MobileSocialService {
   private client: SupabaseClient
   private vault: VaultData | null = null
   private profile: SocialProfile | null = null
+  private isAdminFlag = false
   private profileCache = new Map<string, any>()
   private channel: RealtimeChannel | null = null
   private listeners = new Set<(ev: SocialEvent) => void>()
@@ -203,6 +289,7 @@ class MobileSocialService {
   private async clearVault(): Promise<void> {
     this.vault = null
     this.profile = null
+    this.isAdminFlag = false
     await Promise.all([
       AsyncStorage.removeItem(SESSION_STORAGE).catch(() => undefined),
       SecureStore.deleteItemAsync(PRIV_KEY_STORAGE).catch(() => undefined),
@@ -236,6 +323,7 @@ class MobileSocialService {
       configured: true,
       enabled: true,
       signedIn: Boolean(this.vault && this.profile),
+      isAdmin: Boolean(this.vault && this.profile && this.isAdminFlag),
       email: this.vault?.email,
       profile: this.profile ?? undefined,
       keyUnlocked: Boolean(this.vault?.privateKeyJwk),
@@ -277,10 +365,14 @@ class MobileSocialService {
 
   private async loadMyProfile(): Promise<SocialProfile | null> {
     if (!this.vault?.userId) return null
-    const { data } = await this.client.from('profiles').select('*').eq('id', this.vault.userId).maybeSingle()
-    if (data) {
-      this.profileCache.set(data.id, data)
-      this.profile = mapProfile(data)
+    const [profRes, adminRes] = await Promise.all([
+      this.client.from('profiles').select('*').eq('id', this.vault.userId).maybeSingle(),
+      this.client.from('app_admins').select('role').eq('user_id', this.vault.userId).maybeSingle()
+    ])
+    this.isAdminFlag = Boolean(adminRes.data)
+    if (profRes.data) {
+      this.profileCache.set(profRes.data.id, profRes.data)
+      this.profile = mapProfile(profRes.data)
       return this.profile
     }
     return null
@@ -353,6 +445,17 @@ class MobileSocialService {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => {
         this.emit({ type: 'friends-changed' })
       })
+      .on(
+        'postgres_changes',
+        this.isAdminFlag
+          ? { event: 'INSERT', schema: 'public', table: 'support_messages' }
+          : { event: 'INSERT', schema: 'public', table: 'support_messages', filter: `user_id=eq.${myId}` },
+        (payload) => {
+          const row = payload.new as any
+          if (!row?.id) return
+          this.emit({ type: 'support-message', message: mapSupportMessage(row) })
+        }
+      )
 
     ch.subscribe()
     this.channel = ch
@@ -674,12 +777,57 @@ class MobileSocialService {
     return status
   }
 
-  async updateProfile(patch: { displayName?: string; bio?: string; shareActivity?: boolean }): Promise<SocialProfile> {
+  async updateProfile(patch: {
+    displayName?: string
+    bio?: string
+    avatarData?: string | null
+    bannerPreset?: string
+    bannerData?: string | null
+    profileAccent?: string | null
+    statusText?: string
+    favoriteArtists?: FavoriteArtist[]
+    shareActivity?: boolean
+  }): Promise<SocialProfile> {
     if (!this.vault?.userId) throw new Error('Not signed in')
     await this.ensureFreshSession()
     const update: Record<string, unknown> = {}
     if (patch.displayName !== undefined) update.display_name = patch.displayName.trim().slice(0, 40)
     if (patch.bio !== undefined) update.bio = patch.bio.trim().slice(0, 160)
+    if (patch.statusText !== undefined) update.status_text = patch.statusText.trim().slice(0, 80)
+    if (patch.bannerPreset !== undefined && VALID_BANNER_PRESETS.has(patch.bannerPreset)) {
+      update.banner_preset = patch.bannerPreset
+    }
+    if (patch.avatarData === null) {
+      update.avatar_data = null
+    } else if (typeof patch.avatarData === 'string') {
+      if (!isValidImageData(patch.avatarData, 120_000)) {
+        throw new Error('Аватарка слишком большая (до 120 КБ)')
+      }
+      update.avatar_data = patch.avatarData
+    }
+    if (patch.bannerData === null) {
+      update.banner_data = null
+    } else if (typeof patch.bannerData === 'string') {
+      if (!isValidImageData(patch.bannerData, 220_000)) {
+        throw new Error('Баннер слишком большой (до 220 КБ)')
+      }
+      update.banner_data = patch.bannerData
+    }
+    if (patch.profileAccent === null) {
+      update.profile_accent = null
+    } else if (typeof patch.profileAccent === 'string' && /^#[0-9a-fA-F]{6}$/.test(patch.profileAccent)) {
+      update.profile_accent = patch.profileAccent
+    }
+    if (Array.isArray(patch.favoriteArtists)) {
+      update.favorite_artists = patch.favoriteArtists
+        .filter((a) => a && typeof a.name === 'string' && a.name.trim().length > 0)
+        .slice(0, 8)
+        .map((a) => ({
+          name: a.name.trim().slice(0, 80),
+          cover: a.cover?.startsWith('https://') ? a.cover.slice(0, 500) : undefined,
+          id: typeof a.id === 'string' ? a.id.slice(0, 80) : undefined
+        }))
+    }
     if (patch.shareActivity !== undefined) update.share_activity = patch.shareActivity
     const { data, error } = await this.client
       .from('profiles')
@@ -694,11 +842,106 @@ class MobileSocialService {
     return this.profile
   }
 
+  async getUserProfile(targetUserId: string): Promise<ProfilePageData> {
+    if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    await this.ensureFreshSession()
+    const [profRes, actRes, comRes] = await Promise.all([
+      this.client.from('profiles').select('*').eq('id', targetUserId).maybeSingle(),
+      this.client.from('listening_activity').select('*').eq('user_id', targetUserId).maybeSingle(),
+      this.client
+        .from('profile_comments')
+        .select('*')
+        .eq('profile_id', targetUserId)
+        .order('created_at', { ascending: false })
+        .limit(50)
+    ])
+    if (profRes.error) throw new Error(profRes.error.message)
+    if (!profRes.data) throw new Error('Профиль не найден')
+    this.profileCache.set(profRes.data.id, profRes.data)
+    const profile = mapProfile(profRes.data)
+    if (this.vault.userId === profRes.data.id) this.profile = profile
+    const activity = actRes.data ? mapActivity(actRes.data) : undefined
+    const rawComments: any[] = comRes.data ?? []
+    const authorMap = await this.fetchProfiles(rawComments.map((c) => c.author_id))
+    const comments: ProfileComment[] = rawComments.map((c) => {
+      const a = authorMap.get(c.author_id)
+      return {
+        id: c.id,
+        profileId: c.profile_id,
+        authorId: c.author_id,
+        body: c.body,
+        createdAt: c.created_at,
+        author: a
+          ? {
+              id: a.id,
+              username: a.username,
+              displayName: a.display_name,
+              avatarData: a.avatar_data ?? undefined,
+              profileAccent: a.profile_accent ?? undefined,
+              badges: normalizeBadges(a.badges)
+            }
+          : undefined
+      }
+    })
+    return { profile, activity, comments }
+  }
+
+  async addProfileComment(profileId: string, body: string): Promise<ProfileComment> {
+    if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    const text = body.trim()
+    if (!text) throw new Error('Введи текст комментария')
+    await this.ensureFreshSession()
+    const { data, error } = await this.client
+      .from('profile_comments')
+      .insert({ profile_id: profileId, author_id: this.vault.userId, body: text })
+      .select('*')
+      .single()
+    if (error || !data) {
+      if (this.profile?.profileBanUntil && new Date(this.profile.profileBanUntil).getTime() > Date.now()) {
+        const until = formatBanDateRu(this.profile.profileBanUntil)
+        const r = this.profile.profileBanReason ? ` Причина: ${this.profile.profileBanReason}` : ''
+        throw new Error(`Комментарии и профиль ограничены до ${until}.${r}`)
+      }
+      throw new Error(error?.message || 'Не удалось отправить комментарий')
+    }
+    return {
+      id: data.id,
+      profileId: data.profile_id,
+      authorId: data.author_id,
+      body: data.body,
+      createdAt: data.created_at,
+      author: this.profile
+        ? {
+            id: this.profile.id,
+            username: this.profile.username,
+            displayName: this.profile.displayName,
+            avatarData: this.profile.avatarData,
+            profileAccent: this.profile.profileAccent,
+            badges: this.profile.badges
+          }
+        : undefined
+    }
+  }
+
+  async deleteProfileComment(commentId: string): Promise<void> {
+    if (!this.vault?.userId) return
+    await this.ensureFreshSession()
+    const { error } = await this.client.from('profile_comments').delete().eq('id', commentId)
+    if (error) throw new Error(error.message)
+  }
+
   async searchUsers(query: string): Promise<SocialProfile[]> {
     if (!this.vault?.userId) return []
     await this.ensureFreshSession()
     const clean = query.trim().toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_]/g, '')
     if (clean.length < 2) return []
+    const rpcRes = await this.client.rpc('search_profiles_by_username', { q: clean })
+    if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+      return rpcRes.data.map((r: any) => {
+        this.profileCache.set(r.id, r)
+        return mapProfile(r)
+      })
+    }
     const { data } = await this.client
       .from('profiles')
       .select('*')
@@ -856,7 +1099,14 @@ class MobileSocialService {
       })
       .select('*')
       .single()
-    if (error || !data) throw new Error(error?.message || 'Ошибка отправки')
+    if (error || !data) {
+      if (this.profile?.chatBanUntil && new Date(this.profile.chatBanUntil).getTime() > Date.now()) {
+        const until = formatBanDateRu(this.profile.chatBanUntil)
+        const r = this.profile.chatBanReason ? ` Причина: ${this.profile.chatBanReason}` : ''
+        throw new Error(`Отправка сообщений ограничена до ${until}.${r}`)
+      }
+      throw new Error(error?.message || 'Ошибка отправки')
+    }
     return {
       id: data.id,
       senderId: userId,
@@ -898,6 +1148,198 @@ class MobileSocialService {
       liked_tracks: payload.likedTracks.slice(0, 500),
       playlists: payload.playlists.slice(0, 50)
     })
+  }
+
+  async getDonatorsWall(): Promise<DonatorEntry[]> {
+    const { data, error } = await this.client.rpc('get_donators_wall')
+    if (error || !Array.isArray(data)) return []
+    return data.map((r: any) => ({
+      id: String(r.id),
+      userId: String(r.user_id),
+      username: String(r.username || ''),
+      displayName: String(r.display_name || r.username || 'User'),
+      avatarData: typeof r.avatar_data === 'string' ? r.avatar_data : undefined,
+      profileAccent: typeof r.profile_accent === 'string' ? r.profile_accent : undefined,
+      badges: normalizeBadges(r.badges),
+      tier: r.tier === 'boss' || r.tier === 'vip' || r.tier === 'supporter' ? r.tier : 'vip',
+      amountLabel: String(r.amount_label || ''),
+      note: String(r.note || ''),
+      createdAt: String(r.created_at || '')
+    }))
+  }
+
+  async getSupportMessages(targetUserId?: string): Promise<SupportMessage[]> {
+    if (!this.vault?.userId) return []
+    await this.ensureFreshSession()
+    const threadUserId = targetUserId && this.isAdminFlag ? targetUserId : this.vault.userId
+    const { data, error } = await this.client
+      .from('support_messages')
+      .select('*')
+      .eq('user_id', threadUserId)
+      .order('created_at', { ascending: true })
+      .limit(150)
+    if (error) throw new Error(error.message)
+    return (data ?? []).map(mapSupportMessage)
+  }
+
+  async sendSupportMessage(body: string, targetUserId?: string): Promise<SupportMessage> {
+    if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    const text = body.trim()
+    if (!text) throw new Error('Введи текст сообщения')
+    await this.ensureFreshSession()
+    const isAdminReply = Boolean(this.isAdminFlag && targetUserId && targetUserId !== this.vault.userId)
+    const threadUserId = isAdminReply ? targetUserId! : this.vault.userId
+    const { data, error } = await this.client
+      .from('support_messages')
+      .insert({
+        user_id: threadUserId,
+        sender_id: this.vault.userId,
+        is_from_admin: isAdminReply,
+        body: text
+      })
+      .select('*')
+      .single()
+    if (error || !data) {
+      if (!isAdminReply && this.profile?.chatBanUntil && new Date(this.profile.chatBanUntil).getTime() > Date.now()) {
+        const until = formatBanDateRu(this.profile.chatBanUntil)
+        const r = this.profile.chatBanReason ? ` Причина: ${this.profile.chatBanReason}` : ''
+        throw new Error(`Отправка сообщений ограничена до ${until}.${r}`)
+      }
+      throw new Error(error?.message || 'Ошибка отправки')
+    }
+    return mapSupportMessage(data)
+  }
+
+  async adminListUsers(query = ''): Promise<AdminUserEntry[]> {
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('admin_list_users', { search_query: query, lim: 150 })
+    if (error) throw new Error(error.message)
+    if (!Array.isArray(data)) return []
+    return data.map((r: any) => ({
+      id: String(r.id),
+      username: String(r.username || ''),
+      extraUsernames: normalizeExtraUsernames(r.extra_usernames),
+      displayName: String(r.display_name || r.username || 'User'),
+      bio: String(r.bio || ''),
+      statusText: typeof r.status_text === 'string' ? r.status_text : '',
+      avatarData: typeof r.avatar_data === 'string' ? r.avatar_data : undefined,
+      bannerData: typeof r.banner_data === 'string' ? r.banner_data : undefined,
+      profileAccent: typeof r.profile_accent === 'string' ? r.profile_accent : undefined,
+      badges: normalizeBadges(r.badges),
+      chatBanUntil: typeof r.chat_ban_until === 'string' ? r.chat_ban_until : null,
+      chatBanReason: typeof r.chat_ban_reason === 'string' ? r.chat_ban_reason : '',
+      profileBanUntil: typeof r.profile_ban_until === 'string' ? r.profile_ban_until : null,
+      profileBanReason: typeof r.profile_ban_reason === 'string' ? r.profile_ban_reason : '',
+      createdAt: typeof r.created_at === 'string' ? r.created_at : undefined,
+      isPlaying: Boolean(r.is_playing),
+      trackTitle: typeof r.track_title === 'string' ? r.track_title : null,
+      trackArtist: typeof r.track_artist === 'string' ? r.track_artist : null
+    }))
+  }
+
+  async adminSetBadges(targetUserId: string, badges: UserBadge[]): Promise<void> {
+    await this.ensureFreshSession()
+    const { error } = await this.client.rpc('admin_set_badges', {
+      target_user_id: targetUserId,
+      new_badges: badges
+    })
+    if (error) throw new Error(error.message)
+    this.profileCache.delete(targetUserId)
+    if (targetUserId === this.vault?.userId) {
+      await this.loadMyProfile()
+      this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+    }
+  }
+
+  async adminSetExtraUsernames(targetUserId: string, extraUsernames: string[]): Promise<string[]> {
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('admin_set_extra_usernames', {
+      target_user_id: targetUserId,
+      new_extras: extraUsernames
+    })
+    if (error) throw new Error(error.message)
+    const cleaned = normalizeExtraUsernames(data)
+    this.profileCache.delete(targetUserId)
+    if (targetUserId === this.vault?.userId) {
+      await this.loadMyProfile()
+      this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+    }
+    return cleaned
+  }
+
+  async adminSetBan(req: {
+    userId: string
+    scope: 'chat' | 'profile'
+    durationMinutes: number
+    reason?: string
+  }): Promise<void> {
+    await this.ensureFreshSession()
+    const { error } = await this.client.rpc('admin_set_ban', {
+      target_user_id: req.userId,
+      scope: req.scope,
+      duration_minutes: req.durationMinutes,
+      reason: req.reason ?? ''
+    })
+    if (error) throw new Error(error.message)
+    this.profileCache.delete(req.userId)
+  }
+
+  async adminResetProfile(req: {
+    userId: string
+    resetAvatar?: boolean
+    resetBanner?: boolean
+    resetBio?: boolean
+  }): Promise<void> {
+    await this.ensureFreshSession()
+    const { error } = await this.client.rpc('admin_reset_profile_fields', {
+      target_user_id: req.userId,
+      reset_avatar: Boolean(req.resetAvatar),
+      reset_banner: Boolean(req.resetBanner),
+      reset_bio: Boolean(req.resetBio)
+    })
+    if (error) throw new Error(error.message)
+    this.profileCache.delete(req.userId)
+  }
+
+  async adminUpsertDonator(req: {
+    userId: string
+    tier: 'vip' | 'boss' | 'supporter'
+    amountLabel?: string
+    note?: string
+  }): Promise<void> {
+    await this.ensureFreshSession()
+    const { error } = await this.client.rpc('admin_upsert_donator', {
+      target_user_id: req.userId,
+      p_tier: req.tier,
+      p_amount_label: req.amountLabel ?? '',
+      p_note: req.note ?? ''
+    })
+    if (error) throw new Error(error.message)
+  }
+
+  async adminRemoveDonator(userId: string): Promise<void> {
+    await this.ensureFreshSession()
+    const { error } = await this.client.rpc('admin_remove_donator', { target_user_id: userId })
+    if (error) throw new Error(error.message)
+  }
+
+  async adminListSupportThreads(): Promise<SupportThreadSummary[]> {
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('admin_list_support_threads')
+    if (error) throw new Error(error.message)
+    if (!Array.isArray(data)) return []
+    return data.map((r: any) => ({
+      userId: String(r.user_id),
+      username: String(r.username || ''),
+      displayName: String(r.display_name || r.username || 'User'),
+      avatarData: typeof r.avatar_data === 'string' ? r.avatar_data : undefined,
+      profileAccent: typeof r.profile_accent === 'string' ? r.profile_accent : undefined,
+      badges: normalizeBadges(r.badges),
+      lastBody: String(r.last_body || ''),
+      lastFromAdmin: Boolean(r.last_from_admin),
+      lastAt: String(r.last_at || ''),
+      messageCount: Number(r.message_count || 0)
+    }))
   }
 }
 

@@ -113,15 +113,113 @@ export type PreferredAudioSource = 'auto' | 'soundcloud' | 'youtube'
 
 export type ThemePresetId = 'ambient-glass' | 'midnight-neon' | 'spotify-classic' | 'frosted-light'
 
+export type UserBadge = 'owner' | 'vip' | 'mod' | 'boss'
+
+export interface FavoriteArtist {
+  name: string
+  cover?: string
+  id?: string
+}
+
+export interface ProfileComment {
+  id: string
+  profileId: string
+  authorId: string
+  body: string
+  createdAt: string
+  author?: {
+    id: string
+    username: string
+    displayName: string
+    avatarData?: string
+    profileAccent?: string
+    badges?: UserBadge[]
+  }
+}
+
 export interface SocialProfile {
   id: string
   username: string
+  extraUsernames?: string[]
   displayName: string
   bio: string
   avatarData?: string
+  bannerPreset?: string
+  bannerData?: string
+  profileAccent?: string
+  statusText?: string
+  favoriteArtists?: FavoriteArtist[]
+  badges?: UserBadge[]
+  chatBanUntil?: string | null
+  chatBanReason?: string
+  profileBanUntil?: string | null
+  profileBanReason?: string
   publicKeyJwk: Record<string, unknown>
   shareActivity: boolean
   createdAt?: string
+}
+
+export interface ProfilePageData {
+  profile: SocialProfile
+  activity?: ListeningActivity
+  comments: ProfileComment[]
+}
+
+export interface DonatorEntry {
+  id: string
+  userId: string
+  username: string
+  displayName: string
+  avatarData?: string
+  profileAccent?: string
+  badges?: UserBadge[]
+  tier: 'vip' | 'boss' | 'supporter'
+  amountLabel: string
+  note: string
+  createdAt: string
+}
+
+export interface SupportMessage {
+  id: string
+  userId: string
+  senderId: string
+  isFromAdmin: boolean
+  body: string
+  createdAt: string
+}
+
+export interface SupportThreadSummary {
+  userId: string
+  username: string
+  displayName: string
+  avatarData?: string
+  profileAccent?: string
+  badges?: UserBadge[]
+  lastBody: string
+  lastFromAdmin: boolean
+  lastAt: string
+  messageCount: number
+}
+
+export interface AdminUserEntry {
+  id: string
+  username: string
+  extraUsernames?: string[]
+  displayName: string
+  bio: string
+  statusText?: string
+  avatarData?: string
+  bannerData?: string
+  profileAccent?: string
+  badges: UserBadge[]
+  chatBanUntil?: string | null
+  chatBanReason?: string
+  profileBanUntil?: string | null
+  profileBanReason?: string
+  createdAt?: string
+  isPlaying?: boolean
+  trackTitle?: string | null
+  trackArtist?: string | null
 }
 
 export interface ListeningActivity {
@@ -182,6 +280,7 @@ export interface SocialStatus {
   enabled: boolean
   disabledReason?: string
   signedIn: boolean
+  isAdmin?: boolean
   email?: string
   profile?: SocialProfile
   keyUnlocked: boolean
@@ -191,6 +290,7 @@ export interface SocialStatus {
 export type SocialEvent =
   | { type: 'message'; message: ChatMessage }
   | { type: 'message-deleted'; messageId: string; peerId: string }
+  | { type: 'support-message'; message: SupportMessage }
   | { type: 'activity'; activity: ListeningActivity }
   | { type: 'friends-changed' }
   | { type: 'status-changed'; status: SocialStatus }

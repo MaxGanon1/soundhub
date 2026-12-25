@@ -1,11 +1,16 @@
 {
-  "version": "1.2.4",
+  "version": "1.3.0",
   "releaseDate": "2026-12-25",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.4/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 66416080,
-  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.2/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 6929191,
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.3.0/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 0,
+  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.3.0/SoundHub-Mobile-iOS.ipa",
+  "iosSizeBytes": 0,
   "notes": [
-    "Исправлен запуск установщика Android APK (убран лишний флаг FLAG_ACTIVITY_NEW_TASK, добавлен versionCode и проверка точного размера файла)."
+    "Настраиваемые профили на телефонах: аватарка и баннер с обрезкой, 8 градиентов, цвет акцента, статус, био, любимые исполнители и стена с комментариями (единая база с ПК).",
+    "Бейджи VIP (круглая молния от $5) и BOSS (круглая красная корона от $10 + рамка-корона для аватарки) в профилях, друзьях, чате и на стенах.",
+    "Новый раздел «Донат» в Настройках: карточки VIP и BOSS, оплата в криптовалюте (GRAM, USDT TRC-20, Solana) и стена благодарности «Спасибо за донат».",
+    "Встроенный чат с поддержкой во вкладке «Друзья → Саппорт».",
+    "Фирменный быстрый звук уведомлений в стиле Discord + возможность выбрать свой звук (до 3 сек) в Настройках.",
+    "Сохранены все исправления автообновления Android APK (versionCode 5, чистый флаг установки)."
   ]
 }

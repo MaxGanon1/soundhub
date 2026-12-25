@@ -1100,3 +1100,38 @@ grant execute on function
   public.admin_remove_donator(uuid),
   public.admin_list_support_threads()
 to authenticated;
+
+-- ─── Allow JPEG & WebP Avatars/Banners for iOS/Android Mobile Parity (v1.3.0) ──
+do $$
+declare
+  c record;
+begin
+  for c in
+    select conname, pg_get_constraintdef(oid) as def
+    from pg_constraint
+    where conrelid = 'public.profiles'::regclass
+      and contype = 'c'
+      and (
+        pg_get_constraintdef(oid) ilike '%avatar_data%'
+        or pg_get_constraintdef(oid) ilike '%banner_data%'
+      )
+  loop
+    execute format('alter table public.profiles drop constraint if exists %I', c.conname);
+  end loop;
+end $$;
+
+alter table public.profiles
+  add constraint chk_profiles_avatar_data check (
+    avatar_data is null
+    or (
+      (avatar_data like 'data:image/webp;base64,%' or avatar_data like 'data:image/jpeg;base64,%')
+      and octet_length(avatar_data) <= 120000
+    )
+  ),
+  add constraint chk_profiles_banner_data check (
+    banner_data is null
+    or (
+      (banner_data like 'data:image/webp;base64,%' or banner_data like 'data:image/jpeg;base64,%')
+      and octet_length(banner_data) <= 220000
+    )
+  );

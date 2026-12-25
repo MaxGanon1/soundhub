@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar'
-import { Home, Library, Search, Settings, Users } from 'lucide-react-native'
+import { Home, Library, Search, Settings, Shield, Users } from 'lucide-react-native'
 import React, { useEffect, useState } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
@@ -11,6 +11,7 @@ import { SnowOverlay } from './src/components/SnowOverlay'
 import { TrackActionSheet } from './src/components/TrackActionSheet'
 import { UpdateBanner } from './src/components/UpdateBanner'
 import { initNotifications, subscribeNotificationTap } from './src/lib/notifications'
+import { AdminScreen } from './src/screens/AdminScreen'
 import { HomeScreen } from './src/screens/HomeScreen'
 import { LibraryScreen } from './src/screens/LibraryScreen'
 import { SearchScreen } from './src/screens/SearchScreen'
@@ -21,14 +22,15 @@ import { useSocial } from './src/store/social'
 import { useColors, useTheme } from './src/store/theme'
 import { useUpdater } from './src/store/updater'
 
-type Tab = 'home' | 'search' | 'library' | 'social' | 'settings'
+type Tab = 'home' | 'search' | 'library' | 'social' | 'settings' | 'admin'
 
 function Shell(): JSX.Element {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
   const [tab, setTab] = useState<Tab>('home')
+  const isAdmin = useSocial((s) => Boolean(s.status?.isAdmin))
   const badge = useSocial(
-    (s) => Object.values(s.unreadByPeer).reduce((a, b) => a + b, 0) + s.incoming.length
+    (s) => Object.values(s.unreadByPeer).reduce((a, b) => a + b, 0) + s.incoming.length + s.unreadSupport
   )
   const pendingNavTab = useSocial((s) => s.pendingNavTab)
 
@@ -37,6 +39,10 @@ function Shell(): JSX.Element {
     const offTap = subscribeNotificationTap((data) => {
       if (data.kind === 'message' || data.kind === 'request') {
         useSocial.getState().requestNavSocial(data.peerId)
+      } else if (data.kind === 'support') {
+        useSocial.getState().requestNavSocial(undefined, 'support')
+      } else if (data.kind === 'support-admin') {
+        useSocial.getState().requestNavAdmin('support')
       }
     })
     void useSocial.getState().init()
@@ -59,10 +65,11 @@ function Shell(): JSX.Element {
   useEffect(() => {
     if (!pendingNavTab) return
     setTab(pendingNavTab.tab)
-    if (pendingNavTab.peerId) {
+    if (pendingNavTab.tab === 'social' && pendingNavTab.peerId && (!pendingNavTab.socialTab || pendingNavTab.socialTab === 'chat')) {
       void useSocial.getState().openChat(pendingNavTab.peerId)
     }
-    useSocial.getState().clearPendingNav()
+    const timer = setTimeout(() => useSocial.getState().clearPendingNav(), 150)
+    return () => clearTimeout(timer)
   }, [pendingNavTab])
 
   const navItems: { id: Tab; label: string; Icon: typeof Home }[] = [
@@ -70,6 +77,7 @@ function Shell(): JSX.Element {
     { id: 'search', label: ru ? 'Поиск' : 'Search', Icon: Search },
     { id: 'library', label: ru ? 'Медиатека' : 'Library', Icon: Library },
     { id: 'social', label: ru ? 'Друзья' : 'Friends', Icon: Users },
+    ...(isAdmin ? [{ id: 'admin' as Tab, label: ru ? 'Админ' : 'Admin', Icon: Shield }] : []),
     { id: 'settings', label: ru ? 'Настройки' : 'Settings', Icon: Settings }
   ]
 
@@ -82,6 +90,7 @@ function Shell(): JSX.Element {
           {tab === 'search' && <SearchScreen />}
           {tab === 'library' && <LibraryScreen />}
           {tab === 'social' && <SocialScreen />}
+          {tab === 'admin' && isAdmin && <AdminScreen />}
           {tab === 'settings' && <SettingsScreen />}
         </View>
 

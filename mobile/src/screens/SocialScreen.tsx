@@ -1,12 +1,13 @@
 import {
   Check,
+  Headphones,
   KeyRound,
   Lock,
-  LogOut,
   MessageCircle,
   Play,
   Search,
   Send,
+  Shield,
   ShieldCheck,
   UserPlus,
   Users
@@ -14,16 +15,18 @@ import {
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
   View
 } from 'react-native'
+import { MobileProfileView } from '../components/MobileProfileView'
+import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from '../components/UserBadges'
 import { mobileSocial } from '../lib/social'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
@@ -37,12 +40,17 @@ export function SocialScreen(): JSX.Element {
   const friends = useSocial((s) => s.friends)
   const incoming = useSocial((s) => s.incoming)
   const messagesByPeer = useSocial((s) => s.messagesByPeer)
+  const supportMessages = useSocial((s) => s.supportMessages)
+  const unreadSupport = useSocial((s) => s.unreadSupport)
   const activePeerId = useSocial((s) => s.activePeerId)
   const recoveryCodeModal = useSocial((s) => s.recoveryCodeModal)
   const shareTrackDraft = useSocial((s) => s.shareTrackDraft)
   const currentTrack = useCurrentTrack()
 
-  const [tab, setTab] = useState<'friends' | 'chat' | 'profile'>('friends')
+  const [tab, setTab] = useState<'friends' | 'chat' | 'profile' | 'support'>('friends')
+  const [viewedProfileId, setViewedProfileId] = useState<string | null>(null)
+  const [supportText, setSupportText] = useState('')
+  const [sendingSupport, setSendingSupport] = useState(false)
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -58,6 +66,22 @@ export function SocialScreen(): JSX.Element {
   useEffect(() => {
     if (activePeerId) setTab('chat')
   }, [activePeerId])
+
+  useEffect(() => {
+    if (tab === 'support' && status?.signedIn && !status.isAdmin) {
+      void useSocial.getState().loadSupportMessages()
+    }
+  }, [tab, status?.signedIn, status?.isAdmin])
+
+  const pendingNavTab = useSocial((s) => s.pendingNavTab)
+  useEffect(() => {
+    if (pendingNavTab?.tab === 'social' && pendingNavTab.socialTab) {
+      setTab(pendingNavTab.socialTab)
+      if (pendingNavTab.socialTab === 'profile' && pendingNavTab.peerId) {
+        setViewedProfileId(pendingNavTab.peerId)
+      }
+    }
+  }, [pendingNavTab])
 
   if (!status?.signedIn) {
     return (
@@ -175,27 +199,37 @@ export function SocialScreen(): JSX.Element {
   }
 
   const me = status.profile!
+  const chatBannedSelf = isBanActive(me.chatBanUntil)
   const activeFriend = friends.find((f) => f.profile.id === activePeerId)
   const activeMsgs = activePeerId ? messagesByPeer[activePeerId] ?? [] : []
+
+  const openProfile = (uid: string): void => {
+    setViewedProfileId(uid === me.id ? null : uid)
+    setTab('profile')
+  }
 
   return (
     <View style={styles.root}>
       {/* Tabs */}
       <View style={[styles.seg, { backgroundColor: c.surface2, marginBottom: 12 }]}>
         {([
-          ['friends', ru ? 'Друзья' : 'Friends', Users],
-          ['chat', ru ? 'Чат E2EE' : 'E2EE Chat', MessageCircle],
-          ['profile', ru ? 'Профиль' : 'Profile', ShieldCheck]
-        ] as const).map(([id, label, Icon]) => (
+          ['friends', ru ? 'Друзья' : 'Friends', Users, incoming.length],
+          ['chat', ru ? 'Чат' : 'Chat', MessageCircle, 0],
+          ['profile', ru ? 'Профиль' : 'Profile', ShieldCheck, 0],
+          ['support', ru ? 'Саппорт' : 'Support', Headphones, unreadSupport]
+        ] as const).map(([id, label, Icon, badge]) => (
           <TouchableOpacity
             key={id}
             onPress={() => setTab(id)}
             style={[styles.segBtn, tab === id && { backgroundColor: c.surface }]}
           >
-            <Icon size={14} color={tab === id ? c.accent : c.muted} />
-            <Text style={{ color: tab === id ? c.fg : c.muted, fontWeight: '700', fontSize: 12 }}>
+            <Icon size={13} color={tab === id ? c.accent : c.muted} />
+            <Text style={{ color: tab === id ? c.fg : c.muted, fontWeight: '700', fontSize: 11 }}>
               {label}
             </Text>
+            {badge > 0 && (
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.accent }} />
+            )}
           </TouchableOpacity>
         ))}
       </View>
@@ -261,10 +295,19 @@ export function SocialScreen(): JSX.Element {
 
           {searchRes.map((u) => (
             <View key={u.id} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: c.fg, fontWeight: '700' }}>{u.displayName}</Text>
-                <Text style={{ color: c.muted, fontSize: 12 }}>@{u.username}</Text>
-              </View>
+              <TouchableOpacity
+                onPress={() => openProfile(u.id)}
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+              >
+                <FramedAvatar src={u.avatarData} name={u.displayName} size={36} badges={u.badges} ringColor={u.profileAccent} />
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Text style={{ color: c.fg, fontWeight: '700' }}>{u.displayName}</Text>
+                    <BadgeList badges={u.badges} size="xs" ru={ru} />
+                  </View>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>@{u.username}</Text>
+                </View>
+              </TouchableOpacity>
               <TouchableOpacity
                 onPress={async () => {
                   await mobileSocial.sendFriendRequest(u.id).catch(() => undefined)
@@ -279,10 +322,19 @@ export function SocialScreen(): JSX.Element {
 
           {incoming.map((r) => (
             <View key={r.friendshipId} style={[styles.card, { backgroundColor: `${c.accent}18`, borderColor: `${c.accent}44` }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: c.fg, fontWeight: '700' }}>{r.profile.displayName}</Text>
-                <Text style={{ color: c.muted, fontSize: 12 }}>@{r.profile.username} • {ru ? 'заявка' : 'request'}</Text>
-              </View>
+              <TouchableOpacity
+                onPress={() => openProfile(r.profile.id)}
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+              >
+                <FramedAvatar src={r.profile.avatarData} name={r.profile.displayName} size={36} badges={r.profile.badges} ringColor={r.profile.profileAccent} />
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Text style={{ color: c.fg, fontWeight: '700' }}>{r.profile.displayName}</Text>
+                    <BadgeList badges={r.profile.badges} size="xs" ru={ru} />
+                  </View>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>@{r.profile.username} • {ru ? 'заявка' : 'request'}</Text>
+                </View>
+              </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => void mobileSocial.acceptFriendRequest(r.friendshipId).then(() => useSocial.getState().refreshFriends())}
                 style={[styles.smallBtn, { backgroundColor: c.accent }]}
@@ -309,12 +361,21 @@ export function SocialScreen(): JSX.Element {
                 : null
             return (
               <View key={f.friendshipId} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: c.fg, fontWeight: '700', fontSize: 15 }}>{f.profile.displayName}</Text>
-                  <Text numberOfLines={1} style={{ color: live ? '#10b981' : c.muted, fontSize: 12 }}>
-                    {live ? `♫ ${live.artist} — ${live.title}` : `@${f.profile.username}`}
-                  </Text>
-                </View>
+                <TouchableOpacity
+                  onPress={() => openProfile(f.profile.id)}
+                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                >
+                  <FramedAvatar src={f.profile.avatarData} name={f.profile.displayName} size={40} badges={f.profile.badges} ringColor={f.profile.profileAccent} />
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Text numberOfLines={1} style={{ color: c.fg, fontWeight: '700', fontSize: 15 }}>{f.profile.displayName}</Text>
+                      <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
+                    </View>
+                    <Text numberOfLines={1} style={{ color: live ? '#10b981' : c.muted, fontSize: 12 }}>
+                      {live ? `♫ ${live.artist} — ${live.title}` : `@${f.profile.username}`}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
                 {live && (
                   <TouchableOpacity
                     onPress={() => void usePlayer.getState().playQueue([live], 0)}
@@ -353,8 +414,12 @@ export function SocialScreen(): JSX.Element {
                     onPress={() => void useSocial.getState().openChat(f.profile.id)}
                     style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
                   >
+                    <FramedAvatar src={f.profile.avatarData} name={f.profile.displayName} size={38} badges={f.profile.badges} ringColor={f.profile.profileAccent} />
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: c.fg, fontWeight: '700' }}>{f.profile.displayName}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Text style={{ color: c.fg, fontWeight: '700' }}>{f.profile.displayName}</Text>
+                        <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
+                      </View>
                       <Text style={{ color: c.muted, fontSize: 12 }}>@{f.profile.username}</Text>
                     </View>
                     <Lock size={14} color="#10b981" />
@@ -416,54 +481,151 @@ export function SocialScreen(): JSX.Element {
                   )
                 })}
               </ScrollView>
-              <View style={{ flexDirection: 'row', gap: 8, paddingTop: 8 }}>
-                <TextInput
-                  value={msgText}
-                  onChangeText={setMsgText}
-                  placeholder={ru ? 'Сообщение (E2EE)…' : 'Encrypted message…'}
-                  placeholderTextColor={c.muted}
-                  style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
-                />
-                <TouchableOpacity
-                  onPress={async () => {
-                    if (!msgText.trim() && !currentTrack) return
-                    const text = msgText.trim() || undefined
-                    setMsgText('')
-                    await useSocial.getState().sendMessage(activeFriend.profile.id, { text }).catch(() => undefined)
-                  }}
-                  style={[styles.smallBtn, { backgroundColor: c.accent }]}
-                >
-                  <Send size={16} color="#0b0b0b" />
-                </TouchableOpacity>
-              </View>
+              {chatBannedSelf ? (
+                <View style={{ padding: 12, borderRadius: 12, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455', marginTop: 6 }}>
+                  <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700' }}>
+                    {ru ? 'Отправка сообщений ограничена до' : 'Messaging restricted until'} {formatBanUntil(me.chatBanUntil, ru)}
+                  </Text>
+                </View>
+              ) : (
+                <View style={{ flexDirection: 'row', gap: 8, paddingTop: 8 }}>
+                  <TextInput
+                    value={msgText}
+                    onChangeText={setMsgText}
+                    placeholder={ru ? 'Сообщение (E2EE)…' : 'Encrypted message…'}
+                    placeholderTextColor={c.muted}
+                    style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+                  />
+                  <TouchableOpacity
+                    onPress={async () => {
+                      if (!msgText.trim() && !currentTrack) return
+                      const text = msgText.trim() || undefined
+                      setMsgText('')
+                      await useSocial.getState().sendMessage(activeFriend.profile.id, { text }).catch((e) => {
+                        Alert.alert('Ошибка', (e as Error).message)
+                      })
+                    }}
+                    style={[styles.smallBtn, { backgroundColor: c.accent }]}
+                  >
+                    <Send size={16} color="#0b0b0b" />
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           )}
         </View>
       )}
 
       {tab === 'profile' && (
-        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, flexDirection: 'column', alignItems: 'stretch' }]}>
-          <Text style={{ color: c.fg, fontSize: 20, fontWeight: '800' }}>{me.displayName}</Text>
-          <Text style={{ color: c.muted, fontSize: 13 }}>@{me.username}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 }}>
-            <Text style={{ color: c.fg, fontSize: 14 }}>
-              {ru ? 'Показывать друзьям, что я слушаю' : 'Share listening activity'}
-            </Text>
-            <Switch
-              value={me.shareActivity}
-              trackColor={{ true: c.accent }}
-              onValueChange={(v) => void mobileSocial.updateProfile({ shareActivity: v })}
-            />
-          </View>
-          <TouchableOpacity
-            onPress={() => void mobileSocial.signOut()}
-            style={[styles.primaryBtn, { backgroundColor: '#ef444426', marginTop: 20 }]}
-          >
-            <LogOut size={16} color="#ef4444" />
-            <Text style={{ color: '#ef4444', fontWeight: '700', marginLeft: 8 }}>
-              {ru ? 'Выйти из аккаунта' : 'Sign Out'}
-            </Text>
-          </TouchableOpacity>
+        <MobileProfileView
+          userId={viewedProfileId ?? me.id}
+          onOpenProfile={openProfile}
+          onOpenChat={(uid) => {
+            setTab('chat')
+            void useSocial.getState().openChat(uid)
+          }}
+          onBack={viewedProfileId ? () => setViewedProfileId(null) : undefined}
+        />
+      )}
+
+      {tab === 'support' && (
+        <View style={{ flex: 1 }}>
+          {status.isAdmin ? (
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, flexDirection: 'column', padding: 20, marginTop: 24 }]}>
+              <Shield size={32} color="#fbbf24" />
+              <Text style={{ color: c.fg, fontSize: 17, fontWeight: '800', textAlign: 'center' }}>
+                {ru ? 'Все обращения — во вкладке «Админ»' : 'Tickets are in the Admin tab'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => useSocial.getState().requestNavAdmin('support')}
+                style={[styles.primaryBtn, { backgroundColor: c.accent, paddingHorizontal: 22 }]}
+              >
+                <Text style={{ color: '#0b0b0b', fontWeight: '800' }}>{ru ? 'Открыть обращения' : 'Open tickets'}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, marginBottom: 10 }]}>
+                <Headphones size={20} color={c.accent} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: c.fg, fontWeight: '800', fontSize: 14 }}>
+                    {ru ? 'Поддержка SoundHub' : 'SoundHub Support'}
+                  </Text>
+                  <Text style={{ color: c.muted, fontSize: 11 }}>
+                    {ru ? 'Прямой приватный чат — баги, донат, вопросы' : 'Private support chat — bugs, donations, help'}
+                  </Text>
+                </View>
+              </View>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
+                {supportMessages.length === 0 ? (
+                  <Text style={{ color: c.muted, textAlign: 'center', marginTop: 32, fontSize: 12 }}>
+                    {ru ? 'Напиши сюда по любому вопросу или для подтверждения доната.' : 'Message us for help or donation confirmation.'}
+                  </Text>
+                ) : (
+                  supportMessages.map((m) => (
+                    <View
+                      key={m.id}
+                      style={[
+                        styles.bubble,
+                        {
+                          alignSelf: !m.isFromAdmin ? 'flex-end' : 'flex-start',
+                          backgroundColor: !m.isFromAdmin ? `${c.accent}33` : '#f59e0b22'
+                        }
+                      ]}
+                    >
+                      {m.isFromAdmin && (
+                        <Text style={{ color: '#fbbf24', fontSize: 10, fontWeight: '800', marginBottom: 2 }}>
+                          {ru ? 'Поддержка SoundHub' : 'SoundHub Support'}
+                        </Text>
+                      )}
+                      <Text style={{ color: c.fg, fontSize: 14 }}>{m.body}</Text>
+                    </View>
+                  ))
+                )}
+              </ScrollView>
+              {chatBannedSelf ? (
+                <View style={{ padding: 12, borderRadius: 12, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455' }}>
+                  <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700' }}>
+                    {ru ? 'Отправка сообщений ограничена до' : 'Messaging restricted until'} {formatBanUntil(me.chatBanUntil, ru)}
+                  </Text>
+                </View>
+              ) : (
+                <View style={{ flexDirection: 'row', gap: 8, paddingTop: 8 }}>
+                  <TextInput
+                    value={supportText}
+                    onChangeText={setSupportText}
+                    placeholder={ru ? 'Написать в поддержку…' : 'Write to Support…'}
+                    placeholderTextColor={c.muted}
+                    style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+                  />
+                  <TouchableOpacity
+                    disabled={sendingSupport || !supportText.trim()}
+                    onPress={async () => {
+                      const txt = supportText.trim()
+                      if (!txt) return
+                      setSendingSupport(true)
+                      try {
+                        const msg = await mobileSocial.sendSupportMessage(txt)
+                        useSocial.setState((st) => ({
+                          supportMessages: st.supportMessages.some((m) => m.id === msg.id)
+                            ? st.supportMessages
+                            : [...st.supportMessages, msg]
+                        }))
+                        setSupportText('')
+                      } catch (e) {
+                        Alert.alert('Ошибка', (e as Error).message)
+                      } finally {
+                        setSendingSupport(false)
+                      }
+                    }}
+                    style={[styles.smallBtn, { backgroundColor: c.accent }]}
+                  >
+                    <Send size={16} color="#0b0b0b" />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </>
+          )}
         </View>
       )}
 

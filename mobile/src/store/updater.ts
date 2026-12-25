@@ -4,7 +4,7 @@ import { Linking, Platform } from 'react-native'
 import { create } from 'zustand'
 import { useTheme } from './theme'
 
-export const MOBILE_VERSION = '1.2.4'
+export const MOBILE_VERSION = '1.3.0'
 
 const MOBILE_MANIFEST_URL = 'https://maxganon1.github.io/soundhub/mobile-latest.json'
 const ALTSTORE_FALLBACK_URL = 'https://maxganon1.github.io/soundhub/altstore-source.json'

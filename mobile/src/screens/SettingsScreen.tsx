@@ -1,7 +1,22 @@
-import { Cloud, Download, RefreshCw, Sliders } from 'lucide-react-native'
-import React, { useState } from 'react'
+import * as Clipboard from 'expo-clipboard'
+import {
+  Check,
+  Cloud,
+  Copy,
+  Crown,
+  Download,
+  Headphones,
+  Heart,
+  RefreshCw,
+  Sliders,
+  Upload,
+  Volume2,
+  Zap
+} from 'lucide-react-native'
+import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Platform,
   ScrollView,
@@ -11,12 +26,64 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Stop } from 'react-native-svg'
+import { BadgeList, FramedAvatar } from '../components/UserBadges'
+import { pickCustomNotifySound, playMobileNotifySound } from '../lib/notifySound'
+import { mobileSocial } from '../lib/social'
 import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { ACCENT_COLORS, THEME_PRESETS, useColors, useTheme } from '../store/theme'
 import { MOBILE_VERSION, useUpdater } from '../store/updater'
-import type { PreferredAudioSource, ThemePresetId } from '../types'
+import type { DonatorEntry, PreferredAudioSource, ThemePresetId } from '../types'
+
+type CryptoNet = 'gram' | 'usdt_trc20' | 'solana'
+
+const CRYPTO_NETS: { id: CryptoNet; name: string; sub: string; address: string }[] = [
+  { id: 'gram', name: 'GRAM', sub: 'TON / GRAM Network', address: 'UQD8-3lyziWCqZa3spz7ay2wuicm8MrO6Wvg23g4Ab2e5NyW' },
+  { id: 'usdt_trc20', name: 'USDT TRC-20', sub: 'TRON Network', address: 'TQDUyuL481QfQ6t6313crXpBFPBh98YU6U' },
+  { id: 'solana', name: 'Solana', sub: 'SOL Mainnet', address: 'Dx91JEGTSgorYcV9UuGYM17RYpY532daP83z9c9ijQ1L' }
+]
+
+function CryptoIcon({ id, size = 26 }: { id: CryptoNet; size?: number }): JSX.Element {
+  if (id === 'gram') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 32 32">
+        <Circle cx="16" cy="16" r="16" fill="#0098EA" />
+        <Path
+          d="M10.2 10.5H21.8C22.9 10.5 23.6 11.7 23 12.6L17.2 22.8C16.7 23.7 15.3 23.7 14.8 22.8L9 12.6C8.4 11.7 9.1 10.5 10.2 10.5ZM15.2 12.4H11.5L15.2 19V12.4ZM16.8 12.4V19L20.5 12.4H16.8Z"
+          fill="#FFFFFF"
+        />
+      </Svg>
+    )
+  }
+  if (id === 'usdt_trc20') {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 32 32">
+        <Circle cx="16" cy="16" r="16" fill="#26A17B" />
+        <Path
+          d="M17.8 17.1C17.7 17.1 17 17.15 16 17.15C15.1 17.15 14.4 17.1 14.2 17.1C10.9 16.95 8.5 16.35 8.5 15.6C8.5 14.85 10.9 14.25 14.2 14.1V16.5C14.4 16.5 15.1 16.55 16.05 16.55C17.15 16.55 17.7 16.5 17.8 16.5V14.1C21.1 14.25 23.5 14.85 23.5 15.6C23.5 16.35 21.1 16.95 17.8 17.1ZM17.8 13.85V11.7H22.1V8.6H9.9V11.7H14.2V13.85C10.45 14.03 7.6 14.77 7.6 15.67C7.6 16.57 10.45 17.31 14.2 17.49V23.8H17.8V17.49C21.55 17.31 24.4 16.57 24.4 15.67C24.4 14.77 21.55 14.03 17.8 13.85Z"
+          fill="#FFFFFF"
+        />
+      </Svg>
+    )
+  }
+  return (
+    <Svg width={size} height={size} viewBox="0 0 32 32">
+      <Defs>
+        <SvgGrad id="mSolGrad" x1="6" y1="26" x2="26" y2="6">
+          <Stop offset="0%" stopColor="#9945FF" />
+          <Stop offset="50%" stopColor="#43B4CA" />
+          <Stop offset="100%" stopColor="#14F195" />
+        </SvgGrad>
+      </Defs>
+      <Circle cx="16" cy="16" r="16" fill="#13141F" />
+      <Path d="M9.6 20.6C9.8 20.4 10 20.3 10.3 20.3H23.1C23.5 20.3 23.7 20.8 23.4 21.1L21.3 23.2C21.1 23.4 20.9 23.5 20.6 23.5H7.8C7.4 23.5 7.2 23 7.5 22.7L9.6 20.6Z" fill="url(#mSolGrad)" />
+      <Path d="M9.6 8.8C9.8 8.6 10 8.5 10.3 8.5H23.1C23.5 8.5 23.7 9 23.4 9.3L21.3 11.4C21.1 11.6 20.9 11.7 20.6 11.7H7.8C7.4 11.7 7.2 11.2 7.5 10.9L9.6 8.8Z" fill="url(#mSolGrad)" />
+      <Path d="M21.3 14.7C21.1 14.5 20.9 14.4 20.6 14.4H7.8C7.4 14.4 7.2 14.9 7.5 15.2L9.6 17.3C9.8 17.5 10 17.6 10.3 17.6H23.1C23.5 17.6 23.7 17.1 23.4 16.8L21.3 14.7Z" fill="url(#mSolGrad)" />
+    </Svg>
+  )
+}
 
 export function SettingsScreen(): JSX.Element {
   const c = useColors()
@@ -29,6 +96,9 @@ export function SettingsScreen(): JSX.Element {
   const launchEffects = useTheme((s) => s.launchEffects)
   const snowEffect = useTheme((s) => s.snowEffect)
   const friendNotifications = useTheme((s) => s.friendNotifications)
+  const notificationSound = useTheme((s) => s.notificationSound)
+  const customSoundUri = useTheme((s) => s.customSoundUri)
+  const customSoundName = useTheme((s) => s.customSoundName)
   const hapticsEnabled = useTheme((s) => s.hapticsEnabled)
   const autoDownloadUpdates = useTheme((s) => s.autoDownloadUpdates)
   const autoplayRadio = usePlayer((s) => s.autoplayRadio)
@@ -43,6 +113,16 @@ export function SettingsScreen(): JSX.Element {
   const ru = lang === 'ru'
 
   const [syncing, setSyncing] = useState(false)
+  const [section, setSection] = useState<'settings' | 'donate'>('settings')
+  const [payTier, setPayTier] = useState<'vip' | 'boss'>('vip')
+  const [cryptoNet, setCryptoNet] = useState<CryptoNet>('gram')
+  const [copiedAddr, setCopiedAddr] = useState(false)
+  const [donators, setDonators] = useState<DonatorEntry[]>([])
+
+  useEffect(() => {
+    if (section !== 'donate') return
+    void mobileSocial.getDonatorsWall().then(setDonators)
+  }, [section])
 
   const handleSyncNow = async (): Promise<void> => {
     setSyncing(true)
@@ -70,7 +150,184 @@ export function SettingsScreen(): JSX.Element {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={{ paddingBottom: 34 }}>
-      <Text style={[styles.heading, { color: c.fg }]}>{ru ? 'Настройки' : 'Settings'}</Text>
+      <Text style={[styles.heading, { color: c.fg }]}>
+        {section === 'donate' ? (ru ? 'Донат' : 'Donate') : ru ? 'Настройки' : 'Settings'}
+      </Text>
+
+      {/* Section switch: Settings | Donate */}
+      <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 14, padding: 3, gap: 4, marginBottom: 14 }}>
+        <TouchableOpacity
+          onPress={() => setSection('settings')}
+          style={[styles.langBtn, { height: 38, backgroundColor: section === 'settings' ? c.surface : 'transparent' }]}
+        >
+          <Text style={{ color: section === 'settings' ? c.fg : c.muted, fontWeight: '800', fontSize: 13 }}>
+            {ru ? 'Настройки' : 'Settings'}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setSection('donate')}
+          style={[styles.langBtn, { height: 38, flexDirection: 'row', gap: 6, backgroundColor: section === 'donate' ? c.surface : 'transparent' }]}
+        >
+          <Heart size={14} color={section === 'donate' ? '#f472b6' : c.muted} fill={section === 'donate' ? '#f472b6' : 'none'} />
+          <Text style={{ color: section === 'donate' ? c.fg : c.muted, fontWeight: '800', fontSize: 13 }}>
+            {ru ? 'Донат' : 'Donate'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {section === 'donate' ? (() => {
+        const activeNet = CRYPTO_NETS.find((n) => n.id === cryptoNet) ?? CRYPTO_NETS[0]
+        return (
+          <View style={{ gap: 12 }}>
+            {/* VIP Card */}
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: '#f59e0b66', gap: 10 }]}>
+              <View style={styles.rowBetween}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <BadgeList badges={['vip']} size="md" ru={ru} />
+                  <View>
+                    <Text style={{ color: c.fg, fontSize: 18, fontWeight: '900' }}>VIP</Text>
+                    <Text style={{ color: '#fbbf24', fontSize: 12, fontWeight: '700' }}>{ru ? 'от $5' : 'from $5'}</Text>
+                  </View>
+                </View>
+                <Zap size={20} color="#fbbf24" />
+              </View>
+              <Text style={{ color: c.muted, fontSize: 12 }}>
+                {ru ? 'Круглая молния возле ника (нажми/наведи для описания) + место на стене «Спасибо за донат».' : 'Round lightning badge + featured on Donators Wall.'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setPayTier('vip')}
+                style={[styles.langBtn, { backgroundColor: '#f59e0b', flexDirection: 'row', gap: 6 }]}
+              >
+                <Zap size={14} color="#0b0b0b" fill="#0b0b0b" />
+                <Text style={{ color: '#0b0b0b', fontWeight: '900' }}>{ru ? 'Оплата • VIP (от $5)' : 'Pay • VIP ($5+)'}</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* BOSS Card */}
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: '#ef444488', gap: 10 }]}>
+              <View style={styles.rowBetween}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <FramedAvatar name="B" size={44} badges={['boss']} />
+                  <View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ color: c.fg, fontSize: 18, fontWeight: '900' }}>BOSS</Text>
+                      <BadgeList badges={['boss']} size="sm" ru={ru} />
+                    </View>
+                    <Text style={{ color: '#f87171', fontSize: 12, fontWeight: '700' }}>{ru ? 'от $10' : 'from $10'}</Text>
+                  </View>
+                </View>
+                <Crown size={20} color="#f87171" />
+              </View>
+              <Text style={{ color: c.muted, fontSize: 12 }}>
+                {ru ? 'Круглая красная корона возле ника + рамка-корона для аватарки + топ на стене благодарности.' : 'Red crown badge + Crown Avatar Frame + top wall spot.'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setPayTier('boss')}
+                style={[styles.langBtn, { backgroundColor: '#dc2626', flexDirection: 'row', gap: 6 }]}
+              >
+                <Crown size={14} color="#fff" fill="#fff" />
+                <Text style={{ color: '#fff', fontWeight: '900' }}>{ru ? 'Оплата • BOSS (от $10)' : 'Pay • BOSS ($10+)'}</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Crypto Selector */}
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.accent + '55', gap: 10 }]}>
+              <Text style={{ color: c.fg, fontSize: 15, fontWeight: '900' }}>
+                {ru ? `Оплата — ${payTier === 'boss' ? 'BOSS (от $10)' : 'VIP (от $5)'}` : `Payment — ${payTier.toUpperCase()}`}
+              </Text>
+              <View style={{ gap: 8 }}>
+                {CRYPTO_NETS.map((net) => {
+                  const sel = cryptoNet === net.id
+                  return (
+                    <TouchableOpacity
+                      key={net.id}
+                      onPress={() => { setCryptoNet(net.id); setCopiedAddr(false) }}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: 12,
+                        borderRadius: 14,
+                        borderWidth: 1.5,
+                        borderColor: sel ? c.accent : c.border,
+                        backgroundColor: sel ? `${c.accent}1a` : c.surface2
+                      }}
+                    >
+                      <CryptoIcon id={net.id} size={26} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: c.fg, fontWeight: '900', fontSize: 14 }}>{net.name}</Text>
+                        <Text style={{ color: c.muted, fontSize: 11 }}>{net.sub}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  )
+                })}
+              </View>
+
+              <View style={{ padding: 12, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.35)', gap: 8 }}>
+                <Text selectable style={{ color: c.fg, fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' }}>
+                  {activeNet.address}
+                </Text>
+                <TouchableOpacity
+                  onPress={async () => {
+                    await Clipboard.setStringAsync(activeNet.address)
+                    setCopiedAddr(true)
+                    setTimeout(() => setCopiedAddr(false), 2000)
+                  }}
+                  style={[styles.langBtn, { backgroundColor: c.accent, flexDirection: 'row', gap: 6, height: 38 }]}
+                >
+                  {copiedAddr ? <Check size={15} color="#0b0b0b" /> : <Copy size={15} color="#0b0b0b" />}
+                  <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 13 }}>
+                    {copiedAddr ? (ru ? 'Скопировано!' : 'Copied!') : ru ? 'Скопировать адрес' : 'Copy address'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => useSocial.getState().requestNavSocial(undefined, 'support')}
+                style={[styles.langBtn, { backgroundColor: c.surface2, flexDirection: 'row', gap: 6 }]}
+              >
+                <Headphones size={14} color={c.accent} />
+                <Text style={{ color: c.fg, fontWeight: '700', fontSize: 12 }}>
+                  {ru ? 'Написать в поддержку после оплаты' : 'Message Support after payment'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Thank You Wall */}
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 10 }]}>
+              <Text style={{ color: c.fg, fontSize: 15, fontWeight: '900' }}>
+                {ru ? 'Спасибо за донат этим людям ❤️' : 'Thank you to our supporters ❤️'}
+              </Text>
+              {donators.length === 0 ? (
+                <Text style={{ color: c.muted, fontSize: 12 }}>
+                  {ru ? 'Стань первым на стене благодарности!' : 'Be the first on the wall!'}
+                </Text>
+              ) : (
+                donators.map((d) => (
+                  <TouchableOpacity
+                    key={d.id}
+                    onPress={() => useSocial.getState().requestNavSocial(d.userId, 'profile')}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 14, backgroundColor: c.surface2 }}
+                  >
+                    <FramedAvatar src={d.avatarData} name={d.displayName} size={42} badges={d.badges} ringColor={d.profileAccent} />
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Text style={{ color: c.fg, fontWeight: '800', fontSize: 14 }}>{d.displayName}</Text>
+                        <BadgeList badges={d.badges} size="xs" ru={ru} />
+                      </View>
+                      <Text style={{ color: c.muted, fontSize: 11 }}>
+                        @{d.username} {d.amountLabel ? `• ${d.amountLabel}` : ''}
+                      </Text>
+                      {Boolean(d.note) && <Text style={{ color: c.fg, fontSize: 11, opacity: 0.85 }}>{d.note}</Text>}
+                    </View>
+                  </TouchableOpacity>
+                ))
+              )}
+            </View>
+          </View>
+        )
+      })() : (
+        <>
 
       {/* 1. Cloud Sync with Desktop */}
       <Text style={[styles.label, { color: c.muted }]}>{ru ? 'СИНХРОНИЗАЦИЯ С ПК' : 'PC CLOUD SYNC'}</Text>
@@ -263,6 +520,59 @@ export function SettingsScreen(): JSX.Element {
             onValueChange={(v) => useTheme.getState().setFriendNotifications(v)}
           />
         </View>
+        <View style={styles.rowBetween}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: c.fg, fontSize: 14 }}>
+              {ru ? 'Звук уведомлений (ЛС / поддержка)' : 'Notification sound'}
+            </Text>
+            <Text style={{ color: c.muted, fontSize: 11 }}>
+              {customSoundName
+                ? `${ru ? 'Свой звук' : 'Custom'}: ${customSoundName}`
+                : ru ? 'Фирменный быстрый пинг SoundHub' : 'Built-in SoundHub ping'}
+            </Text>
+          </View>
+          <Switch
+            value={notificationSound}
+            trackColor={{ true: c.accent }}
+            onValueChange={(v) => useTheme.getState().setNotificationSound(v)}
+          />
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          <TouchableOpacity
+            onPress={() => void playMobileNotifySound(customSoundUri)}
+            style={[styles.pillBtn, { backgroundColor: c.surface2, flexDirection: 'row', gap: 5, paddingHorizontal: 12 }]}
+          >
+            <Volume2 size={14} color={c.accent} />
+            <Text style={{ color: c.fg, fontSize: 11, fontWeight: '700' }}>{ru ? 'Проверить' : 'Test'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={async () => {
+              try {
+                const picked = await pickCustomNotifySound()
+                if (!picked) return
+                useTheme.getState().setCustomSound(picked.uri, picked.name)
+                useTheme.getState().setNotificationSound(true)
+                void playMobileNotifySound(picked.uri)
+              } catch (e) {
+                Alert.alert('Ошибка', (e as Error).message)
+              }
+            }}
+            style={[styles.pillBtn, { backgroundColor: c.surface2, flexDirection: 'row', gap: 5, paddingHorizontal: 12 }]}
+          >
+            <Upload size={14} color={c.fg} />
+            <Text style={{ color: c.fg, fontSize: 11, fontWeight: '700' }}>
+              {ru ? 'Свой звук (≤ 3 сек)' : 'Custom (≤ 3s)'}
+            </Text>
+          </TouchableOpacity>
+          {customSoundUri && (
+            <TouchableOpacity
+              onPress={() => useTheme.getState().setCustomSound(null, null)}
+              style={[styles.pillBtn, { backgroundColor: '#ef444425', paddingHorizontal: 12 }]}
+            >
+              <Text style={{ color: '#f87171', fontSize: 11, fontWeight: '700' }}>{ru ? 'Сбросить' : 'Reset'}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           {ACCENT_COLORS.map((col) => (
             <TouchableOpacity
@@ -335,6 +645,8 @@ export function SettingsScreen(): JSX.Element {
           </Text>
         </TouchableOpacity>
       </View>
+        </>
+      )}
     </ScrollView>
   )
 }

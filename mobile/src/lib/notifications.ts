@@ -68,6 +68,26 @@ export async function notifyFriendRequest(displayName: string, username: string)
   }
 }
 
+export async function notifySupportMessage(
+  title: string,
+  body: string,
+  isAdmin: boolean
+): Promise<void> {
+  if (!useTheme.getState().friendNotifications) return
+  try {
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title,
+        body,
+        data: { kind: isAdmin ? 'support-admin' : 'support' }
+      },
+      trigger: null
+    })
+  } catch {
+    /* ignore */
+  }
+}
+
 export function subscribeNotificationTap(
   cb: (data: { kind?: string; peerId?: string }) => void
 ): () => void {

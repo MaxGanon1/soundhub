@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { hapticSuccess } from '../lib/haptics'
-import { notifyFriendMessage, notifyFriendRequest } from '../lib/notifications'
+import { notifyFriendMessage, notifyFriendRequest, notifySupportMessage } from '../lib/notifications'
+import { playMobileNotifySound } from '../lib/notifySound'
 import { mobileSocial } from '../lib/social'
 import type {
   ChatMessage,
@@ -9,10 +10,12 @@ import type {
   SharedTrackPayload,
   SocialProfile,
   SocialStatus,
+  SupportMessage,
   SyncedLibraryPayload,
   Track
 } from '../types'
 import { useLibrary } from './library'
+import { useTheme } from './theme'
 
 export interface FriendBanner {
   id: string
@@ -29,18 +32,26 @@ interface SocialState {
   outgoing: FriendRequestEntry[]
   blocked: SocialProfile[]
   messagesByPeer: Record<string, ChatMessage[]>
+  supportMessages: SupportMessage[]
   activePeerId: string | null
   unreadByPeer: Record<string, number>
+  unreadSupport: number
   recoveryCodeModal: string | null
   shareTrackDraft: SharedTrackPayload | null
   initialized: boolean
   banner: FriendBanner | null
-  pendingNavTab: { tab: 'social'; peerId?: string } | null
+  pendingNavTab: {
+    tab: 'social' | 'admin'
+    socialTab?: 'friends' | 'chat' | 'profile' | 'support'
+    peerId?: string
+    adminTab?: 'users' | 'support' | 'donators'
+  } | null
 
   init: () => Promise<void>
   refreshFriends: () => Promise<void>
   setStatus: (s: SocialStatus) => void
   openChat: (peerId: string | null) => Promise<void>
+  loadSupportMessages: () => Promise<void>
   sendMessage: (peerId: string, payload: { text?: string; track?: SharedTrackPayload }) => Promise<void>
   deleteMessage: (peerId: string, msgId: string) => Promise<void>
   syncActivity: (isPlaying: boolean, track: SharedTrackPayload | null) => Promise<void>
@@ -48,7 +59,8 @@ interface SocialState {
   openShareTrack: (track: Track) => void
   closeShareTrack: () => void
   dismissBanner: () => void
-  requestNavSocial: (peerId?: string) => void
+  requestNavSocial: (peerId?: string, socialTab?: 'friends' | 'chat' | 'profile' | 'support') => void
+  requestNavAdmin: (adminTab?: 'users' | 'support' | 'donators') => void
   clearPendingNav: () => void
   syncLibrary: (pushOnly?: boolean) => Promise<void>
   lastSyncedAt: string | null
@@ -65,8 +77,10 @@ export const useSocial = create<SocialState>()((set, get) => ({
   outgoing: [],
   blocked: [],
   messagesByPeer: {},
+  supportMessages: [],
   activePeerId: null,
   unreadByPeer: {},
+  unreadSupport: 0,
   recoveryCodeModal: null,
   shareTrackDraft: null,
   initialized: false,
@@ -82,13 +96,48 @@ export const useSocial = create<SocialState>()((set, get) => ({
       if (ev.type === 'status-changed') {
         set({ status: ev.status })
         if (ev.status.signedIn) void s.refreshFriends()
-        else set({ friends: [], incoming: [], outgoing: [], blocked: [], messagesByPeer: {}, unreadByPeer: {} })
+        else set({
+          friends: [],
+          incoming: [],
+          outgoing: [],
+          blocked: [],
+          messagesByPeer: {},
+          supportMessages: [],
+          unreadByPeer: {},
+          unreadSupport: 0
+        })
       } else if (ev.type === 'friends-changed') {
         void s.refreshFriends()
       } else if (ev.type === 'activity') {
         set((st) => ({
           friends: st.friends.map((f) => (f.profile.id === ev.activity.userId ? { ...f, activity: ev.activity } : f))
         }))
+      } else if (ev.type === 'support-message') {
+        const myId = s.status?.profile?.id
+        const isIncoming = ev.message.senderId !== myId
+        if (!s.status?.isAdmin && ev.message.userId === myId) {
+          set((st) => ({
+            supportMessages: st.supportMessages.some((m) => m.id === ev.message.id)
+              ? st.supportMessages
+              : [...st.supportMessages, ev.message],
+            unreadSupport: isIncoming ? st.unreadSupport + 1 : st.unreadSupport
+          }))
+        }
+        if (isIncoming) {
+          const title = s.status?.isAdmin ? 'Поддержка — новое обращение' : 'Поддержка SoundHub'
+          set({
+            banner: {
+              id: `sup-${ev.message.id}`,
+              title,
+              body: ev.message.body,
+              kind: 'message'
+            }
+          })
+          hapticSuccess()
+          const th = useTheme.getState()
+          if (th.notificationSound) void playMobileNotifySound(th.customSoundUri)
+          void notifySupportMessage(title, ev.message.body, Boolean(s.status?.isAdmin))
+        }
       } else if (ev.type === 'message-deleted') {
         set((st) => ({
           messagesByPeer: {
@@ -134,6 +183,8 @@ export const useSocial = create<SocialState>()((set, get) => ({
             }
           })
           hapticSuccess()
+          const th = useTheme.getState()
+          if (th.notificationSound) void playMobileNotifySound(th.customSoundUri)
           void notifyFriendMessage(senderName, preview, peerId)
         }
       }
@@ -198,6 +249,16 @@ export const useSocial = create<SocialState>()((set, get) => ({
     }
   },
 
+  loadSupportMessages: async () => {
+    if (!get().status?.signedIn) return
+    try {
+      const msgs = await mobileSocial.getSupportMessages()
+      set({ supportMessages: msgs, unreadSupport: 0 })
+    } catch {
+      /* ignore */
+    }
+  },
+
   sendMessage: async (peerId, payload) => {
     const msg = await mobileSocial.sendMessage(peerId, payload)
     set((st) => {
@@ -237,7 +298,8 @@ export const useSocial = create<SocialState>()((set, get) => ({
     }),
   closeShareTrack: () => set({ shareTrackDraft: null }),
   dismissBanner: () => set({ banner: null }),
-  requestNavSocial: (peerId) => set({ pendingNavTab: { tab: 'social', peerId } }),
+  requestNavSocial: (peerId, socialTab) => set({ pendingNavTab: { tab: 'social', peerId, socialTab } }),
+  requestNavAdmin: (adminTab) => set({ pendingNavTab: { tab: 'admin', adminTab } }),
   clearPendingNav: () => set({ pendingNavTab: null }),
 
   syncLibrary: async (pushOnly = false) => {

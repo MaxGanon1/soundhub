@@ -73,6 +73,9 @@ interface ThemeState {
   launchEffects: boolean
   snowEffect: boolean
   friendNotifications: boolean
+  notificationSound: boolean
+  customSoundUri: string | null
+  customSoundName: string | null
   hapticsEnabled: boolean
   autoDownloadUpdates: boolean
   setPreset: (p: ThemePresetId) => void
@@ -84,6 +87,8 @@ interface ThemeState {
   setLaunchEffects: (v: boolean) => void
   setSnowEffect: (v: boolean) => void
   setFriendNotifications: (v: boolean) => void
+  setNotificationSound: (v: boolean) => void
+  setCustomSound: (uri: string | null, name: string | null) => void
   setHapticsEnabled: (v: boolean) => void
   setAutoDownloadUpdates: (v: boolean) => void
 }
@@ -100,6 +105,9 @@ export const useTheme = create<ThemeState>()(
       launchEffects: true,
       snowEffect: true,
       friendNotifications: true,
+      notificationSound: true,
+      customSoundUri: null,
+      customSoundName: null,
       hapticsEnabled: true,
       autoDownloadUpdates: true,
       setPreset: (preset) => set({ preset }),
@@ -111,6 +119,8 @@ export const useTheme = create<ThemeState>()(
       setLaunchEffects: (launchEffects) => set({ launchEffects }),
       setSnowEffect: (snowEffect) => set({ snowEffect }),
       setFriendNotifications: (friendNotifications) => set({ friendNotifications }),
+      setNotificationSound: (notificationSound) => set({ notificationSound }),
+      setCustomSound: (customSoundUri, customSoundName) => set({ customSoundUri, customSoundName }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setAutoDownloadUpdates: (autoDownloadUpdates) => set({ autoDownloadUpdates })
     }),
