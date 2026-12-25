@@ -4,7 +4,7 @@ import { Linking, Platform } from 'react-native'
 import { create } from 'zustand'
 import { useTheme } from './theme'
 
-export const MOBILE_VERSION = '1.2.3'
+export const MOBILE_VERSION = '1.2.4'
 
 const MOBILE_MANIFEST_URL = 'https://maxganon1.github.io/soundhub/mobile-latest.json'
 const ALTSTORE_FALLBACK_URL = 'https://maxganon1.github.io/soundhub/altstore-source.json'
@@ -22,6 +22,7 @@ export type UpdateStatus =
 interface MobileManifest {
   version: string
   androidUrl?: string
+  androidSizeBytes?: number
   iosUrl?: string
   notes?: string[]
 }
@@ -31,6 +32,7 @@ interface UpdaterState {
   latestVersion: string | null
   notes: string[]
   androidUrl: string | null
+  androidSizeBytes: number | null
   iosUrl: string | null
   progress: number
   downloadedUri: string | null
@@ -92,6 +94,10 @@ async function fetchMobileManifest(): Promise<MobileManifest | null> {
           typeof m.androidUrl === 'string'
             ? m.androidUrl
             : `https://github.com/MaxGanon1/soundhub/releases/download/mobile-v${m.version}/SoundHub-Mobile-Android.apk`,
+        androidSizeBytes:
+          typeof m.androidSizeBytes === 'number' && m.androidSizeBytes > 0
+            ? m.androidSizeBytes
+            : undefined,
         iosUrl:
           typeof m.iosUrl === 'string'
             ? m.iosUrl
@@ -146,6 +152,7 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
   latestVersion: null,
   notes: [],
   androidUrl: null,
+  androidSizeBytes: null,
   iosUrl: null,
   progress: 0,
   downloadedUri: null,
@@ -175,6 +182,7 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
         latestVersion: manifest.version,
         notes: manifest.notes ?? [],
         androidUrl: manifest.androidUrl ?? null,
+        androidSizeBytes: manifest.androidSizeBytes ?? null,
         iosUrl: manifest.iosUrl ?? null,
         dismissed: false,
         error: null
@@ -198,16 +206,24 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
 
   downloadUpdate: async () => {
     if (Platform.OS !== 'android') return
-    const { androidUrl, latestVersion } = get()
+    const { androidUrl, androidSizeBytes, latestVersion } = get()
     if (!androidUrl || !latestVersion || downloadingLock || !FileSystem.cacheDirectory) return
+
+    const isValidSize = (size: unknown): boolean =>
+      typeof size === 'number' &&
+      size > 10_000_000 &&
+      (!androidSizeBytes || size === androidSizeBytes)
 
     downloadingLock = true
     const target = `${FileSystem.cacheDirectory}soundhub-update-${latestVersion}.apk`
     try {
       const info = await FileSystem.getInfoAsync(target)
-      if (info.exists && typeof info.size === 'number' && info.size > 1_000_000) {
-        set({ status: 'ready', progress: 100, downloadedUri: target, error: null })
-        return
+      if (info.exists) {
+        if (isValidSize(info.size)) {
+          set({ status: 'ready', progress: 100, downloadedUri: target, error: null })
+          return
+        }
+        await FileSystem.deleteAsync(target, { idempotent: true }).catch(() => undefined)
       }
 
       set({ status: 'downloading', progress: 0, error: null })
@@ -226,7 +242,15 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
         }
       )
       const res = await resumable.downloadAsync()
-      if (!res?.uri) throw new Error('Файл не скачался')
+      if (!res?.uri || res.status !== 200) {
+        await FileSystem.deleteAsync(target, { idempotent: true }).catch(() => undefined)
+        throw new Error(`Ошибка загрузки APK (HTTP ${res?.status ?? '?'})`)
+      }
+      const after = await FileSystem.getInfoAsync(res.uri)
+      if (!after.exists || !isValidSize(after.size)) {
+        await FileSystem.deleteAsync(res.uri, { idempotent: true }).catch(() => undefined)
+        throw new Error('Файл APK скачался не полностью — попробуй ещё раз')
+      }
       set({ status: 'ready', progress: 100, downloadedUri: res.uri, error: null })
     } catch (e) {
       set({
@@ -243,7 +267,21 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
       await Linking.openURL(IOS_GUIDE_URL)
       return
     }
+    const { androidSizeBytes } = get()
     let uri = get().downloadedUri
+    if (uri) {
+      const check = await FileSystem.getInfoAsync(uri).catch(() => null)
+      const valid =
+        check?.exists &&
+        typeof check.size === 'number' &&
+        check.size > 10_000_000 &&
+        (!androidSizeBytes || check.size === androidSizeBytes)
+      if (!valid) {
+        await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined)
+        uri = null
+        set({ downloadedUri: null })
+      }
+    }
     if (!uri) {
       await get().downloadUpdate()
       uri = get().downloadedUri
@@ -251,10 +289,12 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
     if (!uri) return
     try {
       const contentUri = await FileSystem.getContentUriAsync(uri)
+      // Strictly FLAG_GRANT_READ_URI_PERMISSION (1) — do NOT add FLAG_ACTIVITY_NEW_TASK,
+      // as startActivityForResult drops the temporary URI read grant on modern Android.
       await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
         data: contentUri,
         type: 'application/vnd.android.package-archive',
-        flags: 1 | 268435456 // FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK
+        flags: 1
       })
     } catch (e) {
       set({

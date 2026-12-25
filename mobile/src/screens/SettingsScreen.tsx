@@ -281,7 +281,7 @@ export function SettingsScreen(): JSX.Element {
       <Text style={[styles.label, { color: c.muted }]}>{ru ? 'ОБНОВЛЕНИЯ' : 'UPDATES'}</Text>
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 10 }]}>
         <View style={styles.rowBetween}>
-          <Text style={{ color: c.fg, fontWeight: '700', fontSize: 14 }}>SoundHub Mobile v{MOBILE_VERSION}a</Text>
+          <Text style={{ color: c.fg, fontWeight: '700', fontSize: 14 }}>SoundHub Mobile v{MOBILE_VERSION}</Text>
           <TouchableOpacity
             disabled={updStatus === 'checking' || updStatus === 'downloading'}
             onPress={() => void useUpdater.getState().checkForUpdates(false)}
