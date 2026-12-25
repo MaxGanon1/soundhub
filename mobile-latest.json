@@ -2,9 +2,9 @@
   "version": "1.3.0",
   "releaseDate": "2026-12-25",
   "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.3.0/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 0,
+  "androidSizeBytes": 66896405,
   "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.3.0/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 0,
+  "iosSizeBytes": 7580157,
   "notes": [
     "Настраиваемые профили на телефонах: аватарка и баннер с обрезкой, 8 градиентов, цвет акцента, статус, био, любимые исполнители и стена с комментариями (единая база с ПК).",
     "Бейджи VIP (круглая молния от $5) и BOSS (круглая красная корона от $10 + рамка-корона для аватарки) в профилях, друзьях, чате и на стенах.",
