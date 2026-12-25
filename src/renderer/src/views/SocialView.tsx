@@ -1076,8 +1076,8 @@ export function SocialView({
                   </div>
                   <div className="text-[11px] text-muted">
                     {ru
-                      ? 'Прямой приватный чат только с владельцем (@crow) — баги, донат, вопросы'
-                      : 'Private chat directly with owner (@crow)'}
+                      ? 'Прямой приватный чат с поддержкой — баги, донат, вопросы'
+                      : 'Private chat with SoundHub Support'}
                   </div>
                 </div>
               </div>
@@ -1105,7 +1105,7 @@ export function SocialView({
                       >
                         {m.isFromAdmin && (
                           <div className="mb-0.5 text-[10px] font-bold text-amber-300">
-                            {ru ? 'Поддержка (@crow)' : 'Support (@crow)'}
+                            {ru ? 'Поддержка SoundHub' : 'SoundHub Support'}
                           </div>
                         )}
                         <p className="whitespace-pre-wrap break-words leading-snug">{m.body}</p>
