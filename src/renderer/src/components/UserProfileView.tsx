@@ -410,9 +410,9 @@ export function UserProfileView({
   return (
     <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
       {/* Top Hero Card with Banner */}
-      <section className="overflow-hidden rounded-3xl border border-fg/10 bg-surface2/25 shadow-xl">
+      <section className="rounded-3xl border border-fg/10 bg-surface2/25 shadow-xl">
         <div
-          className="relative h-44 w-full"
+          className="relative h-44 w-full overflow-hidden rounded-t-3xl"
           style={getBannerStyle(activePreset, profile.bannerData)}
         >
           <div
@@ -476,7 +476,7 @@ export function UserProfileView({
                     onClick={() => avatarInputRef.current?.click()}
                     title={ru ? 'Загрузить и обрезать аватарку' : 'Upload & crop avatar'}
                     style={{ backgroundColor: accentColor }}
-                    className="absolute bottom-0 right-0 z-30 grid h-8 w-8 place-items-center rounded-full text-black shadow-lg transition hover:scale-105"
+                    className="absolute bottom-0 right-0 z-10 grid h-8 w-8 place-items-center rounded-full text-black shadow-lg transition hover:scale-105"
                   >
                     <Camera size={14} />
                   </button>
@@ -556,7 +556,7 @@ export function UserProfileView({
             </div>
           </div>
 
-          <div className="mt-3">
+          <div className="relative z-20 mt-3">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-2xl font-black tracking-tight text-fg">{profile.displayName}</h2>
               <BadgeList badges={profile.badges} size="md" ru={ru} />

@@ -42,6 +42,7 @@ import {
   searchYouTubeMusic
 } from './ytmusic'
 import type {
+  AlbumSummary,
   AppBehaviorSettings,
   ArtistSummary,
   AutoUpdateState,
@@ -1035,6 +1036,7 @@ function registerIpc(): void {
     const errors: Partial<Record<'soundcloud' | 'spotify' | 'youtube', string>> = {}
     const perSource = new Map<'soundcloud' | 'spotify' | 'youtube', Track[]>()
     let artists: ArtistSummary[] | undefined
+    let albums: AlbumSummary[] | undefined
 
     const tasks: Promise<void>[] = req.sources.map(async (source) => {
       try {
@@ -1068,13 +1070,26 @@ function registerIpc(): void {
       }
     })
 
-    if (req.sources.includes('spotify')) {
-      tasks.push(
-        catalog.searchArtists(q, 8).then((res) => {
+    tasks.push(
+      catalog
+        .searchArtists(q, 8)
+        .then((res) => {
           artists = res
         })
-      )
-    }
+        .catch(() => {
+          artists = []
+        })
+    )
+    tasks.push(
+      catalog
+        .searchAlbums(q, 10)
+        .then((res) => {
+          albums = res
+        })
+        .catch(() => {
+          albums = []
+        })
+    )
 
     await Promise.all(tasks)
 
@@ -1090,7 +1105,7 @@ function registerIpc(): void {
     } else {
       tracks.push(...(perSource.get(req.sources[0]) ?? []))
     }
-    return { tracks, artists, errors }
+    return { tracks, artists, albums, errors }
   })
 
   ipcMain.handle('stream:resolve', async (_e, req: StreamResolveRequest) => {

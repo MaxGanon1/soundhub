@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ArtistSummary, MixCardData, SourceFilter, SpotifyImportResult, Track } from '@shared/types'
+import type { AlbumSummary, ArtistSummary, MixCardData, SourceFilter, SpotifyImportResult, Track } from '@shared/types'
 
 export type LibraryTab = 'playlists' | 'albums' | 'artists' | 'tracks'
 
@@ -34,8 +34,31 @@ export interface CachedOnlineSearch {
   key: string
   tracks: Track[]
   artists?: ArtistSummary[]
+  albums?: AlbumSummary[]
   errors: Partial<Record<'soundcloud' | 'spotify' | 'youtube', string>>
   spotifyImport?: SpotifyImportResult
+}
+
+const RECENT_KEY = 'soundhub.recentSearches'
+const MAX_RECENT = 8
+
+function loadRecentSearches(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY)
+    if (!raw) return []
+    const arr = JSON.parse(raw)
+    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, MAX_RECENT) : []
+  } catch {
+    return []
+  }
+}
+
+function saveRecentSearches(items: string[]): void {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(items))
+  } catch {
+    /* ignore quota errors */
+  }
 }
 
 interface UIState {
@@ -43,6 +66,7 @@ interface UIState {
   cursor: number
   searchQuery: string
   searchTrigger: number
+  recentSearches: string[]
   onlineCache: CachedOnlineSearch | null
   filter: SourceFilter
   queueOpen: boolean
@@ -56,6 +80,9 @@ interface UIState {
   forward: () => void
   setSearch: (q: string) => void
   triggerSearch: () => void
+  addRecentSearch: (q: string) => void
+  removeRecentSearch: (q: string) => void
+  clearRecentSearches: () => void
   setOnlineCache: (c: CachedOnlineSearch | null) => void
   setFilter: (f: SourceFilter) => void
   toggleQueue: (open?: boolean) => void
@@ -76,6 +103,7 @@ export const useUI = create<UIState>()((set, get) => ({
   cursor: 0,
   searchQuery: '',
   searchTrigger: 0,
+  recentSearches: loadRecentSearches(),
   onlineCache: null,
   filter: 'all',
   queueOpen: false,
@@ -94,6 +122,22 @@ export const useUI = create<UIState>()((set, get) => ({
   forward: () => set((s) => ({ cursor: Math.min(s.history.length - 1, s.cursor + 1) })),
   setSearch: (q) => set({ searchQuery: q }),
   triggerSearch: () => set((s) => ({ searchTrigger: s.searchTrigger + 1 })),
+  addRecentSearch: (q) => {
+    const clean = q.trim()
+    if (clean.length < 2 || /^(https?:\/\/|spotify:)/i.test(clean)) return
+    const next = [clean, ...get().recentSearches.filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, MAX_RECENT)
+    saveRecentSearches(next)
+    set({ recentSearches: next })
+  },
+  removeRecentSearch: (q) => {
+    const next = get().recentSearches.filter((x) => x.toLowerCase() !== q.toLowerCase())
+    saveRecentSearches(next)
+    set({ recentSearches: next })
+  },
+  clearRecentSearches: () => {
+    saveRecentSearches([])
+    set({ recentSearches: [] })
+  },
   setOnlineCache: (onlineCache) => set({ onlineCache }),
   setFilter: (f) => set({ filter: f }),
   toggleQueue: (open) =>

@@ -161,6 +161,26 @@ export class CatalogService {
     }
   }
 
+  async searchAlbums(query: string, limit = 10): Promise<AlbumSummary[]> {
+    const q = query.trim()
+    if (!q) return []
+    try {
+      const data = await this.fetchJson<{ data?: DzAlbum[] }>(
+        `https://api.deezer.com/search/album?q=${encodeURIComponent(q)}&limit=${Math.min(Math.max(limit, 1), 15)}`
+      )
+      return (data.data ?? []).map((a) => ({
+        id: String(a.id),
+        name: a.title,
+        artist: a.artist?.name || 'Unknown Artist',
+        cover: proxyImg(a.cover_big || a.cover_medium),
+        year: parseYear(a.release_date),
+        trackCount: a.nb_tracks
+      }))
+    } catch {
+      return []
+    }
+  }
+
   async getArtistProfile(req: { id?: string; name: string }): Promise<ArtistProfile> {
     let artistId = req.id && /^\d+$/.test(req.id) ? req.id : undefined
     if (!artistId && req.name.trim()) {

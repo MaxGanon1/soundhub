@@ -70,7 +70,7 @@ export function BadgeList({
             key={b}
             title={tip}
             className={cx(
-              'group/badge relative inline-grid shrink-0 cursor-help place-items-center rounded-full ring-1 transition-transform hover:scale-110',
+              'group/badge relative inline-grid shrink-0 cursor-help place-items-center rounded-full ring-1 transition-transform hover:z-[120] hover:scale-110',
               dim,
               meta.bg,
               meta.iconColor,
@@ -84,7 +84,7 @@ export function BadgeList({
             ) : (
               <Crown size={iconPx} strokeWidth={2.3} fill="currentColor" />
             )}
-            <span className="pointer-events-none absolute bottom-full left-1/2 z-[90] mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/15 bg-[#121218]/95 px-2.5 py-1 text-[11px] font-bold text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover/badge:opacity-100">
+            <span className="pointer-events-none absolute bottom-full left-1/2 z-[130] mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/15 bg-[#121218]/95 px-2.5 py-1 text-[11px] font-bold text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover/badge:opacity-100">
               {tip}
             </span>
           </span>

@@ -525,6 +525,7 @@ export interface OnlineSearchRequest {
 export interface OnlineSearchResponse {
   tracks: Track[]
   artists?: ArtistSummary[]
+  albums?: AlbumSummary[]
   errors: Partial<Record<'soundcloud' | 'spotify' | 'youtube', string>>
   spotifyImport?: SpotifyImportResult
 }
