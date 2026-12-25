@@ -17,6 +17,14 @@
       "tintColor": "#a855f7",
       "versions": [
         {
+          "version": "1.4.0",
+          "date": "2026-12-25",
+          "localizedDescription": "New Market tab & Listening Points (+1 pt per 20s, synced with Desktop), Points Leaderboard, Profile Gifts showcase (buy for yourself or gift a friend), special rewards (+1 username slot up to 5, Rich badge, Custom badge, TG Bear, TG NFT), Spotify-style unified Search with categories & recent searches, playback speed (Slowed / Sped Up), and playlist checkmarks. / Новая вкладка «Маркет» и очки за прослушивание (+1 / 20 сек, единый баланс с ПК), Лидерборд, подарки на витрину профиля, особые награды (+1 юзернейм, бейдж «Богач», кастомный бейдж, Мишка в ТГ, NFT в ТГ), поиск как в Spotify, скорость (Slowed / Sped Up) и галочки плейлистов.",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.4.0/SoundHub-Mobile-iOS.ipa",
+          "size": 7903304,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.3.0",
           "date": "2026-12-25",
           "localizedDescription": "Rich customizable profiles (cropped avatar & banner, 8 gradients, accent color, status, bio, favorite artists & wall comments synced with Desktop), VIP & BOSS badges with Crown Avatar Frame, Donate page (GRAM, USDT TRC-20, Solana) & Thank You wall, built-in Support chat, and Discord-style notification sound with custom audio upload (up to 3s). / Настраиваемые профили (аватар и баннер с обрезкой, градиенты, акцент, статус, био, артисты и стена), бейджи VIP и BOSS + рамка-корона, раздел «Донат» (GRAM / USDT TRC-20 / Solana) и стена благодарности, чат поддержки и свой звук уведомлений (до 3 сек).",
