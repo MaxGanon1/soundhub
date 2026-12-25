@@ -173,8 +173,8 @@ function buildMessageAndKeyboard(release, notes) {
 
   const sizeBlock = sizeLines.length > 0 ? `\n\n${sizeLines.join('\n')}` : '';
   const footer = isMobile
-    ? '\n\n✨ На Android обновление можно установить прямо из приложения (Настройки → Обновления).'
-    : '\n\n✨ Если SoundHub уже установлен — обновление скачается само в фоне.';
+    ? '\n\n✨ На Android обновление можно установить прямо из приложения (Настройки → Обновления).\n🐞 Нашли баг или есть идея? Пишите: @vyshelnabalkon'
+    : '\n\n✨ Если SoundHub уже установлен — обновление скачается само в фоне.\n🐞 Нашли баг или есть идея? Пишите: @vyshelnabalkon';
 
   const staticLen = header.length + sizeBlock.length + footer.length;
   let finalNotesBlock = notesBlock;
