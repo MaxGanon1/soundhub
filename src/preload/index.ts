@@ -85,6 +85,15 @@ const api: SoundHubApi = {
   app: {
     getSettings: () => ipcRenderer.invoke('app:get-settings'),
     setSettings: (patch) => ipcRenderer.invoke('app:set-settings', patch),
+    notify: (payload) => ipcRenderer.invoke('app:notify', payload),
+    onNavigate: (cb) => {
+      const handler = (_e: IpcRendererEvent, target: { name: string; tab?: string; peerId?: string }): void =>
+        cb(target)
+      ipcRenderer.on('app:navigate', handler)
+      return () => {
+        ipcRenderer.removeListener('app:navigate', handler)
+      }
+    },
     onMediaKey: (cb) => {
       const handler = (_e: IpcRendererEvent, action: MediaKeyAction): void => cb(action)
       ipcRenderer.on('player:media-key', handler)
@@ -138,6 +147,18 @@ const api: SoundHubApi = {
     deleteMessage: (messageId) => ipcRenderer.invoke('social:delete-message', messageId),
     pullLibrarySync: () => ipcRenderer.invoke('social:library-pull'),
     pushLibrarySync: (payload) => ipcRenderer.invoke('social:library-push', payload),
+    getDonatorsWall: () => ipcRenderer.invoke('social:donators-wall'),
+    getSupportMessages: (userId) => ipcRenderer.invoke('social:support-messages', userId),
+    sendSupportMessage: (body, targetUserId) => ipcRenderer.invoke('social:support-send', body, targetUserId),
+    adminListUsers: (query) => ipcRenderer.invoke('social:admin-list-users', query),
+    adminSetBadges: (userId, badges) => ipcRenderer.invoke('social:admin-set-badges', userId, badges),
+    adminSetExtraUsernames: (userId, extraUsernames) =>
+      ipcRenderer.invoke('social:admin-set-extra-usernames', userId, extraUsernames),
+    adminSetBan: (req) => ipcRenderer.invoke('social:admin-set-ban', req),
+    adminResetProfile: (req) => ipcRenderer.invoke('social:admin-reset-profile', req),
+    adminUpsertDonator: (req) => ipcRenderer.invoke('social:admin-upsert-donator', req),
+    adminRemoveDonator: (userId) => ipcRenderer.invoke('social:admin-remove-donator', userId),
+    adminListSupportThreads: () => ipcRenderer.invoke('social:admin-support-threads'),
     onEvent: (cb) => {
       const handler = (_e: IpcRendererEvent, ev: SocialEvent): void => cb(ev)
       ipcRenderer.on('social:event', handler)

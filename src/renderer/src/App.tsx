@@ -25,9 +25,10 @@ import { useImporter } from './store/importer'
 import { initPlayer, usePlayer } from './store/player'
 import { useSocial } from './store/social'
 import { useSpotify } from './store/spotify'
-import { useView } from './store/ui'
+import { useUI, useView } from './store/ui'
 import { useYouTube } from './store/youtube'
 import { useYtDlp } from './store/ytdlp'
+import { AdminView } from './views/AdminView'
 import { ArtistView } from './views/ArtistView'
 import { CollectionView } from './views/CollectionView'
 import { HomeView } from './views/HomeView'
@@ -59,7 +60,8 @@ function ViewRouter(): JSX.Element {
       {view.name === 'artist' && <ArtistView artistId={view.artistId} artistName={view.artistName} />}
       {view.name === 'online-album' && <OnlineAlbumView albumId={view.albumId} />}
       {view.name === 'social' && <SocialView initialTab={view.tab} initialPeerId={view.peerId} />}
-      {view.name === 'settings' && <SettingsView />}
+      {view.name === 'settings' && <SettingsView initialTab={view.tab} />}
+      {view.name === 'admin' && <AdminView initialTab={view.tab} />}
     </div>
   )
 }
@@ -106,6 +108,23 @@ export default function App(): JSX.Element {
       else if (action === 'next') p.next()
       else if (action === 'prev') p.prev()
       else if (action === 'stop') p.pause()
+    })
+    const offNavigate = window.soundhub.app.onNavigate((target) => {
+      const nav = useUI.getState().navigate
+      if (target.name === 'social') {
+        nav({
+          name: 'social',
+          tab: (target.tab as 'chat' | 'friends' | 'profile' | 'support') ?? 'friends',
+          peerId: target.peerId
+        })
+      } else if (target.name === 'admin') {
+        nav({ name: 'admin', tab: (target.tab as 'users' | 'support' | 'donators') ?? 'support' })
+      } else if (target.name === 'settings') {
+        nav({
+          name: 'settings',
+          tab: (target.tab as 'general' | 'accounts' | 'library' | 'updates' | 'donate') ?? 'general'
+        })
+      }
     })
     // hooks used by the automated smoke test
     window.__soundhubReload = () => useLibrary.getState().load()
@@ -194,6 +213,7 @@ export default function App(): JSX.Element {
       offScan()
       offDl()
       offMedia()
+      offNavigate()
     }
   }, [])
 

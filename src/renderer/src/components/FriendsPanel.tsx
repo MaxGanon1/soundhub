@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { ExternalLink, Lock, MessageCircle, Play, ShieldCheck, Users, X } from 'lucide-react'
 import { Cover, Eq } from './ui'
+import { BadgeList, FramedAvatar } from './UserBadges'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { usePlayer } from '@renderer/store/player'
@@ -134,13 +135,22 @@ export function FriendsPanel(): JSX.Element | null {
                       className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition hover:opacity-85"
                     >
                       <div className="relative">
-                        <Avatar src={f.profile.avatarData} name={f.profile.displayName} size={36} />
+                        <FramedAvatar
+                          src={f.profile.avatarData}
+                          name={f.profile.displayName}
+                          size={36}
+                          badges={f.profile.badges}
+                          ringColor={f.profile.profileAccent}
+                        />
                         {liveTrack && (
                           <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-canvas" />
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs font-bold text-fg">{f.profile.displayName}</div>
+                        <div className="flex items-center gap-1">
+                          <span className="truncate text-xs font-bold text-fg">{f.profile.displayName}</span>
+                          <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
+                        </div>
                         <div className="truncate text-[11px] text-muted">@{f.profile.username}</div>
                       </div>
                     </button>

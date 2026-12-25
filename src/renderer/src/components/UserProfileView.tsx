@@ -21,6 +21,8 @@ import {
 } from 'lucide-react'
 import type { FavoriteArtist, ProfileComment, ProfilePageData } from '@shared/types'
 import { Cover, Eq, Toggle } from './ui'
+import { ImageCropModal } from './ImageCropModal'
+import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from './UserBadges'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
@@ -173,6 +175,9 @@ export function UserProfileView({
   const [commentText, setCommentText] = useState('')
   const [postingComment, setPostingComment] = useState(false)
 
+  // Interactive cropper state
+  const [cropDraft, setCropDraft] = useState<{ file: File; mode: 'avatar' | 'banner' } | null>(null)
+
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const bannerInputRef = useRef<HTMLInputElement>(null)
 
@@ -203,31 +208,32 @@ export function UserProfileView({
     void loadProfile()
   }, [userId])
 
-  const handleAvatarUpload = async (file: File | undefined): Promise<void> => {
+  const handleAvatarUpload = (file: File | undefined): void => {
     if (!file) return
-    setSaving(true)
-    try {
-      const avatarData = await compressImageToWebP(file, 256, 256, 118_000)
-      const prof = await window.soundhub.social.updateProfile({ avatarData })
-      if (status) setStatus({ ...status, profile: prof })
-      setData((prev) => (prev ? { ...prev, profile: prof } : prev))
-      toast(ru ? 'Аватарка обновлена (EXIF удалены)' : 'Avatar updated', 'success')
-    } catch (e) {
-      toast((e as Error).message, 'error')
-    } finally {
-      setSaving(false)
-    }
+    setCropDraft({ file, mode: 'avatar' })
   }
 
-  const handleBannerUpload = async (file: File | undefined): Promise<void> => {
+  const handleBannerUpload = (file: File | undefined): void => {
     if (!file) return
+    setCropDraft({ file, mode: 'banner' })
+  }
+
+  const handleConfirmCrop = async (webpDataUrl: string): Promise<void> => {
+    const mode = cropDraft?.mode
+    if (!mode) return
     setSaving(true)
     try {
-      const bannerData = await compressImageToWebP(file, 960, 320, 218_000)
-      const prof = await window.soundhub.social.updateProfile({ bannerData })
+      const patch = mode === 'avatar' ? { avatarData: webpDataUrl } : { bannerData: webpDataUrl }
+      const prof = await window.soundhub.social.updateProfile(patch)
       if (status) setStatus({ ...status, profile: prof })
       setData((prev) => (prev ? { ...prev, profile: prof } : prev))
-      toast(ru ? 'Баннер обновлён' : 'Banner updated', 'success')
+      setCropDraft(null)
+      toast(
+        mode === 'avatar'
+          ? ru ? 'Аватарка обновлена (EXIF удалены)' : 'Avatar updated'
+          : ru ? 'Баннер обновлён' : 'Banner updated',
+        'success'
+      )
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -398,6 +404,8 @@ export function UserProfileView({
     incoming.some((r) => r.profile.id === profile.id) ||
     outgoing.some((r) => r.profile.id === profile.id)
   const favs = editing ? draftFavs : profile.favoriteArtists ?? []
+  const profileBannedSelf = isSelf && isBanActive(profile.profileBanUntil)
+  const extraUsernames = profile.extraUsernames ?? []
 
   return (
     <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
@@ -455,19 +463,20 @@ export function UserProfileView({
         <div className="relative px-6 pb-6">
           <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
             <div className="relative">
-              <ProfileAvatar
+              <FramedAvatar
                 src={profile.avatarData}
                 name={profile.displayName}
                 size={96}
+                badges={profile.badges}
                 ringColor={accentColor}
               />
-              {isSelf && (
+              {isSelf && !profileBannedSelf && (
                 <>
                   <button
                     onClick={() => avatarInputRef.current?.click()}
-                    title={ru ? 'Загрузить аватарку' : 'Upload avatar'}
+                    title={ru ? 'Загрузить и обрезать аватарку' : 'Upload & crop avatar'}
                     style={{ backgroundColor: accentColor }}
-                    className="absolute bottom-0 right-0 grid h-8 w-8 place-items-center rounded-full text-black shadow-lg transition hover:scale-105"
+                    className="absolute bottom-0 right-0 z-30 grid h-8 w-8 place-items-center rounded-full text-black shadow-lg transition hover:scale-105"
                   >
                     <Camera size={14} />
                   </button>
@@ -477,7 +486,7 @@ export function UserProfileView({
                     accept="image/*"
                     hidden
                     onChange={(e) => {
-                      void handleAvatarUpload(e.target.files?.[0])
+                      handleAvatarUpload(e.target.files?.[0])
                       e.target.value = ''
                     }}
                   />
@@ -550,6 +559,7 @@ export function UserProfileView({
           <div className="mt-3">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-2xl font-black tracking-tight text-fg">{profile.displayName}</h2>
+              <BadgeList badges={profile.badges} size="md" ru={ru} />
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
                 <Lock size={10} /> E2EE
               </span>
@@ -562,7 +572,42 @@ export function UserProfileView({
                 </span>
               )}
             </div>
-            <div className="mt-0.5 text-sm text-muted">@{profile.username}</div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(`@${profile.username}`)
+                  toast(ru ? `Скопировано: @${profile.username}` : `Copied @${profile.username}`, 'success')
+                }}
+                className="transition hover:text-fg"
+              >
+                @{profile.username}
+              </button>
+              {extraUsernames.map((alias) => (
+                <button
+                  key={alias}
+                  type="button"
+                  title={ru ? 'Скопировать дополнительный юзернейм' : 'Copy alias'}
+                  onClick={() => {
+                    void navigator.clipboard.writeText(`@${alias}`)
+                    toast(ru ? `Скопировано: @${alias}` : `Copied @${alias}`, 'success')
+                  }}
+                  className="rounded-full border border-fg/10 bg-black/25 px-2 py-0.5 font-mono text-[11px] text-fg/80 transition hover:border-accent/40 hover:text-accent"
+                >
+                  @{alias}
+                </button>
+              ))}
+            </div>
+            {profileBannedSelf && (
+              <div className="mt-3 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
+                <b>{ru ? 'Профиль и комментарии временно ограничены' : 'Profile & comments restricted'}</b>{' '}
+                ({ru ? 'до' : 'until'} {formatBanUntil(profile.profileBanUntil, ru)}).
+                {profile.profileBanReason ? ` ${ru ? 'Причина' : 'Reason'}: ${profile.profileBanReason}.` : ''}{' '}
+                <span className="text-red-200/80">
+                  {ru ? 'Плеер и музыка работают без ограничений.' : 'Music playback is unaffected.'}
+                </span>
+              </div>
+            )}
             {profile.bio && (
               <p className="mt-2.5 max-w-2xl whitespace-pre-wrap text-sm leading-relaxed text-fg/90">
                 {profile.bio}
@@ -914,21 +959,23 @@ export function UserProfileView({
                     onClick={() => onOpenProfile(cm.authorId)}
                     className="shrink-0 transition hover:scale-105"
                   >
-                    <ProfileAvatar
+                    <FramedAvatar
                       src={cm.author?.avatarData}
                       name={authorName}
                       size={36}
+                      badges={cm.author?.badges}
                       ringColor={cm.author?.profileAccent}
                     />
                   </button>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         onClick={() => onOpenProfile(cm.authorId)}
                         className="text-xs font-bold text-fg hover:text-accent hover:underline"
                       >
                         {authorName}
                       </button>
+                      <BadgeList badges={cm.author?.badges} size="xs" ru={ru} />
                       {cm.author?.username && (
                         <span className="text-[11px] text-muted">@{cm.author.username}</span>
                       )}
@@ -955,6 +1002,17 @@ export function UserProfileView({
           )}
         </div>
       </section>
+
+      {cropDraft && (
+        <ImageCropModal
+          file={cropDraft.file}
+          mode={cropDraft.mode}
+          hasBossCrown={Boolean(profile.badges?.includes('boss'))}
+          ru={ru}
+          onCancel={() => setCropDraft(null)}
+          onConfirm={handleConfirmCrop}
+        />
+      )}
     </div>
   )
 }

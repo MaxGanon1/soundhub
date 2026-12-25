@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Download, Heart, Home, Layers, Library, Link2, Plus, RefreshCw, Search, Settings, Users, Volume2 } from 'lucide-react'
+import { Download, Heart, Home, Layers, Library, Link2, Plus, RefreshCw, Search, Settings, Shield, Users, Volume2 } from 'lucide-react'
 import type { AutoUpdateState } from '@shared/types'
 import { Cover } from './ui'
 import { SourceIcon } from './SourceIcon'
@@ -56,8 +56,9 @@ export function Sidebar(): JSX.Element {
   const contextId = usePlayer((s) => s.context?.id)
   const playing = usePlayer((s) => s.playing)
   const unreadTotal = useSocial((s) =>
-    Object.values(s.unreadByPeer).reduce((a, b) => a + b, 0) + s.incoming.length
+    Object.values(s.unreadByPeer).reduce((a, b) => a + b, 0) + s.incoming.length + s.unreadSupport
   )
+  const isAdmin = useSocial((s) => Boolean(s.status?.isAdmin))
   const [updateState, setUpdateState] = useState<AutoUpdateState>({ phase: 'idle' })
 
   useEffect(() => {
@@ -101,6 +102,14 @@ export function Sidebar(): JSX.Element {
           badge={unreadTotal}
           onClick={go({ name: 'social', tab: 'friends' })}
         />
+        {isAdmin && (
+          <NavItem
+            icon={<Shield size={20} />}
+            label={ru ? 'Админка' : 'Admin'}
+            active={view.name === 'admin'}
+            onClick={go({ name: 'admin', tab: 'users' })}
+          />
+        )}
       </nav>
 
       <div className="mx-2 my-3 h-px bg-fg/10" />

@@ -12,8 +12,9 @@ export type View =
   | { name: 'mix'; mix: MixCardData }
   | { name: 'artist'; artistId?: string; artistName: string }
   | { name: 'online-album'; albumId: string; title?: string }
-  | { name: 'social'; tab?: 'chat' | 'friends' | 'profile'; peerId?: string }
-  | { name: 'settings' }
+  | { name: 'social'; tab?: 'chat' | 'friends' | 'profile' | 'support'; peerId?: string }
+  | { name: 'settings'; tab?: 'general' | 'accounts' | 'library' | 'updates' | 'donate' }
+  | { name: 'admin'; tab?: 'users' | 'support' | 'donators' }
 
 export interface Toast {
   id: number

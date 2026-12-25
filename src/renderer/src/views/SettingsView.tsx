@@ -1,9 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AudioLines,
+  Bell,
+  Check,
   CheckCircle2,
   ChevronDown,
   Copy,
+  Crown,
   Download,
   ExternalLink,
   FileText,
@@ -11,6 +14,8 @@ import {
   FolderPlus,
   Globe,
   HardDrive,
+  Headphones,
+  Heart,
   Info,
   Keyboard,
   ListMusic,
@@ -23,26 +28,32 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  Upload,
   Users,
-  XCircle
+  Volume2,
+  XCircle,
+  Zap
 } from 'lucide-react'
 import type {
   AppBehaviorSettings,
   AutoUpdateState,
   CookieBrowser,
+  DonatorEntry,
   MatchPreference,
   UpdateCheckResult,
   UpdateDownloadProgress
 } from '@shared/types'
 import { SourceIcon } from '@renderer/components/SourceIcon'
 import { Cover, Toggle } from '@renderer/components/ui'
+import { BadgeList, FramedAvatar } from '@renderer/components/UserBadges'
 import { cx, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
+import { playNotificationSound, validateAndEncodeCustomSound } from '@renderer/lib/notifySound'
 import { useImporter } from '@renderer/store/importer'
 import { useLibrary } from '@renderer/store/library'
 import { useSpotify } from '@renderer/store/spotify'
 import { useTheme } from '@renderer/store/theme'
-import { toast } from '@renderer/store/ui'
+import { toast, useUI } from '@renderer/store/ui'
 import { isYouTubeReady, useYouTube } from '@renderer/store/youtube'
 import { useYtDlp } from '@renderer/store/ytdlp'
 import { ScanStatus } from './shared'
@@ -51,7 +62,78 @@ const REDIRECT_URI = 'http://127.0.0.1:43821/callback'
 const SITE_URL = 'https://maxganon1.github.io/soundhub/'
 const DEFAULT_UPDATE_URL = 'https://maxganon1.github.io/soundhub/latest.json'
 
-type SettingsTab = 'general' | 'accounts' | 'library' | 'updates'
+type SettingsTab = 'general' | 'accounts' | 'library' | 'updates' | 'donate'
+type CryptoNetwork = 'gram' | 'usdt_trc20' | 'solana'
+
+const CRYPTO_NETWORKS: {
+  id: CryptoNetwork
+  name: string
+  sub: string
+  address: string
+  accent: string
+}[] = [
+  {
+    id: 'gram',
+    name: 'GRAM',
+    sub: 'TON / GRAM Network',
+    address: 'UQD8-3lyziWCqZa3spz7ay2wuicm8MrO6Wvg23g4Ab2e5NyW',
+    accent: 'from-sky-500/20 to-blue-600/20 border-sky-400/40'
+  },
+  {
+    id: 'usdt_trc20',
+    name: 'USDT TRC-20',
+    sub: 'TRON Network (TRC-20)',
+    address: 'TQDUyuL481QfQ6t6313crXpBFPBh98YU6U',
+    accent: 'from-emerald-500/20 to-teal-600/20 border-emerald-400/40'
+  },
+  {
+    id: 'solana',
+    name: 'Solana',
+    sub: 'SOL Mainnet',
+    address: 'Dx91JEGTSgorYcV9UuGYM17RYpY532daP83z9c9ijQ1L',
+    accent: 'from-purple-500/20 to-cyan-500/20 border-purple-400/40'
+  }
+]
+
+function CryptoIcon({ id, size = 22 }: { id: CryptoNetwork; size?: number }): JSX.Element {
+  if (id === 'gram') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+        <circle cx="16" cy="16" r="16" fill="#0098EA" />
+        <path
+          d="M10.2 10.5H21.8C22.9 10.5 23.6 11.7 23 12.6L17.2 22.8C16.7 23.7 15.3 23.7 14.8 22.8L9 12.6C8.4 11.7 9.1 10.5 10.2 10.5ZM15.2 12.4H11.5L15.2 19V12.4ZM16.8 12.4V19L20.5 12.4H16.8Z"
+          fill="#FFFFFF"
+        />
+      </svg>
+    )
+  }
+  if (id === 'usdt_trc20') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+        <circle cx="16" cy="16" r="16" fill="#26A17B" />
+        <path
+          d="M17.8 17.1V17.1C17.7 17.1 17 17.15 16 17.15C15.1 17.15 14.4 17.1 14.2 17.1C10.9 16.95 8.5 16.35 8.5 15.6C8.5 14.85 10.9 14.25 14.2 14.1V16.5C14.4 16.5 15.1 16.55 16.05 16.55C17.15 16.55 17.7 16.5 17.8 16.5V14.1C21.1 14.25 23.5 14.85 23.5 15.6C23.5 16.35 21.1 16.95 17.8 17.1ZM17.8 13.85V11.7H22.1V8.6H9.9V11.7H14.2V13.85C10.45 14.03 7.6 14.77 7.6 15.67C7.6 16.57 10.45 17.31 14.2 17.49V23.8H17.8V17.49C21.55 17.31 24.4 16.57 24.4 15.67C24.4 14.77 21.55 14.03 17.8 13.85Z"
+          fill="#FFFFFF"
+        />
+      </svg>
+    )
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+      <defs>
+        <linearGradient id="solGradIcon" x1="6" y1="26" x2="26" y2="6" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#9945FF" />
+          <stop offset="50%" stopColor="#43B4CA" />
+          <stop offset="100%" stopColor="#14F195" />
+        </linearGradient>
+      </defs>
+      <circle cx="16" cy="16" r="16" fill="#13141F" />
+      <path d="M9.6 20.6C9.8 20.4 10 20.3 10.3 20.3H23.1C23.5 20.3 23.7 20.8 23.4 21.1L21.3 23.2C21.1 23.4 20.9 23.5 20.6 23.5H7.8C7.4 23.5 7.2 23 7.5 22.7L9.6 20.6Z" fill="url(#solGradIcon)" />
+      <path d="M9.6 8.8C9.8 8.6 10 8.5 10.3 8.5H23.1C23.5 8.5 23.7 9 23.4 9.3L21.3 11.4C21.1 11.6 20.9 11.7 20.6 11.7H7.8C7.4 11.7 7.2 11.2 7.5 10.9L9.6 8.8Z" fill="url(#solGradIcon)" />
+      <path d="M21.3 14.7C21.1 14.5 20.9 14.4 20.6 14.4H7.8C7.4 14.4 7.2 14.9 7.5 15.2L9.6 17.3C9.8 17.5 10 17.6 10.3 17.6H23.1C23.5 17.6 23.7 17.1 23.4 16.8L21.3 14.7Z" fill="url(#solGradIcon)" />
+    </svg>
+  )
+}
 
 function Card({
   title,
@@ -83,11 +165,24 @@ function formatBytes(b: number): string {
   return `${(b / (1024 * 1024)).toFixed(1)} MB`
 }
 
-export function SettingsView(): JSX.Element {
+export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.Element {
   const { t, lang, setLang } = useT()
   const ru = lang === 'ru'
+  const navigate = useUI((s) => s.navigate)
 
-  const [tab, setTab] = useState<SettingsTab>('general')
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'general')
+
+  useEffect(() => {
+    if (initialTab) setTab(initialTab)
+  }, [initialTab])
+
+  const soundInputRef = useRef<HTMLInputElement>(null)
+  const [payOpen, setPayOpen] = useState(false)
+  const [payTier, setPayTier] = useState<'vip' | 'boss'>('vip')
+  const [network, setNetwork] = useState<CryptoNetwork>('gram')
+  const [copiedAddr, setCopiedAddr] = useState(false)
+  const [donators, setDonators] = useState<DonatorEntry[]>([])
+  const [loadingDonators, setLoadingDonators] = useState(false)
 
   const folders = useLibrary((s) => s.folders)
   const trackCount = useLibrary((s) => s.tracks.length)
@@ -134,7 +229,11 @@ export function SettingsView(): JSX.Element {
     globalHotkeys: true,
     autoCheckUpdates: true,
     autoInstallUpdates: true,
-    updateUrl: DEFAULT_UPDATE_URL
+    updateUrl: DEFAULT_UPDATE_URL,
+    desktopNotifications: true,
+    notificationSound: true,
+    customNotificationSound: null,
+    customNotificationSoundName: null
   })
   const [autoUpdateState, setAutoUpdateState] = useState<AutoUpdateState>({ phase: 'idle' })
   const [urlDraft, setUrlDraft] = useState(DEFAULT_UPDATE_URL)
@@ -228,11 +327,43 @@ export function SettingsView(): JSX.Element {
       .then(() => toast(ru ? 'Redirect URI скопирован' : 'Redirect URI copied', 'success'))
   }
 
+  useEffect(() => {
+    if (tab !== 'donate') return
+    setLoadingDonators(true)
+    window.soundhub.social
+      .getDonatorsWall()
+      .then((list) => setDonators(list))
+      .catch(() => setDonators([]))
+      .finally(() => setLoadingDonators(false))
+  }, [tab])
+
+  const handleUploadCustomSound = async (file: File | undefined): Promise<void> => {
+    if (!file) return
+    try {
+      const encoded = await validateAndEncodeCustomSound(file)
+      await updateBehavior({
+        customNotificationSound: encoded.dataUrl,
+        customNotificationSoundName: encoded.name,
+        notificationSound: true
+      })
+      playNotificationSound(encoded.dataUrl)
+      toast(
+        ru
+          ? `Звук сохранён: ${encoded.name} (${encoded.duration.toFixed(1)} сек)`
+          : `Sound saved: ${encoded.name}`,
+        'success'
+      )
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+
   const TABS: { id: SettingsTab; label: string; icon: ReactNode }[] = [
     { id: 'general', label: ru ? 'Общие' : 'General', icon: <SlidersHorizontal size={15} /> },
     { id: 'accounts', label: ru ? 'Аккаунты' : 'Accounts', icon: <Users size={15} /> },
     { id: 'library', label: ru ? 'Музыка и движок' : 'Library & Engine', icon: <HardDrive size={15} /> },
-    { id: 'updates', label: ru ? 'Обновления' : 'Updates', icon: <Sparkles size={15} /> }
+    { id: 'updates', label: ru ? 'Обновления' : 'Updates', icon: <Sparkles size={15} /> },
+    { id: 'donate', label: ru ? 'Донат' : 'Donate', icon: <Heart size={15} /> }
   ]
 
   const SHORTCUTS: [string, string][] = [
@@ -317,6 +448,95 @@ export function SettingsView(): JSX.Element {
                   onChange={(v) => void updateBehavior({ globalHotkeys: v })}
                   label={t('set.hotkeys')}
                   description={t('set.hotkeysDesc')}
+                />
+              </div>
+            </Card>
+
+            <Card
+              title={ru ? 'Уведомления и звук (ЛС и поддержка)' : 'Notifications & Sound'}
+              description={
+                ru
+                  ? 'Быстрый фирменный сигнал в стиле Discord при новых сообщениях — можно заменить на свой звук до 3 секунд.'
+                  : 'Discord-style ping for DMs & support — or upload your own sound (up to 3s).'
+              }
+            >
+              <div className="-mx-3 space-y-1">
+                <Toggle
+                  checked={behavior.desktopNotifications !== false}
+                  onChange={(v) => void updateBehavior({ desktopNotifications: v })}
+                  label={ru ? 'Уведомления на ПК (Windows)' : 'Desktop notifications'}
+                  description={
+                    ru
+                      ? 'Показывать системное уведомление при новом ЛС или ответе поддержки'
+                      : 'Show OS toast on incoming DMs or support replies'
+                  }
+                />
+                <Toggle
+                  checked={behavior.notificationSound !== false}
+                  onChange={(v) => void updateBehavior({ notificationSound: v })}
+                  label={ru ? 'Звук уведомления' : 'Notification sound'}
+                  description={
+                    behavior.customNotificationSoundName
+                      ? ru
+                        ? `Свой звук: ${behavior.customNotificationSoundName}`
+                        : `Custom: ${behavior.customNotificationSoundName}`
+                      : ru
+                        ? 'Фирменный быстрый пинг SoundHub (в стиле Discord)'
+                        : 'Built-in SoundHub chime'
+                  }
+                />
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-fg/10 pt-3">
+                <button
+                  onClick={() => playNotificationSound(behavior.customNotificationSound)}
+                  className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-4 text-xs font-bold transition hover:bg-surface2"
+                >
+                  <Volume2 size={14} className="text-accent" />
+                  {ru ? 'Проверить звук' : 'Test sound'}
+                </button>
+                <button
+                  onClick={() => soundInputRef.current?.click()}
+                  className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-4 text-xs font-bold transition hover:bg-surface2"
+                >
+                  <Upload size={14} />
+                  {ru ? 'Загрузить свой звук (до 3 сек)' : 'Upload custom (max 3s)'}
+                </button>
+                {behavior.customNotificationSound && (
+                  <button
+                    onClick={async () => {
+                      await updateBehavior({
+                        customNotificationSound: null,
+                        customNotificationSoundName: null
+                      })
+                      toast(ru ? 'Возвращён стандартный звук' : 'Reset to default ping', 'info')
+                    }}
+                    className="h-9 rounded-full bg-red-500/15 px-3.5 text-xs font-bold text-red-300 hover:bg-red-500/25"
+                  >
+                    {ru ? 'Сбросить' : 'Reset'}
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    void window.soundhub.app.notify({
+                      title: 'SoundHub',
+                      body: ru ? 'Тест уведомления работает!' : 'Notification test works!',
+                      navigate: { name: 'settings', tab: 'general' }
+                    })
+                  }}
+                  className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/50 px-3.5 text-xs font-semibold text-muted transition hover:text-fg"
+                >
+                  <Bell size={13} />
+                  {ru ? 'Тест уведомления' : 'Test toast'}
+                </button>
+                <input
+                  ref={soundInputRef}
+                  type="file"
+                  accept="audio/*"
+                  hidden
+                  onChange={(e) => {
+                    void handleUploadCustomSound(e.target.files?.[0])
+                    e.target.value = ''
+                  }}
                 />
               </div>
             </Card>
@@ -1055,6 +1275,293 @@ export function SettingsView(): JSX.Element {
                 </div>
               </Card>
             </>
+          )
+        })()}
+
+        {tab === 'donate' && (() => {
+          const activeNet = CRYPTO_NETWORKS.find((n) => n.id === network) ?? CRYPTO_NETWORKS[0]
+          return (
+            <div className="space-y-5">
+              {/* Hero */}
+              <section className="relative overflow-hidden rounded-3xl border border-amber-400/25 bg-gradient-to-br from-amber-500/15 via-red-500/10 to-purple-600/15 p-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="max-w-lg">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-amber-300">
+                      <Heart size={12} fill="currentColor" />
+                      {ru ? 'Поддержать SoundHub' : 'Support SoundHub'}
+                    </div>
+                    <h2 className="mt-3 text-2xl font-black tracking-tight text-fg">
+                      {ru ? 'Получи уникальную галочку в профиль' : 'Get a unique profile badge'}
+                    </h2>
+                    <p className="mt-1.5 text-sm leading-relaxed text-fg/80">
+                      {ru
+                        ? 'SoundHub бесплатный и без рекламы. Любой донат помогает развивать проект, а ты получаешь вечную галочку и попадаешь на стену благодарности.'
+                        : 'SoundHub is free and ad-free. Support development to unlock a permanent badge and appear on our Thank You wall.'}
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              {/* Two Tiers: VIP ($5+) and BOSS ($10+) */}
+              <div className="grid gap-4 md:grid-cols-2">
+                {/* VIP Card */}
+                <section className="flex flex-col rounded-3xl border border-amber-400/35 bg-gradient-to-b from-amber-500/10 to-surface2/25 p-5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <BadgeList badges={['vip']} size="md" ru={ru} />
+                      <div>
+                        <h3 className="text-lg font-black text-fg">VIP</h3>
+                        <p className="text-xs font-bold text-amber-300">{ru ? 'от $5' : 'from $5'}</p>
+                      </div>
+                    </div>
+                    <Zap size={22} className="text-amber-300" />
+                  </div>
+
+                  <div className="mt-4 flex items-center gap-3 rounded-2xl bg-black/25 p-3">
+                    <FramedAvatar name="VIP" size={44} badges={['vip']} ringColor="#fbbf24" />
+                    <div>
+                      <div className="flex items-center gap-1.5 text-sm font-black text-fg">
+                        Твой Ник <BadgeList badges={['vip']} size="sm" ru={ru} />
+                      </div>
+                      <div className="text-[11px] text-muted">
+                        {ru ? 'Наведи на молнию — покажет статус' : 'Hover badge to see status'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <ul className="mt-4 flex-1 space-y-2 text-xs text-fg/85">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={14} className="shrink-0 text-amber-300" />
+                      {ru ? 'Круглая молния возле ника везде (профиль, чат, стена)' : 'Round lightning badge next to your name'}
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={14} className="shrink-0 text-amber-300" />
+                      {ru ? 'Подсказка при наведении на значок' : 'Hover tooltip description'}
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={14} className="shrink-0 text-amber-300" />
+                      {ru ? 'Твой профиль на стене «Спасибо за донат»' : 'Featured on Donators Wall'}
+                    </li>
+                  </ul>
+
+                  <button
+                    onClick={() => {
+                      setPayTier('vip')
+                      setPayOpen(true)
+                    }}
+                    className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-300 to-orange-500 text-xs font-black text-black shadow-lg transition hover:brightness-110"
+                  >
+                    <Zap size={14} fill="currentColor" />
+                    {ru ? 'Оплата • VIP (от $5)' : 'Pay • VIP ($5+)'}
+                  </button>
+                </section>
+
+                {/* BOSS Card */}
+                <section className="flex flex-col rounded-3xl border border-red-500/45 bg-gradient-to-b from-red-500/15 to-surface2/25 p-5 shadow-[0_0_24px_rgba(239,68,68,0.14)]">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <BadgeList badges={['boss']} size="md" ru={ru} />
+                      <div>
+                        <h3 className="text-lg font-black text-fg">BOSS</h3>
+                        <p className="text-xs font-bold text-red-400">{ru ? 'от $10' : 'from $10'}</p>
+                      </div>
+                    </div>
+                    <Crown size={22} className="text-red-400" />
+                  </div>
+
+                  <div className="mt-4 flex items-center gap-3 rounded-2xl bg-black/25 p-3">
+                    <FramedAvatar name="B" size={46} badges={['boss']} />
+                    <div>
+                      <div className="flex items-center gap-1.5 text-sm font-black text-fg">
+                        Твой Ник <BadgeList badges={['boss']} size="sm" ru={ru} />
+                      </div>
+                      <div className="text-[11px] text-muted">
+                        {ru ? 'Рамка-корона + красная корона' : 'Crown avatar frame + red crown'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <ul className="mt-4 flex-1 space-y-2 text-xs text-fg/85">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={14} className="shrink-0 text-red-400" />
+                      {ru ? 'Круглая красная корона возле ника с тултипом' : 'Round red crown badge with tooltip'}
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={14} className="shrink-0 text-red-400" />
+                      {ru ? 'Уникальная рамка в виде короны для аватарки' : 'Exclusive Crown Frame around your avatar'}
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 size={14} className="shrink-0 text-red-400" />
+                      {ru ? 'Топ-место в блоке «Спасибо за донат»' : 'Top spot on Donators Wall'}
+                    </li>
+                  </ul>
+
+                  <button
+                    onClick={() => {
+                      setPayTier('boss')
+                      setPayOpen(true)
+                    }}
+                    className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-red-500 via-rose-600 to-amber-500 text-xs font-black text-white shadow-lg transition hover:brightness-110"
+                  >
+                    <Crown size={14} fill="currentColor" />
+                    {ru ? 'Оплата • BOSS (от $10)' : 'Pay • BOSS ($10+)'}
+                  </button>
+                </section>
+              </div>
+
+              {/* Crypto Payment Panel */}
+              <section className={cx('rounded-3xl border bg-surface2/30 p-5 transition', payOpen ? 'border-accent/50 shadow-xl' : 'border-fg/10')}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-black text-fg">
+                      {ru
+                        ? `Оплата криптовалютой — ${payTier === 'boss' ? 'BOSS (от $10)' : 'VIP (от $5)'}`
+                        : `Crypto Payment — ${payTier === 'boss' ? 'BOSS ($10+)' : 'VIP ($5+)'}`}
+                    </h3>
+                    <p className="text-xs text-muted">
+                      {ru ? 'Выбери удобную сеть и переведи нужную сумму:' : 'Choose a network and copy the wallet address:'}
+                    </p>
+                  </div>
+                  <div className="flex gap-1 rounded-full bg-black/25 p-1">
+                    {(['vip', 'boss'] as const).map((tierId) => (
+                      <button
+                        key={tierId}
+                        onClick={() => setPayTier(tierId)}
+                        className={cx(
+                          'rounded-full px-3 py-1 text-[11px] font-black uppercase transition',
+                          payTier === tierId ? 'bg-surface2 text-fg' : 'text-muted'
+                        )}
+                      >
+                        {tierId === 'vip' ? 'VIP $5+' : 'BOSS $10+'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Network buttons with icons */}
+                <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+                  {CRYPTO_NETWORKS.map((net) => {
+                    const selected = network === net.id
+                    return (
+                      <button
+                        key={net.id}
+                        onClick={() => {
+                          setNetwork(net.id)
+                          setCopiedAddr(false)
+                        }}
+                        className={cx(
+                          'flex items-center gap-3 rounded-2xl border p-3 text-left transition',
+                          selected
+                            ? `bg-gradient-to-br ${net.accent} text-fg shadow-md`
+                            : 'border-fg/10 bg-black/20 text-fg/80 hover:border-fg/25'
+                        )}
+                      >
+                        <CryptoIcon id={net.id} size={28} />
+                        <div className="min-w-0">
+                          <div className="text-sm font-black">{net.name}</div>
+                          <div className="truncate text-[10px] text-muted">{net.sub}</div>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {/* Selected Address */}
+                <div className="mt-4 rounded-2xl border border-fg/15 bg-black/35 p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold text-muted">
+                    <CryptoIcon id={activeNet.id} size={18} />
+                    <span>
+                      {ru ? 'Адрес для перевода' : 'Wallet address'} ({activeNet.name}):
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <code className="min-w-0 flex-1 select-all break-all rounded-xl bg-black/40 px-3 py-2.5 font-mono text-xs font-bold text-fg">
+                      {activeNet.address}
+                    </code>
+                    <button
+                      onClick={() => {
+                        void navigator.clipboard.writeText(activeNet.address)
+                        setCopiedAddr(true)
+                        toast(ru ? `Адрес ${activeNet.name} скопирован!` : `${activeNet.name} address copied!`, 'success')
+                        setTimeout(() => setCopiedAddr(false), 2500)
+                      }}
+                      className="accent-btn flex h-10 shrink-0 items-center gap-1.5 rounded-full px-5 text-xs font-bold"
+                    >
+                      {copiedAddr ? <Check size={14} /> : <Copy size={14} />}
+                      {copiedAddr ? (ru ? 'Скопировано!' : 'Copied!') : ru ? 'Скопировать' : 'Copy'}
+                    </button>
+                  </div>
+                  <p className="mt-2.5 text-[11px] leading-relaxed text-amber-200/90">
+                    {ru
+                      ? `Отправляй строго через сеть ${activeNet.sub}. После перевода напиши в чат поддержки свой @username и хэш/скрин транзакции — выдам галочку и добавлю на стену ниже!`
+                      : `Send strictly via ${activeNet.sub}. After transfer, message Support with your @username and tx hash.`}
+                  </p>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => navigate({ name: 'social', tab: 'support' })}
+                    className="flex h-9 items-center gap-2 rounded-full bg-surface2/80 px-4 text-xs font-bold text-fg transition hover:bg-surface2"
+                  >
+                    <Headphones size={14} className="text-accent" />
+                    {ru ? 'Написать в поддержку после оплаты' : 'Message Support after payment'}
+                  </button>
+                </div>
+              </section>
+
+              {/* Thank You Wall */}
+              <section className="rounded-3xl border border-fg/10 bg-surface2/25 p-5">
+                <h3 className="flex items-center gap-2 text-base font-black text-fg">
+                  <Heart size={17} className="text-pink-400" fill="currentColor" />
+                  {ru ? 'Спасибо за донат этим людям' : 'Thank you to our supporters'}
+                </h3>
+                {loadingDonators ? (
+                  <div className="flex items-center gap-2 py-6 text-xs text-muted">
+                    <Loader2 size={14} className="animate-spin text-accent" />
+                    {ru ? 'Загружаем список…' : 'Loading supporters…'}
+                  </div>
+                ) : donators.length === 0 ? (
+                  <p className="py-5 text-xs text-muted">
+                    {ru
+                      ? 'Стань первым на стене благодарности SoundHub!'
+                      : 'Be the first on the SoundHub supporter wall!'}
+                  </p>
+                ) : (
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {donators.map((d) => (
+                      <button
+                        key={d.id}
+                        onClick={() => navigate({ name: 'social', tab: 'profile', peerId: d.userId })}
+                        className="flex items-center gap-3 rounded-2xl border border-fg/10 bg-black/25 p-3 text-left transition hover:border-accent/40 hover:bg-surface2/40"
+                      >
+                        <FramedAvatar
+                          src={d.avatarData}
+                          name={d.displayName}
+                          size={46}
+                          badges={d.badges}
+                          ringColor={d.profileAccent}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-sm font-black text-fg">{d.displayName}</span>
+                            <BadgeList badges={d.badges} size="xs" ru={ru} />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                            <span>@{d.username}</span>
+                            {d.amountLabel && (
+                              <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-bold text-accent">
+                                {d.amountLabel}
+                              </span>
+                            )}
+                          </div>
+                          {d.note && <div className="mt-0.5 truncate text-[11px] text-fg/80">{d.note}</div>}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
           )
         })()}
       </div>

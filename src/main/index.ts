@@ -1,4 +1,16 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Notification,
+  session,
+  shell,
+  Tray
+} from 'electron'
 import fs from 'fs'
 import path from 'path'
 import zlib from 'zlib'
@@ -33,6 +45,7 @@ import type {
   AppBehaviorSettings,
   ArtistSummary,
   AutoUpdateState,
+  DesktopNotificationPayload,
   DiscoverMixRequest,
   MatchCandidate,
   MatchPreference,
@@ -48,6 +61,7 @@ import type {
   TitleBarOverlayOptions,
   Track,
   UpdateManifest,
+  UserBadge,
   YouTubeAuthConfig
 } from '../shared/types'
 
@@ -76,7 +90,11 @@ let appSettings: AppBehaviorSettings = {
   globalHotkeys: true,
   autoCheckUpdates: true,
   autoInstallUpdates: true,
-  updateUrl: DEFAULT_UPDATE_URL
+  updateUrl: DEFAULT_UPDATE_URL,
+  desktopNotifications: true,
+  notificationSound: true,
+  customNotificationSound: null,
+  customNotificationSoundName: null
 }
 
 let autoUpdateState: AutoUpdateState = { phase: 'idle' }
@@ -895,6 +913,22 @@ function registerIpc(): void {
 
   ipcMain.handle('app:get-settings', () => appSettings)
   ipcMain.handle('app:set-settings', (_e, patch: Partial<AppBehaviorSettings>) => {
+    let customSound = appSettings.customNotificationSound ?? null
+    let customSoundName = appSettings.customNotificationSoundName ?? null
+    if (patch.customNotificationSound === null) {
+      customSound = null
+      customSoundName = null
+    } else if (typeof patch.customNotificationSound === 'string') {
+      if (
+        patch.customNotificationSound.startsWith('data:audio/') &&
+        Buffer.byteLength(patch.customNotificationSound, 'utf8') <= 1_500_000
+      ) {
+        customSound = patch.customNotificationSound
+        if (typeof patch.customNotificationSoundName === 'string') {
+          customSoundName = patch.customNotificationSoundName.slice(0, 80)
+        }
+      }
+    }
     appSettings = {
       closeToTray: typeof patch.closeToTray === 'boolean' ? patch.closeToTray : appSettings.closeToTray,
       globalHotkeys: typeof patch.globalHotkeys === 'boolean' ? patch.globalHotkeys : appSettings.globalHotkeys,
@@ -902,11 +936,40 @@ function registerIpc(): void {
         typeof patch.autoCheckUpdates === 'boolean' ? patch.autoCheckUpdates : appSettings.autoCheckUpdates,
       autoInstallUpdates:
         typeof patch.autoInstallUpdates === 'boolean' ? patch.autoInstallUpdates : appSettings.autoInstallUpdates,
-      updateUrl: typeof patch.updateUrl === 'string' ? patch.updateUrl.trim() : appSettings.updateUrl
+      updateUrl: typeof patch.updateUrl === 'string' ? patch.updateUrl.trim() : appSettings.updateUrl,
+      desktopNotifications:
+        typeof patch.desktopNotifications === 'boolean'
+          ? patch.desktopNotifications
+          : appSettings.desktopNotifications,
+      notificationSound:
+        typeof patch.notificationSound === 'boolean' ? patch.notificationSound : appSettings.notificationSound,
+      customNotificationSound: customSound,
+      customNotificationSoundName: customSoundName
     }
     writeJson(dataPath('app-settings.json'), appSettings)
     syncGlobalHotkeys()
     return appSettings
+  })
+  ipcMain.handle('app:notify', (_e, payload: DesktopNotificationPayload) => {
+    if (SMOKE || !appSettings.desktopNotifications) return
+    if (!Notification.isSupported()) return
+    try {
+      const notif = new Notification({
+        title: String(payload.title || 'SoundHub').slice(0, 100),
+        body: String(payload.body || '').slice(0, 220),
+        silent: true,
+        icon: createTrayIcon()
+      })
+      notif.on('click', () => {
+        showMainWindow()
+        if (payload.navigate) {
+          mainWindow?.webContents.send('app:navigate', payload.navigate)
+        }
+      })
+      notif.show()
+    } catch {
+      /* ignore OS notification errors */
+    }
   })
 
   ipcMain.handle('updater:version', () => app.getVersion())
@@ -1290,6 +1353,35 @@ function registerIpc(): void {
   ipcMain.handle('social:delete-message', (_e, messageId: string) => social.deleteMessage(messageId))
   ipcMain.handle('social:library-pull', () => social.pullLibrarySync())
   ipcMain.handle('social:library-push', (_e, payload) => social.pushLibrarySync(payload))
+  ipcMain.handle('social:donators-wall', () => social.getDonatorsWall())
+  ipcMain.handle('social:support-messages', (_e, userId?: string) => social.getSupportMessages(userId))
+  ipcMain.handle('social:support-send', (_e, body: string, targetUserId?: string) =>
+    social.sendSupportMessage(body, targetUserId)
+  )
+  ipcMain.handle('social:admin-list-users', (_e, query?: string) => social.adminListUsers(query))
+  ipcMain.handle('social:admin-set-badges', (_e, userId: string, badges: UserBadge[]) =>
+    social.adminSetBadges(userId, badges)
+  )
+  ipcMain.handle('social:admin-set-extra-usernames', (_e, userId: string, extraUsernames: string[]) =>
+    social.adminSetExtraUsernames(userId, extraUsernames)
+  )
+  ipcMain.handle(
+    'social:admin-set-ban',
+    (_e, req: { userId: string; scope: 'chat' | 'profile'; durationMinutes: number; reason?: string }) =>
+      social.adminSetBan(req)
+  )
+  ipcMain.handle(
+    'social:admin-reset-profile',
+    (_e, req: { userId: string; resetAvatar?: boolean; resetBanner?: boolean; resetBio?: boolean }) =>
+      social.adminResetProfile(req)
+  )
+  ipcMain.handle(
+    'social:admin-upsert-donator',
+    (_e, req: { userId: string; tier: 'vip' | 'boss' | 'supporter'; amountLabel?: string; note?: string }) =>
+      social.adminUpsertDonator(req)
+  )
+  ipcMain.handle('social:admin-remove-donator', (_e, userId: string) => social.adminRemoveDonator(userId))
+  ipcMain.handle('social:admin-support-threads', () => social.adminListSupportThreads())
 
   ipcMain.handle('window:set-titlebar', (_e, o: TitleBarOverlayOptions) => {
     try {
@@ -1488,7 +1580,17 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
       updateUrl:
         typeof loadedSettings.updateUrl === 'string' && loadedSettings.updateUrl.trim()
           ? loadedSettings.updateUrl.trim()
-          : DEFAULT_UPDATE_URL
+          : DEFAULT_UPDATE_URL,
+      desktopNotifications:
+        typeof loadedSettings.desktopNotifications === 'boolean' ? loadedSettings.desktopNotifications : true,
+      notificationSound:
+        typeof loadedSettings.notificationSound === 'boolean' ? loadedSettings.notificationSound : true,
+      customNotificationSound:
+        typeof loadedSettings.customNotificationSound === 'string' ? loadedSettings.customNotificationSound : null,
+      customNotificationSoundName:
+        typeof loadedSettings.customNotificationSoundName === 'string'
+          ? loadedSettings.customNotificationSoundName
+          : null
     }
     library = new Library()
     ytdlp = new YtDlpService()

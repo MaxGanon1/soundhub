@@ -248,6 +248,16 @@ export interface AppBehaviorSettings {
   autoCheckUpdates: boolean
   autoInstallUpdates: boolean
   updateUrl: string
+  desktopNotifications: boolean
+  notificationSound: boolean
+  customNotificationSound?: string | null
+  customNotificationSoundName?: string | null
+}
+
+export interface DesktopNotificationPayload {
+  title: string
+  body: string
+  navigate?: { name: string; tab?: string; peerId?: string }
 }
 
 export interface AutoUpdateState {
@@ -299,6 +309,8 @@ export type MediaKeyAction = 'toggle' | 'next' | 'prev' | 'stop'
 
 // ─── Social & E2EE Chat (v1.3.0) ──────────────────────────────────────────────
 
+export type UserBadge = 'owner' | 'vip' | 'mod' | 'boss'
+
 export interface FavoriteArtist {
   name: string
   cover?: string
@@ -317,12 +329,14 @@ export interface ProfileComment {
     displayName: string
     avatarData?: string
     profileAccent?: string
+    badges?: UserBadge[]
   }
 }
 
 export interface SocialProfile {
   id: string
   username: string
+  extraUsernames?: string[]
   displayName: string
   bio: string
   avatarData?: string
@@ -331,9 +345,71 @@ export interface SocialProfile {
   profileAccent?: string
   statusText?: string
   favoriteArtists?: FavoriteArtist[]
+  badges?: UserBadge[]
+  chatBanUntil?: string | null
+  chatBanReason?: string
+  profileBanUntil?: string | null
+  profileBanReason?: string
   publicKeyJwk: Record<string, unknown>
   shareActivity: boolean
   createdAt?: string
+}
+
+export interface DonatorEntry {
+  id: string
+  userId: string
+  username: string
+  displayName: string
+  avatarData?: string
+  profileAccent?: string
+  badges?: UserBadge[]
+  tier: 'vip' | 'boss' | 'supporter'
+  amountLabel: string
+  note: string
+  createdAt: string
+}
+
+export interface SupportMessage {
+  id: string
+  userId: string
+  senderId: string
+  isFromAdmin: boolean
+  body: string
+  createdAt: string
+}
+
+export interface SupportThreadSummary {
+  userId: string
+  username: string
+  displayName: string
+  avatarData?: string
+  profileAccent?: string
+  badges?: UserBadge[]
+  lastBody: string
+  lastFromAdmin: boolean
+  lastAt: string
+  messageCount: number
+}
+
+export interface AdminUserEntry {
+  id: string
+  username: string
+  extraUsernames?: string[]
+  displayName: string
+  bio: string
+  statusText?: string
+  avatarData?: string
+  bannerData?: string
+  profileAccent?: string
+  badges: UserBadge[]
+  chatBanUntil?: string | null
+  chatBanReason?: string
+  profileBanUntil?: string | null
+  profileBanReason?: string
+  createdAt?: string
+  isPlaying?: boolean
+  trackTitle?: string | null
+  trackArtist?: string | null
 }
 
 export interface ProfilePageData {
@@ -414,6 +490,7 @@ export interface SocialStatus {
   enabled: boolean
   disabledReason?: string
   signedIn: boolean
+  isAdmin?: boolean
   email?: string
   profile?: SocialProfile
   keyUnlocked: boolean
@@ -423,6 +500,7 @@ export interface SocialStatus {
 export type SocialEvent =
   | { type: 'message'; message: ChatMessage }
   | { type: 'message-deleted'; messageId: string; peerId: string }
+  | { type: 'support-message'; message: SupportMessage }
   | { type: 'activity'; activity: ListeningActivity }
   | { type: 'friends-changed' }
   | { type: 'status-changed'; status: SocialStatus }
@@ -553,6 +631,8 @@ export interface SoundHubApi {
   app: {
     getSettings(): Promise<AppBehaviorSettings>
     setSettings(patch: Partial<AppBehaviorSettings>): Promise<AppBehaviorSettings>
+    notify(payload: DesktopNotificationPayload): Promise<void>
+    onNavigate(cb: (target: { name: string; tab?: string; peerId?: string }) => void): () => void
     onMediaKey(cb: (action: MediaKeyAction) => void): () => void
   }
   updater: {
@@ -601,6 +681,17 @@ export interface SoundHubApi {
     deleteMessage(messageId: string): Promise<void>
     pullLibrarySync(): Promise<SyncedLibraryPayload | null>
     pushLibrarySync(payload: SyncedLibraryPayload): Promise<void>
+    getDonatorsWall(): Promise<DonatorEntry[]>
+    getSupportMessages(userId?: string): Promise<SupportMessage[]>
+    sendSupportMessage(body: string, targetUserId?: string): Promise<SupportMessage>
+    adminListUsers(query?: string): Promise<AdminUserEntry[]>
+    adminSetBadges(userId: string, badges: UserBadge[]): Promise<void>
+    adminSetExtraUsernames(userId: string, extraUsernames: string[]): Promise<string[]>
+    adminSetBan(req: { userId: string; scope: 'chat' | 'profile'; durationMinutes: number; reason?: string }): Promise<void>
+    adminResetProfile(req: { userId: string; resetAvatar?: boolean; resetBanner?: boolean; resetBio?: boolean }): Promise<void>
+    adminUpsertDonator(req: { userId: string; tier: 'vip' | 'boss' | 'supporter'; amountLabel?: string; note?: string }): Promise<void>
+    adminRemoveDonator(userId: string): Promise<void>
+    adminListSupportThreads(): Promise<SupportThreadSummary[]>
     onEvent(cb: (ev: SocialEvent) => void): () => void
   }
   search: {

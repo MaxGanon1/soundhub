@@ -3,6 +3,7 @@ import {
   Ban,
   Check,
   Copy,
+  Headphones,
   KeyRound,
   Loader2,
   Lock,
@@ -12,6 +13,7 @@ import {
   Save,
   Search,
   Send,
+  Shield,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -23,14 +25,15 @@ import {
 } from 'lucide-react'
 import type { SocialProfile } from '@shared/types'
 import { Cover, Eq } from '@renderer/components/ui'
+import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from '@renderer/components/UserBadges'
 import { UserProfileView } from '@renderer/components/UserProfileView'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useCurrentTrack, usePlayer } from '@renderer/store/player'
 import { activityToTrack, sharedPayloadToTrack, toSharedTrack, useSocial } from '@renderer/store/social'
-import { toast } from '@renderer/store/ui'
+import { toast, useUI } from '@renderer/store/ui'
 
-type SocialTab = 'chat' | 'friends' | 'profile'
+type SocialTab = 'chat' | 'friends' | 'profile' | 'support'
 
 function Avatar({ src, name, size = 40 }: { src?: string; name: string; size?: number }): JSX.Element {
   if (src) {
@@ -76,19 +79,23 @@ export function SocialView({
   const outgoing = useSocial((s) => s.outgoing)
   const blocked = useSocial((s) => s.blocked)
   const messagesByPeer = useSocial((s) => s.messagesByPeer)
+  const supportMessages = useSocial((s) => s.supportMessages)
   const activePeerId = useSocial((s) => s.activePeerId)
   const unreadByPeer = useSocial((s) => s.unreadByPeer)
+  const unreadSupport = useSocial((s) => s.unreadSupport)
   const loadingMessages = useSocial((s) => s.loadingMessages)
   const recoveryCodeModal = useSocial((s) => s.recoveryCodeModal)
   const {
     init,
     refreshFriends,
     openChat,
+    loadSupportMessages,
     sendMessage,
     deleteMessage,
     setStatus,
     setRecoveryCodeModal
   } = useSocial.getState()
+  const navigate = useUI((s) => s.navigate)
 
   const currentTrack = useCurrentTrack()
   const [tab, setTab] = useState<SocialTab>(initialTab ?? 'friends')
@@ -125,6 +132,11 @@ export function SocialView({
   const [searchResults, setSearchResults] = useState<SocialProfile[]>([])
   const [searching, setSearching] = useState(false)
 
+  // Support chat composer
+  const [supportText, setSupportText] = useState('')
+  const [sendingSupport, setSendingSupport] = useState(false)
+  const supportEndRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     void init()
   }, [init])
@@ -149,6 +161,16 @@ export function SocialView({
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [activeMessages.length, activePeerId])
+
+  useEffect(() => {
+    if (tab === 'support' && status?.signedIn && !status.isAdmin) {
+      void loadSupportMessages()
+    }
+  }, [tab, status?.signedIn, status?.isAdmin, loadSupportMessages])
+
+  useEffect(() => {
+    if (tab === 'support') supportEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [supportMessages.length, tab])
 
   const activeFriend = friends.find((f) => f.profile.id === activePeerId)
 
@@ -415,6 +437,26 @@ export function SocialView({
 
   const me = status.profile!
   const totalUnread = Object.values(unreadByPeer).reduce((a, b) => a + b, 0)
+  const chatBannedSelf = isBanActive(me.chatBanUntil)
+
+  const handleSendSupport = async (): Promise<void> => {
+    const text = supportText.trim()
+    if (!text) return
+    setSendingSupport(true)
+    try {
+      const msg = await window.soundhub.social.sendSupportMessage(text)
+      useSocial.setState((st) => ({
+        supportMessages: st.supportMessages.some((m) => m.id === msg.id)
+          ? st.supportMessages
+          : [...st.supportMessages, msg]
+      }))
+      setSupportText('')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setSendingSupport(false)
+    }
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -427,10 +469,17 @@ export function SocialView({
           }}
           className="flex items-center gap-3 text-left transition hover:opacity-90"
         >
-          <Avatar src={me.avatarData} name={me.displayName} size={40} />
+          <FramedAvatar
+            src={me.avatarData}
+            name={me.displayName}
+            size={40}
+            badges={me.badges}
+            ringColor={me.profileAccent}
+          />
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <h1 className="text-lg font-black tracking-tight text-fg">{me.displayName}</h1>
+              <BadgeList badges={me.badges} size="sm" ru={ru} />
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
                 <Lock size={10} /> E2EE
               </span>
@@ -444,7 +493,8 @@ export function SocialView({
             [
               ['chat', ru ? 'Чат' : 'Chat', MessageCircle, totalUnread],
               ['friends', ru ? 'Друзья' : 'Friends', Users, incoming.length],
-              ['profile', ru ? 'Профиль' : 'Profile', ShieldCheck, 0]
+              ['profile', ru ? 'Профиль' : 'Profile', ShieldCheck, 0],
+              ['support', ru ? 'Поддержка' : 'Support', Headphones, unreadSupport]
             ] as const
           ).map(([id, label, Icon, badge]) => (
             <button
@@ -516,13 +566,22 @@ export function SocialView({
                     )}
                   >
                     <div className="relative">
-                      <Avatar src={f.profile.avatarData} name={f.profile.displayName} size={36} />
+                      <FramedAvatar
+                        src={f.profile.avatarData}
+                        name={f.profile.displayName}
+                        size={36}
+                        badges={f.profile.badges}
+                        ringColor={f.profile.profileAccent}
+                      />
                       {live && (
                         <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-canvas" />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-bold text-fg">{f.profile.displayName}</div>
+                      <div className="flex items-center gap-1">
+                        <span className="truncate text-xs font-bold text-fg">{f.profile.displayName}</span>
+                        <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
+                      </div>
                       <div className="truncate text-[11px] text-muted">
                         {live ? `♫ ${f.activity?.trackTitle}` : `@${f.profile.username}`}
                       </div>
@@ -554,9 +613,18 @@ export function SocialView({
                   className="flex items-center justify-between border-b border-fg/10 px-5 py-3 text-left transition hover:bg-surface2/25"
                 >
                   <div className="flex items-center gap-2.5">
-                    <Avatar src={activeFriend.profile.avatarData} name={activeFriend.profile.displayName} size={34} />
+                    <FramedAvatar
+                      src={activeFriend.profile.avatarData}
+                      name={activeFriend.profile.displayName}
+                      size={34}
+                      badges={activeFriend.profile.badges}
+                      ringColor={activeFriend.profile.profileAccent}
+                    />
                     <div>
-                      <div className="text-sm font-bold text-fg">{activeFriend.profile.displayName}</div>
+                      <div className="flex items-center gap-1.5 text-sm font-bold text-fg">
+                        {activeFriend.profile.displayName}
+                        <BadgeList badges={activeFriend.profile.badges} size="xs" ru={ru} />
+                      </div>
                       <div className="flex items-center gap-1 text-[11px] text-emerald-400">
                         <Lock size={10} />
                         {ru ? 'Сквозное шифрование • AES-256-GCM' : 'End-to-End Encrypted • AES-256-GCM'}
@@ -644,6 +712,16 @@ export function SocialView({
                 </div>
 
                 {/* Composer */}
+                {chatBannedSelf ? (
+                  <div className="border-t border-red-500/25 bg-red-500/10 px-5 py-3 text-xs text-red-200">
+                    <b>{ru ? 'Отправка сообщений ограничена' : 'Messaging restricted'}</b>{' '}
+                    ({ru ? 'до' : 'until'} {formatBanUntil(me.chatBanUntil, ru)}).
+                    {me.chatBanReason ? ` ${ru ? 'Причина' : 'Reason'}: ${me.chatBanReason}.` : ''}{' '}
+                    <span className="opacity-80">
+                      {ru ? 'Музыкальный плеер работает как обычно.' : 'Playback is unaffected.'}
+                    </span>
+                  </div>
+                ) : (
                 <div className="flex items-center gap-2 border-t border-fg/10 px-4 py-3">
                   <button
                     disabled={sending || !currentTrack}
@@ -682,6 +760,7 @@ export function SocialView({
                     <Send size={16} />
                   </button>
                 </div>
+                )}
               </>
             )}
           </div>
@@ -730,9 +809,18 @@ export function SocialView({
                         }}
                         className="flex min-w-0 flex-1 items-center gap-3 text-left transition hover:opacity-85"
                       >
-                        <Avatar src={u.avatarData} name={u.displayName} size={36} />
+                        <FramedAvatar
+                          src={u.avatarData}
+                          name={u.displayName}
+                          size={36}
+                          badges={u.badges}
+                          ringColor={u.profileAccent}
+                        />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-bold text-fg">{u.displayName}</div>
+                          <div className="flex items-center gap-1">
+                            <span className="truncate text-sm font-bold text-fg">{u.displayName}</span>
+                            <BadgeList badges={u.badges} size="xs" ru={ru} />
+                          </div>
                           <div className="truncate text-xs text-muted">@{u.username}</div>
                         </div>
                       </button>
@@ -825,9 +913,18 @@ export function SocialView({
                         }}
                         className="flex min-w-0 flex-1 items-center gap-3 text-left transition hover:opacity-85"
                       >
-                        <Avatar src={f.profile.avatarData} name={f.profile.displayName} size={40} />
+                        <FramedAvatar
+                          src={f.profile.avatarData}
+                          name={f.profile.displayName}
+                          size={40}
+                          badges={f.profile.badges}
+                          ringColor={f.profile.profileAccent}
+                        />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-bold text-fg">{f.profile.displayName}</div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-sm font-bold text-fg">{f.profile.displayName}</span>
+                            <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
+                          </div>
                           <div className="flex items-center gap-1.5 text-xs text-muted">
                             <span>@{f.profile.username}</span>
                             {live && (
@@ -944,6 +1041,116 @@ export function SocialView({
           }}
           onBack={viewedProfileId ? () => setViewedProfileId(null) : undefined}
         />
+      )}
+
+      {/* ─── TAB 4: DIRECT SUPPORT CHAT (ONLY WITH @crow) ───────────────────── */}
+      {tab === 'support' && (
+        <div className="flex min-h-0 flex-1 flex-col">
+          {status.isAdmin ? (
+            <div className="mx-auto my-auto max-w-md rounded-3xl border border-amber-400/25 bg-surface2/30 p-7 text-center">
+              <Shield size={36} className="mx-auto text-amber-300" />
+              <h2 className="mt-3 text-lg font-black text-fg">
+                {ru ? 'Ты администратор поддержки' : 'You are the Support admin'}
+              </h2>
+              <p className="mt-1.5 text-xs text-muted">
+                {ru
+                  ? 'Все входящие обращения пользователей находятся во вкладке «Поддержка» в Админ-панели.'
+                  : 'All incoming support tickets are in the Admin Panel.'}
+              </p>
+              <button
+                onClick={() => navigate({ name: 'admin', tab: 'support' })}
+                className="accent-btn mt-4 inline-flex h-10 items-center gap-2 rounded-full px-6 text-xs font-bold"
+              >
+                <Headphones size={14} /> {ru ? 'Открыть обращения' : 'Open tickets'}
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-3 border-b border-fg/10 px-6 py-3">
+                <div className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-amber-400 to-purple-600 text-white shadow">
+                  <Headphones size={17} />
+                </div>
+                <div>
+                  <div className="text-sm font-black text-fg">
+                    {ru ? 'Поддержка SoundHub' : 'SoundHub Support'}
+                  </div>
+                  <div className="text-[11px] text-muted">
+                    {ru
+                      ? 'Прямой приватный чат только с владельцем (@crow) — баги, донат, вопросы'
+                      : 'Private chat directly with owner (@crow)'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex-1 space-y-2.5 overflow-y-auto px-6 py-4">
+                {supportMessages.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-muted">
+                    {ru
+                      ? 'Напиши сюда по любому вопросу — баг, идея или подтверждение доната (VIP / BOSS).'
+                      : 'Write here about bugs, ideas, or donation verification (VIP / BOSS).'}
+                  </div>
+                ) : (
+                  supportMessages.map((m) => (
+                    <div
+                      key={m.id}
+                      className={cx('flex', !m.isFromAdmin ? 'justify-end' : 'justify-start')}
+                    >
+                      <div
+                        className={cx(
+                          'max-w-[76%] rounded-2xl px-3.5 py-2 text-sm',
+                          !m.isFromAdmin
+                            ? 'bg-accent/20 text-fg'
+                            : 'border border-amber-400/25 bg-amber-500/10 text-fg'
+                        )}
+                      >
+                        {m.isFromAdmin && (
+                          <div className="mb-0.5 text-[10px] font-bold text-amber-300">
+                            {ru ? 'Поддержка (@crow)' : 'Support (@crow)'}
+                          </div>
+                        )}
+                        <p className="whitespace-pre-wrap break-words leading-snug">{m.body}</p>
+                        <div className="mt-1 text-right text-[10px] tabular-nums text-muted/80">
+                          {fmtMsgTime(m.createdAt)}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+                <div ref={supportEndRef} />
+              </div>
+
+              {chatBannedSelf ? (
+                <div className="border-t border-red-500/25 bg-red-500/10 px-6 py-3 text-xs text-red-200">
+                  <b>{ru ? 'Отправка сообщений ограничена' : 'Messaging restricted'}</b>{' '}
+                  ({ru ? 'до' : 'until'} {formatBanUntil(me.chatBanUntil, ru)}).
+                </div>
+              ) : (
+                <div className="flex gap-2 border-t border-fg/10 px-5 py-3">
+                  <input
+                    value={supportText}
+                    onChange={(e) => setSupportText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        void handleSendSupport()
+                      }
+                    }}
+                    maxLength={2000}
+                    placeholder={ru ? 'Написать в поддержку SoundHub…' : 'Message SoundHub Support…'}
+                    className="field h-10 flex-1 rounded-full px-4 text-sm outline-none focus:ring-2 focus:ring-accent/50"
+                  />
+                  <button
+                    disabled={sendingSupport || !supportText.trim()}
+                    onClick={() => void handleSendSupport()}
+                    className="accent-btn grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:opacity-40"
+                  >
+                    <Send size={16} />
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       )}
 
       {/* One-time Recovery Code Modal right after Sign Up */}

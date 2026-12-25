@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type {
+  AppBehaviorSettings,
   ChatMessage,
   FriendEntry,
   FriendRequestEntry,
@@ -8,9 +9,11 @@ import type {
   SocialEvent,
   SocialProfile,
   SocialStatus,
+  SupportMessage,
   SyncedLibraryPayload,
   Track
 } from '@shared/types'
+import { playNotificationSound } from '@renderer/lib/notifySound'
 import { useLibrary } from './library'
 import { toast } from './ui'
 
@@ -61,8 +64,10 @@ interface SocialState {
   outgoing: FriendRequestEntry[]
   blocked: SocialProfile[]
   messagesByPeer: Record<string, ChatMessage[]>
+  supportMessages: SupportMessage[]
   activePeerId: string | null
   unreadByPeer: Record<string, number>
+  unreadSupport: number
   loading: boolean
   loadingMessages: boolean
   shareTrackDraft: SharedTrackPayload | null
@@ -74,6 +79,8 @@ interface SocialState {
   refreshFriends: () => Promise<void>
   openChat: (peerId: string | null) => Promise<void>
   loadMessages: (peerId: string) => Promise<void>
+  loadSupportMessages: () => Promise<void>
+  clearSupportUnread: () => void
   sendMessage: (peerId: string, payload: { text?: string; track?: SharedTrackPayload }) => Promise<ChatMessage>
   deleteMessage: (peerId: string, messageId: string) => Promise<void>
   openShareTrack: (track: Track) => void
@@ -88,6 +95,28 @@ let unsubEvents: (() => void) | null = null
 let activityTimer: ReturnType<typeof setTimeout> | null = null
 let libSyncing = false
 
+async function notifyIncoming(
+  title: string,
+  body: string,
+  navigate: { name: string; tab?: string; peerId?: string },
+  showOsAlways = false
+): Promise<void> {
+  let settings: AppBehaviorSettings | null = null
+  try {
+    settings = await window.soundhub.app.getSettings()
+  } catch {
+    settings = null
+  }
+  const soundOn = settings ? settings.notificationSound !== false : true
+  const osOn = settings ? settings.desktopNotifications !== false : true
+  if (soundOn) {
+    playNotificationSound(settings?.customNotificationSound)
+  }
+  if (osOn && (showOsAlways || !document.hasFocus())) {
+    void window.soundhub.app.notify({ title, body, navigate })
+  }
+}
+
 export const useSocial = create<SocialState>()((set, get) => ({
   status: null,
   friends: [],
@@ -95,8 +124,10 @@ export const useSocial = create<SocialState>()((set, get) => ({
   outgoing: [],
   blocked: [],
   messagesByPeer: {},
+  supportMessages: [],
   activePeerId: null,
   unreadByPeer: {},
+  unreadSupport: 0,
   loading: false,
   loadingMessages: false,
   shareTrackDraft: null,
@@ -114,7 +145,16 @@ export const useSocial = create<SocialState>()((set, get) => ({
           if (ev.status.signedIn) {
             void s.refreshFriends()
           } else {
-            set({ friends: [], incoming: [], outgoing: [], blocked: [], messagesByPeer: {}, unreadByPeer: {} })
+            set({
+              friends: [],
+              incoming: [],
+              outgoing: [],
+              blocked: [],
+              messagesByPeer: {},
+              supportMessages: [],
+              unreadByPeer: {},
+              unreadSupport: 0
+            })
           }
           return
         }
@@ -139,6 +179,28 @@ export const useSocial = create<SocialState>()((set, get) => ({
           }))
           return
         }
+        if (ev.type === 'support-message') {
+          const myId = s.status?.profile?.id
+          const isIncoming = ev.message.senderId !== myId
+          if (!s.status?.isAdmin && ev.message.userId === myId) {
+            set((st) => {
+              if (st.supportMessages.some((m) => m.id === ev.message.id)) return st
+              return {
+                supportMessages: [...st.supportMessages, ev.message],
+                unreadSupport: isIncoming ? st.unreadSupport + 1 : st.unreadSupport
+              }
+            })
+          }
+          if (isIncoming) {
+            const title = s.status?.isAdmin ? 'Поддержка SoundHub — новое обращение' : 'Ответ поддержки SoundHub'
+            const nav = s.status?.isAdmin
+              ? { name: 'admin', tab: 'support' }
+              : { name: 'social', tab: 'support' }
+            toast(`${title}: ${ev.message.body.slice(0, 60)}`, 'info')
+            void notifyIncoming(title, ev.message.body.slice(0, 120), nav, true)
+          }
+          return
+        }
         if (ev.type === 'message') {
           const myId = s.status?.profile?.id
           const peerId = ev.message.senderId === myId ? ev.message.recipientId : ev.message.senderId
@@ -154,12 +216,24 @@ export const useSocial = create<SocialState>()((set, get) => ({
               unreadByPeer: unread
             }
           })
-          if (ev.message.senderId !== myId && s.activePeerId !== peerId) {
+          if (ev.message.senderId !== myId) {
             const sender = s.friends.find((f) => f.profile.id === peerId)?.profile
+            const senderName = sender?.displayName ?? 'Друг'
             const preview = ev.message.track
               ? `🎵 ${ev.message.track.artist} — ${ev.message.track.title}`
-              : ev.message.text?.slice(0, 60) || 'Новое сообщение'
-            toast(`${sender?.displayName ?? 'Друг'}: ${preview}`, 'info')
+              : ev.message.text?.slice(0, 120) || 'Новое сообщение'
+            const inactiveChat = s.activePeerId !== peerId || !document.hasFocus()
+            if (s.activePeerId !== peerId) {
+              toast(`${senderName}: ${preview.slice(0, 60)}`, 'info')
+            }
+            if (inactiveChat) {
+              void notifyIncoming(
+                senderName,
+                preview,
+                { name: 'social', tab: 'chat', peerId },
+                s.activePeerId !== peerId
+              )
+            }
           }
         }
       })
@@ -182,6 +256,18 @@ export const useSocial = create<SocialState>()((set, get) => ({
     set({ status })
     return status
   },
+
+  loadSupportMessages: async () => {
+    if (!get().status?.signedIn) return
+    try {
+      const msgs = await window.soundhub.social.getSupportMessages()
+      set({ supportMessages: msgs, unreadSupport: 0 })
+    } catch {
+      /* ignore */
+    }
+  },
+
+  clearSupportUnread: () => set({ unreadSupport: 0 }),
 
   refreshFriends: async () => {
     const st = get().status
@@ -269,7 +355,17 @@ export const useSocial = create<SocialState>()((set, get) => ({
       void get().refreshFriends()
       void get().syncLibrary(false)
     } else {
-      set({ friends: [], incoming: [], outgoing: [], blocked: [], messagesByPeer: {}, unreadByPeer: {}, activePeerId: null })
+      set({
+        friends: [],
+        incoming: [],
+        outgoing: [],
+        blocked: [],
+        messagesByPeer: {},
+        supportMessages: [],
+        unreadByPeer: {},
+        unreadSupport: 0,
+        activePeerId: null
+      })
     }
   },
 
