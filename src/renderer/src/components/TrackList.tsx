@@ -1,5 +1,5 @@
-import type { MouseEvent } from 'react'
-import { Heart, MoreHorizontal, Pause, Play } from 'lucide-react'
+import { type MouseEvent, useState } from 'react'
+import { GripVertical, Heart, MoreHorizontal, Pause, Play } from 'lucide-react'
 import type { Track } from '@shared/types'
 import { ArtistLinks } from './ArtistLinks'
 import { Cover, Eq, SourceBadge } from './ui'
@@ -7,7 +7,7 @@ import { cx, fmtTime } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer, useCurrentTrack, type PlayContext } from '@renderer/store/player'
-import { toast, useUI } from '@renderer/store/ui'
+import { useUI } from '@renderer/store/ui'
 
 interface ListProps {
   tracks: Track[]
@@ -23,6 +23,11 @@ export function TrackList({ tracks, context = null, showAlbum = true, showHeader
   const playing = usePlayer((s) => s.playing)
   const playQueue = usePlayer((s) => s.playQueue)
   const likedIds = useLibrary((s) => s.likedIds)
+  const playlists = useLibrary((s) => s.playlists)
+  const reorderPlaylist = useLibrary((s) => s.reorderPlaylist)
+  const [dragFrom, setDragFrom] = useState<number | null>(null)
+  const [dragOver, setDragOver] = useState<number | null>(null)
+  const canReorder = Boolean(playlistId && playlistId !== 'liked')
   const cols = showAlbum
     ? '32px minmax(0,5fr) 112px minmax(0,3fr) 32px 52px 32px'
     : '32px minmax(0,1fr) 112px 32px 52px 32px'
@@ -53,7 +58,27 @@ export function TrackList({ tracks, context = null, showAlbum = true, showHeader
           active={current?.id === tr.id}
           playing={playing}
           liked={likedIds.includes(tr.id)}
+          inPlaylist={playlists.some((p) => p.trackIds.includes(tr.id))}
           playlistId={playlistId}
+          draggable={canReorder}
+          isDragOver={dragOver === i && dragFrom !== i}
+          onDragStart={() => setDragFrom(i)}
+          onDragOver={(e) => {
+            if (!canReorder || dragFrom === null) return
+            e.preventDefault()
+            setDragOver(i)
+          }}
+          onDrop={(e) => {
+            if (!canReorder || !playlistId || dragFrom === null) return
+            e.preventDefault()
+            reorderPlaylist(playlistId, dragFrom, i)
+            setDragFrom(null)
+            setDragOver(null)
+          }}
+          onDragEnd={() => {
+            setDragFrom(null)
+            setDragOver(null)
+          }}
           onPlay={() => playQueue(tracks, i, context)}
         />
       ))}
@@ -69,7 +94,14 @@ interface RowProps {
   active: boolean
   playing: boolean
   liked: boolean
+  inPlaylist: boolean
   playlistId?: string
+  draggable: boolean
+  isDragOver: boolean
+  onDragStart: () => void
+  onDragOver: (e: React.DragEvent) => void
+  onDrop: (e: React.DragEvent) => void
+  onDragEnd: () => void
   onPlay: () => void
 }
 
@@ -88,11 +120,28 @@ function fmtReleaseDate(iso: string, lang: 'ru' | 'en'): string {
     .replace(/\.$/, '')
 }
 
-function TrackRow({ track: tr, index, cols, showAlbum, active, playing, liked, playlistId, onPlay }: RowProps): JSX.Element {
+function TrackRow({
+  track: tr,
+  index,
+  cols,
+  showAlbum,
+  active,
+  playing,
+  liked,
+  inPlaylist,
+  playlistId,
+  draggable,
+  isDragOver,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
+  onPlay
+}: RowProps): JSX.Element {
   const { t, lang } = useT()
   const toggle = usePlayer((s) => s.toggle)
   const openMenu = useUI((s) => s.openMenu)
-  const toggleLike = useLibrary((s) => s.toggleLike)
+  const openSavePopover = useUI((s) => s.openSavePopover)
   const menu = (e: MouseEvent): void => {
     e.preventDefault()
     e.stopPropagation()
@@ -101,15 +150,27 @@ function TrackRow({ track: tr, index, cols, showAlbum, active, playing, liked, p
 
   return (
     <div
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}
       onDoubleClick={onPlay}
       onContextMenu={menu}
       className={cx(
         'group grid items-center gap-3 rounded-xl px-3 py-1.5 transition-colors',
-        active ? 'is-active bg-accent/[0.12]' : 'hover:bg-surface2/50'
+        active ? 'is-active bg-accent/[0.12]' : 'hover:bg-surface2/50',
+        isDragOver && 'border-t-2 border-accent'
       )}
       style={{ gridTemplateColumns: cols, contentVisibility: 'auto', containIntrinsicSize: 'auto 56px' }}
     >
       <div className="relative grid h-8 place-items-center text-sm tabular-nums text-muted">
+        {draggable && (
+          <GripVertical
+            size={12}
+            className="pointer-events-none absolute -left-2.5 hidden cursor-grab text-muted/70 group-hover:block"
+          />
+        )}
         <span className="group-hover:hidden">{active ? <Eq paused={!playing} /> : index + 1}</span>
         <button
           onClick={active ? toggle : onPlay}
@@ -144,17 +205,20 @@ function TrackRow({ track: tr, index, cols, showAlbum, active, playing, liked, p
       <button
         onClick={(e) => {
           e.stopPropagation()
-          const now = toggleLike(tr)
-          toast(now ? t('toast.liked') : t('toast.unliked'))
+          const rect = e.currentTarget.getBoundingClientRect()
+          openSavePopover({ track: tr, x: rect.left, y: rect.top })
         }}
         onDoubleClick={(e) => e.stopPropagation()}
         title={liked ? t('player.unlike') : t('player.like')}
         className={cx(
-          'grid h-7 w-7 place-items-center rounded-full transition hover:text-accent',
-          liked ? 'text-accent opacity-100' : 'text-muted opacity-0 group-hover:opacity-100'
+          'relative grid h-7 w-7 place-items-center rounded-full transition hover:text-accent',
+          liked || inPlaylist ? 'text-accent opacity-100' : 'text-muted opacity-0 group-hover:opacity-100'
         )}
       >
         <Heart size={15} fill={liked ? 'currentColor' : 'none'} />
+        {!liked && inPlaylist && (
+          <span className="absolute bottom-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-accent" />
+        )}
       </button>
 
       <div className="text-right text-sm tabular-nums text-muted">{fmtTime(tr.duration)}</div>

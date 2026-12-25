@@ -4,8 +4,10 @@ import {
   Loader2,
   Maximize2,
   Mic2,
+  Moon,
   PanelRightOpen,
   Pause,
+  PictureInPicture2,
   Play,
   Radio,
   Repeat,
@@ -13,6 +15,7 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Volume1,
   Volume2,
   VolumeX
@@ -24,10 +27,11 @@ import { Cover, IconButton, Slider, SourceBadge } from './ui'
 import { useAudioTime } from '@renderer/hooks/useAudioTime'
 import { cx, fmtTime } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
+import { useAudioFx } from '@renderer/store/audioFx'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer, useCurrentTrack } from '@renderer/store/player'
 import { useSpotify } from '@renderer/store/spotify'
-import { toast, useUI } from '@renderer/store/ui'
+import { useUI } from '@renderer/store/ui'
 
 function qualityLabel(t: Track, matchedSc: string, matchedYt: string): string {
   if (t.source === 'spotify') return t.matchedSource === 'youtube' ? matchedYt : matchedSc
@@ -59,8 +63,14 @@ export function PlayerBar(): JSX.Element {
   const toggleQueue = useUI((s) => s.toggleQueue)
   const toggleNowPlaying = useUI((s) => s.toggleNowPlaying)
   const toggleFullscreen = useUI((s) => s.toggleFullscreen)
+  const openSavePopover = useUI((s) => s.openSavePopover)
+  const fxPanelOpen = useAudioFx((s) => s.panelOpen)
+  const fxEnabled = useAudioFx((s) => s.enabled)
+  const crossfadeSec = useAudioFx((s) => s.crossfadeSec)
+  const sleepActive = useAudioFx((s) => Boolean(s.sleepTimerEndAt || s.sleepAfterTrack))
+  const toggleFxPanel = useAudioFx((s) => s.togglePanel)
   const liked = useLibrary((s) => (track ? s.likedIds.includes(track.id) : false))
-  const toggleLike = useLibrary((s) => s.toggleLike)
+  const inPlaylist = useLibrary((s) => (track ? s.playlists.some((p) => p.trackIds.includes(track.id)) : false))
 
   const time = useAudioTime()
   const [scrub, setScrub] = useState<number | null>(null)
@@ -96,17 +106,20 @@ export function PlayerBar(): JSX.Element {
                 </div>
               </div>
               <button
-                onClick={() => {
-                  const now = toggleLike(track)
-                  toast(now ? t('toast.liked') : t('toast.unliked'))
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  openSavePopover({ track, x: rect.left, y: rect.top })
                 }}
                 title={liked ? t('player.unlike') : t('player.like')}
                 className={cx(
-                  'grid h-8 w-8 shrink-0 place-items-center rounded-full transition hover:bg-surface2/60',
-                  liked ? 'text-accent' : 'text-muted hover:text-fg'
+                  'relative grid h-8 w-8 shrink-0 place-items-center rounded-full transition hover:bg-surface2/60',
+                  liked || inPlaylist ? 'text-accent' : 'text-muted hover:text-fg'
                 )}
               >
                 <Heart size={17} fill={liked ? 'currentColor' : 'none'} />
+                {!liked && inPlaylist && (
+                  <span className="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full bg-accent" />
+                )}
               </button>
             </>
           ) : (
@@ -206,6 +219,17 @@ export function PlayerBar(): JSX.Element {
           <IconButton onClick={() => toggleNowPlaying()} active={nowPlayingOpen} className="h-8 w-8" title={t('player.lyrics')}>
             <Mic2 size={17} />
           </IconButton>
+          <IconButton
+            onClick={() => toggleFxPanel()}
+            active={fxPanelOpen || fxEnabled || crossfadeSec > 0 || sleepActive}
+            className="relative h-8 w-8"
+            title="Эквалайзер, Slowed/Reverb, кроссфейд и таймер сна"
+          >
+            {sleepActive ? <Moon size={16} /> : <SlidersHorizontal size={16} />}
+            {(fxEnabled || crossfadeSec > 0 || sleepActive) && (
+              <span className="absolute -bottom-0.5 h-1 w-1 rounded-full bg-accent" />
+            )}
+          </IconButton>
           <IconButton onClick={() => toggleQueue()} active={queueOpen} className="h-8 w-8" title={t('player.queue')}>
             <ListMusic size={17} />
           </IconButton>
@@ -213,6 +237,13 @@ export function PlayerBar(): JSX.Element {
             <VolIcon size={17} />
           </IconButton>
           <Slider value={muted ? 0 : volume} max={1} onChange={setVolume} className="w-20" label="Volume" />
+          <IconButton
+            onClick={() => void window.soundhub.mini.toggle()}
+            className="h-8 w-8"
+            title="Мини-плеер поверх всех окон"
+          >
+            <PictureInPicture2 size={16} />
+          </IconButton>
           <IconButton
             onClick={() => toggleFullscreen(true)}
             disabled={!track}

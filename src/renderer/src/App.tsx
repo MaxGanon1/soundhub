@@ -9,9 +9,11 @@ import { MatchPickerModal } from './components/MatchPickerModal'
 import { NowPlayingPanel } from './components/NowPlayingPanel'
 import { PlayerBar } from './components/PlayerBar'
 import { QueuePanel } from './components/QueuePanel'
+import { SaveTrackPopover } from './components/SaveTrackPopover'
 import { ShareTrackModal } from './components/ShareTrackModal'
 import { Sidebar } from './components/Sidebar'
 import { SnowOverlay } from './components/SnowOverlay'
+import { SoundFxPanel } from './components/SoundFxPanel'
 import { SpotifyImportModal } from './components/SpotifyImportModal'
 import { SpotifyPlaylistsModal } from './components/SpotifyPlaylistsModal'
 import { ThemeApplier } from './components/ThemeApplier'
@@ -87,6 +89,52 @@ export default function App(): JSX.Element {
       const old = prev.queue[prev.index]
       if (cur?.id !== old?.id || state.playing !== prev.playing) {
         useSocial.getState().syncPlayerActivity(cur, state.playing)
+        if (cur) {
+          void window.soundhub.discord.update({
+            title: cur.title,
+            artist: cur.artist,
+            album: cur.album,
+            coverUrl: cur.cover,
+            playing: state.playing,
+            elapsedSec: audio.currentTime || 0,
+            durationSec: state.duration || cur.duration || 0
+          })
+        } else {
+          void window.soundhub.discord.update(null)
+        }
+      }
+    })
+    const pushMini = (): void => {
+      const p = usePlayer.getState()
+      const cur = p.queue[p.index] ?? null
+      const liked = cur ? useLibrary.getState().likedIds.includes(cur.id) : false
+      window.soundhub.mini.pushState({
+        track: cur
+          ? { id: cur.id, title: cur.title, artist: cur.artist, cover: cur.cover, source: cur.source }
+          : null,
+        playing: p.playing,
+        time: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
+        duration: p.duration || cur?.duration || 0,
+        liked
+      })
+    }
+    pushMini()
+    const miniTimer = window.setInterval(() => {
+      if (usePlayer.getState().playing) pushMini()
+    }, 300)
+    const unsubMiniPlayer = usePlayer.subscribe(pushMini)
+    const unsubMiniLib = useLibrary.subscribe((s, prev) => {
+      if (s.likedIds !== prev.likedIds) pushMini()
+    })
+    const offMiniAction = window.soundhub.mini.onAction((action) => {
+      const p = usePlayer.getState()
+      if (action.type === 'toggle') p.toggle()
+      else if (action.type === 'next') p.next()
+      else if (action.type === 'prev') p.prev()
+      else if (action.type === 'seek') p.seek(action.time)
+      else if (action.type === 'like') {
+        const cur = p.queue[p.index]
+        if (cur) useLibrary.getState().toggleLike(cur)
       }
     })
     let syncLibTimer: ReturnType<typeof setTimeout> | null = null
@@ -209,6 +257,10 @@ export default function App(): JSX.Element {
     return () => {
       unsubActivity()
       unsubLibSync()
+      unsubMiniPlayer()
+      unsubMiniLib()
+      offMiniAction()
+      window.clearInterval(miniTimer)
       if (syncLibTimer) clearTimeout(syncLibTimer)
       offScan()
       offDl()
@@ -239,6 +291,8 @@ export default function App(): JSX.Element {
       <SpotifyPlaylistsModal />
       <MatchPickerModal />
       <ShareTrackModal />
+      <SoundFxPanel />
+      <SaveTrackPopover />
       <ContextMenu />
       <Toasts />
       <SnowOverlay />

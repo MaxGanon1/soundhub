@@ -252,7 +252,48 @@ export interface AppBehaviorSettings {
   notificationSound: boolean
   customNotificationSound?: string | null
   customNotificationSoundName?: string | null
+  discordRpc?: boolean
+  discordClientId?: string
 }
+
+export interface DiscordActivityPayload {
+  title: string
+  artist: string
+  album?: string
+  coverUrl?: string
+  playing: boolean
+  elapsedSec?: number
+  durationSec?: number
+}
+
+export interface DiscordRpcStatus {
+  connected: boolean
+  enabled: boolean
+  clientId: string
+}
+
+export interface MiniPlayerState {
+  track: {
+    id: string
+    title: string
+    artist: string
+    cover?: string
+    source: SourceId
+  } | null
+  playing: boolean
+  time: number
+  duration: number
+  liked: boolean
+}
+
+export type MiniPlayerAction =
+  | { type: 'toggle' }
+  | { type: 'next' }
+  | { type: 'prev' }
+  | { type: 'like' }
+  | { type: 'seek'; time: number }
+  | { type: 'focus-main' }
+  | { type: 'close' }
 
 export interface DesktopNotificationPayload {
   title: string
@@ -707,5 +748,17 @@ export interface SoundHubApi {
   shell: {
     showItemInFolder(path: string): Promise<void>
     openExternal(url: string): Promise<void>
+  }
+  discord: {
+    update(payload: DiscordActivityPayload | null): Promise<void>
+    getStatus(): Promise<DiscordRpcStatus>
+  }
+  mini: {
+    toggle(): Promise<boolean>
+    close(): Promise<void>
+    pushState(state: MiniPlayerState): void
+    sendAction(action: MiniPlayerAction): void
+    onState(cb: (state: MiniPlayerState) => void): () => void
+    onAction(cb: (action: MiniPlayerAction) => void): () => void
   }
 }

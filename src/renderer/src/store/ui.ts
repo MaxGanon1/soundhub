@@ -30,6 +30,12 @@ export interface MenuState {
   index?: number
 }
 
+export interface SavePopoverState {
+  x: number
+  y: number
+  track: Track
+}
+
 export interface CachedOnlineSearch {
   key: string
   tracks: Track[]
@@ -75,6 +81,7 @@ interface UIState {
   fullscreenOpen: boolean
   toasts: Toast[]
   menu: MenuState | null
+  savePopover: SavePopoverState | null
   navigate: (v: View) => void
   back: () => void
   forward: () => void
@@ -91,6 +98,8 @@ interface UIState {
   toggleFullscreen: (open?: boolean) => void
   openMenu: (m: MenuState) => void
   closeMenu: () => void
+  openSavePopover: (p: SavePopoverState) => void
+  closeSavePopover: () => void
   pushToast: (message: string, kind?: Toast['kind']) => void
   dismissToast: (id: number) => void
 }
@@ -112,6 +121,7 @@ export const useUI = create<UIState>()((set, get) => ({
   fullscreenOpen: false,
   toasts: [],
   menu: null,
+  savePopover: null,
   navigate: (v) => {
     const { history, cursor } = get()
     if (JSON.stringify(history[cursor]) === JSON.stringify(v)) return
@@ -156,8 +166,10 @@ export const useUI = create<UIState>()((set, get) => ({
       return { friendsOpen: next, queueOpen: next ? false : s.queueOpen, nowPlayingOpen: next ? false : s.nowPlayingOpen }
     }),
   toggleFullscreen: (open) => set((s) => ({ fullscreenOpen: open ?? !s.fullscreenOpen })),
-  openMenu: (m) => set({ menu: m }),
+  openMenu: (m) => set({ menu: m, savePopover: null }),
   closeMenu: () => set({ menu: null }),
+  openSavePopover: (p) => set({ savePopover: p, menu: null }),
+  closeSavePopover: () => set({ savePopover: null }),
   pushToast: (message, kind = 'info') => {
     const id = ++toastSeq
     set((s) => ({ toasts: [...s.toasts, { id, message, kind }].slice(-4) }))

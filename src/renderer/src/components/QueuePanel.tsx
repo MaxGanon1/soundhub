@@ -1,4 +1,5 @@
-import { Loader2, Radio, Trash2, X } from 'lucide-react'
+import { useState } from 'react'
+import { GripVertical, Loader2, Radio, Trash2, X } from 'lucide-react'
 import type { Track } from '@shared/types'
 import { Cover, Eq, Toggle } from './ui'
 import { cx, fmtTime } from '@renderer/lib/format'
@@ -10,23 +11,44 @@ function QueueItem({
   track,
   active,
   playing,
+  draggable,
+  isDragOver,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
   onClick,
   onRemove
 }: {
   track: Track
   active?: boolean
   playing?: boolean
+  draggable?: boolean
+  isDragOver?: boolean
+  onDragStart?: () => void
+  onDragOver?: (e: React.DragEvent) => void
+  onDrop?: (e: React.DragEvent) => void
+  onDragEnd?: () => void
   onClick: () => void
   onRemove?: () => void
 }): JSX.Element {
   return (
     <div
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}
       onClick={onClick}
       className={cx(
-        'group flex cursor-pointer items-center gap-3 rounded-xl p-2 transition',
-        active ? 'is-active bg-accent/[0.12]' : 'hover:bg-surface2/50'
+        'group flex cursor-pointer items-center gap-2.5 rounded-xl p-2 transition',
+        active ? 'is-active bg-accent/[0.12]' : 'hover:bg-surface2/50',
+        isDragOver && 'border-t-2 border-accent'
       )}
     >
+      {draggable && (
+        <GripVertical size={13} className="shrink-0 cursor-grab text-muted/40 group-hover:text-muted" />
+      )}
       <Cover src={track.cover} seed={track.album ?? track.title} iconSize={14} className="h-10 w-10 shrink-0 rounded-md" />
       <div className="min-w-0 flex-1">
         <div className={cx('truncate text-sm font-medium', active && 'text-accent')}>{track.title}</div>
@@ -63,7 +85,9 @@ export function QueuePanel(): JSX.Element | null {
   const playing = usePlayer((s) => s.playing)
   const autoplayRadio = usePlayer((s) => s.autoplayRadio)
   const radioLoading = usePlayer((s) => s.radioLoading)
-  const { jump, removeAt, clearQueue, toggleAutoplayRadio } = usePlayer.getState()
+  const { jump, removeAt, moveInQueue, clearQueue, toggleAutoplayRadio } = usePlayer.getState()
+  const [dragFrom, setDragFrom] = useState<number | null>(null)
+  const [dragOver, setDragOver] = useState<number | null>(null)
   if (!open) return null
   const current = queue[index]
   const upcoming = queue.slice(index + 1)
@@ -101,14 +125,36 @@ export function QueuePanel(): JSX.Element | null {
               {t('queue.nextFrom')}: <span className="normal-case text-fg/80">{context?.name ?? t('queue.title')}</span>
             </div>
             {upcoming.length === 0 && <p className="px-2 py-3 text-sm text-muted">Nothing queued after this track.</p>}
-            {upcoming.map((t, i) => (
-              <QueueItem
-                key={`${t.id}-${index + 1 + i}`}
-                track={t}
-                onClick={() => jump(index + 1 + i)}
-                onRemove={() => removeAt(index + 1 + i)}
-              />
-            ))}
+            {upcoming.map((t, i) => {
+              const absIdx = index + 1 + i
+              return (
+                <QueueItem
+                  key={`${t.id}-${absIdx}`}
+                  track={t}
+                  draggable
+                  isDragOver={dragOver === absIdx && dragFrom !== absIdx}
+                  onDragStart={() => setDragFrom(absIdx)}
+                  onDragOver={(e) => {
+                    if (dragFrom === null) return
+                    e.preventDefault()
+                    setDragOver(absIdx)
+                  }}
+                  onDrop={(e) => {
+                    if (dragFrom === null) return
+                    e.preventDefault()
+                    moveInQueue(dragFrom, absIdx)
+                    setDragFrom(null)
+                    setDragOver(null)
+                  }}
+                  onDragEnd={() => {
+                    setDragFrom(null)
+                    setDragOver(null)
+                  }}
+                  onClick={() => jump(absIdx)}
+                  onRemove={() => removeAt(absIdx)}
+                />
+              )
+            })}
           </>
         )}
       </div>

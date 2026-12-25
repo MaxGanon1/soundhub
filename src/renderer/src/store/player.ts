@@ -1,8 +1,20 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { MatchCandidate, Track } from '@shared/types'
-import { audio, clearAudioSource, hasAudioSource, setAudioSource } from '@renderer/lib/audio'
+import {
+  applyAudioFx,
+  audio,
+  clearAudioSource,
+  hasAudioSource,
+  rampFadeGain,
+  resetFadeGain,
+  resumeAudioContext,
+  setAudioSource,
+  setBaseAudioVolume,
+  setFadeGainImmediate
+} from '@renderer/lib/audio'
 import { tr } from '@renderer/lib/i18n'
+import { useAudioFx } from './audioFx'
 import { useLibrary } from './library'
 import { toast } from './ui'
 
@@ -46,6 +58,7 @@ interface PlayerState {
   enqueue: (tracks: Track[]) => void
   playNext: (tracks: Track[]) => void
   removeAt: (i: number) => void
+  moveInQueue: (fromIndex: number, toIndex: number) => void
   jump: (i: number) => void
   clearQueue: () => void
 }
@@ -59,6 +72,8 @@ const prefetchedIds = new Set<string>()
 let prefetchTimer: ReturnType<typeof setTimeout> | null = null
 let radioPromise: Promise<Track[]> | null = null
 let radioTriedForIndex = -1
+let crossfadeTriggeredForIndex = -1
+let fadeInOnNextPlay = false
 
 function prefetchTrack(track: Track | undefined): void {
   if (!track || (track.source !== 'soundcloud' && track.source !== 'spotify' && track.source !== 'youtube')) return
@@ -126,7 +141,7 @@ function shuffled<T>(arr: T[]): T[] {
 
 function applyVolume(): void {
   const { volume, muted } = usePlayer.getState()
-  audio.volume = muted ? 0 : volume * volume
+  setBaseAudioVolume(muted ? 0 : volume * volume)
 }
 
 function formatStreamQuality(format?: string, bitrate?: number, sampleRate?: number): string | undefined {
@@ -413,6 +428,9 @@ export const usePlayer = create<PlayerState>()(
         void load(true)
       },
       seek: (t) => {
+        crossfadeTriggeredForIndex = -1
+        fadeInOnNextPlay = false
+        resetFadeGain()
         if (!hasAudioSource()) {
           resumePosition = t
           return
@@ -461,6 +479,31 @@ export const usePlayer = create<PlayerState>()(
           if (i === s.index || i < 0 || i >= s.queue.length) return {}
           const q = s.queue.filter((_, k) => k !== i)
           return { queue: q, index: i < s.index ? s.index - 1 : s.index }
+        }),
+      moveInQueue: (fromIndex, toIndex) =>
+        set((s) => {
+          if (
+            fromIndex === toIndex ||
+            fromIndex < 0 ||
+            toIndex < 0 ||
+            fromIndex >= s.queue.length ||
+            toIndex >= s.queue.length
+          ) {
+            return {}
+          }
+          const q = s.queue.slice()
+          const curTrackId = q[s.index]?.id
+          const [moved] = q.splice(fromIndex, 1)
+          q.splice(toIndex, 0, moved)
+          let nextIdx = s.index
+          if (fromIndex === s.index) nextIdx = toIndex
+          else if (fromIndex < s.index && toIndex >= s.index) nextIdx = s.index - 1
+          else if (fromIndex > s.index && toIndex <= s.index) nextIdx = s.index + 1
+          if (q[nextIdx]?.id !== curTrackId && curTrackId) {
+            const found = q.findIndex((x) => x.id === curTrackId)
+            if (found >= 0) nextIdx = found
+          }
+          return { queue: q, index: nextIdx }
         }),
       jump: (i) => {
         if (i < 0 || i >= get().queue.length) return
@@ -521,18 +564,57 @@ export function initPlayer(): void {
   if (initialized) return
   initialized = true
   applyVolume()
+  applyAudioFx(useAudioFx.getState())
+  useAudioFx.subscribe((fx, prev) => {
+    if (
+      fx.enabled !== prev.enabled ||
+      fx.bands !== prev.bands ||
+      fx.bassBoost !== prev.bassBoost ||
+      fx.reverb !== prev.reverb ||
+      fx.speed !== prev.speed ||
+      fx.preservesPitch !== prev.preservesPitch
+    ) {
+      applyAudioFx(fx)
+    }
+    if (fx.crossfadeSec === 0 && prev.crossfadeSec > 0) {
+      crossfadeTriggeredForIndex = -1
+      fadeInOnNextPlay = false
+      resetFadeGain()
+    }
+  })
+
   const st = usePlayer.getState
   if (st().queue[st().index]) usePlayer.setState({ duration: st().queue[st().index].duration })
 
-  audio.addEventListener('play', () => usePlayer.setState({ playing: true }))
-  audio.addEventListener('pause', () => usePlayer.setState({ playing: false }))
+  audio.addEventListener('play', () => {
+    usePlayer.setState({ playing: true })
+    resumeAudioContext()
+    applyAudioFx(useAudioFx.getState())
+  })
+  audio.addEventListener('pause', () => {
+    usePlayer.setState({ playing: false })
+    resetFadeGain()
+  })
   audio.addEventListener('waiting', () => usePlayer.setState({ buffering: true }))
   audio.addEventListener('playing', () => {
     usePlayer.setState({ buffering: false })
     scheduleUpcomingPrefetch()
+    if (fadeInOnNextPlay) {
+      fadeInOnNextPlay = false
+      const cf = useAudioFx.getState().crossfadeSec
+      if (cf > 0) {
+        setFadeGainImmediate(0.05)
+        rampFadeGain(1, Math.min(cf, 2.2))
+      } else {
+        resetFadeGain()
+      }
+    } else {
+      resetFadeGain()
+    }
   })
   audio.addEventListener('canplay', () => usePlayer.setState({ buffering: false }))
   audio.addEventListener('loadedmetadata', () => {
+    crossfadeTriggeredForIndex = -1
     if (Number.isFinite(audio.duration)) usePlayer.setState({ duration: audio.duration })
     if (pendingSeek != null) {
       audio.currentTime = Math.min(pendingSeek, audio.duration || pendingSeek)
@@ -543,9 +625,31 @@ export function initPlayer(): void {
     const s = st()
     if (!s.playing || !Number.isFinite(audio.duration) || audio.duration <= 10) return
 
+    const remaining = audio.duration - audio.currentTime
+
+    // 0. Smooth crossfade near end of track
+    const fx = useAudioFx.getState()
+    const hasNextTrack = s.index < s.queue.length - 1 || s.repeat === 'all' || s.autoplayRadio
+    if (
+      fx.crossfadeSec > 0 &&
+      !fx.sleepAfterTrack &&
+      s.repeat !== 'one' &&
+      hasNextTrack &&
+      audio.duration > fx.crossfadeSec * 2 + 4
+    ) {
+      if (remaining <= fx.crossfadeSec && remaining > 0.35 && crossfadeTriggeredForIndex !== s.index) {
+        crossfadeTriggeredForIndex = s.index
+        rampFadeGain(0.03, remaining)
+      } else if (remaining <= 0.35 && crossfadeTriggeredForIndex === s.index) {
+        crossfadeTriggeredForIndex = -1
+        fadeInOnNextPlay = true
+        s.next(true)
+        return
+      }
+    }
+
     // 1. Auto-append similar Radio tracks when reaching the end of the queue
     if (s.autoplayRadio && s.repeat === 'off' && s.index >= s.queue.length - 1 && radioTriedForIndex !== s.index) {
-      const remaining = audio.duration - audio.currentTime
       if (remaining <= 25 || (s.queue.length === 1 && audio.currentTime > 3)) {
         radioTriedForIndex = s.index
         void s.fetchMoreRadio(s.queue[s.index])
@@ -553,12 +657,26 @@ export function initPlayer(): void {
     }
 
     // 2. Fallback pre-fetch the next track stream 18s before current ends
-    if (audio.duration <= 20 || audio.duration - audio.currentTime > 18) return
+    if (audio.duration <= 20 || remaining > 18) return
     const nextIdx = s.index < s.queue.length - 1 ? s.index + 1 : s.repeat === 'all' ? 0 : -1
     if (nextIdx < 0 || nextIdx === s.index) return
     prefetchTrack(s.queue[nextIdx])
   })
   audio.addEventListener('ended', () => {
+    const fx = useAudioFx.getState()
+    if (fx.sleepAfterTrack) {
+      fx.clearSleepTimer()
+      resetFadeGain()
+      audio.pause()
+      audio.currentTime = 0
+      toast('Таймер сна: воспроизведение остановлено', 'info')
+      return
+    }
+    if (fx.crossfadeSec > 0 && st().repeat !== 'one') {
+      fadeInOnNextPlay = true
+    } else {
+      resetFadeGain()
+    }
     if (st().repeat === 'one') {
       audio.currentTime = 0
       audio.play().catch(() => undefined)
@@ -588,6 +706,27 @@ export function initPlayer(): void {
     if (hasAudioSource()) localStorage.setItem(RESUME_KEY, String(audio.currentTime || 0))
   }
   setInterval(saveResume, 5000)
+  // Sleep timer checker (1s interval)
+  let sleepFading = false
+  setInterval(() => {
+    const fx = useAudioFx.getState()
+    if (!fx.sleepTimerEndAt) {
+      sleepFading = false
+      return
+    }
+    const left = fx.sleepTimerEndAt - Date.now()
+    if (left <= 1500 && left > 0 && !sleepFading && !audio.paused) {
+      sleepFading = true
+      rampFadeGain(0.02, left / 1000)
+    }
+    if (left <= 0) {
+      sleepFading = false
+      fx.clearSleepTimer()
+      audio.pause()
+      resetFadeGain()
+      toast('Таймер сна: воспроизведение остановлено', 'info')
+    }
+  }, 1000)
   window.addEventListener('beforeunload', saveResume)
 
   const ms = navigator.mediaSession

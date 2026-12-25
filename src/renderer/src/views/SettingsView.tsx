@@ -38,6 +38,7 @@ import type {
   AppBehaviorSettings,
   AutoUpdateState,
   CookieBrowser,
+  DiscordRpcStatus,
   DonatorEntry,
   MatchPreference,
   UpdateCheckResult,
@@ -233,7 +234,15 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
     desktopNotifications: true,
     notificationSound: true,
     customNotificationSound: null,
-    customNotificationSoundName: null
+    customNotificationSoundName: null,
+    discordRpc: true,
+    discordClientId: ''
+  })
+  const [discordIdDraft, setDiscordIdDraft] = useState('')
+  const [discordStatus, setDiscordStatus] = useState<DiscordRpcStatus>({
+    connected: false,
+    enabled: true,
+    clientId: ''
   })
   const [autoUpdateState, setAutoUpdateState] = useState<AutoUpdateState>({ phase: 'idle' })
   const [urlDraft, setUrlDraft] = useState(DEFAULT_UPDATE_URL)
@@ -254,7 +263,12 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
       .then((s) => {
         setBehavior(s)
         setUrlDraft(s.updateUrl || '')
+        setDiscordIdDraft(s.discordClientId || '')
       })
+      .catch(() => undefined)
+    window.soundhub.discord
+      .getStatus()
+      .then((st) => setDiscordStatus(st))
       .catch(() => undefined)
     window.soundhub.updater
       .getVersion()
@@ -538,6 +552,84 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     e.target.value = ''
                   }}
                 />
+              </div>
+            </Card>
+
+            <Card
+              title="Discord Rich Presence"
+              description={
+                ru
+                  ? 'Показывает в твоём профиле Discord текущий трек, исполнителя, обложку и полоску прогресса.'
+                  : 'Displays your current track, artist, cover art and progress bar in your Discord profile.'
+              }
+              action={
+                <span
+                  className={cx(
+                    'rounded-full px-3 py-1 text-xs font-bold',
+                    discordStatus.connected
+                      ? 'bg-emerald-500/20 text-emerald-400'
+                      : behavior.discordClientId
+                        ? 'bg-amber-500/15 text-amber-300'
+                        : 'bg-surface2/70 text-muted'
+                  )}
+                >
+                  {discordStatus.connected
+                    ? ru
+                      ? 'Подключён к Discord'
+                      : 'Connected'
+                    : behavior.discordClientId
+                      ? ru
+                        ? 'Discord не запущен'
+                        : 'Waiting for Discord'
+                      : ru
+                        ? 'Укажи Application ID'
+                        : 'Set Application ID'}
+                </span>
+              }
+            >
+              <div className="space-y-3">
+                <Toggle
+                  checked={behavior.discordRpc !== false}
+                  onChange={async (v) => {
+                    await updateBehavior({ discordRpc: v })
+                    const st = await window.soundhub.discord.getStatus().catch(() => null)
+                    if (st) setDiscordStatus(st)
+                  }}
+                  label={ru ? 'Включить статус «Слушает SoundHub» в Discord' : 'Enable Discord Rich Presence'}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={discordIdDraft}
+                    onChange={(e) => setDiscordIdDraft(e.target.value.replace(/\D/g, '').slice(0, 22))}
+                    placeholder={ru ? 'Discord Application ID (17–20 цифр)' : 'Discord Application ID (17–20 digits)'}
+                    className="field h-9 min-w-[240px] flex-1 rounded-xl px-3 font-mono text-xs outline-none focus:ring-2 focus:ring-accent/50"
+                  />
+                  <button
+                    onClick={async () => {
+                      await updateBehavior({ discordClientId: discordIdDraft.trim(), discordRpc: true })
+                      toast(ru ? 'Discord Application ID сохранён!' : 'Discord Application ID saved!', 'success')
+                      setTimeout(() => {
+                        void window.soundhub.discord.getStatus().then(setDiscordStatus).catch(() => undefined)
+                      }, 1200)
+                    }}
+                    className="accent-btn flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-bold"
+                  >
+                    <Save size={13} /> {ru ? 'Сохранить' : 'Save'}
+                  </button>
+                  <button
+                    onClick={() =>
+                      void window.soundhub.shell.openExternal('https://discord.com/developers/applications')
+                    }
+                    className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-3.5 text-xs font-semibold text-fg transition hover:bg-surface2"
+                  >
+                    <ExternalLink size={13} /> {ru ? 'Discord Portal' : 'Discord Portal'}
+                  </button>
+                </div>
+                <p className="text-[11px] leading-relaxed text-muted">
+                  {ru
+                    ? 'Чтобы создать ID за 10 секунд: открой Discord Portal → New Application → назови «SoundHub» → скопируй Application ID сюда.'
+                    : 'Create an App ID in 10s: open Discord Portal → New Application → name it "SoundHub" → paste Application ID here.'}
+                </p>
               </div>
             </Card>
 

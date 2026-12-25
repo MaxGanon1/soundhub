@@ -99,9 +99,10 @@ export function SearchView(): JSX.Element {
   const setFilter = useUI((s) => s.setFilter)
   const navigate = useUI((s) => s.navigate)
   const openMenu = useUI((s) => s.openMenu)
+  const openSavePopover = useUI((s) => s.openSavePopover)
   const tracks = useLibrary((s) => s.tracks)
   const likedIds = useLibrary((s) => s.likedIds)
-  const toggleLike = useLibrary((s) => s.toggleLike)
+  const playlists = useLibrary((s) => s.playlists)
   const { albums: localAlbums, artists: localArtists, playlists: localPlaylists } = useCollections()
   const current = useCurrentTrack()
   const playing = usePlayer((s) => s.playing)
@@ -470,13 +471,13 @@ export function SearchView(): JSX.Element {
             <button
               onClick={(e) => {
                 e.stopPropagation()
-                const now = toggleLike(tr)
-                toast(now ? t('toast.liked') : t('toast.unliked'))
+                const rect = e.currentTarget.getBoundingClientRect()
+                openSavePopover({ track: tr, x: rect.left, y: rect.top })
               }}
               title={liked ? t('player.unlike') : t('player.like')}
               className={cx(
-                'grid h-9 w-9 place-items-center rounded-full transition hover:bg-fg/10 hover:text-accent',
-                liked ? 'text-accent' : 'text-muted'
+                'relative grid h-9 w-9 place-items-center rounded-full transition hover:bg-fg/10 hover:text-accent',
+                liked || playlists.some((p) => p.trackIds.includes(tr.id)) ? 'text-accent' : 'text-muted'
               )}
             >
               <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
@@ -702,13 +703,15 @@ export function SearchView(): JSX.Element {
             <button
               onClick={(e) => {
                 e.stopPropagation()
-                const now = toggleLike(tr)
-                toast(now ? t('toast.liked') : t('toast.unliked'))
+                const rect = e.currentTarget.getBoundingClientRect()
+                openSavePopover({ track: tr, x: rect.left, y: rect.top })
               }}
               title={liked ? t('player.unlike') : t('player.like')}
               className={cx(
-                'grid h-8 w-8 place-items-center rounded-full transition hover:text-accent',
-                liked ? 'text-accent opacity-100' : 'text-muted opacity-0 group-hover:opacity-100'
+                'relative grid h-8 w-8 place-items-center rounded-full transition hover:text-accent',
+                liked || playlists.some((p) => p.trackIds.includes(tr.id))
+                  ? 'text-accent opacity-100'
+                  : 'text-muted opacity-0 group-hover:opacity-100'
               )}
             >
               <Heart size={15} fill={liked ? 'currentColor' : 'none'} />

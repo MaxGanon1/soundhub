@@ -7,6 +7,7 @@ import {
   Menu,
   nativeImage,
   Notification,
+  screen,
   session,
   shell,
   Tray
@@ -15,6 +16,7 @@ import fs from 'fs'
 import path from 'path'
 import zlib from 'zlib'
 import { CatalogService } from './catalog'
+import { DiscordRpcService } from './discordRpc'
 import { runE2eeSelfTest } from './e2ee'
 import { Library } from './library'
 import { LyricsService } from './lyrics'
@@ -47,10 +49,13 @@ import type {
   ArtistSummary,
   AutoUpdateState,
   DesktopNotificationPayload,
+  DiscordActivityPayload,
   DiscoverMixRequest,
   MatchCandidate,
   MatchPreference,
   MediaKeyAction,
+  MiniPlayerAction,
+  MiniPlayerState,
   OnlineSearchRequest,
   OnlineSearchResponse,
   RadioRequest,
@@ -75,6 +80,8 @@ if (SMOKE && process.env.SOUNDHUB_USERDATA) app.setPath('userData', process.env.
 registerMediaScheme()
 
 let mainWindow: BrowserWindow | null = null
+let miniWindow: BrowserWindow | null = null
+let latestMiniState: MiniPlayerState | null = null
 let tray: Tray | null = null
 let isQuitting = false
 let library: Library
@@ -84,6 +91,7 @@ let spotify: SpotifyService
 let catalog: CatalogService
 let lyrics: LyricsService
 let social: SocialService
+let discordRpc: DiscordRpcService
 const DEFAULT_UPDATE_URL = 'https://maxganon1.github.io/soundhub/latest.json'
 
 let appSettings: AppBehaviorSettings = {
@@ -95,7 +103,9 @@ let appSettings: AppBehaviorSettings = {
   desktopNotifications: true,
   notificationSound: true,
   customNotificationSound: null,
-  customNotificationSoundName: null
+  customNotificationSoundName: null,
+  discordRpc: true,
+  discordClientId: ''
 }
 
 let autoUpdateState: AutoUpdateState = { phase: 'idle' }
@@ -617,6 +627,56 @@ function createWindow(): void {
   if (SMOKE) runSmokeTest(mainWindow)
 }
 
+function openMiniWindow(): BrowserWindow {
+  if (miniWindow && !miniWindow.isDestroyed()) {
+    miniWindow.show()
+    miniWindow.focus()
+    return miniWindow
+  }
+  const wa = screen.getPrimaryDisplay().workArea
+  const mw = 356
+  const mh = 132
+  miniWindow = new BrowserWindow({
+    width: mw,
+    height: mh,
+    x: wa.x + wa.width - mw - 20,
+    y: wa.y + wa.height - mh - 20,
+    alwaysOnTop: true,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    skipTaskbar: false,
+    backgroundColor: '#00000000',
+    title: 'SoundHub Mini',
+    icon: createTrayIcon(),
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false
+    }
+  })
+  miniWindow.setAlwaysOnTop(true, 'floating')
+  miniWindow.webContents.once('did-finish-load', () => {
+    if (latestMiniState && miniWindow && !miniWindow.isDestroyed()) {
+      miniWindow.webContents.send('mini:state', latestMiniState)
+    }
+  })
+  miniWindow.on('closed', () => {
+    miniWindow = null
+  })
+  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
+    const sep = process.env.ELECTRON_RENDERER_URL.includes('?') ? '&' : '?'
+    void miniWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}${sep}mini=1`)
+  } else {
+    void miniWindow.loadFile(path.join(__dirname, '../renderer/index.html'), { query: { mini: '1' } })
+  }
+  return miniWindow
+}
+
 function registerIpc(): void {
   ipcMain.handle('library:get', () => library.snapshot())
   ipcMain.handle('library:add-folder', async () => {
@@ -945,10 +1005,16 @@ function registerIpc(): void {
       notificationSound:
         typeof patch.notificationSound === 'boolean' ? patch.notificationSound : appSettings.notificationSound,
       customNotificationSound: customSound,
-      customNotificationSoundName: customSoundName
+      customNotificationSoundName: customSoundName,
+      discordRpc: typeof patch.discordRpc === 'boolean' ? patch.discordRpc : appSettings.discordRpc,
+      discordClientId:
+        typeof patch.discordClientId === 'string'
+          ? patch.discordClientId.replace(/\D/g, '').slice(0, 22)
+          : appSettings.discordClientId
     }
     writeJson(dataPath('app-settings.json'), appSettings)
     syncGlobalHotkeys()
+    discordRpc?.configure(Boolean(appSettings.discordRpc), appSettings.discordClientId ?? '')
     return appSettings
   })
   ipcMain.handle('app:notify', (_e, payload: DesktopNotificationPayload) => {
@@ -1398,6 +1464,47 @@ function registerIpc(): void {
   ipcMain.handle('social:admin-remove-donator', (_e, userId: string) => social.adminRemoveDonator(userId))
   ipcMain.handle('social:admin-support-threads', () => social.adminListSupportThreads())
 
+  ipcMain.handle('discord:update', (_e, payload: DiscordActivityPayload | null) => {
+    discordRpc?.setActivity(payload)
+  })
+  ipcMain.handle('discord:status', () =>
+    discordRpc ? discordRpc.getStatus() : { connected: false, enabled: false, clientId: '' }
+  )
+
+  ipcMain.handle('mini:toggle', () => {
+    if (miniWindow && !miniWindow.isDestroyed()) {
+      miniWindow.close()
+      miniWindow = null
+      return false
+    }
+    openMiniWindow()
+    return true
+  })
+  ipcMain.handle('mini:close', () => {
+    if (miniWindow && !miniWindow.isDestroyed()) {
+      miniWindow.close()
+      miniWindow = null
+    }
+  })
+  ipcMain.on('mini:push-state', (_e, state: MiniPlayerState) => {
+    latestMiniState = state
+    if (miniWindow && !miniWindow.isDestroyed()) {
+      miniWindow.webContents.send('mini:state', state)
+    }
+  })
+  ipcMain.on('mini:action', (_e, action: MiniPlayerAction) => {
+    if (action.type === 'close') {
+      if (miniWindow && !miniWindow.isDestroyed()) miniWindow.close()
+      miniWindow = null
+      return
+    }
+    if (action.type === 'focus-main') {
+      showMainWindow()
+      return
+    }
+    mainWindow?.webContents.send('mini:action', action)
+  })
+
   ipcMain.handle('window:set-titlebar', (_e, o: TitleBarOverlayOptions) => {
     try {
       mainWindow?.setTitleBarOverlay({ color: o.color, symbolColor: o.symbolColor, height: TITLEBAR_HEIGHT })
@@ -1577,6 +1684,11 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
       silentInstallLaunched = true
       launchSilentInstaller(autoUpdateState.filePath, false)
     }
+    if (miniWindow && !miniWindow.isDestroyed()) {
+      miniWindow.close()
+      miniWindow = null
+    }
+    discordRpc?.dispose()
     void social?.dispose()
   })
   app.on('will-quit', () => {
@@ -1605,7 +1717,10 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
       customNotificationSoundName:
         typeof loadedSettings.customNotificationSoundName === 'string'
           ? loadedSettings.customNotificationSoundName
-          : null
+          : null,
+      discordRpc: typeof loadedSettings.discordRpc === 'boolean' ? loadedSettings.discordRpc : true,
+      discordClientId:
+        typeof loadedSettings.discordClientId === 'string' ? loadedSettings.discordClientId.trim() : ''
     }
     library = new Library()
     ytdlp = new YtDlpService()
@@ -1614,6 +1729,8 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
     catalog = new CatalogService()
     lyrics = new LyricsService()
     social = new SocialService()
+    discordRpc = new DiscordRpcService()
+    if (!SMOKE) discordRpc.configure(Boolean(appSettings.discordRpc), appSettings.discordClientId ?? '')
     social.onEvent((ev) => {
       mainWindow?.webContents.send('social:event', ev)
     })

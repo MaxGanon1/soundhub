@@ -3,6 +3,8 @@ import type {
   AutoUpdateState,
   DownloadProgress,
   MediaKeyAction,
+  MiniPlayerAction,
+  MiniPlayerState,
   ScanProgress,
   SocialEvent,
   SoundHubApi,
@@ -179,6 +181,30 @@ const api: SoundHubApi = {
   shell: {
     showItemInFolder: (p) => ipcRenderer.invoke('shell:show-item', p),
     openExternal: (url) => ipcRenderer.invoke('shell:open-external', url)
+  },
+  discord: {
+    update: (payload) => ipcRenderer.invoke('discord:update', payload),
+    getStatus: () => ipcRenderer.invoke('discord:status')
+  },
+  mini: {
+    toggle: () => ipcRenderer.invoke('mini:toggle'),
+    close: () => ipcRenderer.invoke('mini:close'),
+    pushState: (state: MiniPlayerState) => ipcRenderer.send('mini:push-state', state),
+    sendAction: (action: MiniPlayerAction) => ipcRenderer.send('mini:action', action),
+    onState: (cb) => {
+      const handler = (_e: IpcRendererEvent, state: MiniPlayerState): void => cb(state)
+      ipcRenderer.on('mini:state', handler)
+      return () => {
+        ipcRenderer.removeListener('mini:state', handler)
+      }
+    },
+    onAction: (cb) => {
+      const handler = (_e: IpcRendererEvent, action: MiniPlayerAction): void => cb(action)
+      ipcRenderer.on('mini:action', handler)
+      return () => {
+        ipcRenderer.removeListener('mini:action', handler)
+      }
+    }
   }
 }
 

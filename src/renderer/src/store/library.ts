@@ -30,6 +30,8 @@ interface LibraryState {
   deletePlaylist: (id: string) => void
   addToPlaylist: (id: string, trackIds: string[]) => void
   removeFromPlaylist: (id: string, index: number) => void
+  toggleTrackInPlaylist: (id: string, track: Track) => boolean
+  reorderPlaylist: (id: string, fromIndex: number, toIndex: number) => void
   togglePin: (id: string) => void
   toggleLike: (track: Track) => boolean
   addLikedTracks: (tracks: Track[]) => number
@@ -206,6 +208,42 @@ export const useLibrary = create<LibraryState>()(
           playlists: s.playlists.map((p) =>
             p.id === id ? { ...p, trackIds: p.trackIds.filter((_, i) => i !== index), updatedAt: Date.now() } : p
           )
+        })),
+      toggleTrackInPlaylist: (id, track) => {
+        if (track.source !== 'local') get().rememberTrack(track)
+        let added = false
+        set((s) => ({
+          playlists: s.playlists.map((p) => {
+            if (p.id !== id) return p
+            const exists = p.trackIds.includes(track.id)
+            if (exists) {
+              added = false
+              return { ...p, trackIds: p.trackIds.filter((tid) => tid !== track.id), updatedAt: Date.now() }
+            }
+            added = true
+            return { ...p, trackIds: [...p.trackIds, track.id], updatedAt: Date.now() }
+          })
+        }))
+        return added
+      },
+      reorderPlaylist: (id, fromIndex, toIndex) =>
+        set((s) => ({
+          playlists: s.playlists.map((p) => {
+            if (p.id !== id) return p
+            if (
+              fromIndex === toIndex ||
+              fromIndex < 0 ||
+              toIndex < 0 ||
+              fromIndex >= p.trackIds.length ||
+              toIndex >= p.trackIds.length
+            ) {
+              return p
+            }
+            const next = p.trackIds.slice()
+            const [moved] = next.splice(fromIndex, 1)
+            next.splice(toIndex, 0, moved)
+            return { ...p, trackIds: next, updatedAt: Date.now() }
+          })
         })),
       togglePin: (id) =>
         set((s) => ({ pinned: s.pinned.includes(id) ? s.pinned.filter((x) => x !== id) : [...s.pinned, id] })),

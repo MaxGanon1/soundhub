@@ -50,9 +50,30 @@ export function ContextMenu(): JSX.Element | null {
   const likedIds = useLibrary((s) => s.likedIds)
   const [sub, setSub] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const closeSubTimerRef = useRef<number | null>(null)
+
+  const openSub = (): void => {
+    if (closeSubTimerRef.current != null) {
+      window.clearTimeout(closeSubTimerRef.current)
+      closeSubTimerRef.current = null
+    }
+    setSub(true)
+  }
+
+  const scheduleCloseSub = (): void => {
+    if (closeSubTimerRef.current != null) window.clearTimeout(closeSubTimerRef.current)
+    closeSubTimerRef.current = window.setTimeout(() => {
+      setSub(false)
+      closeSubTimerRef.current = null
+    }, 180)
+  }
 
   useEffect(() => {
     setSub(false)
+    if (closeSubTimerRef.current != null) {
+      window.clearTimeout(closeSubTimerRef.current)
+      closeSubTimerRef.current = null
+    }
     if (!menu) return
     const onDown = (e: MouseEvent): void => {
       if (!ref.current?.contains(e.target as Node)) close()
@@ -69,6 +90,10 @@ export function ContextMenu(): JSX.Element | null {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('blur', close)
       window.removeEventListener('resize', close)
+      if (closeSubTimerRef.current != null) {
+        window.clearTimeout(closeSubTimerRef.current)
+        closeSubTimerRef.current = null
+      }
     }
   }, [menu, close])
 
@@ -78,6 +103,7 @@ export function ContextMenu(): JSX.Element | null {
   const x = Math.min(menu.x, window.innerWidth - W - 8)
   const y = Math.min(menu.y, window.innerHeight - 360)
   const subLeft = x + W * 2 + 8 > window.innerWidth
+  const subUp = y + 290 > window.innerHeight
   const done = (fn: () => void) => () => {
     fn()
     close()
@@ -114,43 +140,50 @@ export function ContextMenu(): JSX.Element | null {
       <Item icon={<ListEnd size={16} />} onClick={done(() => { usePlayer.getState().enqueue([tr]); toast(t('toast.addedQueue')) })}>
         {t('menu.addQueue')}
       </Item>
-      <div className="relative" onMouseEnter={() => setSub(true)} onMouseLeave={() => setSub(false)}>
+      <div className="relative" onMouseEnter={openSub} onMouseLeave={scheduleCloseSub}>
         <Item icon={<ListPlus size={16} />} onClick={() => setSub((v) => !v)} trailing={<ChevronRight size={15} className="text-muted" />}>
           {t('menu.addPlaylist')}
         </Item>
         {sub && (
           <div
+            onMouseEnter={openSub}
+            onMouseLeave={scheduleCloseSub}
             className={cx(
-              'panel-strong absolute top-0 max-h-72 overflow-y-auto p-1.5 shadow-2xl shadow-black/60',
-              subLeft ? 'right-full mr-1' : 'left-full ml-1'
+              'absolute z-[70]',
+              subUp ? 'bottom-0' : 'top-0',
+              subLeft ? 'right-full pr-1.5' : 'left-full pl-1.5'
             )}
-            style={{ width: W - 20, borderRadius: 14 }}
           >
-            <Item
-              icon={<Plus size={16} />}
-              onClick={done(() => {
-                useLibrary.getState().rememberTrack(tr)
-                const id = useLibrary.getState().createPlaylist(undefined, [tr.id])
-                toast(t('toast.playlistCreated'), 'success')
-                navigate({ name: 'collection', id })
-              })}
+            <div
+              className="panel-strong max-h-72 overflow-y-auto p-1.5 shadow-2xl shadow-black/60"
+              style={{ width: W - 20, borderRadius: 14 }}
             >
-              {t('menu.newPlaylist')}
-            </Item>
-            {playlists.length > 0 && <div className="mx-2 my-1 h-px bg-fg/10" />}
-            {playlists.map((p) => (
               <Item
-                key={p.id}
-                icon={<Disc3 size={16} />}
+                icon={<Plus size={16} />}
                 onClick={done(() => {
                   useLibrary.getState().rememberTrack(tr)
-                  useLibrary.getState().addToPlaylist(p.id, [tr.id])
-                  toast(t('toast.addedTo', { name: p.name }), 'success')
+                  const id = useLibrary.getState().createPlaylist(undefined, [tr.id])
+                  toast(t('toast.playlistCreated'), 'success')
+                  navigate({ name: 'collection', id })
                 })}
               >
-                {p.name}
+                {t('menu.newPlaylist')}
               </Item>
-            ))}
+              {playlists.length > 0 && <div className="mx-2 my-1 h-px bg-fg/10" />}
+              {playlists.map((p) => (
+                <Item
+                  key={p.id}
+                  icon={<Disc3 size={16} />}
+                  onClick={done(() => {
+                    useLibrary.getState().rememberTrack(tr)
+                    useLibrary.getState().addToPlaylist(p.id, [tr.id])
+                    toast(t('toast.addedTo', { name: p.name }), 'success')
+                  })}
+                >
+                  {p.name}
+                </Item>
+              ))}
+            </div>
           </div>
         )}
       </div>
