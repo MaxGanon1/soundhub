@@ -12,6 +12,7 @@ interface LibraryState {
   rememberTracks: (tracks: Track[]) => void
   toggleLike: (track: Track) => boolean
   pushRecent: (track: Track) => void
+  clearRecent: () => void
   addRecentSearch: (q: string) => void
   removeRecentSearch: (q: string) => void
   clearRecentSearches: () => void
@@ -51,6 +52,8 @@ export const useLibrary = create<LibraryState>()(
           tracksById: { ...s.tracksById, [track.id]: track },
           recentIds: [track.id, ...s.recentIds.filter((id) => id !== track.id)].slice(0, 60)
         })),
+
+      clearRecent: () => set({ recentIds: [] }),
 
       addRecentSearch: (q) => {
         const clean = q.trim()

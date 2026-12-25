@@ -1,12 +1,14 @@
 import { StatusBar } from 'expo-status-bar'
-import { Home, Library, Search, Settings, Shield, ShoppingBag, Users } from 'lucide-react-native'
-import React, { useEffect, useState } from 'react'
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ArrowLeft, Home, Library, Search } from 'lucide-react-native'
+import React, { useEffect, useRef, useState } from 'react'
+import { BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { DrawerAvatarButton } from './src/components/DrawerAvatarButton'
 import { FullPlayerModal } from './src/components/FullPlayerModal'
 import { LaunchIntro } from './src/components/LaunchIntro'
 import { MiniPlayer } from './src/components/MiniPlayer'
 import { NotificationBanner } from './src/components/NotificationBanner'
+import { type AppScreen, type DrawerNavOpts, SideDrawer } from './src/components/SideDrawer'
 import { SnowOverlay } from './src/components/SnowOverlay'
 import { TrackActionSheet } from './src/components/TrackActionSheet'
 import { UpdateBanner } from './src/components/UpdateBanner'
@@ -16,26 +18,43 @@ import { AdminScreen } from './src/screens/AdminScreen'
 import { HomeScreen } from './src/screens/HomeScreen'
 import { LibraryScreen } from './src/screens/LibraryScreen'
 import { MarketScreen } from './src/screens/MarketScreen'
+import { RecentScreen } from './src/screens/RecentScreen'
 import { SearchScreen } from './src/screens/SearchScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { SocialScreen } from './src/screens/SocialScreen'
+import { StatsScreen } from './src/screens/StatsScreen'
 import { useLibrary } from './src/store/library'
 import { usePlayer } from './src/store/player'
 import { useSocial } from './src/store/social'
+import { useStats } from './src/store/stats'
 import { useColors, useTheme } from './src/store/theme'
 import { useUpdater } from './src/store/updater'
 
-type Tab = 'home' | 'search' | 'library' | 'social' | 'market' | 'settings' | 'admin'
+type PrimaryTab = 'home' | 'search' | 'library'
+
+const PRIMARY_TABS = new Set<AppScreen>(['home', 'search', 'library'])
 
 function Shell(): JSX.Element {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
-  const [tab, setTab] = useState<Tab>('home')
+  const [tab, setTab] = useState<AppScreen>('home')
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const lastPrimaryRef = useRef<PrimaryTab>('home')
   const isAdmin = useSocial((s) => Boolean(s.status?.isAdmin))
-  const badge = useSocial(
-    (s) => Object.values(s.unreadByPeer).reduce((a, b) => a + b, 0) + s.incoming.length + s.unreadSupport
-  )
   const pendingNavTab = useSocial((s) => s.pendingNavTab)
+
+  const navigateTo = (screen: AppScreen, opts?: DrawerNavOpts): void => {
+    if (PRIMARY_TABS.has(screen)) {
+      lastPrimaryRef.current = screen as PrimaryTab
+    }
+    if (screen === 'admin' && !useSocial.getState().status?.isAdmin) {
+      return
+    }
+    setTab(screen)
+    if (screen === 'social' && (opts?.socialTab || opts?.peerId)) {
+      useSocial.getState().requestNavSocial(opts.peerId, opts.socialTab)
+    }
+  }
 
   useEffect(() => {
     void initNotifications()
@@ -79,9 +98,17 @@ function Shell(): JSX.Element {
         .catch(() => undefined)
     }, 20_000)
 
+    const statsTimer = setInterval(() => {
+      const pl = usePlayer.getState()
+      const cur = pl.queue[pl.index]
+      if (!pl.playing || !cur) return
+      useStats.getState().addListeningSeconds(cur, 10)
+    }, 10_000)
+
     return () => {
       clearTimeout(updTimer)
       clearInterval(pointsTimer)
+      clearInterval(statsTimer)
       offTap()
       unsubLib()
       if (syncTimer) clearTimeout(syncTimer)
@@ -98,24 +125,65 @@ function Shell(): JSX.Element {
     return () => clearTimeout(timer)
   }, [pendingNavTab])
 
-  const navItems: { id: Tab; label: string; Icon: typeof Home }[] = [
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (usePlayer.getState().fullPlayerOpen) return false
+      if (drawerOpen) {
+        setDrawerOpen(false)
+        return true
+      }
+      if (!PRIMARY_TABS.has(tab)) {
+        setTab(lastPrimaryRef.current)
+        return true
+      }
+      return false
+    })
+    return () => sub.remove()
+  }, [drawerOpen, tab])
+
+  const navItems: { id: PrimaryTab; label: string; Icon: typeof Home }[] = [
     { id: 'home', label: ru ? 'Главная' : 'Home', Icon: Home },
     { id: 'search', label: ru ? 'Поиск' : 'Search', Icon: Search },
-    { id: 'library', label: ru ? 'Медиатека' : 'Library', Icon: Library },
-    { id: 'social', label: ru ? 'Друзья' : 'Friends', Icon: Users },
-    { id: 'market', label: ru ? 'Маркет' : 'Market', Icon: ShoppingBag },
-    ...(isAdmin ? [{ id: 'admin' as Tab, label: ru ? 'Админ' : 'Admin', Icon: Shield }] : []),
-    { id: 'settings', label: ru ? 'Настройки' : 'Settings', Icon: Settings }
+    { id: 'library', label: ru ? 'Медиатека' : 'Library', Icon: Library }
   ]
+
+  const isSecondary = !PRIMARY_TABS.has(tab)
+  const secondaryTitle: Record<Exclude<AppScreen, PrimaryTab>, string> = {
+    stats: ru ? 'Статистика' : 'Listening stats',
+    recent: ru ? 'Недавние' : 'Recents',
+    market: ru ? 'Маркет' : 'Market',
+    social: ru ? 'Друзья и чат' : 'Friends & Chat',
+    settings: ru ? 'Настройки' : 'Settings',
+    admin: ru ? 'Админ-панель' : 'Admin panel'
+  }
 
   return (
     <View style={[styles.outer, { backgroundColor: c.bg }]}>
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <StatusBar style={c.isLight ? 'dark' : 'light'} />
+
+        {isSecondary && (
+          <View style={[styles.topHeader, { borderBottomColor: c.border, backgroundColor: c.bg }]}>
+            <TouchableOpacity
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              onPress={() => setTab(lastPrimaryRef.current)}
+              style={styles.backBtn}
+            >
+              <ArrowLeft size={22} color={c.fg} />
+            </TouchableOpacity>
+            <DrawerAvatarButton onPress={() => setDrawerOpen(true)} />
+            <Text numberOfLines={1} style={[styles.topTitle, { color: c.fg }]}>
+              {secondaryTitle[tab as Exclude<AppScreen, PrimaryTab>]}
+            </Text>
+          </View>
+        )}
+
         <View style={styles.content}>
-          {tab === 'home' && <HomeScreen />}
-          {tab === 'search' && <SearchScreen />}
-          {tab === 'library' && <LibraryScreen />}
+          {tab === 'home' && <HomeScreen onOpenDrawer={() => setDrawerOpen(true)} />}
+          {tab === 'search' && <SearchScreen onOpenDrawer={() => setDrawerOpen(true)} />}
+          {tab === 'library' && <LibraryScreen onOpenDrawer={() => setDrawerOpen(true)} />}
+          {tab === 'stats' && <StatsScreen />}
+          {tab === 'recent' && <RecentScreen />}
           {tab === 'social' && <SocialScreen />}
           {tab === 'market' && <MarketScreen />}
           {tab === 'admin' && isAdmin && <AdminScreen />}
@@ -129,12 +197,16 @@ function Shell(): JSX.Element {
           {navItems.map(({ id, label, Icon }) => {
             const active = tab === id
             return (
-              <TouchableOpacity key={id} onPress={() => setTab(id)} style={styles.tabItem}>
-                <View>
-                  <Icon size={21} color={active ? c.accent : c.muted} />
-                  {id === 'social' && badge > 0 && <View style={[styles.dot, { backgroundColor: c.accent }]} />}
-                </View>
-                <Text style={{ fontSize: 10, fontWeight: active ? '800' : '600', color: active ? c.accent : c.muted }}>
+              <TouchableOpacity
+                key={id}
+                onPress={() => {
+                  lastPrimaryRef.current = id
+                  setTab(id)
+                }}
+                style={styles.tabItem}
+              >
+                <Icon size={23} color={active ? c.accent : c.muted} />
+                <Text style={{ fontSize: 11, fontWeight: active ? '800' : '600', color: active ? c.accent : c.muted }}>
                   {label}
                 </Text>
               </TouchableOpacity>
@@ -143,6 +215,12 @@ function Shell(): JSX.Element {
         </View>
       </SafeAreaView>
 
+      <SideDrawer
+        open={drawerOpen}
+        activeTab={tab}
+        onClose={() => setDrawerOpen(false)}
+        onNavigate={navigateTo}
+      />
       <FullPlayerModal />
       <TrackActionSheet />
       <SnowOverlay />
@@ -164,12 +242,30 @@ const styles = StyleSheet.create({
   outer: { flex: 1 },
   root: { flex: 1 },
   content: { flex: 1 },
+  topHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1
+  },
+  backBtn: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  topTitle: {
+    fontSize: 19,
+    fontWeight: '900',
+    flex: 1
+  },
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    paddingTop: 8,
-    paddingBottom: 6
+    paddingTop: 9,
+    paddingBottom: 7
   },
-  tabItem: { flex: 1, alignItems: 'center', gap: 3 },
-  dot: { position: 'absolute', top: -2, right: -4, width: 8, height: 8, borderRadius: 4 }
+  tabItem: { flex: 1, alignItems: 'center', gap: 3 }
 })

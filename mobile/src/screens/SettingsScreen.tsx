@@ -454,14 +454,20 @@ export function SettingsScreen(): JSX.Element {
           >
             <View
               style={{
-                width: 22,
-                height: 22,
-                borderRadius: 11,
+                width: 24,
+                height: 24,
+                borderRadius: 12,
                 backgroundColor: THEME_PRESETS[id].tokens.bg,
-                borderWidth: 1,
-                borderColor: c.border
+                borderWidth: preset === id ? 2.5 : 1.5,
+                borderColor: preset === id ? c.accent : THEME_PRESETS[id].tokens.isLight ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.28)',
+                alignItems: 'center',
+                justifyContent: 'center'
               }}
-            />
+            >
+              {preset === id && (
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} />
+              )}
+            </View>
             <Text style={{ color: THEME_PRESETS[id].tokens.fg, fontWeight: '700', fontSize: 15 }}>
               {THEME_PRESETS[id].name}
             </Text>

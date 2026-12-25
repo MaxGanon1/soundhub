@@ -9,13 +9,14 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { TrackRow } from '../components/TrackRow'
 import { importSoundCloudPlaylist, importSoundCloudProfileLikes } from '../lib/soundcloud'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useColors, useTheme } from '../store/theme'
 
-export function LibraryScreen(): JSX.Element {
+export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {}): JSX.Element {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
   const tracksById = useLibrary((s) => s.tracksById)
@@ -94,7 +95,10 @@ export function LibraryScreen(): JSX.Element {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={{ paddingBottom: 24 }}>
-      <Text style={[styles.heading, { color: c.fg }]}>{ru ? 'Медиатека' : 'Library'}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+        {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
+        <Text style={[styles.heading, { color: c.fg, marginBottom: 0 }]}>{ru ? 'Медиатека' : 'Library'}</Text>
+      </View>
 
       <TouchableOpacity
         onPress={() => setOpenPl('liked')}

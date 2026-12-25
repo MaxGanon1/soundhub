@@ -5,6 +5,7 @@ import { getYouTubeMusicRadio, resolveMobileStream } from '../lib/ytmusic'
 import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
 import { useLibrary } from './library'
 import { useSocial } from './social'
+import { useStats } from './stats'
 import { useTheme } from './theme'
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -64,7 +65,10 @@ function toShared(track: Track | undefined): SharedTrackPayload | null {
 export const usePlayer = create<PlayerState>()((set, get) => {
   const startTrackAt = async (track: Track, forceAlternate = false): Promise<void> => {
     const seq = ++loadSeq
-    if (!forceAlternate) fallbackTriedForId = null
+    if (!forceAlternate) {
+      fallbackTriedForId = null
+      useStats.getState().recordPlay(track)
+    }
     useLibrary.getState().pushRecent(track)
     set({ buffering: true, playing: false, position: 0, duration: track.duration || 0, error: null })
     await unloadAudio()

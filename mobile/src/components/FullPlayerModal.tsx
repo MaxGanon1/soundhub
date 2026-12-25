@@ -327,13 +327,24 @@ export function FullPlayerModal(): JSX.Element | null {
               <View style={[styles.grabber, { backgroundColor: `${c.fg}45` }]} />
             </View>
             <View style={styles.topBar}>
-              <TouchableOpacity onPress={dismiss} style={styles.topBtn}>
+              <TouchableOpacity
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                onPress={dismiss}
+                style={styles.topBtn}
+              >
                 <ChevronDown size={28} color={c.fg} />
               </TouchableOpacity>
               <View style={[styles.sourcePill, { backgroundColor: pillBg }]}>
                 <Text style={[styles.topLabel, { color: `${c.fg}cc` }]}>{activeLabel}</Text>
               </View>
-              <TouchableOpacity onPress={() => usePlayer.getState().setActionTrack(track)} style={styles.topBtn}>
+              <TouchableOpacity
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                onPress={() => {
+                  hapticLight()
+                  usePlayer.getState().setActionTrack(track)
+                }}
+                style={styles.topBtn}
+              >
                 <MoreHorizontal size={22} color={c.fg} />
               </TouchableOpacity>
             </View>
@@ -559,11 +570,28 @@ export function FullPlayerModal(): JSX.Element | null {
                 hapticLight()
                 setSleepMenuOpen((v) => !v)
               }}
-              style={[styles.pillBtn, { backgroundColor: sleepActive || sleepMenuOpen ? activePillBg : pillBg }]}
+              style={[
+                styles.pillBtn,
+                { backgroundColor: sleepActive || sleepMenuOpen || Math.abs(playbackRate - 1) > 0.02 ? activePillBg : pillBg }
+              ]}
             >
-              <Moon size={15} color={sleepActive ? c.accent : c.muted} />
-              <Text style={{ color: sleepActive ? c.accent : c.fg, fontSize: 12, fontWeight: '600' }}>
-                {sleepMinsLeft ? `${sleepMinsLeft}м` : sleepAfterTrack ? '1x' : ru ? 'Сон' : 'Sleep'}
+              <Moon size={15} color={sleepActive || Math.abs(playbackRate - 1) > 0.02 ? c.accent : c.muted} />
+              <Text
+                style={{
+                  color: sleepActive || Math.abs(playbackRate - 1) > 0.02 ? c.accent : c.fg,
+                  fontSize: 12,
+                  fontWeight: '600'
+                }}
+              >
+                {sleepMinsLeft
+                  ? `${sleepMinsLeft}м`
+                  : sleepAfterTrack
+                  ? '1x'
+                  : Math.abs(playbackRate - 1) > 0.02
+                  ? `${playbackRate}×`
+                  : ru
+                  ? 'FX / Сон'
+                  : 'FX / Sleep'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity

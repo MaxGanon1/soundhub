@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { TrackRow } from '../components/TrackRow'
 import { BadgeList, FramedAvatar } from '../components/UserBadges'
 import { getArtistProfile, getOnlineAlbum, searchAlbums, searchArtists } from '../lib/catalog'
@@ -34,7 +35,7 @@ function scoreText(text: string, qNorm: string, boost = 0): number {
   return boost
 }
 
-export function SearchScreen(): JSX.Element {
+export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {}): JSX.Element {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
   const current = useCurrentTrack()
@@ -159,7 +160,10 @@ export function SearchScreen(): JSX.Element {
 
   return (
     <View style={styles.root}>
-      <Text style={[styles.heading, { color: c.fg }]}>{ru ? 'Поиск' : 'Search'}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+        {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
+        <Text style={[styles.heading, { color: c.fg, marginBottom: 0 }]}>{ru ? 'Поиск' : 'Search'}</Text>
+      </View>
       <View style={[styles.searchBox, { backgroundColor: c.surface2, borderColor: c.border }]}>
         <Search size={18} color={c.muted} />
         <TextInput

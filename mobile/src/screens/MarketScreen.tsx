@@ -132,6 +132,20 @@ export function MarketScreen(): JSX.Element {
 
   const giftItems = useMemo(() => items.filter((i) => i.kind === 'gift' && i.isActive), [items])
   const specialItems = useMemo(() => items.filter((i) => i.kind !== 'gift' && i.isActive), [items])
+  const liveLeaderboard = useMemo(() => {
+    if (!me?.id) return leaderboard
+    return leaderboard
+      .map((entry) =>
+        entry.userId === me.id
+          ? {
+              ...entry,
+              pointsBalance: Math.max(entry.pointsBalance, balance),
+              pointsEarnedTotal: Math.max(entry.pointsEarnedTotal, earnedTotal)
+            }
+          : entry
+      )
+      .sort((a, b) => b.pointsEarnedTotal - a.pointsEarnedTotal || b.pointsBalance - a.pointsBalance)
+  }, [leaderboard, me?.id, balance, earnedTotal])
 
   const openPurchase = (item: MarketItem, asGift = false): void => {
     if (!status?.signedIn) {
@@ -366,12 +380,12 @@ export function MarketScreen(): JSX.Element {
           </>
         ) : tab === 'leaderboard' ? (
           <View style={{ gap: 8 }}>
-            {leaderboard.length === 0 ? (
+            {liveLeaderboard.length === 0 ? (
               <Text style={{ color: c.muted, textAlign: 'center', marginTop: 24, fontSize: 13 }}>
                 {ru ? 'Пока пусто — слушай музыку и стань №1!' : 'No entries yet'}
               </Text>
             ) : (
-              leaderboard.map((entry, idx) => {
+              liveLeaderboard.map((entry, idx) => {
                 const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : String(idx + 1)
                 const isMe = me?.id === entry.userId
                 return (

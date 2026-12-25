@@ -80,13 +80,13 @@ function SnowFlake({ spec, color }: { spec: FlakeSpec; color: string }): JSX.Ele
 }
 
 function GarlandBulb({ color, delay }: { color: string; delay: number }): JSX.Element {
-  const op = useRef(new Animated.Value(0.35)).current
+  const op = useRef(new Animated.Value(0.25)).current
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
         Animated.delay(delay),
-        Animated.timing(op, { toValue: 1, duration: 900, useNativeDriver: true }),
-        Animated.timing(op, { toValue: 0.3, duration: 1100, useNativeDriver: true })
+        Animated.timing(op, { toValue: 0.78, duration: 900, useNativeDriver: true }),
+        Animated.timing(op, { toValue: 0.22, duration: 1100, useNativeDriver: true })
       ])
     )
     loop.start()
@@ -96,14 +96,14 @@ function GarlandBulb({ color, delay }: { color: string; delay: number }): JSX.El
   return (
     <Animated.View
       style={{
-        width: 7,
-        height: 7,
-        borderRadius: 3.5,
+        width: 5.5,
+        height: 5.5,
+        borderRadius: 2.75,
         backgroundColor: color,
         opacity: op,
         shadowColor: color,
-        shadowOpacity: 0.9,
-        shadowRadius: 6,
+        shadowOpacity: 0.7,
+        shadowRadius: 4,
         shadowOffset: { width: 0, height: 0 }
       }}
     />
@@ -139,8 +139,8 @@ export function SnowOverlay(): JSX.Element | null {
 
   return (
     <View pointerEvents="none" style={styles.root}>
-      {/* Subtle festive twinkling garland strip */}
-      <View style={[styles.garland, { top: Math.max(insets.top + 1, 8) }]}>
+      {/* Subtle festive twinkling garland strip tucked cleanly along top edge */}
+      <View style={[styles.garland, { top: Math.max(insets.top - 4, 2) }]}>
         {Array.from({ length: GARLAND_COUNT }, (_, i) => (
           <GarlandBulb
             key={i}

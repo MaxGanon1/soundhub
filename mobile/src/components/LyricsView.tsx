@@ -77,7 +77,7 @@ const LyricLineRow = memo(function LyricLineRow({
   onLayoutMeasure
 }: LineRowProps): JSX.Element {
   const targetOpacity = active ? 1 : past ? 0.34 : 0.58
-  const targetScale = active ? 1.04 : 0.97
+  const targetScale = active ? 1.02 : 0.98
   const opacity = useRef(new Animated.Value(targetOpacity)).current
   const scale = useRef(new Animated.Value(targetScale)).current
 
@@ -276,8 +276,8 @@ export function LyricsView({ track }: { track: Track }): JSX.Element {
 const styles = StyleSheet.create({
   root: { flex: 1, marginVertical: 6 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  scrollContent: { paddingTop: 90, paddingBottom: 140, paddingHorizontal: 4 },
-  lineTouch: { paddingVertical: 8 },
+  scrollContent: { paddingTop: 90, paddingBottom: 140, paddingHorizontal: 8 },
+  lineTouch: { paddingVertical: 8, paddingRight: 20 },
   lineText: { fontSize: 22, fontWeight: '800', lineHeight: 30 },
   plainText: { fontSize: 16, lineHeight: 26, fontWeight: '600' },
   footer: { alignItems: 'center', paddingTop: 6, paddingBottom: 2 },

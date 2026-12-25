@@ -10,6 +10,7 @@ import {
   View
 } from 'react-native'
 import { BrandLogo } from '../components/BrandLogo'
+import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { TrackRow } from '../components/TrackRow'
 import { getFridayDropsMobile } from '../lib/catalog'
 import { searchSoundCloud } from '../lib/soundcloud'
@@ -19,7 +20,7 @@ import { useCurrentTrack, usePlayer } from '../store/player'
 import { useColors, useTheme } from '../store/theme'
 import type { Track } from '../types'
 
-export function HomeScreen(): JSX.Element {
+export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {}): JSX.Element {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
   const recentIds = useLibrary((s) => s.recentIds)
@@ -77,8 +78,9 @@ export function HomeScreen(): JSX.Element {
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad}>
       <View style={styles.greetRow}>
-        <BrandLogo color={c.accent} size={30} />
-        <Text style={[styles.greet, { color: c.fg, marginBottom: 0 }]}>{greet}</Text>
+        {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
+        <BrandLogo color={c.accent} size={28} />
+        <Text style={[styles.greet, { color: c.fg, marginBottom: 0, flex: 1 }]} numberOfLines={1}>{greet}</Text>
       </View>
 
       {/* Friday Drops Hero Card */}
