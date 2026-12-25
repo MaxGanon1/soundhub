@@ -1,11 +1,11 @@
 {
-  "version": "1.2.3",
+  "version": "1.2.4",
   "releaseDate": "2026-12-25",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.3/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 66415548,
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.4/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 66416080,
   "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.2.2/SoundHub-Mobile-iOS.ipa",
   "iosSizeBytes": 6929191,
   "notes": [
-    "Тестовый мини-патч v1.2.3a для проверки автообновления Android."
+    "Исправлен запуск установщика Android APK (убран лишний флаг FLAG_ACTIVITY_NEW_TASK, добавлен versionCode и проверка точного размера файла)."
   ]
 }
