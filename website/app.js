@@ -1,16 +1,29 @@
 const FALLBACK_MANIFEST = {
-  version: '1.3.7',
+  version: '1.4.0',
   releaseDate: '2026-12-25',
-  downloadUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/v1.3.7/SoundHub.Setup.1.3.7.exe',
-  sha256: 'f109bc8242424c49eed2a43a8b78a8b6ca2e304f5c8314b897366914d27d2df8',
-  sizeBytes: 118545862,
+  downloadUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/v1.4.0/SoundHub.Setup.1.4.0.exe',
+  sha256: '74020ca29ea2b49a9908fd4f08de2411ff12001066f846a844d75b9cd656e6ac',
+  sizeBytes: 118564452,
   socialEnabled: true,
   notes: [
-    'Кнопка источника в плеере («HQ Stream • YT» / «HLS • SoundCloud») теперь кликабельна на любом онлайн-треке — в 1 клик открывает выбор нужной версии.',
-    'Новые настраиваемые профили: аватарка, свой WebP-баннер или 8 градиентов, цвет акцента профиля, статус/настроение, био и до 8 любимых исполнителей (с подбором из лайков и поиском).',
-    'Стена и комментарии в профилях друзей и в своём профиле с защитой Supabase RLS и лимитом от спама.'
+    'Новые значки (бейджи) в профилях, чате, друзьях и на стенах: VIP (круглая молния от $5) и BOSS (круглая красная корона от $10 + рамка-корона для аватарки), с подсказкой при наведении.',
+    'Новая страница «Донат» в Настройках: карточки VIP и BOSS, оплата в криптовалюте (GRAM, USDT TRC-20, Solana) и стена благодарности «Спасибо за донат».',
+    'Встроенный чат с поддержкой во вкладке «Друзья и чат → Поддержка».',
+    'Интерактивный редактор аватарок и баннеров — фото можно свободно двигать и масштабировать перед сохранением.',
+    'Уведомления Windows о новых сообщениях с быстрым звуком в стиле Discord + загрузка своего звука (до 3 сек) в Настройках.'
   ],
   history: [
+    {
+      version: '1.4.0',
+      date: '2026-12-25',
+      notes: [
+        'Новые значки (бейджи) в профилях, чате, друзьях и на стенах: VIP (круглая молния от $5) и BOSS (круглая красная корона от $10 + рамка-корона для аватарки), с подсказкой при наведении.',
+        'Новая страница «Донат» в Настройках: карточки VIP и BOSS, оплата в криптовалюте (GRAM, USDT TRC-20, Solana) и стена благодарности «Спасибо за донат».',
+        'Встроенный чат с поддержкой во вкладке «Друзья и чат → Поддержка».',
+        'Интерактивный редактор аватарок и баннеров — фото можно свободно двигать и масштабировать перед сохранением.',
+        'Уведомления Windows о новых сообщениях с быстрым звуком в стиле Discord + загрузка своего звука (до 3 сек) в Настройках.'
+      ]
+    },
     {
       version: '1.3.7',
       date: '2026-12-25',
@@ -313,6 +326,14 @@ const COPY = {
 let lang = 'ru'
 let guideMode = 'sideloadly'
 let manifest = FALLBACK_MANIFEST
+const FALLBACK_MOBILE_MANIFEST = {
+  version: '1.3.0',
+  androidUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.3.0/SoundHub-Mobile-Android.apk',
+  androidSizeBytes: 66896405,
+  iosUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.3.0/SoundHub-Mobile-iOS.ipa',
+  iosSizeBytes: 7580157
+}
+let mobileManifest = FALLBACK_MOBILE_MANIFEST
 const ALTSTORE_SOURCE_URL = 'https://maxganon1.github.io/soundhub/altstore-source.json'
 
 function formatMB(bytes) {
@@ -370,6 +391,7 @@ function renderGuide() {
   if (!stepsHost || !faqHost) return
 
   const steps = c.guideSteps[guideMode] || []
+  const iosDownloadUrl = mobileManifest.iosUrl || FALLBACK_MOBILE_MANIFEST.iosUrl
   let html = steps
     .map(
       ([title, text], i) => `
@@ -377,7 +399,7 @@ function renderGuide() {
         <div class="guide-num">${i + 1}</div>
         <div class="guide-step-body">
           <h3>${title}</h3>
-          <p>${text}</p>
+          <p>${text.replace(/https:\/\/github\.com\/MaxGanon1\/soundhub\/releases\/download\/mobile-v[^"']+\/SoundHub-Mobile-iOS\.ipa/g, iosDownloadUrl)}</p>
         </div>
       </div>`
     )
@@ -440,9 +462,25 @@ function render() {
   document.getElementById('mob-android-title').textContent = c.androidTitle
   document.getElementById('mob-android-desc').textContent = c.androidDesc
   document.getElementById('mob-android-btn-label').textContent = c.androidBtn
+  const mobAndroidPill = document.getElementById('mob-android-pill')
+  if (mobAndroidPill) {
+    mobAndroidPill.textContent = `APK • v${mobileManifest.version} • ${formatMB(mobileManifest.androidSizeBytes)}`
+  }
+  const mobAndroidBtn = document.getElementById('mob-android-btn')
+  if (mobAndroidBtn && mobileManifest.androidUrl) {
+    mobAndroidBtn.href = mobileManifest.androidUrl
+  }
   document.getElementById('mob-ios-title').textContent = c.iosTitle
   document.getElementById('mob-ios-desc').textContent = c.iosDesc
   document.getElementById('mob-ios-btn-label').textContent = c.iosBtn
+  const mobIosPill = document.getElementById('mob-ios-pill')
+  if (mobIosPill) {
+    mobIosPill.textContent = `IPA • v${mobileManifest.version} • ${formatMB(mobileManifest.iosSizeBytes)} • iOS 15.1+`
+  }
+  const mobIosBtn = document.getElementById('mob-ios-btn')
+  if (mobIosBtn && mobileManifest.iosUrl) {
+    mobIosBtn.href = mobileManifest.iosUrl
+  }
   const altBtn = document.getElementById('altstore-copy-btn')
   if (altBtn) {
     altBtn.textContent = c.altstoreBtn
@@ -540,11 +578,22 @@ bindPresets()
 bindGuideTabs()
 render()
 
-fetch('./latest.json', { cache: 'no-store' })
+const bust = `?t=${Date.now()}`
+fetch(`./latest.json${bust}`, { cache: 'no-store' })
   .then((r) => (r.ok ? r.json() : null))
   .then((data) => {
     if (data && data.version) {
       manifest = data
+      render()
+    }
+  })
+  .catch(() => {})
+
+fetch(`./mobile-latest.json${bust}`, { cache: 'no-store' })
+  .then((r) => (r.ok ? r.json() : null))
+  .then((data) => {
+    if (data && data.version) {
+      mobileManifest = data
       render()
     }
   })
