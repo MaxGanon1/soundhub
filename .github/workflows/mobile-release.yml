@@ -7,6 +7,11 @@ on:
         description: 'Mobile release version (e.g. 1.0.0)'
         required: true
         default: '1.0.0'
+      android_only:
+        description: 'Build only Android APK (skip iOS IPA)'
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - 'mobile-v*'
@@ -54,6 +59,7 @@ jobs:
 
   build-ios:
     name: Build iOS IPA (Unsigned for Sideloadly / AltStore)
+    if: ${{ github.event.inputs.android_only != 'true' }}
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -103,6 +109,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     needs: [build-android, build-ios]
+    if: ${{ !failure() && !cancelled() && needs.build-android.result == 'success' && (needs.build-ios.result == 'success' || needs.build-ios.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -127,10 +134,17 @@ jobs:
           TAG="mobile-v${{ steps.ver.outputs.version }}"
           APK="artifacts/soundhub-android-apk/SoundHub-Mobile-Android.apk"
           IPA="artifacts/soundhub-ios-ipa/SoundHub-Mobile-iOS.ipa"
+          FILES=()
+          [ -f "$APK" ] && FILES+=("$APK")
+          [ -f "$IPA" ] && FILES+=("$IPA")
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "No release artifacts found"
+            exit 1
+          fi
           if gh release view "$TAG" -R "$GH_REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" "$IPA" --clobber -R "$GH_REPO"
+            gh release upload "$TAG" "${FILES[@]}" --clobber -R "$GH_REPO"
           else
-            gh release create "$TAG" "$APK" "$IPA" -R "$GH_REPO" \
+            gh release create "$TAG" "${FILES[@]}" -R "$GH_REPO" \
               --title "SoundHub Mobile v${{ steps.ver.outputs.version }}" \
               --notes "Android APK (direct install) and unsigned iOS IPA (install via Sideloadly / AltStore / SideStore). Shares accounts, friends, Live Activity & E2EE chat with SoundHub Desktop."
           fi
