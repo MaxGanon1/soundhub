@@ -17,6 +17,14 @@
       "tintColor": "#a855f7",
       "versions": [
         {
+          "version": "1.6.0",
+          "date": "2026-12-25",
+          "localizedDescription": "Limited-edition collectible gifts with serial numbers (#1, #2...) and transparent cutouts you can equip next to your nickname, redesigned Gifts showcase & detail modal, Spotify-style Home with real artist photos, full-screen Artist & Album pages, fixed iOS Search category pills clipping, date-grouped Recents, and bilateral Phone-PC likes sync. / Лимитированные подарки с номерами и прозрачным фоном (можно надеть возле ника), витрина «Подарки» и модалка деталей, главная и страницы артистов/альбомов в стиле Spotify, фикс обрезки плашек поиска на iOS, «Недавние» по дням и двусторонняя синхронизация лайков.",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.6.0/SoundHub-Mobile-iOS.ipa",
+          "size": 8006690,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.5.0",
           "date": "2026-12-25",
           "localizedDescription": "New Spotify-style slide-out drawer via top-left avatar (Profile, Listening Stats, Recents, Market, Friends, Settings & quick Messages), cleaner 3-tab bottom bar (Home, Search, Library), new Listening Stats screen (time, plays, points, 7-day chart, top artists & tracks), Recents screen, and player/UI polish (••• menu hit area, visible FX / Sleep speed chip, lyric clipping fix, live leaderboard balance, cleaner garland & theme circles). / Новое выдвижное меню в стиле Spotify по аватарке слева вверху, чистая нижняя панель из 3 вкладок (Главная, Поиск, Медиатека), новые экраны «Статистика прослушивания» и «Недавние», а также фиксы плеера, текстов песен, лидерборда, гирлянды и тем.",
