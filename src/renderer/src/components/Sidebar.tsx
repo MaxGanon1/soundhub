@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Download, Heart, Home, Layers, Library, Link2, Plus, RefreshCw, Search, Settings, Shield, Users, Volume2 } from 'lucide-react'
+import { Download, Heart, Home, Layers, Library, Link2, Plus, RefreshCw, Search, Settings, Shield, ShoppingBag, Users, Volume2 } from 'lucide-react'
 import type { AutoUpdateState } from '@shared/types'
 import { Cover } from './ui'
 import { SourceIcon } from './SourceIcon'
@@ -59,6 +59,8 @@ export function Sidebar(): JSX.Element {
     Object.values(s.unreadByPeer).reduce((a, b) => a + b, 0) + s.incoming.length + s.unreadSupport
   )
   const isAdmin = useSocial((s) => Boolean(s.status?.isAdmin))
+  const pointsBalance = useSocial((s) => s.status?.profile?.pointsBalance ?? 0)
+  const socialSignedIn = useSocial((s) => Boolean(s.status?.signedIn))
   const [updateState, setUpdateState] = useState<AutoUpdateState>({ phase: 'idle' })
 
   useEffect(() => {
@@ -101,6 +103,13 @@ export function Sidebar(): JSX.Element {
           active={view.name === 'social'}
           badge={unreadTotal}
           onClick={go({ name: 'social', tab: 'friends' })}
+        />
+        <NavItem
+          icon={<ShoppingBag size={20} />}
+          label={ru ? 'Маркет' : 'Market'}
+          active={view.name === 'market'}
+          badge={socialSignedIn && pointsBalance > 0 ? pointsBalance : undefined}
+          onClick={go({ name: 'market', tab: 'shop' })}
         />
         {isAdmin && (
           <NavItem

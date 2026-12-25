@@ -13,8 +13,9 @@ export type View =
   | { name: 'artist'; artistId?: string; artistName: string }
   | { name: 'online-album'; albumId: string; title?: string }
   | { name: 'social'; tab?: 'chat' | 'friends' | 'profile' | 'support'; peerId?: string }
+  | { name: 'market'; tab?: 'shop' | 'leaderboard' | 'orders' }
   | { name: 'settings'; tab?: 'general' | 'accounts' | 'library' | 'updates' | 'donate' }
-  | { name: 'admin'; tab?: 'users' | 'support' | 'donators' }
+  | { name: 'admin'; tab?: 'users' | 'support' | 'donators' | 'market' }
 
 export interface Toast {
   id: number

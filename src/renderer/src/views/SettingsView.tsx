@@ -236,13 +236,13 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
     customNotificationSound: null,
     customNotificationSoundName: null,
     discordRpc: true,
-    discordClientId: ''
+    discordClientId: '1585918381075333293'
   })
-  const [discordIdDraft, setDiscordIdDraft] = useState('')
+  const [discordIdDraft, setDiscordIdDraft] = useState('1585918381075333293')
   const [discordStatus, setDiscordStatus] = useState<DiscordRpcStatus>({
     connected: false,
     enabled: true,
-    clientId: ''
+    clientId: '1585918381075333293'
   })
   const [autoUpdateState, setAutoUpdateState] = useState<AutoUpdateState>({ phase: 'idle' })
   const [urlDraft, setUrlDraft] = useState(DEFAULT_UPDATE_URL)
@@ -627,8 +627,8 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 </div>
                 <p className="text-[11px] leading-relaxed text-muted">
                   {ru
-                    ? 'Чтобы создать ID за 10 секунд: открой Discord Portal → New Application → назови «SoundHub» → скопируй Application ID сюда.'
-                    : 'Create an App ID in 10s: open Discord Portal → New Application → name it "SoundHub" → paste Application ID here.'}
+                    ? 'Официальный Discord Application ID SoundHub уже встроен по умолчанию — статус работает сразу из коробки. По желанию можно указать свой ID.'
+                    : 'The official SoundHub Discord Application ID is built in by default so Rich Presence works out of the box. You can optionally enter a custom ID.'}
                 </p>
               </div>
             </Card>

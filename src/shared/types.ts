@@ -350,7 +350,93 @@ export type MediaKeyAction = 'toggle' | 'next' | 'prev' | 'stop'
 
 // ─── Social & E2EE Chat (v1.3.0) ──────────────────────────────────────────────
 
-export type UserBadge = 'owner' | 'vip' | 'mod' | 'boss'
+export type UserBadge = 'owner' | 'vip' | 'mod' | 'boss' | 'rich'
+
+export type MarketItemKind =
+  | 'gift'
+  | 'extra_username'
+  | 'badge_rich'
+  | 'tg_bear'
+  | 'custom_badge'
+  | 'tg_nft'
+
+export type MarketRarity = 'common' | 'rare' | 'epic' | 'legendary'
+
+export interface MarketItem {
+  id: string
+  slug: string
+  kind: MarketItemKind
+  title: string
+  description: string
+  price: number
+  imageKey?: string | null
+  imageData?: string | null
+  rarity: MarketRarity
+  isActive: boolean
+  sortOrder: number
+  createdAt?: string
+}
+
+export interface ProfileGift {
+  id: string
+  ownerId: string
+  senderId?: string | null
+  senderUsername?: string | null
+  senderDisplayName?: string | null
+  itemId: string
+  itemTitle: string
+  imageKey?: string | null
+  imageData?: string | null
+  rarity: MarketRarity
+  note: string
+  createdAt: string
+}
+
+export interface MarketOrder {
+  id: string
+  userId: string
+  buyerUsername?: string
+  buyerDisplayName?: string
+  itemId?: string | null
+  itemKind: MarketItemKind
+  itemTitle: string
+  pricePaid: number
+  status: 'pending' | 'fulfilled' | 'refunded'
+  details: string
+  adminNote: string
+  recipientId?: string | null
+  recipientUsername?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface LeaderboardEntry {
+  userId: string
+  username: string
+  displayName: string
+  avatarData?: string
+  profileAccent?: string
+  badges?: UserBadge[]
+  pointsBalance: number
+  pointsEarnedTotal: number
+  giftsCount: number
+}
+
+export interface PointsClaimResult {
+  granted: boolean
+  balance: number
+  earnedTotal: number
+  today: number
+  dailyCap: number
+}
+
+export interface MarketPurchaseResult {
+  balance: number
+  orderId: string
+  status: 'pending' | 'fulfilled' | 'refunded'
+  extraUsernameSlots: number
+  badges: UserBadge[]
+}
 
 export interface FavoriteArtist {
   name: string
@@ -387,6 +473,9 @@ export interface SocialProfile {
   statusText?: string
   favoriteArtists?: FavoriteArtist[]
   badges?: UserBadge[]
+  pointsBalance?: number
+  pointsEarnedTotal?: number
+  extraUsernameSlots?: number
   chatBanUntil?: string | null
   chatBanReason?: string
   profileBanUntil?: string | null
@@ -443,6 +532,9 @@ export interface AdminUserEntry {
   bannerData?: string
   profileAccent?: string
   badges: UserBadge[]
+  pointsBalance?: number
+  pointsEarnedTotal?: number
+  extraUsernameSlots?: number
   chatBanUntil?: string | null
   chatBanReason?: string
   profileBanUntil?: string | null
@@ -457,6 +549,7 @@ export interface ProfilePageData {
   profile: SocialProfile
   activity?: ListeningActivity
   comments: ProfileComment[]
+  gifts?: ProfileGift[]
 }
 
 export interface ListeningActivity {
@@ -734,6 +827,34 @@ export interface SoundHubApi {
     adminUpsertDonator(req: { userId: string; tier: 'vip' | 'boss' | 'supporter'; amountLabel?: string; note?: string }): Promise<void>
     adminRemoveDonator(userId: string): Promise<void>
     adminListSupportThreads(): Promise<SupportThreadSummary[]>
+    claimListeningPoints(): Promise<PointsClaimResult>
+    getMarketCatalog(): Promise<MarketItem[]>
+    getPointsLeaderboard(limit?: number): Promise<LeaderboardEntry[]>
+    getProfileGifts(userId: string): Promise<ProfileGift[]>
+    purchaseMarketItem(req: { itemId: string; recipientId?: string; note?: string }): Promise<MarketPurchaseResult>
+    setMyExtraUsernames(extraUsernames: string[]): Promise<string[]>
+    getMyMarketOrders(): Promise<MarketOrder[]>
+    adminUpsertMarketItem(req: {
+      id?: string
+      slug?: string
+      kind: MarketItemKind
+      title: string
+      description?: string
+      price: number
+      imageKey?: string | null
+      imageData?: string | null
+      rarity?: MarketRarity
+      isActive?: boolean
+      sortOrder?: number
+    }): Promise<MarketItem>
+    adminDeleteMarketItem(itemId: string): Promise<void>
+    adminListMarketOrders(statusFilter?: string): Promise<MarketOrder[]>
+    adminUpdateMarketOrder(req: {
+      orderId: string
+      status: 'pending' | 'fulfilled' | 'refunded'
+      adminNote?: string
+    }): Promise<void>
+    adminAdjustUserPoints(userId: string, delta: number): Promise<number>
     onEvent(cb: (ev: SocialEvent) => void): () => void
   }
   search: {

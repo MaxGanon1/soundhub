@@ -93,6 +93,7 @@ let lyrics: LyricsService
 let social: SocialService
 let discordRpc: DiscordRpcService
 const DEFAULT_UPDATE_URL = 'https://maxganon1.github.io/soundhub/latest.json'
+const DEFAULT_DISCORD_CLIENT_ID = '1585918381075333293'
 
 let appSettings: AppBehaviorSettings = {
   closeToTray: true,
@@ -105,7 +106,7 @@ let appSettings: AppBehaviorSettings = {
   customNotificationSound: null,
   customNotificationSoundName: null,
   discordRpc: true,
-  discordClientId: ''
+  discordClientId: DEFAULT_DISCORD_CLIENT_ID
 }
 
 let autoUpdateState: AutoUpdateState = { phase: 'idle' }
@@ -1009,8 +1010,8 @@ function registerIpc(): void {
       discordRpc: typeof patch.discordRpc === 'boolean' ? patch.discordRpc : appSettings.discordRpc,
       discordClientId:
         typeof patch.discordClientId === 'string'
-          ? patch.discordClientId.replace(/\D/g, '').slice(0, 22)
-          : appSettings.discordClientId
+          ? patch.discordClientId.replace(/\D/g, '').slice(0, 22) || DEFAULT_DISCORD_CLIENT_ID
+          : appSettings.discordClientId || DEFAULT_DISCORD_CLIENT_ID
     }
     writeJson(dataPath('app-settings.json'), appSettings)
     syncGlobalHotkeys()
@@ -1463,6 +1464,26 @@ function registerIpc(): void {
   )
   ipcMain.handle('social:admin-remove-donator', (_e, userId: string) => social.adminRemoveDonator(userId))
   ipcMain.handle('social:admin-support-threads', () => social.adminListSupportThreads())
+  ipcMain.handle('social:points-claim', () => social.claimListeningPoints())
+  ipcMain.handle('social:market-catalog', () => social.getMarketCatalog())
+  ipcMain.handle('social:market-leaderboard', (_e, limit?: number) => social.getPointsLeaderboard(limit))
+  ipcMain.handle('social:profile-gifts', (_e, userId: string) => social.getProfileGifts(userId))
+  ipcMain.handle('social:market-purchase', (_e, req: { itemId: string; recipientId?: string; note?: string }) =>
+    social.purchaseMarketItem(req)
+  )
+  ipcMain.handle('social:set-my-extra-usernames', (_e, extraUsernames: string[]) =>
+    social.setMyExtraUsernames(extraUsernames)
+  )
+  ipcMain.handle('social:market-my-orders', () => social.getMyMarketOrders())
+  ipcMain.handle('social:admin-market-upsert', (_e, req) => social.adminUpsertMarketItem(req))
+  ipcMain.handle('social:admin-market-delete', (_e, itemId: string) => social.adminDeleteMarketItem(itemId))
+  ipcMain.handle('social:admin-market-orders', (_e, statusFilter?: string) =>
+    social.adminListMarketOrders(statusFilter)
+  )
+  ipcMain.handle('social:admin-market-order-update', (_e, req) => social.adminUpdateMarketOrder(req))
+  ipcMain.handle('social:admin-adjust-points', (_e, userId: string, delta: number) =>
+    social.adminAdjustUserPoints(userId, delta)
+  )
 
   ipcMain.handle('discord:update', (_e, payload: DiscordActivityPayload | null) => {
     discordRpc?.setActivity(payload)
@@ -1720,7 +1741,9 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
           : null,
       discordRpc: typeof loadedSettings.discordRpc === 'boolean' ? loadedSettings.discordRpc : true,
       discordClientId:
-        typeof loadedSettings.discordClientId === 'string' ? loadedSettings.discordClientId.trim() : ''
+        typeof loadedSettings.discordClientId === 'string' && loadedSettings.discordClientId.trim()
+          ? loadedSettings.discordClientId.trim()
+          : DEFAULT_DISCORD_CLIENT_ID
     }
     library = new Library()
     ytdlp = new YtDlpService()

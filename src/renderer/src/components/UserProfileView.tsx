@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Camera,
+  Gift,
   ImagePlus,
   Loader2,
   Lock,
@@ -24,6 +25,7 @@ import { Cover, Eq, Toggle } from './ui'
 import { ImageCropModal } from './ImageCropModal'
 import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from './UserBadges'
 import { cx } from '@renderer/lib/format'
+import { resolveGiftImage } from '@renderer/lib/giftAssets'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
@@ -174,6 +176,8 @@ export function UserProfileView({
   // Comment state
   const [commentText, setCommentText] = useState('')
   const [postingComment, setPostingComment] = useState(false)
+  const [myAliasDraft, setMyAliasDraft] = useState('')
+  const [savingMyAliases, setSavingMyAliases] = useState(false)
 
   // Interactive cropper state
   const [cropDraft, setCropDraft] = useState<{ file: File; mode: 'avatar' | 'banner' } | null>(null)
@@ -850,6 +854,94 @@ export function UserProfileView({
             />
           </div>
 
+          {((profile.extraUsernameSlots ?? 0) > 0 || status?.isAdmin) && (
+            <div className="rounded-2xl border border-cyan-400/25 bg-black/20 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                  {ru
+                    ? `Мои доп. юзернеймы (${(profile.extraUsernames ?? []).length}/${status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0})`
+                    : `My Extra Usernames (${(profile.extraUsernames ?? []).length}/${status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0})`}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate({ name: 'market', tab: 'shop' })}
+                  className="text-[11px] font-semibold text-accent hover:underline"
+                >
+                  {ru ? 'Купить +1 в Маркете' : 'Buy +1 in Market'}
+                </button>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <span className="rounded-full border border-fg/20 bg-surface2/60 px-3 py-1 font-mono text-xs font-bold text-fg">
+                  @{profile.username}
+                </span>
+                {(profile.extraUsernames ?? []).map((alias) => (
+                  <span
+                    key={alias}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 py-1 pl-3 pr-1.5 font-mono text-xs font-bold text-cyan-200"
+                  >
+                    @{alias}
+                    <button
+                      type="button"
+                      disabled={savingMyAliases}
+                      onClick={async () => {
+                        setSavingMyAliases(true)
+                        try {
+                          const next = await window.soundhub.social.setMyExtraUsernames(
+                            (profile.extraUsernames ?? []).filter((x) => x !== alias)
+                          )
+                          setData((prev) => (prev ? { ...prev, profile: { ...prev.profile, extraUsernames: next } } : prev))
+                          if (status) setStatus({ ...status, profile: { ...status.profile!, extraUsernames: next } })
+                        } catch (e) {
+                          toast((e as Error).message, 'error')
+                        } finally {
+                          setSavingMyAliases(false)
+                        }
+                      }}
+                      className="grid h-4 w-4 place-items-center rounded-full hover:bg-red-500/30 hover:text-red-300"
+                    >
+                      <X size={10} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              {(profile.extraUsernames ?? []).length < (status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0) && (
+                <div className="mt-2.5 flex gap-2">
+                  <input
+                    value={myAliasDraft}
+                    onChange={(e) => setMyAliasDraft(e.target.value)}
+                    placeholder={ru ? 'Новый @username (3–24 симв.)' : 'New @username'}
+                    className="field h-9 flex-1 rounded-xl px-3 font-mono text-xs outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingMyAliases || !myAliasDraft.trim()}
+                    onClick={async () => {
+                      setSavingMyAliases(true)
+                      try {
+                        const clean = myAliasDraft.trim().toLowerCase().replace(/^@+/, '')
+                        const next = await window.soundhub.social.setMyExtraUsernames([
+                          ...(profile.extraUsernames ?? []),
+                          clean
+                        ])
+                        setData((prev) => (prev ? { ...prev, profile: { ...prev.profile, extraUsernames: next } } : prev))
+                        if (status) setStatus({ ...status, profile: { ...status.profile!, extraUsernames: next } })
+                        setMyAliasDraft('')
+                        toast(ru ? `Добавлен @${clean}!` : `Added @${clean}!`, 'success')
+                      } catch (e) {
+                        toast((e as Error).message, 'error')
+                      } finally {
+                        setSavingMyAliases(false)
+                      }
+                    }}
+                    className="accent-btn flex h-9 items-center gap-1 rounded-full px-4 text-xs font-bold disabled:opacity-40"
+                  >
+                    <Plus size={13} /> {ru ? 'Добавить' : 'Add'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="flex gap-2">
             <button
               disabled={saving}
@@ -866,6 +958,54 @@ export function UserProfileView({
             >
               {ru ? 'Отмена' : 'Cancel'}
             </button>
+          </div>
+        </section>
+      )}
+
+      {/* Gifts Showcase (Telegram-style Profile Gifts) */}
+      {(data.gifts ?? []).length > 0 && (
+        <section className="rounded-3xl border border-amber-400/20 bg-gradient-to-br from-amber-500/[0.06] via-purple-500/[0.05] to-surface2/20 p-5">
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-black uppercase tracking-wider text-muted">
+            <Gift size={15} className="text-amber-300" />
+            {ru ? `Подарки (${(data.gifts ?? []).length})` : `Gifts (${(data.gifts ?? []).length})`}
+          </h3>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+            {(data.gifts ?? []).map((g) => {
+              const img = resolveGiftImage(g.imageKey, g.imageData)
+              const rarityBorder =
+                g.rarity === 'legendary'
+                  ? 'border-amber-400/50 shadow-[0_0_16px_rgba(251,191,36,0.16)]'
+                  : g.rarity === 'epic'
+                    ? 'border-purple-400/40'
+                    : g.rarity === 'rare'
+                      ? 'border-sky-400/35'
+                      : 'border-fg/10'
+              return (
+                <div
+                  key={g.id}
+                  title={g.note || g.itemTitle}
+                  className={cx(
+                    'flex flex-col items-center rounded-2xl border bg-black/25 p-3 text-center transition hover:scale-[1.03]',
+                    rarityBorder
+                  )}
+                >
+                  {img ? (
+                    <img src={img} alt={g.itemTitle} className="h-16 w-16 object-contain drop-shadow" />
+                  ) : (
+                    <Gift size={36} className="my-3 text-amber-300" />
+                  )}
+                  <div className="mt-1.5 w-full truncate text-xs font-black text-fg">{g.itemTitle}</div>
+                  {g.senderUsername && g.senderId !== g.ownerId ? (
+                    <div className="w-full truncate text-[10px] text-muted">
+                      {ru ? 'от ' : 'from '}@{g.senderUsername}
+                    </div>
+                  ) : null}
+                  {g.note && (
+                    <div className="mt-1 line-clamp-2 text-[10px] italic text-fg/75">«{g.note}»</div>
+                  )}
+                </div>
+              )
+            })}
           </div>
         </section>
       )}

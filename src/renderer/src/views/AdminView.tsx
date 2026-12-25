@@ -1,41 +1,53 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Ban,
+  CheckCircle2,
+  Coins,
   Crown,
   ExternalLink,
   Gift,
   Headphones,
+  ImagePlus,
   Loader2,
   Plus,
   RefreshCw,
+  Save,
   Search,
   Send,
   Shield,
   ShieldCheck,
+  ShoppingBag,
   Trash2,
+  Undo2,
   Users,
   X
 } from 'lucide-react'
 import type {
   AdminUserEntry,
   DonatorEntry,
+  MarketItem,
+  MarketItemKind,
+  MarketOrder,
+  MarketRarity,
   SupportMessage,
   SupportThreadSummary,
   UserBadge
 } from '@shared/types'
 import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from '@renderer/components/UserBadges'
 import { cx } from '@renderer/lib/format'
+import { resolveGiftImage } from '@renderer/lib/giftAssets'
 import { useT } from '@renderer/lib/i18n'
 import { useSocial } from '@renderer/store/social'
 import { toast, useUI } from '@renderer/store/ui'
 
-type AdminTab = 'users' | 'support' | 'donators'
+type AdminTab = 'users' | 'support' | 'donators' | 'market'
 
 const ALL_BADGES: { id: UserBadge; label: string; color: string }[] = [
   { id: 'owner', label: 'Owner', color: 'from-amber-400 to-purple-600' },
   { id: 'mod', label: 'Mod', color: 'from-cyan-400 to-blue-600' },
   { id: 'vip', label: 'VIP ⚡', color: 'from-amber-300 to-orange-500' },
-  { id: 'boss', label: 'BOSS 👑', color: 'from-red-500 to-rose-700' }
+  { id: 'boss', label: 'BOSS 👑', color: 'from-red-500 to-rose-700' },
+  { id: 'rich', label: 'Богач 💎', color: 'from-emerald-400 to-amber-500' }
 ]
 
 const BAN_DURATIONS: { label: string; minutes: number }[] = [
@@ -96,6 +108,26 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
   const [donGrantBadge, setDonGrantBadge] = useState(true)
   const [savingDonator, setSavingDonator] = useState(false)
 
+  // Market management state
+  const [marketItems, setMarketItems] = useState<MarketItem[]>([])
+  const [marketOrders, setMarketOrders] = useState<MarketOrder[]>([])
+  const [orderFilter, setOrderFilter] = useState<'all' | 'pending' | 'fulfilled' | 'refunded'>('all')
+  const [orderNotes, setOrderNotes] = useState<Record<string, string>>({})
+  const [editingItem, setEditingItem] = useState<{
+    id?: string
+    kind: MarketItemKind
+    title: string
+    description: string
+    price: number
+    rarity: MarketRarity
+    isActive: boolean
+    sortOrder: number
+    imageKey?: string | null
+    imageData?: string | null
+  } | null>(null)
+  const [savingItem, setSavingItem] = useState(false)
+  const giftImgInputRef = useRef<HTMLInputElement>(null)
+
   useEffect(() => {
     if (initialTab) setTab(initialTab)
   }, [initialTab])
@@ -140,11 +172,77 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
     }
   }
 
+  const loadMarketAdmin = async (): Promise<void> => {
+    if (!status?.isAdmin) return
+    try {
+      const [cat, ords] = await Promise.all([
+        window.soundhub.social.getMarketCatalog(),
+        window.soundhub.social.adminListMarketOrders('all')
+      ])
+      setMarketItems(cat)
+      setMarketOrders(ords)
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+
+  const adjustPoints = async (userId: string, delta: number): Promise<void> => {
+    try {
+      const newBal = await window.soundhub.social.adminAdjustUserPoints(userId, delta)
+      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, pointsBalance: newBal } : u)))
+      toast(`${delta > 0 ? '+' : ''}${delta} поинтов → баланс ${newBal}`, 'success')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+
+  const handleUploadGiftImage = async (file: File | undefined): Promise<void> => {
+    if (!file || !editingItem) return
+    try {
+      const bitmap = await createImageBitmap(file)
+      const canvas = document.createElement('canvas')
+      canvas.width = 256
+      canvas.height = 256
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      const scale = Math.min(256 / bitmap.width, 256 / bitmap.height)
+      const dw = Math.round(bitmap.width * scale)
+      const dh = Math.round(bitmap.height * scale)
+      ctx.drawImage(bitmap, Math.round((256 - dw) / 2), Math.round((256 - dh) / 2), dw, dh)
+      bitmap.close()
+      let dataUrl = canvas.toDataURL('image/webp', 0.85)
+      if (dataUrl.length > 160_000) dataUrl = canvas.toDataURL('image/webp', 0.55)
+      setEditingItem((prev) => (prev ? { ...prev, imageData: dataUrl, imageKey: null } : prev))
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+
+  const saveMarketItem = async (): Promise<void> => {
+    if (!editingItem) return
+    if (!editingItem.title.trim()) {
+      toast(ru ? 'Укажи название товара' : 'Enter title', 'error')
+      return
+    }
+    setSavingItem(true)
+    try {
+      await window.soundhub.social.adminUpsertMarketItem(editingItem)
+      setEditingItem(null)
+      await loadMarketAdmin()
+      toast(ru ? 'Товар сохранён!' : 'Item saved!', 'success')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setSavingItem(false)
+    }
+  }
+
   useEffect(() => {
     if (!status?.isAdmin) return
     void loadUsers('')
     void loadThreads()
     void loadDonators()
+    void loadMarketAdmin()
   }, [status?.isAdmin])
 
   useEffect(() => {
@@ -359,6 +457,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
           {(
             [
               ['users', ru ? 'Пользователи' : 'Users', Users, 0],
+              ['market', ru ? 'Маркет' : 'Market', ShoppingBag, marketOrders.filter((o) => o.status === 'pending').length],
               ['support', ru ? 'Поддержка' : 'Support', Headphones, threads.length],
               ['donators', ru ? 'Донатеры' : 'Donators', Gift, donators.length]
             ] as const
@@ -571,6 +670,27 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                         </button>
                       )
                     })}
+                  </div>
+
+                  {/* Quick Points row */}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-bold text-amber-300">
+                      <Coins size={12} /> {(u.pointsBalance ?? 0).toLocaleString('ru-RU')} pts
+                    </span>
+                    {[100, 500, 1000, -100].map((d) => (
+                      <button
+                        key={d}
+                        onClick={() => void adjustPoints(u.id, d)}
+                        className={cx(
+                          'rounded-full px-2.5 py-0.5 text-[10px] font-bold transition',
+                          d > 0
+                            ? 'bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
+                            : 'bg-red-500/15 text-red-300 hover:bg-red-500/25'
+                        )}
+                      >
+                        {d > 0 ? `+${d}` : d}
+                      </button>
+                    ))}
                   </div>
 
                   {/* Active bans indicators */}
@@ -949,6 +1069,290 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                 ))}
               </div>
             )}
+          </section>
+        </div>
+      )}
+
+      {/* ─── TAB 4: MARKET ORDERS & GIFT EDITOR ────────────────────────────── */}
+      {tab === 'market' && (
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+          {/* Orders Queue */}
+          <section className="rounded-2xl border border-fg/10 bg-surface2/25 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-black text-fg">
+                <ShoppingBag size={16} className="text-amber-300" />
+                {ru ? `Заказы маркета (${marketOrders.length})` : `Market Orders (${marketOrders.length})`}
+              </h2>
+              <div className="flex flex-wrap items-center gap-1">
+                {(['all', 'pending', 'fulfilled', 'refunded'] as const).map((st) => (
+                  <button
+                    key={st}
+                    onClick={() => setOrderFilter(st)}
+                    className={cx(
+                      'rounded-full px-3 py-1 text-[11px] font-bold transition',
+                      orderFilter === st ? 'bg-accent text-black' : 'bg-black/25 text-muted hover:text-fg'
+                    )}
+                  >
+                    {st === 'all' ? 'Все' : st === 'pending' ? 'Ожидают' : st === 'fulfilled' ? 'Выдано' : 'Возврат'}
+                  </button>
+                ))}
+                <button
+                  onClick={() => void loadMarketAdmin()}
+                  className="ml-1 grid h-7 w-7 place-items-center rounded-full bg-black/25 text-muted hover:text-fg"
+                >
+                  <RefreshCw size={13} />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-2.5">
+              {marketOrders.filter((o) => orderFilter === 'all' || o.status === orderFilter).length === 0 ? (
+                <p className="py-4 text-center text-xs text-muted">{ru ? 'Заказов пока нет.' : 'No orders.'}</p>
+              ) : (
+                marketOrders
+                  .filter((o) => orderFilter === 'all' || o.status === orderFilter)
+                  .map((ord) => (
+                    <div key={ord.id} className="rounded-xl border border-fg/10 bg-black/25 p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-xs font-bold text-fg">
+                          <span className="text-accent">@{ord.buyerUsername || ord.userId}</span> • {ord.itemTitle}{' '}
+                          {ord.recipientUsername ? `→ @${ord.recipientUsername}` : ''}
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <span className="font-bold text-amber-300">{ord.pricePaid} pts</span>
+                          <span className="text-muted">{fmtTime(ord.createdAt)}</span>
+                        </div>
+                      </div>
+                      {ord.details && (
+                        <div className="mt-1.5 rounded-lg bg-surface2/50 px-2.5 py-1.5 text-xs text-fg/90">
+                          {ord.details}
+                        </div>
+                      )}
+                      {ord.status === 'pending' ? (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                          <input
+                            value={orderNotes[ord.id] ?? ''}
+                            onChange={(e) => setOrderNotes((prev) => ({ ...prev, [ord.id]: e.target.value }))}
+                            placeholder={ru ? 'Ответ/комментарий покупателю…' : 'Note for buyer…'}
+                            className="field h-8 min-w-[200px] flex-1 rounded-lg px-2.5 text-xs outline-none"
+                          />
+                          <button
+                            onClick={async () => {
+                              await window.soundhub.social.adminUpdateMarketOrder({
+                                orderId: ord.id,
+                                status: 'fulfilled',
+                                adminNote: orderNotes[ord.id] ?? ''
+                              })
+                              await loadMarketAdmin()
+                              toast(ru ? 'Отмечено как выдано!' : 'Marked fulfilled', 'success')
+                            }}
+                            className="flex h-8 items-center gap-1 rounded-full bg-emerald-500/20 px-3 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/30"
+                          >
+                            <CheckCircle2 size={13} /> Выдано
+                          </button>
+                          <button
+                            onClick={async () => {
+                              await window.soundhub.social.adminUpdateMarketOrder({
+                                orderId: ord.id,
+                                status: 'refunded',
+                                adminNote: orderNotes[ord.id] ?? ''
+                              })
+                              await loadMarketAdmin()
+                              await loadUsers()
+                              toast(ru ? 'Поинты возвращены покупателю' : 'Refunded', 'info')
+                            }}
+                            className="flex h-8 items-center gap-1 rounded-full bg-red-500/20 px-3 text-[11px] font-bold text-red-300 hover:bg-red-500/30"
+                          >
+                            <Undo2 size={13} /> Возврат
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="mt-1.5 text-[11px] font-bold text-muted">
+                          {ord.status === 'fulfilled' ? '✓ Выдано' : '↩ Возвращено'}
+                          {ord.adminNote ? ` — ${ord.adminNote}` : ''}
+                        </div>
+                      )}
+                    </div>
+                  ))
+              )}
+            </div>
+          </section>
+
+          {/* Items / Gifts Catalog Editor */}
+          <section className="rounded-2xl border border-fg/10 bg-surface2/25 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-black text-fg">
+                <Gift size={16} className="text-accent" />
+                {ru ? `Товары и подарки (${marketItems.length})` : `Catalog (${marketItems.length})`}
+              </h2>
+              <button
+                onClick={() =>
+                  setEditingItem({
+                    kind: 'gift',
+                    title: '',
+                    description: '',
+                    price: 250,
+                    rarity: 'rare',
+                    isActive: true,
+                    sortOrder: 70
+                  })
+                }
+                className="accent-btn flex h-8 items-center gap-1 rounded-full px-3.5 text-xs font-bold"
+              >
+                <Plus size={14} /> {ru ? 'Добавить подарок' : 'Add item'}
+              </button>
+            </div>
+
+            {editingItem && (
+              <div className="mt-4 space-y-3 rounded-2xl border border-accent/40 bg-black/30 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-accent">
+                    {editingItem.id ? 'Редактирование товара' : 'Новый товар / подарок'}
+                  </span>
+                  <button onClick={() => setEditingItem(null)} className="text-muted hover:text-fg">
+                    <X size={15} />
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <input
+                    value={editingItem.title}
+                    onChange={(e) => setEditingItem({ ...editingItem, title: e.target.value })}
+                    placeholder="Название"
+                    className="field h-9 rounded-xl px-3 text-xs outline-none"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={editingItem.price}
+                    onChange={(e) => setEditingItem({ ...editingItem, price: Number(e.target.value) || 1 })}
+                    placeholder="Цена (поинты)"
+                    className="field h-9 rounded-xl px-3 text-xs outline-none"
+                  />
+                  <select
+                    value={editingItem.rarity}
+                    onChange={(e) => setEditingItem({ ...editingItem, rarity: e.target.value as MarketRarity })}
+                    className="field h-9 rounded-xl px-3 text-xs outline-none"
+                  >
+                    <option value="common">Обычный</option>
+                    <option value="rare">Редкий</option>
+                    <option value="epic">Эпик</option>
+                    <option value="legendary">Легендарный</option>
+                  </select>
+                  <select
+                    value={editingItem.kind}
+                    onChange={(e) => setEditingItem({ ...editingItem, kind: e.target.value as MarketItemKind })}
+                    className="field h-9 rounded-xl px-3 text-xs outline-none"
+                  >
+                    <option value="gift">Подарок в профиль</option>
+                    <option value="extra_username">+1 юзернейм</option>
+                    <option value="badge_rich">Бейдж «Богач»</option>
+                    <option value="tg_bear">Мишка в ТГ</option>
+                    <option value="custom_badge">Бейдж под вас</option>
+                    <option value="tg_nft">NFT в ТГ</option>
+                  </select>
+                </div>
+                <input
+                  value={editingItem.description}
+                  onChange={(e) => setEditingItem({ ...editingItem, description: e.target.value })}
+                  placeholder="Описание товара"
+                  className="field h-9 w-full rounded-xl px-3 text-xs outline-none"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => giftImgInputRef.current?.click()}
+                      className="flex h-8 items-center gap-1.5 rounded-full bg-surface2 px-3 text-xs font-bold text-fg hover:bg-surface2/80"
+                    >
+                      <ImagePlus size={13} /> Загрузить картинку
+                    </button>
+                    <input
+                      ref={giftImgInputRef}
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(e) => {
+                        void handleUploadGiftImage(e.target.files?.[0])
+                        e.target.value = ''
+                      }}
+                    />
+                    <label className="flex items-center gap-1.5 text-xs text-fg/85">
+                      <input
+                        type="checkbox"
+                        checked={editingItem.isActive}
+                        onChange={(e) => setEditingItem({ ...editingItem, isActive: e.target.checked })}
+                        className="accent-accent"
+                      />
+                      Активен в маркете
+                    </label>
+                  </div>
+                  <button
+                    disabled={savingItem}
+                    onClick={() => void saveMarketItem()}
+                    className="accent-btn flex h-9 items-center gap-1.5 rounded-full px-5 text-xs font-bold disabled:opacity-40"
+                  >
+                    {savingItem ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+                    Сохранить
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {marketItems.map((it) => {
+                const img = resolveGiftImage(it.imageKey, it.imageData)
+                return (
+                  <div
+                    key={it.id}
+                    className={cx(
+                      'flex items-center gap-3 rounded-xl border bg-black/25 p-3',
+                      it.isActive ? 'border-fg/10' : 'border-red-500/30 opacity-60'
+                    )}
+                  >
+                    {img ? (
+                      <img src={img} alt={it.title} className="h-12 w-12 shrink-0 rounded-lg object-contain" />
+                    ) : (
+                      <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-surface2 text-amber-300">
+                        <Gift size={20} />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-black text-fg">{it.title}</div>
+                      <div className="text-[11px] font-bold text-amber-300">{it.price} pts • {it.rarity}</div>
+                    </div>
+                    <button
+                      onClick={() =>
+                        setEditingItem({
+                          id: it.id,
+                          kind: it.kind,
+                          title: it.title,
+                          description: it.description,
+                          price: it.price,
+                          rarity: it.rarity,
+                          isActive: it.isActive,
+                          sortOrder: it.sortOrder,
+                          imageKey: it.imageKey,
+                          imageData: it.imageData
+                        })
+                      }
+                      className="rounded-full bg-surface2/80 px-2.5 py-1 text-[10px] font-bold text-fg hover:bg-surface2"
+                    >
+                      Изм.
+                    </button>
+                    <button
+                      onClick={async () => {
+                        await window.soundhub.social.adminDeleteMarketItem(it.id)
+                        await loadMarketAdmin()
+                        toast('Удалено', 'info')
+                      }}
+                      className="grid h-7 w-7 place-items-center rounded-full bg-red-500/15 text-red-300 hover:bg-red-500/25"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
           </section>
         </div>
       )}

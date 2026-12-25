@@ -1135,3 +1135,800 @@ alter table public.profiles
       and octet_length(banner_data) <= 220000
     )
   );
+
+
+-- =============================================================================
+-- SoundHub v1.5.0 Migration: Listening Points, Market, Gifts & Leaderboard
+-- Safe & idempotent (can be executed multiple times without errors)
+-- =============================================================================
+
+-- 1. Points & extra username slot columns on profiles
+alter table public.profiles
+  add column if not exists points_balance bigint not null default 0,
+  add column if not exists points_earned_total bigint not null default 0,
+  add column if not exists points_last_claim_at timestamptz,
+  add column if not exists points_today int not null default 0,
+  add column if not exists points_today_date date,
+  add column if not exists extra_username_slots int not null default 0;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'chk_profiles_points_nonneg') then
+    alter table public.profiles
+      add constraint chk_profiles_points_nonneg check (points_balance >= 0 and points_earned_total >= 0);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'chk_profiles_extra_slots_range') then
+    alter table public.profiles
+      add constraint chk_profiles_extra_slots_range check (extra_username_slots between 0 and 4);
+  end if;
+end $$;
+
+-- 2. Update protect_profile_admin_fields() with secure RPC bypass setting
+create or replace function public.protect_profile_admin_fields()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if coalesce(current_setting('soundhub.rpc_bypass', true), '') = '1' then
+    return new;
+  end if;
+  if auth.uid() is not null and not public.is_admin(auth.uid()) then
+    if old.profile_ban_until is not null and old.profile_ban_until > now() then
+      raise exception 'Ð’Ð°Ñˆ Ð¿Ñ€Ð¾Ñ„Ð¸Ð»ÑŒ Ð²Ñ€ÐµÐ¼ÐµÐ½Ð½Ð¾ Ð¾Ð³Ñ€Ð°Ð½Ð¸Ñ‡ÐµÐ½ Ð´Ð¾ %',
+        to_char(old.profile_ban_until at time zone 'UTC', 'DD.MM.YYYY HH24:MI UTC');
+    end if;
+    new.badges := old.badges;
+    new.extra_usernames := old.extra_usernames;
+    new.extra_username_slots := old.extra_username_slots;
+    new.points_balance := old.points_balance;
+    new.points_earned_total := old.points_earned_total;
+    new.points_last_claim_at := old.points_last_claim_at;
+    new.points_today := old.points_today;
+    new.points_today_date := old.points_today_date;
+    new.chat_ban_until := old.chat_ban_until;
+    new.chat_ban_reason := old.chat_ban_reason;
+    new.profile_ban_until := old.profile_ban_until;
+    new.profile_ban_reason := old.profile_ban_reason;
+  end if;
+  return new;
+end;
+$$;
+
+-- 3. Update admin_set_badges to allow 'rich'
+create or replace function public.admin_set_badges(target_user_id uuid, new_badges text[])
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  cleaned text[];
+begin
+  if not public.is_admin(auth.uid()) then
+    raise exception 'Forbidden';
+  end if;
+  perform set_config('soundhub.rpc_bypass', '1', true);
+
+  select coalesce(array_agg(distinct b), '{}'::text[]) into cleaned
+  from unnest(coalesce(new_badges, '{}'::text[])) b
+  where lower(b) in ('owner', 'vip', 'mod', 'boss', 'rich');
+
+  update public.profiles
+  set badges = cleaned
+  where id = target_user_id;
+end;
+$$;
+
+-- 4. Update admin_list_users to include points & slots
+create or replace function public.admin_list_users(search_query text default '', lim int default 100)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  q text := lower(trim(coalesce(search_query, '')));
+  capped int := greatest(1, least(coalesce(lim, 100), 200));
+  res jsonb;
+begin
+  if not public.is_admin(auth.uid()) then
+    raise exception 'Forbidden';
+  end if;
+
+  select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb) into res
+  from (
+    select
+      p.id,
+      p.username,
+      p.display_name,
+      p.bio,
+      p.status_text,
+      p.avatar_data,
+      p.banner_data,
+      p.profile_accent,
+      p.badges,
+      p.extra_usernames,
+      p.extra_username_slots,
+      p.points_balance,
+      p.points_earned_total,
+      p.chat_ban_until,
+      p.chat_ban_reason,
+      p.profile_ban_until,
+      p.profile_ban_reason,
+      p.created_at,
+      coalesce(la.is_playing, false) as is_playing,
+      la.track_title,
+      la.track_artist
+    from public.profiles p
+    left join public.listening_activity la on la.user_id = p.id
+    where q = ''
+       or lower(p.username) like '%' || q || '%'
+       or lower(p.display_name) like '%' || q || '%'
+       or exists (
+         select 1 from unnest(p.extra_usernames) eu
+         where lower(eu) like '%' || q || '%'
+       )
+    order by p.created_at desc
+    limit capped
+  ) t;
+
+  return res;
+end;
+$$;
+
+-- 5. Market catalog table
+create table if not exists public.market_items (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  kind text not null check (kind in ('gift', 'extra_username', 'badge_rich', 'tg_bear', 'custom_badge', 'tg_nft')),
+  title text not null check (char_length(trim(title)) between 1 and 80),
+  description text not null default '' check (char_length(description) <= 300),
+  price bigint not null check (price >= 1),
+  image_key text,
+  image_data text,
+  rarity text not null default 'common' check (rarity in ('common', 'rare', 'epic', 'legendary')),
+  is_active boolean not null default true,
+  sort_order int not null default 100,
+  created_at timestamptz not null default now()
+);
+
+alter table public.market_items enable row level security;
+alter table public.market_items force row level security;
+
+drop policy if exists market_items_select on public.market_items;
+create policy market_items_select on public.market_items
+  for select to anon, authenticated
+  using (is_active = true or public.is_admin(auth.uid()));
+
+grant select on public.market_items to anon, authenticated;
+
+-- Seed 6 custom gifts + 5 special rewards (idempotent)
+insert into public.market_items (slug, kind, title, description, price, image_key, rarity, is_active, sort_order) values
+  ('gift_xvii',      'gift',           'XVII',             'ÐšÐ¾Ð»Ð»ÐµÐºÑ†Ð¸Ð¾Ð½Ð½Ñ‹Ð¹ Ð¿Ð¾Ð´Ð°Ñ€Ð¾Ðº Ð½Ð° Ð²Ð¸Ñ‚Ñ€Ð¸Ð½Ñƒ Ð¿Ñ€Ð¾Ñ„Ð¸Ð»Ñ.',                          200,  'gift_xvii', 'rare',      true, 10),
+  ('gift_emt',       'gift',           'EMT',              'Ð¡Ñ‚Ð¸Ð»ÑŒÐ½Ñ‹Ð¹ Ð¼ÐµÑ‚Ð°Ð»Ð»Ð¸Ñ‡ÐµÑÐºÐ¸Ð¹ Ð·Ð½Ð°Ðº Ð½Ð° Ð²Ð¸Ñ‚Ñ€Ð¸Ð½Ñƒ Ð¿Ñ€Ð¾Ñ„Ð¸Ð»Ñ.',                     250,  'gift_emt',  'rare',      true, 20),
+  ('gift_axe',       'gift',           'ÐšÑ€Ð¾Ð²Ð°Ð²Ñ‹Ð¹ Ñ‚Ð¾Ð¿Ð¾Ñ€',   'Ð‘Ñ€ÑƒÑ‚Ð°Ð»ÑŒÐ½Ñ‹Ð¹ ÑÐ¿Ð¸Ñ‡ÐµÑÐºÐ¸Ð¹ Ð¿Ð¾Ð´Ð°Ñ€Ð¾Ðº Ð´Ð»Ñ Ð¿Ñ€Ð¾Ñ„Ð¸Ð»Ñ.',                           350,  'gift_axe',  'epic',      true, 30),
+  ('gift_scam',      'gift',           'SCAM',             'Ð‘Ð»ÐµÑÑ‚ÑÑ‰Ð¸Ð¹ Ð·Ð¾Ð»Ð¾Ñ‚Ð¾Ð¹ Ð¿Ð¾Ð´Ð°Ñ€Ð¾Ðº Ð´Ð»Ñ ÑÐ°Ð¼Ñ‹Ñ… Ð´ÐµÑ€Ð·ÐºÐ¸Ñ….',                        500,  'gift_scam', 'epic',      true, 40),
+  ('gift_eye',       'gift',           'ÐžÐºÐ¾ 1080',         'Ð›ÐµÐ³ÐµÐ½Ð´Ð°Ñ€Ð½Ñ‹Ð¹ Ð¶ÐµÐ»ÐµÐ·Ð½Ñ‹Ð¹ Ð¼ÐµÐ´Ð°Ð»ÑŒÐ¾Ð½ Ð½Ð° Ð²Ð¸Ñ‚Ñ€Ð¸Ð½Ñƒ Ð¿Ñ€Ð¾Ñ„Ð¸Ð»Ñ.',                   650,  'gift_eye',  'legendary', true, 50),
+  ('gift_mask',      'gift',           'Ð›Ð°Ð²Ð¾Ð²Ð°Ñ Ð¼Ð°ÑÐºÐ°',    'Ð ÐµÐ´Ñ‡Ð°Ð¹ÑˆÐ°Ñ Ð¾Ð³Ð½ÐµÐ½Ð½Ð°Ñ Ð¼Ð°ÑÐºÐ° Ð½Ð° Ð²Ð¸Ñ‚Ñ€Ð¸Ð½Ñƒ Ð¿Ñ€Ð¾Ñ„Ð¸Ð»Ñ.',                        800,  'gift_mask', 'legendary', true, 60),
+  ('extra_username', 'extra_username', '+1 Ðº ÑŽÐ·ÐµÑ€Ð½ÐµÐ¹Ð¼Ñƒ',   'ÐžÑ‚ÐºÑ€Ñ‹Ð²Ð°ÐµÑ‚ Ð´Ð¾Ð¿Ð¾Ð»Ð½Ð¸Ñ‚ÐµÐ»ÑŒÐ½Ñ‹Ð¹ ÑÐ»Ð¾Ñ‚ @ÑŽÐ·ÐµÑ€Ð½ÐµÐ¹Ð¼Ð° (Ð¼Ð°ÐºÑÐ¸Ð¼ÑƒÐ¼ 5 Ð²ÑÐµÐ³Ð¾).',      600,  null,        'epic',      true, 110),
+  ('badge_rich',     'badge_rich',     'Ð‘ÐµÐ¹Ð´Ð¶ Â«Ð‘Ð¾Ð³Ð°Ñ‡Â»',    'Ð­ÐºÑÐºÐ»ÑŽÐ·Ð¸Ð²Ð½Ñ‹Ð¹ Ð±Ñ€Ð¸Ð»Ð»Ð¸Ð°Ð½Ñ‚Ð¾Ð²Ñ‹Ð¹ Ð±ÐµÐ¹Ð´Ð¶ Ñ€ÑÐ´Ð¾Ð¼ Ñ Ñ‚Ð²Ð¾Ð¸Ð¼ Ð½Ð¸ÐºÐ¾Ð¼.',              1200,  null,        'epic',      true, 120),
+  ('tg_bear',        'tg_bear',        'ÐœÐ¸ÑˆÐºÐ° Ð² Ð¢Ð“',       'ÐŸÐ¾Ð´Ð°Ñ€Ð¾Ðº ÐœÐ¸ÑˆÐºÐ° Ð¿Ñ€ÑÐ¼Ð¾ Ð² Ñ‚Ð²Ð¾Ð¹ Telegram. Ð£ÐºÐ°Ð¶Ð¸ ÑÐ²Ð¾Ð¹ @username.',         1500,  null,        'epic',      true, 130),
+  ('custom_badge',   'custom_badge',   'Ð‘ÐµÐ¹Ð´Ð¶ Ð¿Ð¾Ð´ Ð²Ð°Ñ',    'ÐŸÐµÑ€ÑÐ¾Ð½Ð°Ð»ÑŒÐ½Ñ‹Ð¹ ÑƒÐ½Ð¸ÐºÐ°Ð»ÑŒÐ½Ñ‹Ð¹ Ð±ÐµÐ¹Ð´Ð¶ Ð¿Ð¾ Ñ‚Ð²Ð¾ÐµÐ¹ Ð¸Ð´ÐµÐµ. ÐžÐ¿Ð¸ÑˆÐ¸ Ð¿Ð¾Ð¶ÐµÐ»Ð°Ð½Ð¸Ðµ.',      3000,  null,        'legendary', true, 140),
+  ('tg_nft',         'tg_nft',         'NFT Ð² Ð¢Ð“',         'ÐšÐ¾Ð»Ð»ÐµÐºÑ†Ð¸Ð¾Ð½Ð½Ñ‹Ð¹ NFT-Ð¿Ð¾Ð´Ð°Ñ€Ð¾Ðº Ð² Ñ‚Ð²Ð¾Ð¹ Telegram. Ð£ÐºÐ°Ð¶Ð¸ ÑÐ²Ð¾Ð¹ @username.',  10000, null,        'legendary', true, 150)
+on conflict (slug) do nothing;
+
+-- 6. User gifts showcase table
+create table if not exists public.user_gifts (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  sender_id uuid references public.profiles(id) on delete set null,
+  item_id uuid not null references public.market_items(id) on delete cascade,
+  note text not null default '' check (char_length(note) <= 140),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_user_gifts_owner_created on public.user_gifts (owner_id, created_at desc);
+
+alter table public.user_gifts enable row level security;
+alter table public.user_gifts force row level security;
+
+drop policy if exists user_gifts_select on public.user_gifts;
+create policy user_gifts_select on public.user_gifts
+  for select to authenticated
+  using (true);
+
+grant select on public.user_gifts to authenticated;
+
+-- 7. Market orders table
+create table if not exists public.market_orders (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  item_id uuid references public.market_items(id) on delete set null,
+  item_kind text not null,
+  item_title text not null,
+  price_paid bigint not null,
+  status text not null default 'pending' check (status in ('pending', 'fulfilled', 'refunded')),
+  details text not null default '' check (char_length(details) <= 300),
+  admin_note text not null default '' check (char_length(admin_note) <= 300),
+  recipient_id uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_market_orders_user_created on public.market_orders (user_id, created_at desc);
+
+alter table public.market_orders enable row level security;
+alter table public.market_orders force row level security;
+
+drop policy if exists market_orders_select on public.market_orders;
+create policy market_orders_select on public.market_orders
+  for select to authenticated
+  using (auth.uid() = user_id or public.is_admin(auth.uid()));
+
+grant select on public.market_orders to authenticated;
+
+-- 8. RPC: Claim listening points (+1 every 20s, 18s server cooldown, 1800/day cap)
+create or replace function public.claim_listening_points()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  prof public.profiles%rowtype;
+  today_d date := (now() at time zone 'UTC')::date;
+  daily_cap int := 1800;
+  new_today int;
+begin
+  if uid is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  select * into prof from public.profiles where id = uid for update;
+  if not found then
+    raise exception 'Profile not found';
+  end if;
+
+  new_today := case when prof.points_today_date = today_d then prof.points_today else 0 end;
+
+  if prof.points_last_claim_at is not null and (now() - prof.points_last_claim_at) < interval '18 seconds' then
+    return jsonb_build_object(
+      'granted', false,
+      'balance', prof.points_balance,
+      'earned_total', prof.points_earned_total,
+      'today', new_today,
+      'daily_cap', daily_cap
+    );
+  end if;
+
+  if new_today >= daily_cap then
+    return jsonb_build_object(
+      'granted', false,
+      'balance', prof.points_balance,
+      'earned_total', prof.points_earned_total,
+      'today', new_today,
+      'daily_cap', daily_cap
+    );
+  end if;
+
+  perform set_config('soundhub.rpc_bypass', '1', true);
+
+  update public.profiles
+  set points_balance = points_balance + 1,
+      points_earned_total = points_earned_total + 1,
+      points_last_claim_at = now(),
+      points_today = new_today + 1,
+      points_today_date = today_d
+  where id = uid
+  returning * into prof;
+
+  return jsonb_build_object(
+    'granted', true,
+    'balance', prof.points_balance,
+    'earned_total', prof.points_earned_total,
+    'today', prof.points_today,
+    'daily_cap', daily_cap
+  );
+end;
+$$;
+
+grant execute on function public.claim_listening_points() to authenticated;
+
+-- 9. RPC: Get market catalog
+create or replace function public.get_market_catalog()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  show_all boolean := public.is_admin(auth.uid());
+  res jsonb;
+begin
+  select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb) into res
+  from (
+    select id, slug, kind, title, description, price, image_key, image_data, rarity, is_active, sort_order, created_at
+    from public.market_items
+    where is_active = true or show_all
+    order by sort_order asc, price asc, created_at asc
+  ) t;
+  return res;
+end;
+$$;
+
+grant execute on function public.get_market_catalog() to anon, authenticated;
+
+-- 10. RPC: Points Leaderboard
+create or replace function public.get_points_leaderboard(lim int default 50)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  capped int := greatest(1, least(coalesce(lim, 50), 100));
+  res jsonb;
+begin
+  select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb) into res
+  from (
+    select
+      p.id as user_id,
+      p.username,
+      p.display_name,
+      p.avatar_data,
+      p.profile_accent,
+      p.badges,
+      p.points_balance,
+      p.points_earned_total,
+      (select count(*)::int from public.user_gifts ug where ug.owner_id = p.id) as gifts_count
+    from public.profiles p
+    order by p.points_balance desc, p.points_earned_total desc, p.created_at asc
+    limit capped
+  ) t;
+  return res;
+end;
+$$;
+
+grant execute on function public.get_points_leaderboard(int) to anon, authenticated;
+
+-- 11. RPC: Get gifts on a profile
+create or replace function public.get_profile_gifts(target_user_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  res jsonb;
+begin
+  select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb) into res
+  from (
+    select
+      ug.id,
+      ug.owner_id,
+      ug.sender_id,
+      s.username as sender_username,
+      s.display_name as sender_display_name,
+      ug.item_id,
+      mi.title as item_title,
+      mi.image_key,
+      mi.image_data,
+      mi.rarity,
+      ug.note,
+      ug.created_at
+    from public.user_gifts ug
+    join public.market_items mi on mi.id = ug.item_id
+    left join public.profiles s on s.id = ug.sender_id
+    where ug.owner_id = target_user_id
+    order by ug.created_at desc
+    limit 60
+  ) t;
+  return res;
+end;
+$$;
+
+grant execute on function public.get_profile_gifts(uuid) to anon, authenticated;
+
+-- 12. RPC: Purchase market item
+create or replace function public.purchase_market_item(
+  target_item_id uuid,
+  recipient_user_id uuid default null,
+  note_text text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  buyer public.profiles%rowtype;
+  itm public.market_items%rowtype;
+  clean_note text := left(trim(coalesce(note_text, '')), 250);
+  target_owner uuid;
+  ord_status text := 'fulfilled';
+  ord_id uuid;
+  next_slots int;
+  next_badges text[];
+begin
+  if uid is null then
+    raise exception 'Ð’Ð¾Ð¹Ð´Ð¸Ñ‚Ðµ Ð² Ð°ÐºÐºÐ°ÑƒÐ½Ñ‚ SoundHub Social';
+  end if;
+
+  select * into itm from public.market_items where id = target_item_id and is_active = true;
+  if not found then
+    raise exception 'Ð¢Ð¾Ð²Ð°Ñ€ Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½ Ð¸Ð»Ð¸ ÑÐ½ÑÑ‚ Ñ Ð¿Ñ€Ð¾Ð´Ð°Ð¶Ð¸';
+  end if;
+
+  select * into buyer from public.profiles where id = uid for update;
+  if not found then
+    raise exception 'ÐŸÑ€Ð¾Ñ„Ð¸Ð»ÑŒ Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½';
+  end if;
+
+  if buyer.points_balance < itm.price then
+    raise exception 'ÐÐµÐ´Ð¾ÑÑ‚Ð°Ñ‚Ð¾Ñ‡Ð½Ð¾ Ð¿Ð¾Ð¸Ð½Ñ‚Ð¾Ð² (Ð½ÑƒÐ¶Ð½Ð¾ %, Ñƒ Ð²Ð°Ñ %)', itm.price, buyer.points_balance;
+  end if;
+
+  next_slots := buyer.extra_username_slots;
+  next_badges := coalesce(buyer.badges, '{}'::text[]);
+  target_owner := coalesce(recipient_user_id, uid);
+
+  if itm.kind = 'gift' then
+    if not exists (select 1 from public.profiles where id = target_owner) then
+      raise exception 'ÐŸÐ¾Ð»ÑƒÑ‡Ð°Ñ‚ÐµÐ»ÑŒ Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½';
+    end if;
+    ord_status := 'fulfilled';
+  elsif itm.kind = 'extra_username' then
+    if buyer.extra_username_slots >= 4 then
+      raise exception 'Ð£ Ð²Ð°Ñ ÑƒÐ¶Ðµ Ð¾Ñ‚ÐºÑ€Ñ‹Ñ‚ Ð¼Ð°ÐºÑÐ¸Ð¼ÑƒÐ¼ (5 ÑŽÐ·ÐµÑ€Ð½ÐµÐ¹Ð¼Ð¾Ð² Ð²ÑÐµÐ³Ð¾)';
+    end if;
+    next_slots := buyer.extra_username_slots + 1;
+    ord_status := 'fulfilled';
+  elsif itm.kind = 'badge_rich' then
+    if 'rich' = any(next_badges) then
+      raise exception 'Ð£ Ð²Ð°Ñ ÑƒÐ¶Ðµ ÐµÑÑ‚ÑŒ Ð±ÐµÐ¹Ð´Ð¶ Â«Ð‘Ð¾Ð³Ð°Ñ‡Â»';
+    end if;
+    next_badges := array_append(next_badges, 'rich');
+    ord_status := 'fulfilled';
+  elsif itm.kind in ('tg_bear', 'tg_nft', 'custom_badge') then
+    if char_length(clean_note) < 2 then
+      if itm.kind = 'custom_badge' then
+        raise exception 'ÐžÐ¿Ð¸ÑˆÐ¸Ñ‚Ðµ, ÐºÐ°ÐºÐ¾Ð¹ Ð±ÐµÐ¹Ð´Ð¶ Ð²Ñ‹ Ñ…Ð¾Ñ‚Ð¸Ñ‚Ðµ';
+      else
+        raise exception 'Ð£ÐºÐ°Ð¶Ð¸Ñ‚Ðµ Ð²Ð°Ñˆ Telegram (@username) Ð´Ð»Ñ Ð¿Ð¾Ð»ÑƒÑ‡ÐµÐ½Ð¸Ñ Ð¿Ð¾Ð´Ð°Ñ€ÐºÐ°';
+      end if;
+    end if;
+    ord_status := 'pending';
+  end if;
+
+  perform set_config('soundhub.rpc_bypass', '1', true);
+
+  update public.profiles
+  set points_balance = points_balance - itm.price,
+      extra_username_slots = next_slots,
+      badges = next_badges
+  where id = uid
+  returning * into buyer;
+
+  if itm.kind = 'gift' then
+    insert into public.user_gifts (owner_id, sender_id, item_id, note)
+    values (target_owner, uid, itm.id, left(clean_note, 140));
+  end if;
+
+  insert into public.market_orders (
+    user_id, item_id, item_kind, item_title, price_paid, status, details, recipient_id
+  )
+  values (
+    uid, itm.id, itm.kind, itm.title, itm.price, ord_status, clean_note,
+    case when itm.kind = 'gift' then target_owner else null end
+  )
+  returning id into ord_id;
+
+  return jsonb_build_object(
+    'balance', buyer.points_balance,
+    'order_id', ord_id,
+    'status', ord_status,
+    'extra_username_slots', buyer.extra_username_slots,
+    'badges', buyer.badges
+  );
+end;
+$$;
+
+grant execute on function public.purchase_market_item(uuid, uuid, text) to authenticated;
+
+-- 13. RPC: User manages own extra usernames up to purchased slots (max 4; admin always 4)
+create or replace function public.set_my_extra_usernames(new_extras text[])
+returns text[]
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  prof public.profiles%rowtype;
+  max_slots int;
+  primary_uname text;
+  raw_item text;
+  clean_item text;
+  cleaned text[] := '{}'::text[];
+  conflict_exists boolean;
+begin
+  if uid is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  select * into prof from public.profiles where id = uid for update;
+  if not found then
+    raise exception 'ÐŸÑ€Ð¾Ñ„Ð¸Ð»ÑŒ Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½';
+  end if;
+
+  max_slots := case when public.is_admin(uid) then 4 else greatest(0, least(4, prof.extra_username_slots)) end;
+  primary_uname := lower(prof.username);
+
+  foreach raw_item in array coalesce(new_extras, '{}'::text[]) loop
+    clean_item := lower(regexp_replace(trim(coalesce(raw_item, '')), '^@+', ''));
+    if clean_item = '' then continue; end if;
+    if clean_item !~ '^[a-z0-9_]{3,24}$' then
+      raise exception 'ÐÐµÐºÐ¾Ñ€Ñ€ÐµÐºÑ‚Ð½Ñ‹Ð¹ ÑŽÐ·ÐµÑ€Ð½ÐµÐ¹Ð¼ @% (3â€“24 ÑÐ¸Ð¼Ð²Ð¾Ð»Ð°: a-z, 0-9, _)', clean_item;
+    end if;
+    if clean_item = primary_uname or clean_item = any(cleaned) then continue; end if;
+    if coalesce(array_length(cleaned, 1), 0) >= max_slots then
+      raise exception 'Ð”Ð¾ÑÑ‚ÑƒÐ¿Ð½Ð¾ Ð´Ð¾Ð¿. ÑÐ»Ð¾Ñ‚Ð¾Ð²: %. ÐšÑƒÐ¿Ð¸Ñ‚Ðµ +1 Ð² ÐœÐ°Ñ€ÐºÐµÑ‚Ðµ!', max_slots;
+    end if;
+
+    select exists (
+      select 1 from public.profiles p
+      where p.id <> uid
+        and (
+          lower(p.username) = clean_item
+          or exists (
+            select 1 from unnest(p.extra_usernames) eu
+            where lower(eu) = clean_item
+          )
+        )
+    ) into conflict_exists;
+
+    if conflict_exists then
+      raise exception 'Ð®Ð·ÐµÑ€Ð½ÐµÐ¹Ð¼ @% ÑƒÐ¶Ðµ Ð·Ð°Ð½ÑÑ‚', clean_item;
+    end if;
+
+    cleaned := array_append(cleaned, clean_item);
+  end loop;
+
+  perform set_config('soundhub.rpc_bypass', '1', true);
+
+  update public.profiles
+  set extra_usernames = cleaned
+  where id = uid;
+
+  return cleaned;
+end;
+$$;
+
+grant execute on function public.set_my_extra_usernames(text[]) to authenticated;
+
+-- 14. RPC: Buyer's own orders
+create or replace function public.get_my_market_orders()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  res jsonb;
+begin
+  if uid is null then
+    raise exception 'Not authenticated';
+  end if;
+  select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb) into res
+  from (
+    select
+      o.id, o.user_id, o.item_id, o.item_kind, o.item_title, o.price_paid, o.status,
+      o.details, o.admin_note, o.recipient_id,
+      r.username as recipient_username,
+      o.created_at, o.updated_at
+    from public.market_orders o
+    left join public.profiles r on r.id = o.recipient_id
+    where o.user_id = uid
+    order by o.created_at desc
+    limit 60
+  ) t;
+  return res;
+end;
+$$;
+
+grant execute on function public.get_my_market_orders() to authenticated;
+
+-- 15. Admin RPCs for Market Management & Points
+create or replace function public.admin_upsert_market_item(
+  item_id uuid default null,
+  item_slug text default null,
+  item_kind text default 'gift',
+  item_title text default '',
+  item_description text default '',
+  item_price bigint default 100,
+  item_image_key text default null,
+  item_image_data text default null,
+  item_rarity text default 'common',
+  item_is_active boolean default true,
+  item_sort_order int default 100
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  saved public.market_items%rowtype;
+  clean_slug text;
+  clean_title text := left(trim(coalesce(item_title, '')), 80);
+begin
+  if not public.is_admin(auth.uid()) then
+    raise exception 'Forbidden';
+  end if;
+  if clean_title = '' then
+    raise exception 'Ð£ÐºÐ°Ð¶Ð¸Ñ‚Ðµ Ð½Ð°Ð·Ð²Ð°Ð½Ð¸Ðµ Ñ‚Ð¾Ð²Ð°Ñ€Ð°';
+  end if;
+  if coalesce(item_price, 0) < 1 then
+    raise exception 'Ð¦ÐµÐ½Ð° Ð´Ð¾Ð»Ð¶Ð½Ð° Ð±Ñ‹Ñ‚ÑŒ Ð½Ðµ Ð¼ÐµÐ½ÑŒÑˆÐµ 1 Ð¿Ð¾Ð¸Ð½Ñ‚Ð°';
+  end if;
+
+  if item_id is not null then
+    update public.market_items
+    set kind = item_kind,
+        title = clean_title,
+        description = left(trim(coalesce(item_description, '')), 300),
+        price = item_price,
+        image_key = case when item_image_key is not null then nullif(trim(item_image_key), '') else image_key end,
+        image_data = case when item_image_data is not null then nullif(item_image_data, '') else image_data end,
+        rarity = item_rarity,
+        is_active = coalesce(item_is_active, true),
+        sort_order = coalesce(item_sort_order, sort_order)
+    where id = item_id
+    returning * into saved;
+    if not found then
+      raise exception 'Ð¢Ð¾Ð²Ð°Ñ€ Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½';
+    end if;
+  else
+    clean_slug := lower(regexp_replace(coalesce(nullif(trim(item_slug), ''), 'custom_' || substr(gen_random_uuid()::text, 1, 8)), '[^a-z0-9_]+', '_', 'g'));
+    insert into public.market_items (
+      slug, kind, title, description, price, image_key, image_data, rarity, is_active, sort_order
+    )
+    values (
+      clean_slug, item_kind, clean_title, left(trim(coalesce(item_description, '')), 300),
+      item_price, nullif(trim(coalesce(item_image_key, '')), ''), nullif(coalesce(item_image_data, ''), ''),
+      item_rarity, coalesce(item_is_active, true), coalesce(item_sort_order, 100)
+    )
+    returning * into saved;
+  end if;
+
+  return row_to_json(saved)::jsonb;
+end;
+$$;
+
+create or replace function public.admin_delete_market_item(target_item_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin(auth.uid()) then
+    raise exception 'Forbidden';
+  end if;
+  delete from public.market_items where id = target_item_id;
+end;
+$$;
+
+create or replace function public.admin_list_market_orders(status_filter text default 'all')
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  res jsonb;
+begin
+  if not public.is_admin(auth.uid()) then
+    raise exception 'Forbidden';
+  end if;
+  select coalesce(jsonb_agg(row_to_json(t)), '[]'::jsonb) into res
+  from (
+    select
+      o.id, o.user_id,
+      u.username as buyer_username,
+      u.display_name as buyer_display_name,
+      o.item_id, o.item_kind, o.item_title, o.price_paid, o.status,
+      o.details, o.admin_note, o.recipient_id,
+      r.username as recipient_username,
+      o.created_at, o.updated_at
+    from public.market_orders o
+    join public.profiles u on u.id = o.user_id
+    left join public.profiles r on r.id = o.recipient_id
+    where coalesce(status_filter, 'all') = 'all' or o.status = status_filter
+    order by case o.status when 'pending' then 0 when 'fulfilled' then 1 else 2 end asc, o.created_at desc
+    limit 150
+  ) t;
+  return res;
+end;
+$$;
+
+create or replace function public.admin_update_market_order(
+  target_order_id uuid,
+  new_status text,
+  note text default ''
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  ord public.market_orders%rowtype;
+begin
+  if not public.is_admin(auth.uid()) then
+    raise exception 'Forbidden';
+  end if;
+  if new_status not in ('pending', 'fulfilled', 'refunded') then
+    raise exception 'Invalid status';
+  end if;
+
+  select * into ord from public.market_orders where id = target_order_id for update;
+  if not found then
+    raise exception 'Ð—Ð°ÐºÐ°Ð· Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½';
+  end if;
+
+  perform set_config('soundhub.rpc_bypass', '1', true);
+
+  if ord.status = 'pending' and new_status = 'refunded' then
+    update public.profiles
+    set points_balance = points_balance + ord.price_paid
+    where id = ord.user_id;
+  end if;
+
+  update public.market_orders
+  set status = new_status,
+      admin_note = left(trim(coalesce(note, '')), 300),
+      updated_at = now()
+  where id = target_order_id;
+end;
+$$;
+
+create or replace function public.admin_adjust_user_points(target_user_id uuid, delta bigint)
+returns bigint
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  new_bal bigint;
+begin
+  if not public.is_admin(auth.uid()) then
+    raise exception 'Forbidden';
+  end if;
+  perform set_config('soundhub.rpc_bypass', '1', true);
+  update public.profiles
+  set points_balance = greatest(0, points_balance + delta),
+      points_earned_total = case when delta > 0 then points_earned_total + delta else points_earned_total end
+  where id = target_user_id
+  returning points_balance into new_bal;
+  return coalesce(new_bal, 0);
+end;
+$$;
+
+grant execute on function public.admin_upsert_market_item(uuid, text, text, text, text, bigint, text, text, text, boolean, int) to authenticated;
+grant execute on function public.admin_delete_market_item(uuid) to authenticated;
+grant execute on function public.admin_list_market_orders(text) to authenticated;
+grant execute on function public.admin_update_market_order(uuid, text, text) to authenticated;
+grant execute on function public.admin_adjust_user_points(uuid, bigint) to authenticated;
+

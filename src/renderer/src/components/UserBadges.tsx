@@ -1,8 +1,8 @@
-import { Crown, Shield, Zap } from 'lucide-react'
+import { Crown, Gem, Shield, Zap } from 'lucide-react'
 import type { UserBadge } from '@shared/types'
 import { cx } from '@renderer/lib/format'
 
-const BADGE_ORDER: UserBadge[] = ['owner', 'boss', 'vip', 'mod']
+const BADGE_ORDER: UserBadge[] = ['owner', 'boss', 'rich', 'vip', 'mod']
 
 const BADGE_META: Record<
   UserBadge,
@@ -31,6 +31,14 @@ const BADGE_META: Record<
     bg: 'bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500 shadow-[0_0_8px_rgba(251,191,36,0.6)]',
     iconColor: 'text-black',
     ring: 'ring-amber-200/70'
+  },
+  rich: {
+    label: 'Rich',
+    tipRu: 'Богач — Легенда Маркета SoundHub',
+    tipEn: 'Rich — SoundHub Market Legend',
+    bg: 'bg-gradient-to-br from-emerald-300 via-yellow-300 to-amber-500 shadow-[0_0_10px_rgba(52,211,153,0.65)]',
+    iconColor: 'text-emerald-950',
+    ring: 'ring-emerald-200/80'
   },
   mod: {
     label: 'Mod',
@@ -79,6 +87,8 @@ export function BadgeList({
           >
             {b === 'vip' ? (
               <Zap size={iconPx} strokeWidth={2.6} fill="currentColor" />
+            ) : b === 'rich' ? (
+              <Gem size={iconPx} strokeWidth={2.4} />
             ) : b === 'mod' ? (
               <Shield size={iconPx} strokeWidth={2.4} fill="currentColor" />
             ) : (

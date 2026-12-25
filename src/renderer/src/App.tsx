@@ -20,7 +20,7 @@ import { ThemeApplier } from './components/ThemeApplier'
 import { ThemePanel } from './components/ThemePanel'
 import { Toasts } from './components/Toasts'
 import { TopBar } from './components/TopBar'
-import { audio } from './lib/audio'
+import { audio, hasAudioSource } from './lib/audio'
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { useLibrary } from './store/library'
 import { useImporter } from './store/importer'
@@ -35,6 +35,7 @@ import { ArtistView } from './views/ArtistView'
 import { CollectionView } from './views/CollectionView'
 import { HomeView } from './views/HomeView'
 import { LibraryView } from './views/LibraryView'
+import { MarketView } from './views/MarketView'
 import { MixView } from './views/MixView'
 import { OnlineAlbumView } from './views/OnlineAlbumView'
 import { RemotePlaylistView } from './views/RemotePlaylistView'
@@ -62,6 +63,7 @@ function ViewRouter(): JSX.Element {
       {view.name === 'artist' && <ArtistView artistId={view.artistId} artistName={view.artistName} />}
       {view.name === 'online-album' && <OnlineAlbumView albumId={view.albumId} />}
       {view.name === 'social' && <SocialView initialTab={view.tab} initialPeerId={view.peerId} />}
+      {view.name === 'market' && <MarketView initialTab={view.tab} />}
       {view.name === 'settings' && <SettingsView initialTab={view.tab} />}
       {view.name === 'admin' && <AdminView initialTab={view.tab} />}
     </div>
@@ -146,6 +148,30 @@ export default function App(): JSX.Element {
         }, 2500)
       }
     })
+    // Listening Points heartbeat: +1 point every 20s while music plays unmuted
+    const pointsTimer = window.setInterval(() => {
+      const soc = useSocial.getState()
+      const pl = usePlayer.getState()
+      if (!soc.status?.signedIn || !soc.status.enabled) return
+      if (!pl.playing || pl.muted || pl.volume <= 0 || !hasAudioSource()) return
+      void window.soundhub.social
+        .claimListeningPoints()
+        .then((res) => {
+          const curStatus = useSocial.getState().status
+          if (curStatus?.profile && (res.granted || curStatus.profile.pointsBalance !== res.balance)) {
+            useSocial.getState().setStatus({
+              ...curStatus,
+              profile: {
+                ...curStatus.profile,
+                pointsBalance: res.balance,
+                pointsEarnedTotal: res.earnedTotal
+              }
+            })
+          }
+        })
+        .catch(() => undefined)
+    }, 20_000)
+
     const offScan = window.soundhub.library.onScanProgress((p) => useLibrary.setState({ scan: p.phase === 'done' ? null : p }))
     const offDl = window.soundhub.ytdlp.onDownloadProgress((p) =>
       useYtDlp.getState().setProgress(p.phase === 'done' ? null : p)
@@ -261,6 +287,7 @@ export default function App(): JSX.Element {
       unsubMiniLib()
       offMiniAction()
       window.clearInterval(miniTimer)
+      window.clearInterval(pointsTimer)
       if (syncLibTimer) clearTimeout(syncLibTimer)
       offScan()
       offDl()

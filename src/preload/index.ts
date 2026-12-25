@@ -161,6 +161,18 @@ const api: SoundHubApi = {
     adminUpsertDonator: (req) => ipcRenderer.invoke('social:admin-upsert-donator', req),
     adminRemoveDonator: (userId) => ipcRenderer.invoke('social:admin-remove-donator', userId),
     adminListSupportThreads: () => ipcRenderer.invoke('social:admin-support-threads'),
+    claimListeningPoints: () => ipcRenderer.invoke('social:points-claim'),
+    getMarketCatalog: () => ipcRenderer.invoke('social:market-catalog'),
+    getPointsLeaderboard: (limit) => ipcRenderer.invoke('social:market-leaderboard', limit),
+    getProfileGifts: (userId) => ipcRenderer.invoke('social:profile-gifts', userId),
+    purchaseMarketItem: (req) => ipcRenderer.invoke('social:market-purchase', req),
+    setMyExtraUsernames: (extraUsernames) => ipcRenderer.invoke('social:set-my-extra-usernames', extraUsernames),
+    getMyMarketOrders: () => ipcRenderer.invoke('social:market-my-orders'),
+    adminUpsertMarketItem: (req) => ipcRenderer.invoke('social:admin-market-upsert', req),
+    adminDeleteMarketItem: (itemId) => ipcRenderer.invoke('social:admin-market-delete', itemId),
+    adminListMarketOrders: (statusFilter) => ipcRenderer.invoke('social:admin-market-orders', statusFilter),
+    adminUpdateMarketOrder: (req) => ipcRenderer.invoke('social:admin-market-order-update', req),
+    adminAdjustUserPoints: (userId, delta) => ipcRenderer.invoke('social:admin-adjust-points', userId, delta),
     onEvent: (cb) => {
       const handler = (_e: IpcRendererEvent, ev: SocialEvent): void => cb(ev)
       ipcRenderer.on('social:event', handler)
