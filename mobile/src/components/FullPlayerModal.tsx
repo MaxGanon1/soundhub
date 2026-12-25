@@ -63,6 +63,7 @@ export function FullPlayerModal(): JSX.Element | null {
   const autoplayRadio = usePlayer((s) => s.autoplayRadio)
   const sleepTimerEndsAt = usePlayer((s) => s.sleepTimerEndsAt)
   const sleepAfterTrack = usePlayer((s) => s.sleepAfterTrack)
+  const playbackRate = usePlayer((s) => s.playbackRate)
   const notice = usePlayer((s) => s.error)
   const liked = useLibrary((s) => (track ? s.likedIds.includes(track.id) : false))
   const signedIn = useSocial((s) => Boolean(s.status?.signedIn))
@@ -445,7 +446,7 @@ export function FullPlayerModal(): JSX.Element | null {
             </TouchableOpacity>
           </View>
 
-          {/* Sleep Timer Popover */}
+          {/* Sleep Timer + Speed / Slowed Popover */}
           {sleepMenuOpen && (
             <View
               style={[
@@ -456,6 +457,31 @@ export function FullPlayerModal(): JSX.Element | null {
                 }
               ]}
             >
+              <Text style={{ color: c.muted, fontSize: 11, fontWeight: '800', marginBottom: 6, letterSpacing: 1 }}>
+                {ru ? 'СКОРОСТЬ (SLOWED / SPED UP)' : 'PLAYBACK SPEED'}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                {([0.75, 0.85, 1.0, 1.15, 1.25] as const).map((r) => {
+                  const active = Math.abs(playbackRate - r) < 0.02
+                  return (
+                    <TouchableOpacity
+                      key={r}
+                      onPress={() => {
+                        hapticLight()
+                        void usePlayer.getState().setPlaybackRate(r)
+                      }}
+                      style={[
+                        styles.sleepChip,
+                        { backgroundColor: active ? c.accent : c.surface2 }
+                      ]}
+                    >
+                      <Text style={{ color: active ? '#0b0b0b' : c.fg, fontSize: 12, fontWeight: '700' }}>
+                        {r === 0.85 ? '0.85× Slow' : r === 1.25 ? '1.25× Fast' : `${r}×`}
+                      </Text>
+                    </TouchableOpacity>
+                  )
+                })}
+              </View>
               <Text style={{ color: c.muted, fontSize: 11, fontWeight: '800', marginBottom: 8, letterSpacing: 1 }}>
                 {ru ? 'ТАЙМЕР СНА' : 'SLEEP TIMER'}
               </Text>

@@ -7,12 +7,17 @@ interface LibraryState {
   tracksById: Record<string, Track>
   likedIds: string[]
   recentIds: string[]
+  recentSearches: string[]
   playlists: Playlist[]
   rememberTracks: (tracks: Track[]) => void
   toggleLike: (track: Track) => boolean
   pushRecent: (track: Track) => void
+  addRecentSearch: (q: string) => void
+  removeRecentSearch: (q: string) => void
+  clearRecentSearches: () => void
   createPlaylist: (name: string, trackIds?: string[]) => string
   addToPlaylist: (playlistId: string, track: Track) => void
+  toggleTrackInPlaylist: (playlistId: string, track: Track) => boolean
   deletePlaylist: (playlistId: string) => void
 }
 
@@ -22,6 +27,7 @@ export const useLibrary = create<LibraryState>()(
       tracksById: {},
       likedIds: [],
       recentIds: [],
+      recentSearches: [],
       playlists: [],
 
       rememberTracks: (tracks) =>
@@ -46,6 +52,22 @@ export const useLibrary = create<LibraryState>()(
           recentIds: [track.id, ...s.recentIds.filter((id) => id !== track.id)].slice(0, 60)
         })),
 
+      addRecentSearch: (q) => {
+        const clean = q.trim()
+        if (clean.length < 2) return
+        set((s) => ({
+          recentSearches: [
+            clean,
+            ...s.recentSearches.filter((x) => x.toLowerCase() !== clean.toLowerCase())
+          ].slice(0, 8)
+        }))
+      },
+
+      removeRecentSearch: (q) =>
+        set((s) => ({ recentSearches: s.recentSearches.filter((x) => x.toLowerCase() !== q.toLowerCase()) })),
+
+      clearRecentSearches: () => set({ recentSearches: [] }),
+
       createPlaylist: (name, trackIds = []) => {
         const id = `pl-${Date.now()}`
         const now = Date.now()
@@ -67,6 +89,26 @@ export const useLibrary = create<LibraryState>()(
               : p
           )
         })),
+
+      toggleTrackInPlaylist: (playlistId, track) => {
+        const pl = get().playlists.find((p) => p.id === playlistId)
+        if (!pl) return false
+        const has = pl.trackIds.includes(track.id)
+        set((s) => ({
+          tracksById: { ...s.tracksById, [track.id]: track },
+          playlists: s.playlists.map((p) =>
+            p.id === playlistId
+              ? {
+                  ...p,
+                  trackIds: has ? p.trackIds.filter((id) => id !== track.id) : [...p.trackIds, track.id],
+                  cover: has ? p.cover : p.cover ?? track.cover,
+                  updatedAt: Date.now()
+                }
+              : p
+          )
+        }))
+        return !has
+      },
 
       deletePlaylist: (playlistId) =>
         set((s) => ({ playlists: s.playlists.filter((p) => p.id !== playlistId) }))

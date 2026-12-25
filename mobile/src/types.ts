@@ -113,7 +113,102 @@ export type PreferredAudioSource = 'auto' | 'soundcloud' | 'youtube'
 
 export type ThemePresetId = 'ambient-glass' | 'midnight-neon' | 'spotify-classic' | 'frosted-light'
 
-export type UserBadge = 'owner' | 'vip' | 'mod' | 'boss'
+export type UserBadge = 'owner' | 'vip' | 'mod' | 'boss' | 'rich'
+
+export type MarketItemKind =
+  | 'gift'
+  | 'extra_username'
+  | 'badge_rich'
+  | 'tg_bear'
+  | 'custom_badge'
+  | 'tg_nft'
+
+export type MarketRarity = 'common' | 'rare' | 'epic' | 'legendary'
+
+export interface MarketItem {
+  id: string
+  slug: string
+  kind: MarketItemKind
+  title: string
+  description: string
+  price: number
+  imageKey?: string | null
+  imageData?: string | null
+  rarity: MarketRarity
+  isActive: boolean
+  sortOrder: number
+  createdAt?: string
+}
+
+export interface ProfileGift {
+  id: string
+  ownerId: string
+  senderId?: string | null
+  senderUsername?: string | null
+  senderDisplayName?: string | null
+  itemId: string
+  itemTitle: string
+  imageKey?: string | null
+  imageData?: string | null
+  rarity: MarketRarity
+  note: string
+  createdAt: string
+}
+
+export interface MarketOrder {
+  id: string
+  userId: string
+  buyerUsername?: string
+  buyerDisplayName?: string
+  itemId?: string | null
+  itemKind: MarketItemKind
+  itemTitle: string
+  pricePaid: number
+  status: 'pending' | 'fulfilled' | 'refunded'
+  details: string
+  adminNote: string
+  recipientId?: string | null
+  recipientUsername?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface LeaderboardEntry {
+  userId: string
+  username: string
+  displayName: string
+  avatarData?: string
+  profileAccent?: string
+  badges?: UserBadge[]
+  pointsBalance: number
+  pointsEarnedTotal: number
+  giftsCount: number
+}
+
+export interface PointsClaimResult {
+  granted: boolean
+  balance: number
+  earnedTotal: number
+  today: number
+  dailyCap: number
+}
+
+export interface MarketPurchaseResult {
+  balance: number
+  orderId: string
+  status: 'pending' | 'fulfilled' | 'refunded'
+  extraUsernameSlots: number
+  badges: UserBadge[]
+}
+
+export interface OnlineAlbum {
+  id: string
+  name: string
+  artist: string
+  cover?: string
+  year?: number
+  tracks: Track[]
+}
 
 export interface FavoriteArtist {
   name: string
@@ -150,6 +245,9 @@ export interface SocialProfile {
   statusText?: string
   favoriteArtists?: FavoriteArtist[]
   badges?: UserBadge[]
+  pointsBalance?: number
+  pointsEarnedTotal?: number
+  extraUsernameSlots?: number
   chatBanUntil?: string | null
   chatBanReason?: string
   profileBanUntil?: string | null
@@ -163,6 +261,7 @@ export interface ProfilePageData {
   profile: SocialProfile
   activity?: ListeningActivity
   comments: ProfileComment[]
+  gifts?: ProfileGift[]
 }
 
 export interface DonatorEntry {
@@ -212,6 +311,9 @@ export interface AdminUserEntry {
   bannerData?: string
   profileAccent?: string
   badges: UserBadge[]
+  pointsBalance?: number
+  pointsEarnedTotal?: number
+  extraUsernameSlots?: number
   chatBanUntil?: string | null
   chatBanReason?: string
   profileBanUntil?: string | null

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { loadAndPlayAudio, seekAudio, setAudioPlaying, unloadAudio } from '../lib/audio'
+import { loadAndPlayAudio, seekAudio, setAudioPlaying, setAudioRate, unloadAudio } from '../lib/audio'
 import { getSoundCloudRelated } from '../lib/soundcloud'
 import { getYouTubeMusicRadio, resolveMobileStream } from '../lib/ytmusic'
 import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
@@ -24,12 +24,14 @@ interface PlayerState {
   actionTrack: Track | null
   sleepTimerEndsAt: number | null
   sleepAfterTrack: boolean
+  playbackRate: number
 
   playQueue: (tracks: Track[], startIndex?: number) => Promise<void>
   toggle: () => Promise<void>
   next: (auto?: boolean) => Promise<void>
   prev: () => Promise<void>
   seek: (seconds: number) => Promise<void>
+  setPlaybackRate: (rate: number) => Promise<void>
   toggleShuffle: () => void
   cycleRepeat: () => void
   toggleRadio: () => void
@@ -193,6 +195,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     actionTrack: null,
     sleepTimerEndsAt: null,
     sleepAfterTrack: false,
+    playbackRate: 1,
 
     playQueue: async (tracks, startIndex = 0) => {
       if (!tracks.length) return
@@ -243,6 +246,12 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     seek: async (seconds) => {
       set({ position: seconds })
       await seekAudio(seconds)
+    },
+
+    setPlaybackRate: async (rate) => {
+      const safe = Math.min(1.4, Math.max(0.65, Number(rate.toFixed(2)) || 1))
+      set({ playbackRate: safe })
+      await setAudioRate(safe)
     },
 
     toggleShuffle: () => set((s) => ({ shuffle: !s.shuffle })),

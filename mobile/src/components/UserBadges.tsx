@@ -1,10 +1,10 @@
-import { Crown, Shield, Zap } from 'lucide-react-native'
+import { Crown, Gem, Shield, Zap } from 'lucide-react-native'
 import React from 'react'
 import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import type { UserBadge } from '../types'
 
-const BADGE_ORDER: UserBadge[] = ['owner', 'boss', 'vip', 'mod']
+const BADGE_ORDER: UserBadge[] = ['owner', 'boss', 'rich', 'vip', 'mod']
 
 const BADGE_META: Record<
   UserBadge,
@@ -33,6 +33,14 @@ const BADGE_META: Record<
     bg: '#f59e0b',
     iconColor: '#111111',
     ring: '#fde68a'
+  },
+  rich: {
+    title: 'Богач',
+    tipRu: 'Богач — Легенда Маркета SoundHub',
+    tipEn: 'Rich — SoundHub Market Legend',
+    bg: '#10b981',
+    iconColor: '#fef08a',
+    ring: '#fde047'
   },
   mod: {
     title: 'Mod',
@@ -83,6 +91,8 @@ export function BadgeList({
           >
             {b === 'vip' ? (
               <Zap size={iconPx} color={meta.iconColor} fill={meta.iconColor} />
+            ) : b === 'rich' ? (
+              <Gem size={iconPx} color={meta.iconColor} />
             ) : b === 'mod' ? (
               <Shield size={iconPx} color={meta.iconColor} fill={meta.iconColor} />
             ) : (

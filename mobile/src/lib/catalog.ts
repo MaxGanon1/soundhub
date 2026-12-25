@@ -1,4 +1,4 @@
-import type { AlbumSummary, ArtistProfile, Track } from '../types'
+import type { AlbumSummary, ArtistProfile, ArtistSummary, OnlineAlbum, Track } from '../types'
 import { findSoundCloudMatches, getRecentSoundCloudUploads } from './soundcloud'
 import { searchYouTubeMusic } from './ytmusic'
 
@@ -206,4 +206,59 @@ export async function getFridayDropsMobile(seedArtists: string[], limit = 16): P
 
   tracks.sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))
   return tracks.slice(0, limit)
+}
+
+export async function searchArtists(query: string, limit = 8): Promise<ArtistSummary[]> {
+  const q = query.trim()
+  if (!q) return []
+  try {
+    const res = await fetch(
+      `https://api.deezer.com/search/artist?q=${encodeURIComponent(q)}&limit=${Math.min(Math.max(limit, 1), 15)}`
+    ).then((r) => r.json())
+    return (res?.data ?? []).map((a: DzArtist) => ({
+      id: String(a.id),
+      name: a.name,
+      cover: a.picture_big || a.picture_medium,
+      fans: a.nb_fan
+    }))
+  } catch {
+    return []
+  }
+}
+
+export async function searchAlbums(query: string, limit = 10): Promise<AlbumSummary[]> {
+  const q = query.trim()
+  if (!q) return []
+  try {
+    const res = await fetch(
+      `https://api.deezer.com/search/album?q=${encodeURIComponent(q)}&limit=${Math.min(Math.max(limit, 1), 15)}`
+    ).then((r) => r.json())
+    return (res?.data ?? []).map((a: DzAlbum) => ({
+      id: String(a.id),
+      name: a.title,
+      artist: a.artist?.name || 'Artist',
+      cover: a.cover_big || a.cover_medium,
+      year: parseYear(a.release_date),
+      trackCount: a.nb_tracks
+    }))
+  } catch {
+    return []
+  }
+}
+
+export async function getOnlineAlbum(albumId: string): Promise<OnlineAlbum> {
+  const data = await fetch(`https://api.deezer.com/album/${encodeURIComponent(albumId)}`).then((r) => r.json())
+  const cover = data?.cover_xl || data?.cover_big || data?.cover_medium
+  const artistName = data?.artist?.name || 'Artist'
+  const tracks: Track[] = (data?.tracks?.data ?? []).map((t: DzTrack) =>
+    mapDzTrack(t, data?.title, cover, artistName)
+  )
+  return {
+    id: String(data?.id || albumId),
+    name: String(data?.title || 'Album'),
+    artist: artistName,
+    cover,
+    year: parseYear(data?.release_date),
+    tracks
+  }
 }

@@ -1,0 +1,625 @@
+import {
+  AtSign,
+  CheckCircle2,
+  Clock,
+  Coins,
+  Crown,
+  Gem,
+  Gift,
+  ShoppingBag,
+  Sparkles,
+  Trophy,
+  Undo2,
+  X
+} from 'lucide-react-native'
+import React, { useEffect, useMemo, useState } from 'react'
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native'
+import { BadgeList, FramedAvatar } from '../components/UserBadges'
+import { resolveGiftImageSource } from '../lib/giftAssets'
+import { mobileSocial } from '../lib/social'
+import { useSocial } from '../store/social'
+import { useColors, useTheme } from '../store/theme'
+import type { LeaderboardEntry, MarketItem, MarketOrder, MarketRarity } from '../types'
+
+type MarketTab = 'shop' | 'leaderboard' | 'orders'
+
+const RARITY_COLOR: Record<MarketRarity, { label: string; border: string; bg: string; text: string }> = {
+  common: { label: 'Обычный', border: 'rgba(255,255,255,0.14)', bg: 'rgba(255,255,255,0.09)', text: '#cbd5e1' },
+  rare: { label: 'Редкий', border: 'rgba(56,189,248,0.45)', bg: 'rgba(14,165,233,0.2)', text: '#7dd3fc' },
+  epic: { label: 'Эпик', border: 'rgba(168,85,247,0.55)', bg: 'rgba(168,85,247,0.2)', text: '#d8b4fe' },
+  legendary: { label: 'Легенд.', border: 'rgba(251,191,36,0.65)', bg: 'rgba(245,158,11,0.24)', text: '#fde68a' }
+}
+
+function fmtDate(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+function ItemVisual({ item, size = 72 }: { item: MarketItem; size?: number }): JSX.Element {
+  const src = resolveGiftImageSource(item.imageKey, item.imageData)
+  if (src) {
+    return <Image source={src} style={{ width: size, height: size }} resizeMode="contain" />
+  }
+  const box = {
+    width: size * 0.88,
+    height: size * 0.88,
+    borderRadius: 18,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const
+  }
+  if (item.kind === 'extra_username') {
+    return <View style={[box, { backgroundColor: 'rgba(6,182,212,0.22)' }]}><AtSign size={32} color="#22d3ee" /></View>
+  }
+  if (item.kind === 'badge_rich') {
+    return <View style={[box, { backgroundColor: 'rgba(16,185,129,0.24)' }]}><Gem size={32} color="#fef08a" /></View>
+  }
+  if (item.kind === 'tg_bear') {
+    return <View style={[box, { backgroundColor: 'rgba(245,158,11,0.24)' }]}><Text style={{ fontSize: 32 }}>🧸</Text></View>
+  }
+  if (item.kind === 'custom_badge') {
+    return <View style={[box, { backgroundColor: 'rgba(217,70,239,0.24)' }]}><Sparkles size={32} color="#f0abfc" /></View>
+  }
+  if (item.kind === 'tg_nft') {
+    return <View style={[box, { backgroundColor: 'rgba(251,191,36,0.24)' }]}><Crown size={32} color="#fde68a" /></View>
+  }
+  return <View style={[box, { backgroundColor: 'rgba(255,255,255,0.08)' }]}><Gift size={32} color="#fbbf24" /></View>
+}
+
+export function MarketScreen(): JSX.Element {
+  const c = useColors()
+  const ru = useTheme((s) => s.lang) === 'ru'
+  const status = useSocial((s) => s.status)
+  const friends = useSocial((s) => s.friends)
+  const pendingNavTab = useSocial((s) => s.pendingNavTab)
+  const me = status?.profile
+  const balance = me?.pointsBalance ?? 0
+  const earnedTotal = me?.pointsEarnedTotal ?? 0
+  const slots = me?.extraUsernameSlots ?? 0
+  const hasRich = Boolean(me?.badges?.includes('rich'))
+
+  const [tab, setTab] = useState<MarketTab>('shop')
+  const [items, setItems] = useState<MarketItem[]>([])
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
+  const [orders, setOrders] = useState<MarketOrder[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const [modalItem, setModalItem] = useState<{ item: MarketItem; asGift: boolean } | null>(null)
+  const [recipientId, setRecipientId] = useState('')
+  const [noteInput, setNoteInput] = useState('')
+  const [buying, setBuying] = useState(false)
+
+  useEffect(() => {
+    if (pendingNavTab?.tab === 'market' && pendingNavTab.marketTab) {
+      setTab(pendingNavTab.marketTab)
+    }
+  }, [pendingNavTab])
+
+  const loadAll = async (): Promise<void> => {
+    setLoading(true)
+    try {
+      const [cat, lb] = await Promise.all([
+        mobileSocial.getMarketCatalog(),
+        mobileSocial.getPointsLeaderboard(50)
+      ])
+      setItems(cat)
+      setLeaderboard(lb)
+      if (status?.signedIn) {
+        const myOrders = await mobileSocial.getMyMarketOrders().catch(() => [])
+        setOrders(myOrders)
+      }
+    } catch (e) {
+      Alert.alert('Ошибка', (e as Error).message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void loadAll()
+  }, [status?.signedIn])
+
+  const giftItems = useMemo(() => items.filter((i) => i.kind === 'gift' && i.isActive), [items])
+  const specialItems = useMemo(() => items.filter((i) => i.kind !== 'gift' && i.isActive), [items])
+
+  const openPurchase = (item: MarketItem, asGift = false): void => {
+    if (!status?.signedIn) {
+      Alert.alert(
+        'SoundHub Social',
+        ru ? 'Сначала войди в аккаунт во вкладке «Друзья», чтобы копить и тратить поинты.' : 'Sign in first in Friends tab.',
+        [
+          { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
+          { text: ru ? 'Войти' : 'Sign in', onPress: () => useSocial.getState().requestNavSocial(undefined, 'friends') }
+        ]
+      )
+      return
+    }
+    setRecipientId(asGift && friends[0] ? friends[0].profile.id : '')
+    setNoteInput('')
+    setModalItem({ item, asGift })
+  }
+
+  const confirmPurchase = async (): Promise<void> => {
+    if (!modalItem) return
+    const { item, asGift } = modalItem
+    if (item.kind === 'gift' && asGift && !recipientId) {
+      Alert.alert('Выбери друга', 'Укажи получателя подарка')
+      return
+    }
+    if ((item.kind === 'tg_bear' || item.kind === 'tg_nft' || item.kind === 'custom_badge') && noteInput.trim().length < 2) {
+      Alert.alert(
+        'Заполни поле',
+        item.kind === 'custom_badge' ? 'Опиши, какой бейдж ты хочешь' : 'Укажи свой @username в Telegram'
+      )
+      return
+    }
+    setBuying(true)
+    try {
+      const res = await mobileSocial.purchaseMarketItem({
+        itemId: item.id,
+        recipientId: item.kind === 'gift' && asGift ? recipientId : undefined,
+        note: noteInput.trim()
+      })
+      if (status && status.profile) {
+        useSocial.getState().setStatus({
+          ...status,
+          profile: {
+            ...status.profile,
+            pointsBalance: res.balance,
+            extraUsernameSlots: res.extraUsernameSlots,
+            badges: res.badges
+          }
+        })
+      }
+      Alert.alert(
+        'Готово!',
+        res.status === 'pending'
+          ? `Заказ «${item.title}» создан! Скоро выдадим.`
+          : item.kind === 'gift' && asGift
+            ? `Подарок «${item.title}» отправлен другу!`
+            : item.kind === 'extra_username'
+              ? 'Открыт +1 слот юзернейма! Настрой его в профиле.'
+              : `Куплено: «${item.title}»!`
+      )
+      setModalItem(null)
+      void loadAll()
+    } catch (e) {
+      Alert.alert('Ошибка', (e as Error).message)
+    } finally {
+      setBuying(false)
+    }
+  }
+
+  return (
+    <View style={[styles.root, { backgroundColor: c.bg }]}>
+      <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 28, gap: 14 }}>
+        {/* Hero */}
+        <View style={[styles.hero, { backgroundColor: c.surface, borderColor: 'rgba(251,191,36,0.3)' }]}>
+          <View style={styles.pillRate}>
+            <Coins size={12} color="#fde68a" />
+            <Text style={{ color: '#fde68a', fontSize: 10, fontWeight: '800' }}>
+              {ru ? '+1 поинт / 20 сек музыки' : '+1 pt / 20s music'}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.fg, fontSize: 22, fontWeight: '900' }}>
+                {ru ? 'Маркет и подарки' : 'Market & Gifts'}
+              </Text>
+              <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
+                {ru ? 'Единый баланс с ПК-версией' : 'Synced balance with Desktop'}
+              </Text>
+            </View>
+            {status?.signedIn ? (
+              <View style={[styles.balBox, { borderColor: 'rgba(251,191,36,0.4)' }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Coins size={15} color="#fbbf24" />
+                  <Text style={{ color: '#fbbf24', fontSize: 18, fontWeight: '900' }}>
+                    {balance.toLocaleString('ru-RU')}
+                  </Text>
+                </View>
+                <Text style={{ color: c.muted, fontSize: 10 }}>
+                  {ru ? `всего ${earnedTotal}` : `total ${earnedTotal}`}
+                </Text>
+              </View>
+            ) : (
+              <TouchableOpacity
+                onPress={() => useSocial.getState().requestNavSocial(undefined, 'friends')}
+                style={[styles.signBtn, { backgroundColor: c.accent }]}
+              >
+                <Text style={{ color: '#0b0b0b', fontSize: 12, fontWeight: '800' }}>{ru ? 'Войти' : 'Sign in'}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <View style={styles.tabsRow}>
+            {([
+              ['shop', ru ? 'Маркет' : 'Shop', ShoppingBag],
+              ['leaderboard', ru ? 'Лидерборд' : 'Top', Trophy],
+              ['orders', ru ? 'Заказы' : 'Orders', Clock]
+            ] as const).map(([id, label, Icon]) => {
+              const active = tab === id
+              return (
+                <TouchableOpacity
+                  key={id}
+                  onPress={() => setTab(id)}
+                  style={[styles.tabPill, { backgroundColor: active ? c.fg : 'rgba(255,255,255,0.07)' }]}
+                >
+                  <Icon size={13} color={active ? c.bg : c.fg} />
+                  <Text style={{ color: active ? c.bg : c.fg, fontSize: 12, fontWeight: '800' }}>{label}</Text>
+                </TouchableOpacity>
+              )
+            })}
+          </View>
+        </View>
+
+        {loading ? (
+          <ActivityIndicator color={c.accent} style={{ marginTop: 32 }} />
+        ) : tab === 'shop' ? (
+          <>
+            <Text style={[styles.secTitle, { color: c.fg }]}>
+              🎁 {ru ? 'Подарки в профиль' : 'Profile Gifts'}
+            </Text>
+            <View style={styles.grid}>
+              {giftItems.map((item) => {
+                const r = RARITY_COLOR[item.rarity] ?? RARITY_COLOR.common
+                return (
+                  <View key={item.id} style={[styles.card, { backgroundColor: c.surface, borderColor: r.border }]}>
+                    <View style={styles.cardTop}>
+                      <View style={[styles.rBadge, { backgroundColor: r.bg }]}>
+                        <Text style={{ color: r.text, fontSize: 9, fontWeight: '800' }}>{r.label}</Text>
+                      </View>
+                      <View style={styles.pricePill}>
+                        <Coins size={10} color="#fbbf24" />
+                        <Text style={{ color: '#fbbf24', fontSize: 11, fontWeight: '900' }}>{item.price}</Text>
+                      </View>
+                    </View>
+                    <View style={{ alignItems: 'center', marginVertical: 10 }}>
+                      <ItemVisual item={item} size={68} />
+                    </View>
+                    <Text numberOfLines={1} style={{ color: c.fg, fontSize: 13, fontWeight: '900', textAlign: 'center' }}>
+                      {item.title}
+                    </Text>
+                    <View style={styles.btnPair}>
+                      <TouchableOpacity
+                        onPress={() => openPurchase(item, false)}
+                        style={[styles.smallBtn, { backgroundColor: c.accent }]}
+                      >
+                        <Text style={{ color: '#0b0b0b', fontSize: 11, fontWeight: '800' }}>{ru ? 'Себе' : 'Buy'}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => openPurchase(item, true)}
+                        style={[styles.smallBtn, { backgroundColor: c.surface2 }]}
+                      >
+                        <Text style={{ color: c.fg, fontSize: 11, fontWeight: '800' }}>{ru ? 'Другу' : 'Gift'}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )
+              })}
+            </View>
+
+            <Text style={[styles.secTitle, { color: c.fg, marginTop: 8 }]}>
+              👑 {ru ? 'Особые награды' : 'Special Rewards'}
+            </Text>
+            <View style={{ gap: 10 }}>
+              {specialItems.map((item) => {
+                const r = RARITY_COLOR[item.rarity] ?? RARITY_COLOR.common
+                const maxed = item.kind === 'extra_username' && slots >= 4
+                const owned = item.kind === 'badge_rich' && hasRich
+                const disabled = maxed || owned
+                return (
+                  <View
+                    key={item.id}
+                    style={[styles.specialCard, { backgroundColor: c.surface, borderColor: r.border }]}
+                  >
+                    <ItemVisual item={item} size={56} />
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={{ color: c.fg, fontSize: 14, fontWeight: '900' }}>{item.title}</Text>
+                        <View style={[styles.rBadge, { backgroundColor: r.bg }]}>
+                          <Text style={{ color: r.text, fontSize: 9, fontWeight: '800' }}>{r.label}</Text>
+                        </View>
+                      </View>
+                      <Text style={{ color: c.muted, fontSize: 11, marginTop: 2 }}>{item.description}</Text>
+                      {item.kind === 'extra_username' && status?.signedIn && (
+                        <Text style={{ color: '#22d3ee', fontSize: 10, fontWeight: '800', marginTop: 3 }}>
+                          {ru ? `Открыто слотов: ${slots}/4 (всего ${slots + 1}/5)` : `Slots: ${slots}/4`}
+                        </Text>
+                      )}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+                        <View style={styles.pricePill}>
+                          <Coins size={11} color="#fbbf24" />
+                          <Text style={{ color: '#fbbf24', fontSize: 12, fontWeight: '900' }}>
+                            {item.price.toLocaleString('ru-RU')}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          disabled={disabled}
+                          onPress={() => openPurchase(item, false)}
+                          style={[
+                            styles.buySpecialBtn,
+                            { backgroundColor: disabled ? 'rgba(16,185,129,0.2)' : c.accent }
+                          ]}
+                        >
+                          <Text style={{ color: disabled ? '#6ee7b7' : '#0b0b0b', fontSize: 11, fontWeight: '900' }}>
+                            {maxed ? 'Максимум' : owned ? 'Получено ✓' : ru ? 'Купить' : 'Buy'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  </View>
+                )
+              })}
+            </View>
+          </>
+        ) : tab === 'leaderboard' ? (
+          <View style={{ gap: 8 }}>
+            {leaderboard.length === 0 ? (
+              <Text style={{ color: c.muted, textAlign: 'center', marginTop: 24, fontSize: 13 }}>
+                {ru ? 'Пока пусто — слушай музыку и стань №1!' : 'No entries yet'}
+              </Text>
+            ) : (
+              leaderboard.map((entry, idx) => {
+                const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : String(idx + 1)
+                const isMe = me?.id === entry.userId
+                return (
+                  <TouchableOpacity
+                    key={entry.userId}
+                    onPress={() => useSocial.getState().requestNavSocial(entry.userId, 'profile')}
+                    style={[
+                      styles.lbRow,
+                      {
+                        backgroundColor: isMe ? `${c.accent}18` : c.surface,
+                        borderColor: idx === 0 ? 'rgba(251,191,36,0.5)' : c.border
+                      }
+                    ]}
+                  >
+                    <Text style={{ width: 28, textAlign: 'center', color: c.muted, fontSize: idx < 3 ? 18 : 13, fontWeight: '900' }}>
+                      {medal}
+                    </Text>
+                    <FramedAvatar
+                      src={entry.avatarData}
+                      name={entry.displayName}
+                      size={40}
+                      badges={entry.badges}
+                      ringColor={entry.profileAccent}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                        <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '800' }}>
+                          {entry.displayName}
+                        </Text>
+                        <BadgeList badges={entry.badges} size="xs" ru={ru} />
+                      </View>
+                      <Text style={{ color: c.muted, fontSize: 11 }}>
+                        @{entry.username}{entry.giftsCount > 0 ? ` • 🎁 ${entry.giftsCount}` : ''}
+                      </Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Coins size={12} color="#fbbf24" />
+                        <Text style={{ color: '#fbbf24', fontSize: 14, fontWeight: '900' }}>
+                          {entry.pointsBalance.toLocaleString('ru-RU')}
+                        </Text>
+                      </View>
+                      <Text style={{ color: c.muted, fontSize: 9 }}>
+                        {ru ? `всего ${entry.pointsEarnedTotal}` : `tot ${entry.pointsEarnedTotal}`}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                )
+              })
+            )}
+          </View>
+        ) : (
+          <View style={{ gap: 8 }}>
+            {!status?.signedIn ? (
+              <Text style={{ color: c.muted, textAlign: 'center', marginTop: 24, fontSize: 13 }}>
+                {ru ? 'Войди в аккаунт, чтобы видеть заказы.' : 'Sign in to view orders.'}
+              </Text>
+            ) : orders.length === 0 ? (
+              <Text style={{ color: c.muted, textAlign: 'center', marginTop: 24, fontSize: 13 }}>
+                {ru ? 'Покупок пока нет.' : 'No orders yet.'}
+              </Text>
+            ) : (
+              orders.map((ord) => (
+                <View key={ord.id} style={[styles.orderCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ color: c.fg, fontSize: 13, fontWeight: '800', flex: 1 }}>
+                      {ord.itemTitle}{ord.recipientUsername ? ` → @${ord.recipientUsername}` : ''}
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      {ord.status === 'fulfilled' ? (
+                        <CheckCircle2 size={13} color="#34d399" />
+                      ) : ord.status === 'refunded' ? (
+                        <Undo2 size={13} color="#f87171" />
+                      ) : (
+                        <Clock size={13} color="#fbbf24" />
+                      )}
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: '800',
+                          color: ord.status === 'fulfilled' ? '#34d399' : ord.status === 'refunded' ? '#f87171' : '#fbbf24'
+                        }}
+                      >
+                        {ord.status === 'fulfilled' ? 'Выдано' : ord.status === 'refunded' ? 'Возврат' : 'Ожидает'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={{ color: c.muted, fontSize: 10, marginTop: 2 }}>
+                    -{ord.pricePaid} pts • {fmtDate(ord.createdAt)}
+                  </Text>
+                  {ord.details ? (
+                    <Text style={{ color: c.fg, fontSize: 12, marginTop: 6, opacity: 0.9 }}>{ord.details}</Text>
+                  ) : null}
+                  {ord.adminNote ? (
+                    <Text style={{ color: c.accent, fontSize: 12, marginTop: 4 }}>
+                      {ru ? 'Ответ: ' : 'Note: '}{ord.adminNote}
+                    </Text>
+                  ) : null}
+                </View>
+              ))
+            )}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Purchase Modal */}
+      <Modal visible={Boolean(modalItem)} transparent animationType="fade" onRequestClose={() => !buying && setModalItem(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: c.fg, fontSize: 17, fontWeight: '900' }}>
+                {modalItem?.asGift ? (ru ? 'Подарить другу' : 'Gift friend') : modalItem?.item.title}
+              </Text>
+              <TouchableOpacity onPress={() => setModalItem(null)}>
+                <X size={20} color={c.muted} />
+              </TouchableOpacity>
+            </View>
+            {modalItem && (
+              <>
+                <View style={{ alignItems: 'center', marginVertical: 14 }}>
+                  <ItemVisual item={modalItem.item} size={76} />
+                  <Text style={{ color: '#fbbf24', fontSize: 14, fontWeight: '900', marginTop: 6 }}>
+                    {modalItem.item.price} pts (у тебя {balance})
+                  </Text>
+                </View>
+
+                {modalItem.item.kind === 'gift' && modalItem.asGift && (
+                  <View style={{ marginBottom: 10 }}>
+                    <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
+                      {ru ? 'Выбери друга:' : 'Pick friend:'}
+                    </Text>
+                    {friends.length === 0 ? (
+                      <Text style={{ color: c.muted, fontSize: 12 }}>
+                        {ru ? 'Пока нет друзей — добавь во вкладке «Друзья».' : 'No friends yet.'}
+                      </Text>
+                    ) : (
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                        {friends.map((f) => {
+                          const selected = recipientId === f.profile.id
+                          return (
+                            <TouchableOpacity
+                              key={f.profile.id}
+                              onPress={() => setRecipientId(f.profile.id)}
+                              style={[
+                                styles.friendChip,
+                                { backgroundColor: selected ? c.accent : c.surface2 }
+                              ]}
+                            >
+                              <Text style={{ color: selected ? '#0b0b0b' : c.fg, fontSize: 12, fontWeight: '800' }}>
+                                @{f.profile.username}
+                              </Text>
+                            </TouchableOpacity>
+                          )
+                        })}
+                      </ScrollView>
+                    )}
+                  </View>
+                )}
+
+                {(modalItem.item.kind === 'gift' ||
+                  modalItem.item.kind === 'tg_bear' ||
+                  modalItem.item.kind === 'tg_nft' ||
+                  modalItem.item.kind === 'custom_badge') && (
+                  <TextInput
+                    value={noteInput}
+                    onChangeText={setNoteInput}
+                    multiline
+                    placeholder={
+                      modalItem.item.kind === 'tg_bear' || modalItem.item.kind === 'tg_nft'
+                        ? 'Твой Telegram @username'
+                        : modalItem.item.kind === 'custom_badge'
+                          ? 'Опиши, какой бейдж ты хочешь…'
+                          : 'Подпись к подарку (необязательно)'
+                    }
+                    placeholderTextColor={c.muted}
+                    style={[styles.input, { color: c.fg, backgroundColor: c.surface2, borderColor: c.border }]}
+                  />
+                )}
+
+                <TouchableOpacity
+                  disabled={buying || (modalItem.item.kind === 'gift' && modalItem.asGift && !recipientId)}
+                  onPress={() => void confirmPurchase()}
+                  style={[styles.confirmBtn, { backgroundColor: c.accent, opacity: buying ? 0.6 : 1 }]}
+                >
+                  {buying ? (
+                    <ActivityIndicator color="#0b0b0b" />
+                  ) : (
+                    <Text style={{ color: '#0b0b0b', fontSize: 14, fontWeight: '900' }}>
+                      {ru ? `Подтвердить (${modalItem.item.price} pts)` : `Confirm (${modalItem.item.price} pts)`}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  hero: { borderRadius: 22, borderWidth: 1, padding: 16 },
+  pillRate: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: 'rgba(245,158,11,0.2)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 99
+  },
+  balBox: {
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    alignItems: 'flex-end'
+  },
+  signBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 99 },
+  tabsRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  tabPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99 },
+  secTitle: { fontSize: 16, fontWeight: '900' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  card: { width: '48.3%', borderRadius: 18, borderWidth: 1, padding: 11 },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  rBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99 },
+  pricePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(251,191,36,0.16)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 99
+  },
+  btnPair: { flexDirection: 'row', gap: 6, marginTop: 10 },
+  smallBtn: { flex: 1, height: 32, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
+  specialCard: { flexDirection: 'row', gap: 12, borderRadius: 18, borderWidth: 1, padding: 12, alignItems: 'center' },
+  buySpecialBtn: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 99 },
+  lbRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, borderWidth: 1, padding: 10 },
+  orderCard: { borderRadius: 16, borderWidth: 1, padding: 12 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 18 },
+  modalCard: { borderRadius: 24, borderWidth: 1, padding: 18 },
+  friendChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99 },
+  input: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, minHeight: 56, fontSize: 13, marginBottom: 12 },
+  confirmBtn: { height: 44, borderRadius: 99, alignItems: 'center', justifyContent: 'center' }
+})

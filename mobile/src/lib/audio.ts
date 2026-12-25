@@ -28,6 +28,7 @@ let lastPlaying = false
 let lastBuffering = false
 let lastPosition = 0
 let lastDuration = 0
+let currentRate = 1
 
 function emitStatus(): void {
   activeCb?.onStatus({
@@ -147,7 +148,25 @@ export async function loadAndPlayAudio(
     headers: opts?.headers,
     type: opts?.isHls ? TrackType.HLS : TrackType.Default
   })
+  if (currentRate !== 1) {
+    try {
+      await TrackPlayer.setRate(currentRate)
+    } catch {
+      /* ignore */
+    }
+  }
   await TrackPlayer.play()
+}
+
+export async function setAudioRate(rate: number): Promise<void> {
+  const safe = Math.min(1.4, Math.max(0.65, Number(rate.toFixed(2)) || 1))
+  currentRate = safe
+  if (!playerReady) return
+  try {
+    await TrackPlayer.setRate(safe)
+  } catch {
+    /* ignore */
+  }
 }
 
 export async function setAudioPlaying(play: boolean): Promise<void> {

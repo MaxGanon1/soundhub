@@ -41,10 +41,11 @@ interface SocialState {
   initialized: boolean
   banner: FriendBanner | null
   pendingNavTab: {
-    tab: 'social' | 'admin'
+    tab: 'social' | 'admin' | 'market'
     socialTab?: 'friends' | 'chat' | 'profile' | 'support'
     peerId?: string
-    adminTab?: 'users' | 'support' | 'donators'
+    adminTab?: 'users' | 'support' | 'donators' | 'market'
+    marketTab?: 'shop' | 'leaderboard' | 'orders'
   } | null
 
   init: () => Promise<void>
@@ -60,7 +61,8 @@ interface SocialState {
   closeShareTrack: () => void
   dismissBanner: () => void
   requestNavSocial: (peerId?: string, socialTab?: 'friends' | 'chat' | 'profile' | 'support') => void
-  requestNavAdmin: (adminTab?: 'users' | 'support' | 'donators') => void
+  requestNavAdmin: (adminTab?: 'users' | 'support' | 'donators' | 'market') => void
+  requestNavMarket: (marketTab?: 'shop' | 'leaderboard' | 'orders') => void
   clearPendingNav: () => void
   syncLibrary: (pushOnly?: boolean) => Promise<void>
   lastSyncedAt: string | null
@@ -300,6 +302,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
   dismissBanner: () => set({ banner: null }),
   requestNavSocial: (peerId, socialTab) => set({ pendingNavTab: { tab: 'social', peerId, socialTab } }),
   requestNavAdmin: (adminTab) => set({ pendingNavTab: { tab: 'admin', adminTab } }),
+  requestNavMarket: (marketTab) => set({ pendingNavTab: { tab: 'market', marketTab } }),
   clearPendingNav: () => set({ pendingNavTab: null }),
 
   syncLibrary: async (pushOnly = false) => {

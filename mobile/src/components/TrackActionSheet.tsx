@@ -1,6 +1,6 @@
-import { Heart, ListPlus, ListStart, Music2, Repeat, Send, X } from 'lucide-react-native'
+import { Check, Heart, ListPlus, ListStart, Music2, Plus, Repeat, Send, X } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Image, Modal, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Animated, Image, Modal, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { findSoundCloudMatches } from '../lib/soundcloud'
 import { findYouTubeMatches } from '../lib/ytmusic'
@@ -21,6 +21,8 @@ export function TrackActionSheet(): JSX.Element | null {
   const signedIn = useSocial((s) => Boolean(s.status?.signedIn))
   const [matches, setMatches] = useState<MatchCandidate[] | null>(null)
   const [loadingMatch, setLoadingMatch] = useState(false)
+  const [newPlName, setNewPlName] = useState('')
+  const [creatingPl, setCreatingPl] = useState(false)
 
   const sheetY = useRef(new Animated.Value(0)).current
 
@@ -193,21 +195,62 @@ export function TrackActionSheet(): JSX.Element | null {
                       </Text>
                     </TouchableOpacity>
                   )}
-                  {playlists.map((pl) => (
-                    <TouchableOpacity
-                      key={pl.id}
-                      style={styles.item}
-                      onPress={() => {
-                        useLibrary.getState().addToPlaylist(pl.id, track)
-                        close()
-                      }}
-                    >
-                      <ListPlus size={19} color={c.muted} />
-                      <Text style={[styles.itemText, { color: c.fg }]}>
-                        {ru ? `В плейлист «${pl.name}»` : `Add to "${pl.name}"`}
+                  {playlists.map((pl) => {
+                    const inPl = pl.trackIds.includes(track.id)
+                    return (
+                      <TouchableOpacity
+                        key={pl.id}
+                        style={styles.item}
+                        onPress={() => {
+                          useLibrary.getState().toggleTrackInPlaylist(pl.id, track)
+                        }}
+                      >
+                        <ListPlus size={19} color={inPl ? c.accent : c.muted} />
+                        <Text style={[styles.itemText, { color: c.fg, flex: 1 }]}>
+                          {pl.name}
+                        </Text>
+                        {inPl && <Check size={18} color={c.accent} />}
+                      </TouchableOpacity>
+                    )
+                  })}
+                  {creatingPl ? (
+                    <View style={[styles.item, { gap: 8 }]}>
+                      <TextInput
+                        value={newPlName}
+                        onChangeText={setNewPlName}
+                        autoFocus
+                        placeholder={ru ? 'Название плейлиста…' : 'Playlist name…'}
+                        placeholderTextColor={c.muted}
+                        style={{
+                          flex: 1,
+                          height: 38,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          borderColor: c.border,
+                          backgroundColor: c.surface2,
+                          color: c.fg,
+                          paddingHorizontal: 10
+                        }}
+                      />
+                      <TouchableOpacity
+                        onPress={() => {
+                          useLibrary.getState().createPlaylist(newPlName.trim() || 'Новый плейлист', [track.id])
+                          setNewPlName('')
+                          setCreatingPl(false)
+                        }}
+                        style={{ backgroundColor: c.accent, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}
+                      >
+                        <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 12 }}>OK</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <TouchableOpacity style={styles.item} onPress={() => setCreatingPl(true)}>
+                      <Plus size={19} color={c.accent} />
+                      <Text style={[styles.itemText, { color: c.accent, fontWeight: '700' }]}>
+                        {ru ? 'Создать новый плейлист' : 'New playlist'}
                       </Text>
                     </TouchableOpacity>
-                  ))}
+                  )}
                 </>
               )}
             </ScrollView>

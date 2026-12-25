@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import {
   ArrowLeft,
   Camera,
+  Gift,
   ImagePlus,
   LogOut,
   MessageCircle,
@@ -31,6 +32,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { resolveGiftImageSource } from '../lib/giftAssets'
 import { mobileSocial } from '../lib/social'
 import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
@@ -118,6 +120,8 @@ export function MobileProfileView({
   const [draftPreset, setDraftPreset] = useState('purple')
   const [draftAccent, setDraftAccent] = useState('#a855f7')
   const [draftShare, setDraftShare] = useState(true)
+  const [myAliasDraft, setMyAliasDraft] = useState('')
+  const [savingAliases, setSavingAliases] = useState(false)
   const [draftFavs, setDraftFavs] = useState<FavoriteArtist[]>([])
   const [commentText, setCommentText] = useState('')
   const [posting, setPosting] = useState(false)
@@ -518,6 +522,141 @@ export function MobileProfileView({
             {saving ? <ActivityIndicator color="#0b0b0b" /> : <Save size={15} color="#0b0b0b" />}
             <Text style={{ color: '#0b0b0b', fontWeight: '800' }}>{ru ? 'Сохранить' : 'Save'}</Text>
           </TouchableOpacity>
+
+          {((profile.extraUsernameSlots ?? 0) > 0 || status?.isAdmin) && (
+            <View style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: c.border, gap: 8 }}>
+              <Text style={{ color: '#22d3ee', fontSize: 11, fontWeight: '800' }}>
+                {ru
+                  ? `МОИ ДОП. ЮЗЕРНЕЙМЫ (${(profile.extraUsernames ?? []).length}/${status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0})`
+                  : `EXTRA USERNAMES (${(profile.extraUsernames ?? []).length}/${status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0})`}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {(profile.extraUsernames ?? []).map((alias) => (
+                  <View
+                    key={alias}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                      backgroundColor: 'rgba(6,182,212,0.18)',
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 99
+                    }}
+                  >
+                    <Text style={{ color: '#67e8f9', fontSize: 12, fontWeight: '700' }}>@{alias}</Text>
+                    <TouchableOpacity
+                      disabled={savingAliases}
+                      onPress={async () => {
+                        setSavingAliases(true)
+                        try {
+                          const next = await mobileSocial.setMyExtraUsernames(
+                            (profile.extraUsernames ?? []).filter((x) => x !== alias)
+                          )
+                          setData((prev) => (prev ? { ...prev, profile: { ...prev.profile, extraUsernames: next } } : prev))
+                        } catch (e) {
+                          Alert.alert('Ошибка', (e as Error).message)
+                        } finally {
+                          setSavingAliases(false)
+                        }
+                      }}
+                    >
+                      <X size={12} color="#f87171" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+              {(profile.extraUsernames ?? []).length < (status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0) && (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TextInput
+                    value={myAliasDraft}
+                    onChangeText={setMyAliasDraft}
+                    autoCapitalize="none"
+                    placeholder="@username"
+                    placeholderTextColor={c.muted}
+                    style={[styles.input, { flex: 1, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+                  />
+                  <TouchableOpacity
+                    disabled={savingAliases || !myAliasDraft.trim()}
+                    onPress={async () => {
+                      setSavingAliases(true)
+                      try {
+                        const clean = myAliasDraft.trim().toLowerCase().replace(/^@+/, '')
+                        const next = await mobileSocial.setMyExtraUsernames([...(profile.extraUsernames ?? []), clean])
+                        setData((prev) => (prev ? { ...prev, profile: { ...prev.profile, extraUsernames: next } } : prev))
+                        setMyAliasDraft('')
+                      } catch (e) {
+                        Alert.alert('Ошибка', (e as Error).message)
+                      } finally {
+                        setSavingAliases(false)
+                      }
+                    }}
+                    style={[styles.saveBtn, { backgroundColor: accent, paddingHorizontal: 16 }]}
+                  >
+                    <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 12 }}>+</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Gifts Showcase */}
+      {(data.gifts?.length ?? 0) > 0 && (
+        <View style={[styles.card, { backgroundColor: c.surface, borderColor: 'rgba(251,191,36,0.28)', gap: 10 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Gift size={15} color="#fbbf24" />
+            <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800' }}>
+              {ru ? `ПОДАРКИ (${data.gifts!.length})` : `GIFTS (${data.gifts!.length})`}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {data.gifts!.map((g) => {
+              const imgSrc = resolveGiftImageSource(g.imageKey, g.imageData)
+              const bColor =
+                g.rarity === 'legendary'
+                  ? 'rgba(251,191,36,0.55)'
+                  : g.rarity === 'epic'
+                    ? 'rgba(168,85,247,0.45)'
+                    : g.rarity === 'rare'
+                      ? 'rgba(56,189,248,0.4)'
+                      : c.border
+              return (
+                <View
+                  key={g.id}
+                  style={{
+                    width: '48%',
+                    alignItems: 'center',
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderColor: bColor,
+                    backgroundColor: 'rgba(0,0,0,0.25)',
+                    padding: 10
+                  }}
+                >
+                  {imgSrc ? (
+                    <Image source={imgSrc} style={{ width: 58, height: 58 }} resizeMode="contain" />
+                  ) : (
+                    <Gift size={32} color="#fbbf24" style={{ marginVertical: 12 }} />
+                  )}
+                  <Text numberOfLines={1} style={{ color: c.fg, fontSize: 12, fontWeight: '900', marginTop: 4 }}>
+                    {g.itemTitle}
+                  </Text>
+                  {g.senderUsername && g.senderId !== g.ownerId ? (
+                    <Text numberOfLines={1} style={{ color: c.muted, fontSize: 10 }}>
+                      от @{g.senderUsername}
+                    </Text>
+                  ) : null}
+                  {g.note ? (
+                    <Text numberOfLines={2} style={{ color: c.fg, fontSize: 10, opacity: 0.78, fontStyle: 'italic', textAlign: 'center', marginTop: 2 }}>
+                      «{g.note}»
+                    </Text>
+                  ) : null}
+                </View>
+              )
+            })}
+          </View>
         </View>
       )}
 

@@ -9,8 +9,16 @@ import type {
   FriendEntry,
   FriendRequestEntry,
   FriendsOverview,
+  LeaderboardEntry,
   ListeningActivity,
+  MarketItem,
+  MarketItemKind,
+  MarketOrder,
+  MarketPurchaseResult,
+  MarketRarity,
+  PointsClaimResult,
   ProfileComment,
+  ProfileGift,
   ProfilePageData,
   SharedTrackPayload,
   SocialEvent,
@@ -81,7 +89,7 @@ const fetchWithTimeout: typeof fetch = (input, init) => {
   return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer))
 }
 
-const VALID_BADGES = new Set<UserBadge>(['owner', 'vip', 'mod', 'boss'])
+const VALID_BADGES = new Set<UserBadge>(['owner', 'vip', 'mod', 'boss', 'rich'])
 const VALID_BANNER_PRESETS = new Set([
   'purple',
   'cyber',
@@ -161,6 +169,9 @@ function mapProfile(r: any): SocialProfile {
     statusText: r.status_text ?? '',
     favoriteArtists: favs,
     badges: normalizeBadges(r.badges),
+    pointsBalance: Number(r.points_balance ?? 0),
+    pointsEarnedTotal: Number(r.points_earned_total ?? 0),
+    extraUsernameSlots: Number(r.extra_username_slots ?? 0),
     chatBanUntil: r.chat_ban_until ?? null,
     chatBanReason: r.chat_ban_reason ?? '',
     profileBanUntil: r.profile_ban_until ?? null,
@@ -883,7 +894,8 @@ class MobileSocialService {
           : undefined
       }
     })
-    return { profile, activity, comments }
+    const gifts = await this.getProfileGifts(targetUserId).catch(() => [])
+    return { profile, activity, comments, gifts }
   }
 
   async addProfileComment(profileId: string, body: string): Promise<ProfileComment> {
@@ -1226,6 +1238,9 @@ class MobileSocialService {
       bannerData: typeof r.banner_data === 'string' ? r.banner_data : undefined,
       profileAccent: typeof r.profile_accent === 'string' ? r.profile_accent : undefined,
       badges: normalizeBadges(r.badges),
+      pointsBalance: Number(r.points_balance ?? 0),
+      pointsEarnedTotal: Number(r.points_earned_total ?? 0),
+      extraUsernameSlots: Number(r.extra_username_slots ?? 0),
       chatBanUntil: typeof r.chat_ban_until === 'string' ? r.chat_ban_until : null,
       chatBanReason: typeof r.chat_ban_reason === 'string' ? r.chat_ban_reason : '',
       profileBanUntil: typeof r.profile_ban_until === 'string' ? r.profile_ban_until : null,
@@ -1340,6 +1355,246 @@ class MobileSocialService {
       lastAt: String(r.last_at || ''),
       messageCount: Number(r.message_count || 0)
     }))
+  }
+
+  // ─── Points, Market, Gifts & Leaderboard (v1.4.0) ───────────────────────────
+  private getPublicClient(): SupabaseClient {
+    if (this.client) return this.client
+    return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    })
+  }
+
+  private mapMarketItem(r: any): MarketItem {
+    return {
+      id: String(r.id),
+      slug: String(r.slug || ''),
+      kind: String(r.kind || 'gift') as MarketItemKind,
+      title: String(r.title || ''),
+      description: String(r.description || ''),
+      price: Number(r.price ?? 0),
+      imageKey: typeof r.image_key === 'string' ? r.image_key : null,
+      imageData: typeof r.image_data === 'string' ? r.image_data : null,
+      rarity: String(r.rarity || 'common') as MarketRarity,
+      isActive: Boolean(r.is_active),
+      sortOrder: Number(r.sort_order ?? 100),
+      createdAt: typeof r.created_at === 'string' ? r.created_at : undefined
+    }
+  }
+
+  private mapMarketOrder(r: any): MarketOrder {
+    return {
+      id: String(r.id),
+      userId: String(r.user_id),
+      buyerUsername: typeof r.buyer_username === 'string' ? r.buyer_username : undefined,
+      buyerDisplayName: typeof r.buyer_display_name === 'string' ? r.buyer_display_name : undefined,
+      itemId: typeof r.item_id === 'string' ? r.item_id : null,
+      itemKind: String(r.item_kind || 'gift') as MarketItemKind,
+      itemTitle: String(r.item_title || ''),
+      pricePaid: Number(r.price_paid ?? 0),
+      status: String(r.status || 'pending') as 'pending' | 'fulfilled' | 'refunded',
+      details: String(r.details || ''),
+      adminNote: String(r.admin_note || ''),
+      recipientId: typeof r.recipient_id === 'string' ? r.recipient_id : null,
+      recipientUsername: typeof r.recipient_username === 'string' ? r.recipient_username : null,
+      createdAt: String(r.created_at || ''),
+      updatedAt: String(r.updated_at || r.created_at || '')
+    }
+  }
+
+  async claimListeningPoints(): Promise<PointsClaimResult> {
+    if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('claim_listening_points')
+    if (error) throw new Error(error.message)
+    const obj: any = data ?? {}
+    const res: PointsClaimResult = {
+      granted: Boolean(obj.granted),
+      balance: Number(obj.balance ?? 0),
+      earnedTotal: Number(obj.earned_total ?? 0),
+      today: Number(obj.today ?? 0),
+      dailyCap: Number(obj.daily_cap ?? 1800)
+    }
+    if (this.profile) {
+      this.profile = { ...this.profile, pointsBalance: res.balance, pointsEarnedTotal: res.earnedTotal }
+    }
+    return res
+  }
+
+  async getMarketCatalog(): Promise<MarketItem[]> {
+    const client = this.getPublicClient()
+    const { data, error } = await client.rpc('get_market_catalog')
+    if (error) throw new Error(error.message)
+    if (!Array.isArray(data)) return []
+    return data.map((r: any) => this.mapMarketItem(r))
+  }
+
+  async getPointsLeaderboard(limit = 50): Promise<LeaderboardEntry[]> {
+    const client = this.getPublicClient()
+    const { data, error } = await client.rpc('get_points_leaderboard', { lim: limit })
+    if (error) throw new Error(error.message)
+    if (!Array.isArray(data)) return []
+    return data.map((r: any) => ({
+      userId: String(r.user_id),
+      username: String(r.username || ''),
+      displayName: String(r.display_name || r.username || 'User'),
+      avatarData: typeof r.avatar_data === 'string' ? r.avatar_data : undefined,
+      profileAccent: typeof r.profile_accent === 'string' ? r.profile_accent : undefined,
+      badges: normalizeBadges(r.badges),
+      pointsBalance: Number(r.points_balance ?? 0),
+      pointsEarnedTotal: Number(r.points_earned_total ?? 0),
+      giftsCount: Number(r.gifts_count ?? 0)
+    }))
+  }
+
+  async getProfileGifts(userId: string): Promise<ProfileGift[]> {
+    const client = this.getPublicClient()
+    const { data, error } = await client.rpc('get_profile_gifts', { target_user_id: userId })
+    if (error) throw new Error(error.message)
+    if (!Array.isArray(data)) return []
+    return data.map((r: any) => ({
+      id: String(r.id),
+      ownerId: String(r.owner_id),
+      senderId: typeof r.sender_id === 'string' ? r.sender_id : null,
+      senderUsername: typeof r.sender_username === 'string' ? r.sender_username : null,
+      senderDisplayName: typeof r.sender_display_name === 'string' ? r.sender_display_name : null,
+      itemId: String(r.item_id),
+      itemTitle: String(r.item_title || ''),
+      imageKey: typeof r.image_key === 'string' ? r.image_key : null,
+      imageData: typeof r.image_data === 'string' ? r.image_data : null,
+      rarity: String(r.rarity || 'common') as MarketRarity,
+      note: String(r.note || ''),
+      createdAt: String(r.created_at || '')
+    }))
+  }
+
+  async purchaseMarketItem(req: {
+    itemId: string
+    recipientId?: string
+    note?: string
+  }): Promise<MarketPurchaseResult> {
+    if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('purchase_market_item', {
+      target_item_id: req.itemId,
+      recipient_user_id: req.recipientId ?? null,
+      note_text: req.note ?? ''
+    })
+    if (error) throw new Error(error.message)
+    const obj: any = data ?? {}
+    const res: MarketPurchaseResult = {
+      balance: Number(obj.balance ?? 0),
+      orderId: String(obj.order_id || ''),
+      status: String(obj.status || 'fulfilled') as 'pending' | 'fulfilled' | 'refunded',
+      extraUsernameSlots: Number(obj.extra_username_slots ?? 0),
+      badges: normalizeBadges(obj.badges)
+    }
+    if (this.profile) {
+      this.profile = {
+        ...this.profile,
+        pointsBalance: res.balance,
+        extraUsernameSlots: res.extraUsernameSlots,
+        badges: res.badges
+      }
+      this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+    }
+    return res
+  }
+
+  async setMyExtraUsernames(extraUsernames: string[]): Promise<string[]> {
+    if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('set_my_extra_usernames', { new_extras: extraUsernames })
+    if (error) throw new Error(error.message)
+    const cleaned = normalizeExtraUsernames(data)
+    if (this.profile) {
+      this.profile = { ...this.profile, extraUsernames: cleaned }
+      this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+    }
+    return cleaned
+  }
+
+  async getMyMarketOrders(): Promise<MarketOrder[]> {
+    if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('get_my_market_orders')
+    if (error) throw new Error(error.message)
+    if (!Array.isArray(data)) return []
+    return data.map((r: any) => this.mapMarketOrder(r))
+  }
+
+  async adminUpsertMarketItem(req: {
+    id?: string
+    slug?: string
+    kind: MarketItemKind
+    title: string
+    description?: string
+    price: number
+    imageKey?: string | null
+    imageData?: string | null
+    rarity?: MarketRarity
+    isActive?: boolean
+    sortOrder?: number
+  }): Promise<MarketItem> {
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('admin_upsert_market_item', {
+      item_id: req.id ?? null,
+      item_slug: req.slug ?? null,
+      item_kind: req.kind,
+      item_title: req.title,
+      item_description: req.description ?? '',
+      item_price: Math.max(1, Math.round(req.price)),
+      item_image_key: req.imageKey ?? null,
+      item_image_data: req.imageData ?? null,
+      item_rarity: req.rarity ?? 'common',
+      item_is_active: req.isActive ?? true,
+      item_sort_order: req.sortOrder ?? 100
+    })
+    if (error) throw new Error(error.message)
+    return this.mapMarketItem(data ?? {})
+  }
+
+  async adminDeleteMarketItem(itemId: string): Promise<void> {
+    await this.ensureFreshSession()
+    const { error } = await this.client.rpc('admin_delete_market_item', { target_item_id: itemId })
+    if (error) throw new Error(error.message)
+  }
+
+  async adminListMarketOrders(statusFilter = 'all'): Promise<MarketOrder[]> {
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('admin_list_market_orders', { status_filter: statusFilter })
+    if (error) throw new Error(error.message)
+    if (!Array.isArray(data)) return []
+    return data.map((r: any) => this.mapMarketOrder(r))
+  }
+
+  async adminUpdateMarketOrder(req: {
+    orderId: string
+    status: 'pending' | 'fulfilled' | 'refunded'
+    adminNote?: string
+  }): Promise<void> {
+    await this.ensureFreshSession()
+    const { error } = await this.client.rpc('admin_update_market_order', {
+      target_order_id: req.orderId,
+      new_status: req.status,
+      note: req.adminNote ?? ''
+    })
+    if (error) throw new Error(error.message)
+  }
+
+  async adminAdjustUserPoints(userId: string, delta: number): Promise<number> {
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('admin_adjust_user_points', {
+      target_user_id: userId,
+      delta: Math.round(delta)
+    })
+    if (error) throw new Error(error.message)
+    const bal = Number(data ?? 0)
+    if (this.profile && userId === this.profile.id) {
+      this.profile = { ...this.profile, pointsBalance: bal }
+      this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+    }
+    return bal
   }
 }
 

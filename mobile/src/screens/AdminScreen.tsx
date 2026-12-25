@@ -1,19 +1,27 @@
 import {
+  CheckCircle2,
+  Coins,
   Crown,
   Gift,
   Headphones,
+  ImagePlus,
   Plus,
   RefreshCw,
   Send,
   Shield,
+  ShoppingBag,
   Trash2,
+  Undo2,
   Users,
   X
 } from 'lucide-react-native'
+import * as ImageManipulator from 'expo-image-manipulator'
+import * as ImagePicker from 'expo-image-picker'
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,12 +30,17 @@ import {
   View
 } from 'react-native'
 import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from '../components/UserBadges'
+import { resolveGiftImageSource } from '../lib/giftAssets'
 import { mobileSocial } from '../lib/social'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
 import type {
   AdminUserEntry,
   DonatorEntry,
+  MarketItem,
+  MarketItemKind,
+  MarketOrder,
+  MarketRarity,
   SupportMessage,
   SupportThreadSummary,
   UserBadge
@@ -37,7 +50,8 @@ const ALL_BADGES: { id: UserBadge; label: string; bg: string }[] = [
   { id: 'owner', label: 'Owner', bg: '#b45309' },
   { id: 'mod', label: 'Mod', bg: '#0284c7' },
   { id: 'vip', label: 'VIP ⚡', bg: '#f59e0b' },
-  { id: 'boss', label: 'BOSS 👑', bg: '#dc2626' }
+  { id: 'boss', label: 'BOSS 👑', bg: '#dc2626' },
+  { id: 'rich', label: 'Богач 💎', bg: '#10b981' }
 ]
 
 const BAN_DURATIONS = [
@@ -54,7 +68,21 @@ export function AdminScreen(): JSX.Element {
   const status = useSocial((s) => s.status)
   const pendingNavTab = useSocial((s) => s.pendingNavTab)
 
-  const [tab, setTab] = useState<'users' | 'support' | 'donators'>('users')
+  const [tab, setTab] = useState<'users' | 'market' | 'support' | 'donators'>('users')
+  const [marketItems, setMarketItems] = useState<MarketItem[]>([])
+  const [marketOrders, setMarketOrders] = useState<MarketOrder[]>([])
+  const [orderNotes, setOrderNotes] = useState<Record<string, string>>({})
+  const [editItem, setEditItem] = useState<{
+    id?: string
+    kind: MarketItemKind
+    title: string
+    description: string
+    price: string
+    rarity: MarketRarity
+    isActive: boolean
+    imageKey?: string | null
+    imageData?: string | null
+  } | null>(null)
   const [users, setUsers] = useState<AdminUserEntry[]>([])
   const [loading, setLoading] = useState(false)
   const [search, setSearch] = useState('')
@@ -85,14 +113,18 @@ export function AdminScreen(): JSX.Element {
     if (!status?.isAdmin) return
     setLoading(true)
     try {
-      const [u, t, d] = await Promise.all([
+      const [u, t, d, cat, ords] = await Promise.all([
         mobileSocial.adminListUsers(search),
         mobileSocial.adminListSupportThreads(),
-        mobileSocial.getDonatorsWall()
+        mobileSocial.getDonatorsWall(),
+        mobileSocial.getMarketCatalog().catch(() => []),
+        mobileSocial.adminListMarketOrders('all').catch(() => [])
       ])
       setUsers(u)
       setThreads(t)
       setDonators(d)
+      setMarketItems(cat)
+      setMarketOrders(ords)
     } catch (e) {
       Alert.alert('Ошибка', (e as Error).message)
     } finally {
@@ -141,8 +173,9 @@ export function AdminScreen(): JSX.Element {
       <View style={[styles.seg, { backgroundColor: c.surface2 }]}>
         {([
           ['users', ru ? 'Юзеры' : 'Users', Users],
+          ['market', ru ? 'Маркет' : 'Market', ShoppingBag],
           ['support', ru ? 'Саппорт' : 'Support', Headphones],
-          ['donators', ru ? 'Донатеры' : 'Donators', Gift]
+          ['donators', ru ? 'Донаты' : 'Donators', Gift]
         ] as const).map(([id, label, Icon]) => (
           <TouchableOpacity
             key={id}
@@ -264,6 +297,31 @@ export function AdminScreen(): JSX.Element {
                       </TouchableOpacity>
                     )
                   })}
+                </View>
+
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                  <Coins size={12} color="#fbbf24" />
+                  <Text style={{ color: '#fbbf24', fontSize: 11, fontWeight: '800' }}>
+                    {u.pointsBalance ?? 0} pts
+                  </Text>
+                  {[100, 500, 1000, -100].map((d) => (
+                    <TouchableOpacity
+                      key={d}
+                      onPress={async () => {
+                        try {
+                          const bal = await mobileSocial.adminAdjustUserPoints(u.id, d)
+                          setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, pointsBalance: bal } : x)))
+                        } catch (e) {
+                          Alert.alert('Ошибка', (e as Error).message)
+                        }
+                      }}
+                      style={[styles.chip, { backgroundColor: d > 0 ? 'rgba(251,191,36,0.18)' : 'rgba(239,68,68,0.18)' }]}
+                    >
+                      <Text style={{ color: d > 0 ? '#fde68a' : '#fca5a5', fontSize: 10, fontWeight: '800' }}>
+                        {d > 0 ? `+${d}` : d}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
                 </View>
 
                 {(chatBan || profBan) && (
@@ -484,6 +542,201 @@ export function AdminScreen(): JSX.Element {
               </TouchableOpacity>
             </View>
           ))}
+        </ScrollView>
+      )}
+
+      {tab === 'market' && (
+        <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 32 }}>
+          <Text style={{ color: c.fg, fontSize: 15, fontWeight: '900' }}>
+            Заказы ({marketOrders.length})
+          </Text>
+          {marketOrders.map((ord) => (
+            <View key={ord.id} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 6 }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ color: c.fg, fontSize: 12, fontWeight: '800', flex: 1 }}>
+                  @{ord.buyerUsername} • {ord.itemTitle}
+                </Text>
+                <Text style={{ color: '#fbbf24', fontSize: 11, fontWeight: '800' }}>{ord.pricePaid} pts</Text>
+              </View>
+              {ord.details ? <Text style={{ color: c.fg, fontSize: 12, opacity: 0.85 }}>{ord.details}</Text> : null}
+              {ord.status === 'pending' ? (
+                <>
+                  <TextInput
+                    value={orderNotes[ord.id] ?? ''}
+                    onChangeText={(txt) => setOrderNotes((prev) => ({ ...prev, [ord.id]: txt }))}
+                    placeholder="Комментарий покупателю…"
+                    placeholderTextColor={c.muted}
+                    style={[styles.input, { marginBottom: 0, height: 38, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+                  />
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={async () => {
+                        await mobileSocial.adminUpdateMarketOrder({ orderId: ord.id, status: 'fulfilled', adminNote: orderNotes[ord.id] ?? '' })
+                        await loadAll()
+                      }}
+                      style={[styles.chip, { flex: 1, flexDirection: 'row', gap: 4, backgroundColor: 'rgba(16,185,129,0.22)' }]}
+                    >
+                      <CheckCircle2 size={13} color="#6ee7b7" />
+                      <Text style={{ color: '#6ee7b7', fontSize: 12, fontWeight: '800' }}>Выдано</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={async () => {
+                        await mobileSocial.adminUpdateMarketOrder({ orderId: ord.id, status: 'refunded', adminNote: orderNotes[ord.id] ?? '' })
+                        await loadAll()
+                      }}
+                      style={[styles.chip, { flex: 1, flexDirection: 'row', gap: 4, backgroundColor: 'rgba(239,68,68,0.22)' }]}
+                    >
+                      <Undo2 size={13} color="#fca5a5" />
+                      <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '800' }}>Возврат</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : (
+                <Text style={{ color: c.muted, fontSize: 11, fontWeight: '700' }}>
+                  {ord.status === 'fulfilled' ? '✓ Выдано' : '↩ Возврат'}{ord.adminNote ? ` — ${ord.adminNote}` : ''}
+                </Text>
+              )}
+            </View>
+          ))}
+
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+            <Text style={{ color: c.fg, fontSize: 15, fontWeight: '900' }}>
+              Товары ({marketItems.length})
+            </Text>
+            <TouchableOpacity
+              onPress={() =>
+                setEditItem({ kind: 'gift', title: '', description: '', price: '250', rarity: 'rare', isActive: true })
+              }
+              style={[styles.chip, { backgroundColor: c.accent, flexDirection: 'row', gap: 4 }]}
+            >
+              <Plus size={13} color="#0b0b0b" />
+              <Text style={{ color: '#0b0b0b', fontSize: 11, fontWeight: '900' }}>Добавить</Text>
+            </TouchableOpacity>
+          </View>
+
+          {editItem && (
+            <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.accent, gap: 8 }]}>
+              <TextInput
+                value={editItem.title}
+                onChangeText={(title) => setEditItem({ ...editItem, title })}
+                placeholder="Название"
+                placeholderTextColor={c.muted}
+                style={[styles.input, { marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+              />
+              <TextInput
+                value={editItem.price}
+                onChangeText={(price) => setEditItem({ ...editItem, price: price.replace(/\D/g, '') })}
+                keyboardType="number-pad"
+                placeholder="Цена в поинтах"
+                placeholderTextColor={c.muted}
+                style={[styles.input, { marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+              />
+              <TextInput
+                value={editItem.description}
+                onChangeText={(description) => setEditItem({ ...editItem, description })}
+                placeholder="Описание"
+                placeholderTextColor={c.muted}
+                style={[styles.input, { marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+              />
+              <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                {(['common', 'rare', 'epic', 'legendary'] as MarketRarity[]).map((r) => (
+                  <TouchableOpacity
+                    key={r}
+                    onPress={() => setEditItem({ ...editItem, rarity: r })}
+                    style={[styles.chip, { backgroundColor: editItem.rarity === r ? c.accent : c.surface2 }]}
+                  >
+                    <Text style={{ color: editItem.rarity === r ? '#0b0b0b' : c.fg, fontSize: 10, fontWeight: '800' }}>{r}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity
+                  onPress={async () => {
+                    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync()
+                    if (!perm.granted) return
+                    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9 })
+                    if (res.canceled || !res.assets?.[0]) return
+                    const out = await ImageManipulator.manipulateAsync(
+                      res.assets[0].uri,
+                      [{ resize: { width: 256 } }],
+                      { compress: 0.72, format: ImageManipulator.SaveFormat.JPEG, base64: true }
+                    )
+                    if (out.base64) setEditItem((prev) => (prev ? { ...prev, imageData: `data:image/jpeg;base64,${out.base64}`, imageKey: null } : prev))
+                  }}
+                  style={[styles.chip, { backgroundColor: c.surface2, flexDirection: 'row', gap: 4 }]}
+                >
+                  <ImagePlus size={13} color={c.fg} />
+                  <Text style={{ color: c.fg, fontSize: 11, fontWeight: '700' }}>Картинка</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={async () => {
+                    try {
+                      await mobileSocial.adminUpsertMarketItem({
+                        id: editItem.id,
+                        kind: editItem.kind,
+                        title: editItem.title,
+                        description: editItem.description,
+                        price: Math.max(1, Number(editItem.price) || 1),
+                        rarity: editItem.rarity,
+                        isActive: editItem.isActive,
+                        imageKey: editItem.imageKey,
+                        imageData: editItem.imageData
+                      })
+                      setEditItem(null)
+                      await loadAll()
+                    } catch (e) {
+                      Alert.alert('Ошибка', (e as Error).message)
+                    }
+                  }}
+                  style={[styles.chip, { backgroundColor: c.accent, flex: 1 }]}
+                >
+                  <Text style={{ color: '#0b0b0b', fontSize: 12, fontWeight: '900' }}>Сохранить</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setEditItem(null)} style={[styles.chip, { backgroundColor: c.surface2 }]}>
+                  <Text style={{ color: c.fg, fontSize: 12, fontWeight: '700' }}>Отмена</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+
+          {marketItems.map((it) => {
+            const img = resolveGiftImageSource(it.imageKey, it.imageData)
+            return (
+              <View key={it.id} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                {img ? <Image source={img} style={{ width: 40, height: 40 }} resizeMode="contain" /> : <Gift size={24} color="#fbbf24" />}
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: c.fg, fontSize: 13, fontWeight: '800' }}>{it.title}</Text>
+                  <Text style={{ color: '#fbbf24', fontSize: 11, fontWeight: '700' }}>{it.price} pts • {it.rarity}</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() =>
+                    setEditItem({
+                      id: it.id,
+                      kind: it.kind,
+                      title: it.title,
+                      description: it.description,
+                      price: String(it.price),
+                      rarity: it.rarity,
+                      isActive: it.isActive,
+                      imageKey: it.imageKey,
+                      imageData: it.imageData
+                    })
+                  }
+                  style={[styles.chip, { backgroundColor: c.surface2 }]}
+                >
+                  <Text style={{ color: c.fg, fontSize: 11, fontWeight: '700' }}>Изм.</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={async () => {
+                    await mobileSocial.adminDeleteMarketItem(it.id)
+                    await loadAll()
+                  }}
+                >
+                  <Trash2 size={15} color="#f87171" />
+                </TouchableOpacity>
+              </View>
+            )
+          })}
         </ScrollView>
       )}
     </View>
