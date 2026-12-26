@@ -1,16 +1,27 @@
 const FALLBACK_MANIFEST = {
-  version: '1.8.1',
-  releaseDate: '2026-12-26',
-  downloadUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/v1.8.1/SoundHub.Setup.1.8.1.exe',
-  sha256: 'c9abf0d83168bade499c0d366c8b7369c899f43999bfcbd3aef747de9b0c60b6',
-  sizeBytes: 118836428,
+  version: '1.8.2',
+  releaseDate: '2026-12-27',
+  downloadUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/v1.8.2/SoundHub.Setup.1.8.2.exe',
+  sha256: '9bab178367e5b8cc8d20902576ae804fb200cc67e554a9a2f0a324ee06ffb04e',
+  sizeBytes: 118842163,
   socialEnabled: true,
   notes: [
-    'Главная для новых пользователей: больше никаких чужих артистов. Миксы и радио появятся, когда SoundHub узнает твой вкус.',
-    '«Пятничные новинки»: пока вкус неизвестен, показываются популярные песни за последние две недели, потом релизы твоих артистов.',
-    'Верхняя панель на главной показывает только твоё: лайки, плейлисты и недавних артистов.'
+    'Итоги месяца и года: сколько минут, любимые исполнители и треки, самый музыкальный день. ПК и телефон складываются вместе. Ищи в «Статистике».',
+    'Пульт: видно, что играет на телефоне, и можно ставить паузу и переключать треки прямо с ПК. И наоборот. Нужен SoundHub 1.8.0 на телефоне.',
+    'Spotify: обычный вход в аккаунт, перенос любимых треков и своих плейлистов.',
+    'Плейлисты Spotify по ссылке переносятся до 1000 треков вместо 100.'
   ],
   history: [
+    {
+      version: '1.8.2',
+      date: '2026-12-27',
+      notes: [
+        'Итоги месяца и года: сколько минут, любимые исполнители и треки, самый музыкальный день. ПК и телефон складываются вместе. Ищи в «Статистике».',
+        'Пульт: видно, что играет на телефоне, и можно ставить паузу и переключать треки прямо с ПК. И наоборот. Нужен SoundHub 1.8.0 на телефоне.',
+        'Spotify: обычный вход в аккаунт, перенос любимых треков и своих плейлистов.',
+        'Плейлисты Spotify по ссылке переносятся до 1000 треков вместо 100.'
+      ]
+    },
     {
       version: '1.8.1',
       date: '2026-12-26',
@@ -432,11 +443,11 @@ let lang = 'ru'
 let guideMode = 'sideloadly'
 let manifest = FALLBACK_MANIFEST
 const FALLBACK_MOBILE_MANIFEST = {
-  version: '1.7.2',
-  androidUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.2/SoundHub-Mobile-Android.apk',
-  androidSizeBytes: 67293493,
-  iosUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.2/SoundHub-Mobile-iOS.ipa',
-  iosSizeBytes: 8038907
+  version: '1.8.0',
+  androidUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-Android.apk',
+  androidSizeBytes: 67403138,
+  iosUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-iOS.ipa',
+  iosSizeBytes: 8145383
 }
 let mobileManifest = FALLBACK_MOBILE_MANIFEST
 const ALTSTORE_SOURCE_URL = 'https://maxganon1.github.io/soundhub/altstore-source.json'
