@@ -1,8 +1,9 @@
+import { ytBrowse } from '../store/accounts'
 import { loadSpotifyList } from '../store/spotifyWeb'
 import type { Track } from '../types'
-import { importSoundCloudPlaylist, importSoundCloudProfileLikes } from './soundcloud'
+import { getMySoundCloudLikes, importSoundCloudPlaylist, importSoundCloudProfileLikes } from './soundcloud'
 import type { PageTrack } from './spotifyPage'
-import { importYouTubePlaylist } from './ytartist'
+import { importYouTubePlaylist, listLibraryPlaylists } from './ytartist'
 import { UA } from './ytmusic'
 
 /** Must match the per-playlist limit in the library sync, or the other device gets a cut-off copy. */
@@ -53,6 +54,18 @@ export async function importSpotifyPlaylist(id: string): Promise<ImportResult> {
 export async function importSpotifyLiked(name: string): Promise<ImportResult> {
   const res = await loadSpotifyList({ kind: 'liked' })
   return { name, cover: res.tracks[0]?.cover, tracks: res.tracks.map(fromPage) }
+}
+
+export async function importYouTubeLiked(name: string): Promise<ImportResult> {
+  const res = await importYouTubePlaylist('VLLM', MAX_IMPORT_TRACKS, ytBrowse)
+  return { name, cover: res.tracks[0]?.cover, tracks: res.tracks }
+}
+
+export const listYouTubePlaylists = (): ReturnType<typeof listLibraryPlaylists> => listLibraryPlaylists(ytBrowse)
+
+export async function importSoundCloudLiked(name: string): Promise<ImportResult> {
+  const tracks = await getMySoundCloudLikes(MAX_IMPORT_TRACKS)
+  return { name, cover: tracks[0]?.cover, tracks }
 }
 
 async function importSpotify(kind: string, id: string): Promise<ImportResult> {

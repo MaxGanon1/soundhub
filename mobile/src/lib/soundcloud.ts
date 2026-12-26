@@ -1,3 +1,4 @@
+import { dropSoundCloudToken, useAccounts } from '../store/accounts'
 import type { MatchCandidate, ResolvedStream, Track } from '../types'
 
 const UA =
@@ -140,12 +141,18 @@ export async function ensureClientId(forceRefresh = false): Promise<string> {
   throw new Error('Could not obtain SoundCloud client_id')
 }
 
-async function apiGet<T>(buildUrl: (cid: string) => string): Promise<T> {
+async function apiGet<T>(buildUrl: (cid: string) => string, token?: string | null): Promise<T> {
+  const headers: Record<string, string> = { 'User-Agent': UA }
+  if (token) headers.Authorization = `OAuth ${token}`
   let cid = await ensureClientId()
-  let res = await fetch(buildUrl(cid), { headers: { 'User-Agent': UA } })
+  let res = await fetch(buildUrl(cid), { headers })
   if (res.status === 401 || res.status === 403) {
     cid = await ensureClientId(true)
-    res = await fetch(buildUrl(cid), { headers: { 'User-Agent': UA } })
+    res = await fetch(buildUrl(cid), { headers })
+  }
+  if (token && res.status === 401) {
+    dropSoundCloudToken()
+    throw new Error('signed-out')
   }
   if (!res.ok) throw new Error(`SoundCloud API HTTP ${res.status}`)
   return (await res.json()) as T
@@ -304,6 +311,62 @@ export async function getRecentSoundCloudUploads(
   })
 }
 
+async function userLikes(userId: number, maxTracks: number, token?: string | null): Promise<Track[]> {
+  const tracks: Track[] = []
+  const seen = new Set<number>()
+  let next: string | null = `https://api-v2.soundcloud.com/users/${userId}/track_likes?limit=200`
+  while (next && tracks.length < maxTracks) {
+    const url: string = next
+    const page: { collection?: { track?: ScTrackRaw }[]; next_href?: string | null } = await apiGet(
+      (cid) => `${url}&client_id=${cid}`,
+      token
+    )
+    if (!page.collection?.length) break
+    for (const { track: t } of page.collection) {
+      if (!t?.id || seen.has(t.id) || !t.title || t.policy === 'BLOCK' || !hasPlayableTranscoding(t)) continue
+      seen.add(t.id)
+      rawCache.set(t.permalink_url, t)
+      tracks.push(mapRawTrack(t))
+      if (tracks.length >= maxTracks) break
+    }
+    next = page.next_href ?? null
+  }
+  return tracks
+}
+
+const myToken = (): string => {
+  const token = useAccounts.getState().scToken
+  if (!token) throw new Error('signed-out')
+  return token
+}
+const getMe = (token: string): Promise<ScUserRaw> => apiGet<ScUserRaw>((cid) => `https://api-v2.soundcloud.com/me?client_id=${cid}`, token)
+
+/** Likes of the signed-in user, private profile included. */
+export async function getMySoundCloudLikes(maxTracks: number): Promise<Track[]> {
+  const token = myToken()
+  return userLikes((await getMe(token)).id, maxTracks, token)
+}
+
+/** Own and liked playlists of the signed-in user. */
+export async function listMySoundCloudPlaylists(): Promise<{ id: string; name: string; cover?: string }[]> {
+  const token = myToken()
+  const { id } = await getMe(token)
+  const [own, liked] = await Promise.all([
+    apiGet<{ collection?: ScPlaylistRaw[] }>((cid) => `https://api-v2.soundcloud.com/users/${id}/playlists?limit=50&client_id=${cid}`, token),
+    apiGet<{ collection?: { playlist?: ScPlaylistRaw }[] }>(
+      (cid) => `https://api-v2.soundcloud.com/users/${id}/playlist_likes?limit=50&client_id=${cid}`,
+      token
+    ).catch(() => ({ collection: [] }))
+  ])
+  const out = new Map<number, { id: string; name: string; cover?: string }>()
+  for (const p of [...(own.collection ?? []), ...(liked.collection ?? []).map((x) => x.playlist)]) {
+    if (!p?.id || out.has(p.id)) continue
+    const art = p.artwork_url || p.tracks?.find((t) => t?.artwork_url)?.artwork_url
+    out.set(p.id, { id: String(p.id), name: p.title || 'SoundCloud', cover: art?.replace('-large.', '-t500x500.') })
+  }
+  return [...out.values()]
+}
+
 export async function importSoundCloudProfileLikes(input: string, maxTracks: number): Promise<{
   username: string
   tracks: Track[]
@@ -319,37 +382,27 @@ export async function importSoundCloudProfileLikes(input: string, maxTracks: num
       `https://api-v2.soundcloud.com/resolve?url=${encodeURIComponent(`https://soundcloud.com/${slug}`)}&client_id=${cid}`
   )
   if (!user?.id) throw new Error('User not found')
-  const tracks: Track[] = []
-  const seen = new Set<number>()
-  let next: string | null = `https://api-v2.soundcloud.com/users/${user.id}/track_likes?limit=200`
-  while (next && tracks.length < maxTracks) {
-    const url: string = next
-    const page: { collection?: { track?: ScTrackRaw }[]; next_href?: string | null } = await apiGet(
-      (cid) => `${url}&client_id=${cid}`
-    )
-    if (!page.collection?.length) break
-    for (const { track: t } of page.collection) {
-      if (!t?.id || seen.has(t.id) || !t.title || t.policy === 'BLOCK' || !hasPlayableTranscoding(t)) continue
-      seen.add(t.id)
-      rawCache.set(t.permalink_url, t)
-      tracks.push(mapRawTrack(t))
-      if (tracks.length >= maxTracks) break
-    }
-    next = page.next_href ?? null
-  }
-  return { username: user.username || slug, tracks }
+  return { username: user.username || slug, tracks: await userLikes(user.id, maxTracks) }
 }
 
+/** A link, or the id of a playlist from the signed-in account. */
 export async function importSoundCloudPlaylist(url: string): Promise<{ name: string; tracks: Track[] }> {
+  const own = /^\d+$/.test(url)
+  const token = own ? myToken() : null
   const pl = await apiGet<ScPlaylistRaw>(
-    (cid) => `https://api-v2.soundcloud.com/resolve?url=${encodeURIComponent(url.trim())}&client_id=${cid}`
+    (cid) =>
+      own
+        ? `https://api-v2.soundcloud.com/playlists/${url}?client_id=${cid}`
+        : `https://api-v2.soundcloud.com/resolve?url=${encodeURIComponent(url.trim())}&client_id=${cid}`,
+    token
   )
   if (!pl?.id) throw new Error('Playlist not found')
   const stubs = (pl.tracks ?? []).filter((t) => typeof t.id === 'number' && !t.title).map((t) => t.id!)
   const map = new Map<number, ScTrackRaw>()
   for (let i = 0; i < stubs.length; i += 50) {
     const list = await apiGet<ScTrackRaw[]>(
-      (cid) => `https://api-v2.soundcloud.com/tracks?ids=${stubs.slice(i, i + 50).join(',')}&client_id=${cid}`
+      (cid) => `https://api-v2.soundcloud.com/tracks?ids=${stubs.slice(i, i + 50).join(',')}&client_id=${cid}`,
+      token
     ).catch(() => [])
     list.forEach((t) => map.set(t.id, t))
   }

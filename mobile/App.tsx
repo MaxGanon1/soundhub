@@ -4,6 +4,7 @@ import { ArrowLeft, Home, Library, Search } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
 import { AppState, BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { AccountWebHost } from './src/components/AccountWebHost'
 import { ArtistAlbumOverlay } from './src/components/ArtistAlbumOverlay'
 import { DrawerAvatarButton } from './src/components/DrawerAvatarButton'
 import { FullPlayerModal } from './src/components/FullPlayerModal'
@@ -261,6 +262,7 @@ function Shell(): JSX.Element {
         onNavigate={navigateTo}
       />
       <SpotifyWebHost />
+      <AccountWebHost />
       <FullPlayerModal />
       <TrackActionSheet />
       <SnowOverlay />
