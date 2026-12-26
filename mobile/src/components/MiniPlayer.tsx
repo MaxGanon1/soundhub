@@ -2,12 +2,14 @@ import { Pause, Play, SkipForward } from 'lucide-react-native'
 import React, { useMemo, useRef } from 'react'
 import { ActivityIndicator, Animated, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useCurrentTrack, usePlayer } from '../store/player'
+import { useRemoteDevice } from '../store/devices'
 import { useColors } from '../store/theme'
 import { Cover } from './Cover'
 
 export function MiniPlayer(): JSX.Element | null {
   const c = useColors()
   const track = useCurrentTrack()
+  const remote = useRemoteDevice()
   const playing = usePlayer((s) => s.playing)
   const buffering = usePlayer((s) => s.buffering)
   const position = usePlayer((s) => s.position)
@@ -68,7 +70,8 @@ export function MiniPlayer(): JSX.Element | null {
     [slideX, liftY]
   )
 
-  if (!track) return null
+  // While another device plays, its card takes this place
+  if (!track || remote?.isPlaying) return null
   const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0
 
   return (

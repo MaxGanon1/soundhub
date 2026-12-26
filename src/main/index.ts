@@ -61,6 +61,7 @@ import type {
   RadioRequest,
   ResolvedStream,
   ScanProgress,
+  DeviceCommand,
   SharedTrackPayload,
   SoundCloudAuthStatus,
   StreamResolveRequest,
@@ -1384,6 +1385,9 @@ function registerIpc(): void {
   )
   ipcMain.handle('social:devices', () => social.listDevices())
   ipcMain.handle('social:pause-device', (_e, deviceId: string) => social.pauseDevice(deviceId))
+  ipcMain.handle('social:command-device', (_e, deviceId: string, command: DeviceCommand, positionSec: number) =>
+    social.commandDevice(deviceId, command, positionSec)
+  )
   ipcMain.handle('social:messages', (_e, peerUserId: string, limit?: number) => social.getMessages(peerUserId, limit))
   ipcMain.handle(
     'social:send-message',

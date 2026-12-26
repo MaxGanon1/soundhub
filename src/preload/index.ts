@@ -148,6 +148,8 @@ const api: SoundHubApi = {
     publishPlayback: (state) => ipcRenderer.invoke('social:publish-playback', state),
     listDevices: () => ipcRenderer.invoke('social:devices'),
     pauseDevice: (deviceId) => ipcRenderer.invoke('social:pause-device', deviceId),
+    commandDevice: (deviceId, command, positionSec) =>
+      ipcRenderer.invoke('social:command-device', deviceId, command, positionSec),
     getMessages: (peerUserId, limit) => ipcRenderer.invoke('social:messages', peerUserId, limit),
     sendMessage: (peerUserId, payload) => ipcRenderer.invoke('social:send-message', peerUserId, payload),
     deleteMessage: (messageId) => ipcRenderer.invoke('social:delete-message', messageId),

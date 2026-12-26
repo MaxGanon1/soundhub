@@ -2493,6 +2493,10 @@ create table if not exists public.playback_devices (
 );
 
 drop trigger if exists trg_playback_devices_updated on public.playback_devices;
+-- v1.8.2: remote control. Another device of the same user writes it, the target runs it and clears it.
+alter table public.playback_devices add column if not exists command text
+  check (command is null or command in ('play', 'pause', 'next', 'prev'));
+
 create trigger trg_playback_devices_updated
   before update on public.playback_devices
   for each row execute function public.touch_updated_at();

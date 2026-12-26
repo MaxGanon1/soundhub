@@ -16,6 +16,7 @@ import type {
   MarketOrder,
   MarketPurchaseResult,
   MarketRarity,
+  DeviceCommand,
   PlaybackDevice,
   PointsClaimResult,
   ProfileComment,
@@ -206,6 +207,7 @@ interface DeviceRow {
   position_sec: number
   tracks: SharedTrackPayload[]
   paused_by: string | null
+  command: DeviceCommand | null
   updated_at: string
 }
 
@@ -217,6 +219,7 @@ function mapDevice(r: DeviceRow): PlaybackDevice {
     positionSec: Number(r.position_sec) || 0,
     tracks: Array.isArray(r.tracks) ? r.tracks : [],
     pausedBy: r.paused_by ?? undefined,
+    command: r.command ?? undefined,
     updatedAt: r.updated_at
   }
 }
@@ -1335,7 +1338,8 @@ export class SocialService {
         sourceUrl: unwrapMediaUrl(t.sourceUrl),
         duration: Math.round(t.duration || 0)
       })),
-      paused_by: null
+      paused_by: null,
+      command: null
     })
   }
 
@@ -1353,9 +1357,20 @@ export class SocialService {
     const { client, userId } = await this.requireAuth()
     await client
       .from('playback_devices')
-      .update({ is_playing: false, paused_by: this.deviceId })
+      .update({ is_playing: false, paused_by: this.deviceId, command: null })
       .eq('user_id', userId)
       .eq('device_id', deviceId)
+  }
+
+  /** The update refreshes updated_at, so the current position goes along with it. */
+  async commandDevice(deviceId: string, command: DeviceCommand, positionSec: number): Promise<void> {
+    const { client, userId } = await this.requireAuth()
+    const { error } = await client
+      .from('playback_devices')
+      .update({ command, position_sec: Math.min(86400, Math.max(0, Math.round(positionSec || 0))) })
+      .eq('user_id', userId)
+      .eq('device_id', deviceId)
+    if (error) throw new Error(error.message)
   }
 
   async getMessages(peerUserId: string, limit = 80): Promise<ChatMessage[]> {
@@ -2092,7 +2107,7 @@ export class SocialService {
         this.updateActivity({ isPlaying: false, track: null }),
         this.client
           .from('playback_devices')
-          .update({ is_playing: false })
+          .update({ is_playing: false, command: null })
           .eq('user_id', this.vault.userId)
           .eq('device_id', this.deviceId)
       ]).catch(() => undefined)

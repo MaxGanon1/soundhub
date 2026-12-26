@@ -1,64 +1,77 @@
-import { MonitorSpeaker, Smartphone, X } from 'lucide-react-native'
-import React, { useEffect, useState } from 'react'
+import { MonitorSpeaker, Pause, Play, SkipBack, SkipForward, Smartphone, X } from 'lucide-react-native'
+import React from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
-import { continueHere, pickActiveDevice, useDevices } from '../store/devices'
-import { usePlayer } from '../store/player'
+import { continueHere, devicePosition, sendCommand, useDevices, useRemoteDevice } from '../store/devices'
 import { useColors, useTheme } from '../store/theme'
+import { Cover } from './Cover'
 
+/** What plays on the user's other device, with remote control. The sound stays there until "Play here". */
 export function OtherDeviceBar(): JSX.Element | null {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
-  const devices = useDevices((s) => s.devices)
-  const dismissed = useDevices((s) => s.dismissed)
-  const busyHere = usePlayer((s) => s.playing || s.buffering)
-  const [, tick] = useState(0)
-  // Re-check once in a while so a device that went silent disappears.
-  useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 30_000)
-    return () => clearInterval(t)
-  }, [])
-
-  const d = busyHere ? null : pickActiveDevice(devices, dismissed)
+  const noReply = useDevices((s) => s.noReply)
+  const d = useRemoteDevice()
   if (!d) return null
   const t = d.tracks[0]
   const Icon = d.platform === 'desktop' ? MonitorSpeaker : Smartphone
   const name = d.platform === 'desktop' ? (ru ? 'ПК' : 'PC') : d.platform === 'ios' ? 'iPhone' : 'Android'
+  const status =
+    noReply === d.deviceId
+      ? ru ? `${name} не отвечает` : `${name} is not responding`
+      : d.isPlaying
+        ? ru ? `Играет: ${name}` : `Playing on ${name}`
+        : ru ? `На паузе: ${name}` : `Paused on ${name}`
+  const pct = t.duration ? Math.min(100, (devicePosition(d) / t.duration) * 100) : 0
+  const hit = { top: 8, bottom: 8, left: 6, right: 6 }
   return (
     <View style={[styles.bar, { backgroundColor: c.surface2 }]}>
-      <Icon size={20} color={c.accent} />
-      <View style={styles.meta}>
-        <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>
-          {d.isPlaying ? (ru ? `Играет: ${name}` : `Playing on ${name}`) : ru ? `На паузе: ${name}` : `Paused on ${name}`}
-        </Text>
-        <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '600' }}>
-          {t.title} · {t.artist}
-        </Text>
+      <View style={styles.row}>
+        <Cover uri={t.cover} size={46} radius={7} />
+        <View style={styles.meta}>
+          <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '600' }}>{t.title}</Text>
+          <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>{t.artist}</Text>
+        </View>
+        <TouchableOpacity accessibilityLabel={ru ? 'Предыдущий' : 'Previous'} hitSlop={hit} style={styles.icon} onPress={() => sendCommand(d, 'prev')}>
+          <SkipBack size={21} color={c.fg} fill={c.fg} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityLabel={d.isPlaying ? (ru ? 'Пауза' : 'Pause') : ru ? 'Играть' : 'Play'}
+          hitSlop={hit}
+          style={[styles.play, { backgroundColor: c.accent }]}
+          onPress={() => sendCommand(d, d.isPlaying ? 'pause' : 'play')}
+        >
+          {d.isPlaying ? <Pause size={19} color={c.onAccent} fill={c.onAccent} /> : <Play size={19} color={c.onAccent} fill={c.onAccent} />}
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityLabel={ru ? 'Следующий' : 'Next'} hitSlop={hit} style={styles.icon} onPress={() => sendCommand(d, 'next')}>
+          <SkipForward size={21} color={c.fg} fill={c.fg} />
+        </TouchableOpacity>
       </View>
-      <TouchableOpacity onPress={() => void continueHere(d)} style={[styles.btn, { backgroundColor: c.accent }]}>
-        <Text style={{ color: c.onAccent, fontSize: 13, fontWeight: '700' }}>{ru ? 'Слушать здесь' : 'Play here'}</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        accessibilityLabel={ru ? 'Скрыть' : 'Hide'}
-        hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
-        onPress={() => useDevices.setState({ dismissed: `${d.deviceId}:${t.id}` })}
-      >
-        <X size={18} color={c.muted} />
-      </TouchableOpacity>
+      <View style={[styles.track, { backgroundColor: c.surface }]}>
+        <View style={{ width: `${pct}%`, height: 3, backgroundColor: c.accent }} />
+      </View>
+      <View style={styles.row}>
+        <Icon size={16} color={c.accent} />
+        <Text numberOfLines={1} style={{ flex: 1, color: c.accent, fontSize: 13, fontWeight: '600' }}>{status}</Text>
+        <TouchableOpacity hitSlop={hit} onPress={() => void continueHere(d)}>
+          <Text style={{ color: c.fg, fontSize: 13, fontWeight: '700' }}>{ru ? 'Слушать здесь' : 'Play here'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityLabel={ru ? 'Скрыть' : 'Hide'}
+          hitSlop={{ top: 10, bottom: 10, left: 4, right: 10 }}
+          onPress={() => useDevices.setState({ dismissed: `${d.deviceId}:${t.id}` })}
+        >
+          <X size={17} color={c.muted} />
+        </TouchableOpacity>
+      </View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginHorizontal: 10,
-    marginBottom: 8,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    borderRadius: 10
-  },
+  bar: { marginHorizontal: 10, marginBottom: 8, padding: 10, borderRadius: 10, gap: 9 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   meta: { flex: 1, minWidth: 0 },
-  btn: { paddingHorizontal: 12, height: 34, borderRadius: 17, justifyContent: 'center' }
+  icon: { width: 30, height: 38, alignItems: 'center', justifyContent: 'center' },
+  play: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  track: { height: 3, borderRadius: 2, overflow: 'hidden' }
 })

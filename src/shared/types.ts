@@ -679,8 +679,12 @@ export interface PlaybackDevice {
   /** Current track first, then what is up next. */
   tracks: SharedTrackPayload[]
   pausedBy?: string
+  /** Set while a remote-control request waits for this device. */
+  command?: DeviceCommand
   updatedAt: string
 }
+
+export type DeviceCommand = 'play' | 'pause' | 'next' | 'prev'
 
 export type SocialEvent =
   | { type: 'device'; device: PlaybackDevice; self: boolean }
@@ -859,6 +863,7 @@ export interface SoundHubApi {
     publishPlayback(state: { isPlaying: boolean; positionSec: number; tracks: SharedTrackPayload[] }): Promise<void>
     listDevices(): Promise<PlaybackDevice[]>
     pauseDevice(deviceId: string): Promise<void>
+    commandDevice(deviceId: string, command: DeviceCommand, positionSec: number): Promise<void>
     getUserProfile(userId: string): Promise<ProfilePageData>
     addProfileComment(profileId: string, body: string): Promise<ProfileComment>
     deleteProfileComment(commentId: string): Promise<void>
