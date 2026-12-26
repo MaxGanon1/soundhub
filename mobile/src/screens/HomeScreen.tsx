@@ -22,7 +22,13 @@ import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
 import type { Track } from '../types'
 
-const FALLBACK_ARTISTS = ['CMH', 'Kai Angel', '9mice', 'Miyagi & Andy Panda', 'OG Buda', 'PHARAOH']
+// Below this many artists of their own the user's taste is unknown: show no artists at all
+const MIN_TASTE_ARTISTS = 3
+
+function primaryArtist(tr: Track | undefined): string {
+  const name = tr?.artist?.split(/[,&]| feat\.? | ft\.? /i)[0]?.trim() ?? ''
+  return /^(youtube|soundcloud|unknown)/i.test(name) ? '' : name
+}
 
 const artistPhotoCache = new Map<string, string | null>()
 
@@ -53,8 +59,8 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
     const add = (id: string, weight: number): void => {
       const tr = tracksById[id]
       if (!tr?.artist) return
-      const name = tr.artist.split(/[,&]| feat\.? | ft\.? /i)[0]?.trim()
-      if (!name || /^(youtube|soundcloud|unknown)/i.test(name)) return
+      const name = primaryArtist(tr)
+      if (!name) return
       const key = name.toLowerCase()
       const prev = counts.get(key)
       if (prev) {
@@ -67,13 +73,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
     recentIds.slice(0, 30).forEach((id) => add(id, 3))
     likedIds.slice(0, 60).forEach((id) => add(id, 2))
     const sorted = [...counts.values()].sort((a, b) => b.count - a.count)
-    for (const fb of FALLBACK_ARTISTS) {
-      if (sorted.length >= 10) break
-      if (!sorted.some((x) => x.name.toLowerCase() === fb.toLowerCase())) {
-        sorted.push({ name: fb, count: 0 })
-      }
-    }
-    return sorted
+    return sorted.length >= MIN_TASTE_ARTISTS ? sorted : []
   }, [recentIds, likedIds, tracksById])
 
   const seedNames = useMemo(() => topArtists.slice(0, 6).map((a) => a.name), [topArtists])
@@ -125,7 +125,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
 
   const quickItems = useMemo(() => {
     const items: Array<{ id: string; title: string; cover?: string; liked?: boolean; onPress: () => void }> = []
-    items.push({
+    if (likedIds.length > 0) items.push({
       id: 'liked',
       title: ru ? 'Любимые треки' : 'Liked Songs',
       liked: true,
@@ -154,7 +154,13 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           })
       })
     }
-    for (const a of topArtists) {
+    // Recently played artists, newest first: empty for a new account
+    const recentArtists = new Map<string, { name: string; cover?: string }>()
+    for (const id of recentIds) {
+      const name = primaryArtist(tracksById[id])
+      if (name && !recentArtists.has(name.toLowerCase())) recentArtists.set(name.toLowerCase(), { name, cover: tracksById[id]?.cover })
+    }
+    for (const a of recentArtists.values()) {
       if (items.length >= 8) break
       const artCover = getCover(a.name, a.cover)
       items.push({
@@ -166,7 +172,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
     }
     // an even number keeps the two columns level
     return items.length > 2 ? items.slice(0, Math.min(8, items.length - (items.length % 2))) : items
-  }, [likedIds, playlists, tracksById, topArtists, artistPhotos, ru, openDetail])
+  }, [likedIds, playlists, tracksById, recentIds, artistPhotos, ru, openDetail])
 
   const similarArtists = topArtists.slice(1, 7)
   const leadArtist = topArtists[0]
@@ -217,7 +223,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
         <Text style={[styles.greet, { color: c.fg }]} numberOfLines={1}>{greet}</Text>
       </View>
 
-      <View style={styles.quickGrid}>
+      {quickItems.length > 0 && <View style={styles.quickGrid}>
         {quickItems.map((it) => (
           <TouchableOpacity key={it.id} activeOpacity={0.8} onPress={it.onPress} style={[styles.quickCard, { backgroundColor: c.surface }]}>
             {it.liked ? (
@@ -232,7 +238,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
             </Text>
           </TouchableOpacity>
         ))}
-      </View>
+      </View>}
 
       <TouchableOpacity activeOpacity={0.9} onPress={openFriday} style={styles.friday}>
         {dropCovers.length > 0 && (
@@ -262,6 +268,17 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
         </View>
       </TouchableOpacity>
 
+      {topArtists.length === 0 ? (
+        <View style={{ marginTop: 24, borderRadius: 16, padding: 18, backgroundColor: c.surface }}>
+          <Text style={{ color: c.fg, fontSize: 17, fontWeight: '700' }}>{ru ? 'Здесь появятся твои миксы' : 'Your mixes will show up here'}</Text>
+          <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, marginTop: 6 }}>
+            {ru
+              ? 'Послушай или лайкни треки хотя бы трёх исполнителей, и SoundHub соберёт миксы и радио под твой вкус.'
+              : 'Play or like tracks by at least three artists and SoundHub will build mixes and radio around your taste.'}
+          </Text>
+        </View>
+      ) : (
+      <>
       <Text style={[styles.secTitle, { color: c.fg }]}>{(ru ? 'Только для тебя' : 'Made for you') + (myName ? `, ${myName}` : '')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
         {topArtists.slice(0, 4).map((a, i) => (
@@ -288,6 +305,8 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           await usePlayer.getState().playQueue(res.tracks, 0)
         }}
       />
+      </>
+      )}
 
       <View style={styles.secHeader}>
         <Text style={[styles.secTitle, { color: c.fg, marginTop: 0, marginBottom: 0 }]}>{ru ? 'Свежие релизы' : 'Fresh releases'}</Text>
@@ -338,6 +357,8 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
         </>
       )}
 
+      {topArtists.length > 0 && (
+      <>
       <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Лучшие треки' : 'Best of artists'}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
         {topArtists.slice(0, 6).map((a, i) => (
@@ -356,6 +377,8 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           </TouchableOpacity>
         ))}
       </ScrollView>
+      </>
+      )}
     </ScrollView>
   )
 }

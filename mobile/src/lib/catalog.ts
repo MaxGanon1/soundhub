@@ -236,7 +236,13 @@ export async function getMixedArtistTracks(
  * Strict 14-day personalized Friday Release Radar (2-hop Deezer scene + fresh SoundCloud uploads).
  */
 export async function getFridayDropsMobile(seedArtists: string[], limit = 16): Promise<Track[]> {
-  const seeds = (seedArtists.length ? seedArtists : ['CMH', 'Kai Angel', '9mice', 'OG Buda']).slice(0, 6)
+  // Unknown taste: start from the country's chart artists
+  const chart = async (): Promise<string[]> =>
+    fetch('https://api.deezer.com/chart/0/artists?limit=6')
+      .then((r) => r.json())
+      .then((d) => ((d?.data ?? []) as DzArtist[]).map((a) => a.name))
+      .catch(() => [])
+  const seeds = (seedArtists.length ? seedArtists : await chart()).slice(0, 6)
   const cutoff = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)
   const maxFuture = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
 
