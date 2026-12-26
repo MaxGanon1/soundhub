@@ -17,6 +17,14 @@
       "tintColor": "#a855f7",
       "versions": [
         {
+          "version": "1.7.2",
+          "date": "2026-12-26",
+          "localizedDescription": "Import playlists from Spotify and YouTube Music, up to 1000 SoundCloud likes. / Плейлисты и альбомы из Spotify и YouTube Music теперь можно перенести и на телефоне: Медиатека → «+» → вставь ссылку. Лайки из SoundCloud по нику переносятся до 1000 треков вместо 100. Короткие ссылки из приложения SoundCloud теперь тоже подходят. Большие плейлисты синхронизируются с ПК целиком.",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.2/SoundHub-Mobile-iOS.ipa",
+          "size": 8038907,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.7.1",
           "date": "2026-12-26",
           "localizedDescription": "Fixed endless likes and playlists sync, less data usage. / Исправлена синхронизация лайков и плейлистов: приложение больше не скачивает их заново без остановки. Меньше расход интернета и батареи. Обновитесь, пожалуйста: старые версии сильно нагружают сервер.",
