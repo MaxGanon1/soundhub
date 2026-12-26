@@ -150,12 +150,9 @@ export function SettingsScreen(): JSX.Element {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={{ paddingBottom: 34 }}>
-      <Text style={[styles.heading, { color: c.fg }]}>
-        {section === 'donate' ? (ru ? 'Донат' : 'Donate') : ru ? 'Настройки' : 'Settings'}
-      </Text>
 
       {/* Section switch: Settings | Donate */}
-      <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 14, padding: 3, gap: 4, marginBottom: 14 }}>
+      <View style={{ flexDirection: 'row', backgroundColor: c.surface2, borderRadius: 8, padding: 3, gap: 4, marginBottom: 14 }}>
         <TouchableOpacity
           onPress={() => setSection('settings')}
           style={[styles.langBtn, { height: 38, backgroundColor: section === 'settings' ? c.surface : 'transparent' }]}
@@ -198,8 +195,8 @@ export function SettingsScreen(): JSX.Element {
                 onPress={() => setPayTier('vip')}
                 style={[styles.langBtn, { backgroundColor: '#f59e0b', flexDirection: 'row', gap: 6 }]}
               >
-                <Zap size={14} color="#0b0b0b" fill="#0b0b0b" />
-                <Text style={{ color: '#0b0b0b', fontWeight: '900' }}>{ru ? 'Оплата • VIP (от $5)' : 'Pay • VIP ($5+)'}</Text>
+                <Zap size={14} color={c.onAccent} fill={c.onAccent} />
+                <Text style={{ color: c.onAccent, fontWeight: '900' }}>{ru ? 'Оплата • VIP (от $5)' : 'Pay • VIP ($5+)'}</Text>
               </TouchableOpacity>
             </View>
 
@@ -247,7 +244,7 @@ export function SettingsScreen(): JSX.Element {
                         alignItems: 'center',
                         gap: 10,
                         padding: 12,
-                        borderRadius: 14,
+                        borderRadius: 8,
                         borderWidth: 1.5,
                         borderColor: sel ? c.accent : c.border,
                         backgroundColor: sel ? `${c.accent}1a` : c.surface2
@@ -263,7 +260,7 @@ export function SettingsScreen(): JSX.Element {
                 })}
               </View>
 
-              <View style={{ padding: 12, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.35)', gap: 8 }}>
+              <View style={{ padding: 12, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.35)', gap: 8 }}>
                 <Text selectable style={{ color: c.fg, fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' }}>
                   {activeNet.address}
                 </Text>
@@ -275,8 +272,8 @@ export function SettingsScreen(): JSX.Element {
                   }}
                   style={[styles.langBtn, { backgroundColor: c.accent, flexDirection: 'row', gap: 6, height: 38 }]}
                 >
-                  {copiedAddr ? <Check size={15} color="#0b0b0b" /> : <Copy size={15} color="#0b0b0b" />}
-                  <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 13 }}>
+                  {copiedAddr ? <Check size={15} color={c.onAccent} /> : <Copy size={15} color={c.onAccent} />}
+                  <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 13 }}>
                     {copiedAddr ? (ru ? 'Скопировано!' : 'Copied!') : ru ? 'Скопировать адрес' : 'Copy address'}
                   </Text>
                 </TouchableOpacity>
@@ -307,7 +304,7 @@ export function SettingsScreen(): JSX.Element {
                   <TouchableOpacity
                     key={d.id}
                     onPress={() => useSocial.getState().requestNavSocial(d.userId, 'profile')}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 14, backgroundColor: c.surface2 }}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 8, backgroundColor: c.surface2 }}
                   >
                     <FramedAvatar src={d.avatarData} name={d.displayName} size={42} badges={d.badges} ringColor={d.profileAccent} />
                     <View style={{ flex: 1 }}>
@@ -330,7 +327,7 @@ export function SettingsScreen(): JSX.Element {
         <>
 
       {/* 1. Cloud Sync with Desktop */}
-      <Text style={[styles.label, { color: c.muted }]}>{ru ? 'СИНХРОНИЗАЦИЯ С ПК' : 'PC CLOUD SYNC'}</Text>
+      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Синхронизация с ПК' : 'PC cloud sync'}</Text>
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
         <View style={styles.rowBetween}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
@@ -359,9 +356,9 @@ export function SettingsScreen(): JSX.Element {
               style={[styles.pillBtn, { backgroundColor: c.accent }]}
             >
               {syncing ? (
-                <ActivityIndicator size="small" color="#0b0b0b" />
+                <ActivityIndicator size="small" color={c.onAccent} />
               ) : (
-                <RefreshCw size={15} color="#0b0b0b" />
+                <RefreshCw size={15} color={c.onAccent} />
               )}
             </TouchableOpacity>
           )}
@@ -369,7 +366,7 @@ export function SettingsScreen(): JSX.Element {
       </View>
 
       {/* 2. Playback */}
-      <Text style={[styles.label, { color: c.muted }]}>{ru ? 'ВОСПРОИЗВЕДЕНИЕ' : 'PLAYBACK'}</Text>
+      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Воспроизведение' : 'Playback'}</Text>
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 14 }]}>
         <View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
@@ -392,7 +389,7 @@ export function SettingsScreen(): JSX.Element {
                   { backgroundColor: preferredSource === id ? c.accent : c.surface2 }
                 ]}
               >
-                <Text style={{ color: preferredSource === id ? '#0b0b0b' : c.fg, fontWeight: '700', fontSize: 12 }}>
+                <Text style={{ color: preferredSource === id ? c.onAccent : c.fg, fontWeight: '700', fontSize: 12 }}>
                   {label}
                 </Text>
               </TouchableOpacity>
@@ -424,7 +421,7 @@ export function SettingsScreen(): JSX.Element {
       </View>
 
       {/* 3. Appearance & Language */}
-      <Text style={[styles.label, { color: c.muted }]}>{ru ? 'ОФОРМЛЕНИЕ И ЯЗЫК' : 'APPEARANCE & LANGUAGE'}</Text>
+      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Оформление и язык' : 'Appearance & language'}</Text>
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
         {(['ru', 'en'] as const).map((l) => (
           <TouchableOpacity
@@ -432,7 +429,7 @@ export function SettingsScreen(): JSX.Element {
             onPress={() => useTheme.getState().setLang(l)}
             style={[styles.langBtn, { backgroundColor: lang === l ? c.accent : c.surface2 }]}
           >
-            <Text style={{ color: lang === l ? '#0b0b0b' : c.fg, fontWeight: '800' }}>
+            <Text style={{ color: lang === l ? c.onAccent : c.fg, fontWeight: '800' }}>
               {l === 'ru' ? 'Русский' : 'English'}
             </Text>
           </TouchableOpacity>
@@ -594,7 +591,7 @@ export function SettingsScreen(): JSX.Element {
       </View>
 
       {/* 4. Updates */}
-      <Text style={[styles.label, { color: c.muted }]}>{ru ? 'ОБНОВЛЕНИЯ' : 'UPDATES'}</Text>
+      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Обновления' : 'Updates'}</Text>
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 10 }]}>
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontWeight: '700', fontSize: 14 }}>SoundHub Mobile v{MOBILE_VERSION}</Text>
@@ -634,8 +631,8 @@ export function SettingsScreen(): JSX.Element {
             }
             style={[styles.pillBtn, { backgroundColor: c.accent, flexDirection: 'row', gap: 6, height: 38 }]}
           >
-            <Download size={15} color="#0b0b0b" />
-            <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 13 }}>
+            <Download size={15} color={c.onAccent} />
+            <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 13 }}>
               {updStatus === 'ready'
                 ? ru ? `Установить v${updVersion}` : `Install v${updVersion}`
                 : Platform.OS === 'android'
@@ -659,18 +656,17 @@ export function SettingsScreen(): JSX.Element {
 
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 14, paddingTop: 14 },
-  heading: { fontSize: 28, fontWeight: '900', marginBottom: 16 },
-  label: { fontSize: 11, fontWeight: '800', letterSpacing: 1.2, marginBottom: 8, marginTop: 12 },
-  card: { padding: 14, borderRadius: 18, borderWidth: 1, marginBottom: 6 },
+  label: { fontSize: 16, fontWeight: '600', marginBottom: 10, marginTop: 16 },
+  card: { padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  langBtn: { flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  langBtn: { flex: 1, height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   pillBtn: { height: 34, minWidth: 34, borderRadius: 99, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   presetCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 13,
-    borderRadius: 16,
+    borderRadius: 8,
     borderWidth: 2
   },
   swatch: { width: 36, height: 36, borderRadius: 18 }

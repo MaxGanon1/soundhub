@@ -80,7 +80,7 @@ export function TrackActionSheet(): JSX.Element | null {
     }
   }
 
-  const sheetBg = c.isLight ? '#ffffff' : '#16161f'
+  const sheetBg = c.isLight ? '#ffffff' : c.surface
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={close}>
@@ -128,7 +128,7 @@ export function TrackActionSheet(): JSX.Element | null {
                   {matches.map((m) => (
                     <TouchableOpacity
                       key={`${m.source}:${m.sourceUrl}`}
-                      style={[styles.item, { backgroundColor: c.surface2, borderRadius: 12 }]}
+                      style={[styles.item, { backgroundColor: c.surface2, borderRadius: 8 }]}
                       onPress={() => {
                         void usePlayer.getState().switchTrackMatch(track, m)
                         setMatches(null)
@@ -262,7 +262,7 @@ export function TrackActionSheet(): JSX.Element | null {
                         style={{
                           flex: 1,
                           height: 38,
-                          borderRadius: 10,
+                          borderRadius: 6,
                           borderWidth: 1,
                           borderColor: c.border,
                           backgroundColor: c.surface2,
@@ -276,9 +276,9 @@ export function TrackActionSheet(): JSX.Element | null {
                           setNewPlName('')
                           setCreatingPl(false)
                         }}
-                        style={{ backgroundColor: c.accent, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 }}
+                        style={{ backgroundColor: c.accent, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 }}
                       >
-                        <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 12 }}>OK</Text>
+                        <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 12 }}>OK</Text>
                       </TouchableOpacity>
                     </View>
                   ) : (
@@ -306,10 +306,8 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end'
   },
   sheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderWidth: 1,
-    borderBottomWidth: 0,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
     paddingHorizontal: 18,
     paddingTop: 10
   },
@@ -332,7 +330,7 @@ const styles = StyleSheet.create({
   cover: {
     width: 48,
     height: 48,
-    borderRadius: 10
+    borderRadius: 6
   },
   title: {
     fontSize: 16,

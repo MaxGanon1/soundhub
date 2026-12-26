@@ -189,7 +189,7 @@ export function LaunchIntro(): JSX.Element | null {
         }}
       >
         <Text style={[styles.word, { color: c.fg }]}>
-          Sound<Text style={{ color: c.accent }}>Hub</Text>
+          Sound<Text style={{ color: c.accent, fontWeight: '900' }}>Hub</Text>
         </Text>
       </Animated.View>
     </Animated.View>

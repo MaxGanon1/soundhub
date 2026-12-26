@@ -1,9 +1,11 @@
-import { MoreVertical, Music2 } from 'lucide-react-native'
+import { MoreHorizontal } from 'lucide-react-native'
 import React, { useEffect, useRef } from 'react'
-import { Animated, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { usePlayer } from '../store/player'
 import { useColors } from '../store/theme'
 import type { Track } from '../types'
+import { Cover } from './Cover'
+import { SourceIcon } from './SourceIcon'
 
 function LiveEq({ color }: { color: string }): JSX.Element {
   const b1 = useRef(new Animated.Value(0.35)).current
@@ -72,10 +74,6 @@ export function TrackRow({
 }): JSX.Element {
   const c = useColors()
   const playing = usePlayer((s) => s.playing)
-  const badgeColor =
-    track.source === 'soundcloud' ? '#ff7a1a' : track.source === 'youtube' ? '#ff3b5c' : '#1ed760'
-  const badgeLabel =
-    track.source === 'soundcloud' ? 'SC' : track.source === 'youtube' ? 'YT' : 'SP'
   const dateLabel = fmtDate(track.releaseDate)
 
   return (
@@ -84,24 +82,16 @@ export function TrackRow({
       activeOpacity={0.72}
       style={[
         styles.row,
-        active && { backgroundColor: `${c.accent}1f` }
+        active && { backgroundColor: `${c.accent}1f`, marginHorizontal: -8, paddingHorizontal: 8 }
       ]}
     >
-      {track.cover ? (
-        <Image source={{ uri: track.cover }} style={styles.cover} />
-      ) : (
-        <View style={[styles.cover, styles.coverPlaceholder, { backgroundColor: c.surface2 }]}>
-          <Music2 size={20} color={c.muted} />
-        </View>
-      )}
+      <Cover uri={track.cover} size={48} />
       <View style={styles.meta}>
         <Text numberOfLines={1} style={[styles.title, { color: active ? c.accent : c.fg }]}>
           {track.title}
         </Text>
         <View style={styles.subRow}>
-          <View style={[styles.badge, { backgroundColor: `${badgeColor}26` }]}>
-            <Text style={[styles.badgeText, { color: badgeColor }]}>{badgeLabel}</Text>
-          </View>
+          <SourceIcon source={track.source} size={13} />
           {dateLabel && (
             <View style={[styles.dateBadge, { backgroundColor: c.surface2 }]}>
               <Text style={[styles.dateText, { color: c.muted }]}>{dateLabel}</Text>
@@ -119,7 +109,7 @@ export function TrackRow({
       ) : null}
       {onMore && (
         <TouchableOpacity onPress={onMore} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.more}>
-          <MoreVertical size={18} color={c.muted} />
+          <MoreHorizontal size={18} color={c.muted} />
         </TouchableOpacity>
       )}
     </TouchableOpacity>
@@ -131,18 +121,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    gap: 11
-  },
-  cover: {
-    width: 48,
-    height: 48,
-    borderRadius: 10
-  },
-  coverPlaceholder: {
-    alignItems: 'center',
-    justifyContent: 'center'
+    borderRadius: 8,
+    gap: 12
   },
   meta: {
     flex: 1,
@@ -158,26 +138,17 @@ const styles = StyleSheet.create({
     marginTop: 3,
     gap: 5
   },
-  badge: {
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4
-  },
-  badgeText: {
-    fontSize: 9,
-    fontWeight: '800'
-  },
   dateBadge: {
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 4
   },
   dateText: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '600'
   },
   artist: {
-    fontSize: 12,
+    fontSize: 13,
     flexShrink: 1
   },
   dur: {

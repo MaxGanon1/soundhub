@@ -1,3 +1,4 @@
+import { useFonts } from 'expo-font'
 import { StatusBar } from 'expo-status-bar'
 import { ArrowLeft, Home, Library, Search } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
@@ -13,6 +14,7 @@ import { type AppScreen, type DrawerNavOpts, SideDrawer } from './src/components
 import { SnowOverlay } from './src/components/SnowOverlay'
 import { TrackActionSheet } from './src/components/TrackActionSheet'
 import { UpdateBanner } from './src/components/UpdateBanner'
+import { applyAppFont, FONTS } from './src/lib/fonts'
 import { initNotifications, subscribeNotificationTap } from './src/lib/notifications'
 import { mobileSocial } from './src/lib/social'
 import { AdminScreen } from './src/screens/AdminScreen'
@@ -33,6 +35,8 @@ import { useUpdater } from './src/store/updater'
 
 type PrimaryTab = 'home' | 'search' | 'library'
 
+applyAppFont()
+
 const PRIMARY_TABS = new Set<AppScreen>(['home', 'search', 'library'])
 
 function Shell(): JSX.Element {
@@ -41,6 +45,7 @@ function Shell(): JSX.Element {
   const [tab, setTab] = useState<AppScreen>('home')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const lastPrimaryRef = useRef<PrimaryTab>('home')
+  const detailOpen = usePlayer((s) => s.detailTarget !== null)
   const isAdmin = useSocial((s) => Boolean(s.status?.isAdmin))
   const pendingNavTab = useSocial((s) => s.pendingNavTab)
 
@@ -51,6 +56,7 @@ function Shell(): JSX.Element {
     if (screen === 'admin' && !useSocial.getState().status?.isAdmin) {
       return
     }
+    usePlayer.getState().openDetail(null)
     setTab(screen)
     if (screen === 'social' && (opts?.socialTab || opts?.peerId)) {
       useSocial.getState().requestNavSocial(opts.peerId, opts.socialTab)
@@ -133,8 +139,12 @@ function Shell(): JSX.Element {
     }
   }, [])
 
+  // Going to another screen closes the artist/album page above it.
+  useEffect(() => usePlayer.getState().openDetail(null), [tab])
+
   useEffect(() => {
     if (!pendingNavTab) return
+    usePlayer.getState().openDetail(null)
     setTab(pendingNavTab.tab)
     if (pendingNavTab.tab === 'social' && pendingNavTab.peerId && (!pendingNavTab.socialTab || pendingNavTab.socialTab === 'chat')) {
       void useSocial.getState().openChat(pendingNavTab.peerId)
@@ -145,7 +155,7 @@ function Shell(): JSX.Element {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (usePlayer.getState().fullPlayerOpen) return false
+      if (usePlayer.getState().fullPlayerOpen || usePlayer.getState().detailTarget) return false
       if (drawerOpen) {
         setDrawerOpen(false)
         return true
@@ -180,8 +190,8 @@ function Shell(): JSX.Element {
       <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
         <StatusBar style={c.isLight ? 'dark' : 'light'} />
 
-        {isSecondary && (
-          <View style={[styles.topHeader, { borderBottomColor: c.border, backgroundColor: c.bg }]}>
+        {isSecondary && !detailOpen && (
+          <View style={[styles.topHeader, { backgroundColor: c.bg }]}>
             <TouchableOpacity
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               onPress={() => setTab(lastPrimaryRef.current)}
@@ -206,12 +216,13 @@ function Shell(): JSX.Element {
           {tab === 'market' && <MarketScreen />}
           {tab === 'admin' && isAdmin && <AdminScreen />}
           {tab === 'settings' && <SettingsScreen />}
+          <ArtistAlbumOverlay />
         </View>
 
         <UpdateBanner />
         <MiniPlayer />
 
-        <View style={[styles.tabBar, { backgroundColor: c.surface, borderTopColor: c.border }]}>
+        <View style={styles.tabBar}>
           {navItems.map(({ id, label, Icon }) => {
             const active = tab === id
             return (
@@ -219,12 +230,15 @@ function Shell(): JSX.Element {
                 key={id}
                 onPress={() => {
                   lastPrimaryRef.current = id
+                  usePlayer.getState().openDetail(null)
                   setTab(id)
                 }}
-                style={styles.tabItem}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={[styles.tabItem, active && { backgroundColor: c.surface }]}
               >
-                <Icon size={23} color={active ? c.accent : c.muted} />
-                <Text style={{ fontSize: 11, fontWeight: active ? '800' : '600', color: active ? c.accent : c.muted }}>
+                <Icon size={21} color={active ? c.accent : c.muted} />
+                <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: active ? '600' : '500', color: active ? c.fg : c.muted }}>
                   {label}
                 </Text>
               </TouchableOpacity>
@@ -241,7 +255,6 @@ function Shell(): JSX.Element {
       />
       <FullPlayerModal />
       <TrackActionSheet />
-      <ArtistAlbumOverlay />
       <SnowOverlay />
       <NotificationBanner />
       <LaunchIntro />
@@ -250,6 +263,9 @@ function Shell(): JSX.Element {
 }
 
 export default function App(): JSX.Element {
+  const [fontsReady, fontError] = useFonts(FONTS)
+  // The native splash has the same background, so waiting for the font is not visible.
+  if (!fontsReady && !fontError) return <View style={{ flex: 1, backgroundColor: '#09090b' }} />
   return (
     <SafeAreaProvider>
       <Shell />
@@ -266,8 +282,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: 1
+    paddingVertical: 10
   },
   backBtn: {
     width: 34,
@@ -282,9 +297,9 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: 'row',
-    borderTopWidth: 1,
-    paddingTop: 9,
-    paddingBottom: 7
+    paddingHorizontal: 10,
+    paddingTop: 2,
+    paddingBottom: 4
   },
-  tabItem: { flex: 1, alignItems: 'center', gap: 3 }
+  tabItem: { flex: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }
 })

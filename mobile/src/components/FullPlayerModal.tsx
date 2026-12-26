@@ -42,6 +42,7 @@ import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
 import { LyricsView } from './LyricsView'
+import { SourceIcon } from './SourceIcon'
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window')
 const ART_SIZE = Math.min(SCREEN_W - 44, Math.floor(SCREEN_H * 0.4))
@@ -282,12 +283,7 @@ export function FullPlayerModal(): JSX.Element | null {
   const sleepMinsLeft = sleepTimerEndsAt
     ? Math.max(1, Math.ceil((sleepTimerEndsAt - Date.now()) / 60000))
     : null
-  const activeLabel = track.matchedSource
-    ? track.matchedSource === 'youtube' ? 'YOUTUBE MUSIC' : 'SOUNDCLOUD'
-    : track.source === 'youtube' ? 'YOUTUBE MUSIC' : track.source.toUpperCase()
-
-  const pillBg = c.isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.10)'
-  const activePillBg = c.isLight ? 'rgba(0,0,0,0.10)' : `${c.accent}24`
+  const activeSource = track.matchedSource ?? track.source
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
@@ -312,16 +308,12 @@ export function FullPlayerModal(): JSX.Element | null {
               <Image
                 source={{ uri: track.cover }}
                 blurRadius={55}
-                style={[StyleSheet.absoluteFillObject, { opacity: c.isLight ? 0.22 : 0.42 }]}
+                style={[StyleSheet.absoluteFillObject, { opacity: c.isLight ? 0.35 : 0.6 }]}
               />
             ) : null}
             <LinearGradient
-              colors={
-                c.isLight
-                  ? [`${c.accent}28`, `${c.bg}e6`, c.bg]
-                  : [`${c.accent}38`, `${c.bg}cc`, c.bg]
-              }
-              locations={[0, 0.48, 0.86]}
+              colors={[`${c.bg}40`, `${c.bg}b0`, c.bg]}
+              locations={[0, 0.5, 0.92]}
               style={StyleSheet.absoluteFillObject}
             />
           </View>
@@ -349,8 +341,11 @@ export function FullPlayerModal(): JSX.Element | null {
               >
                 <ChevronDown size={28} color={c.fg} />
               </TouchableOpacity>
-              <View style={[styles.sourcePill, { backgroundColor: pillBg }]}>
-                <Text style={[styles.topLabel, { color: `${c.fg}cc` }]}>{activeLabel}</Text>
+              <View style={styles.sourceTag}>
+                <SourceIcon source={activeSource} size={15} />
+                <Text style={{ color: c.fg, fontSize: 13, fontWeight: '600' }}>
+                  {activeSource === 'youtube' ? 'YouTube Music' : activeSource === 'soundcloud' ? 'SoundCloud' : 'Spotify'}
+                </Text>
               </View>
               <TouchableOpacity
                 hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
@@ -371,7 +366,9 @@ export function FullPlayerModal(): JSX.Element | null {
             <View style={styles.artWrap}>
               <Animated.View style={{ transform: [{ translateX: artX }] }}>
                 {track.cover ? (
-                  <Image source={{ uri: track.cover }} style={styles.art} />
+                  <View style={[styles.art, { backgroundColor: c.surface2 }]}>
+                    <Image source={{ uri: track.cover }} style={{ width: '100%', height: '100%', borderRadius: 10 }} />
+                  </View>
                 ) : (
                   <View
                     style={[
@@ -474,11 +471,11 @@ export function FullPlayerModal(): JSX.Element | null {
               style={[styles.bigPlay, { backgroundColor: c.accent }]}
             >
               {buffering ? (
-                <ActivityIndicator color="#0b0b0b" size="large" />
+                <ActivityIndicator color={c.onAccent} size="large" />
               ) : playing ? (
-                <Pause size={32} color="#0b0b0b" fill="#0b0b0b" />
+                <Pause size={32} color={c.onAccent} fill={c.onAccent} />
               ) : (
-                <Play size={32} color="#0b0b0b" fill="#0b0b0b" style={{ marginLeft: 3 }} />
+                <Play size={32} color={c.onAccent} fill={c.onAccent} style={{ marginLeft: 3 }} />
               )}
             </TouchableOpacity>
             <TouchableOpacity
@@ -501,13 +498,13 @@ export function FullPlayerModal(): JSX.Element | null {
               style={[
                 styles.sleepCard,
                 {
-                  backgroundColor: c.isLight ? '#ffffff' : '#181824',
-                  borderColor: c.border
+                  bottom: Math.max(insets.bottom + 14, 24) + 64,
+                  backgroundColor: c.surface2
                 }
               ]}
             >
-              <Text style={{ color: c.muted, fontSize: 11, fontWeight: '800', marginBottom: 6, letterSpacing: 1 }}>
-                {ru ? 'СКОРОСТЬ (SLOWED / SPED UP)' : 'PLAYBACK SPEED'}
+              <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600', marginBottom: 8 }}>
+                {ru ? 'Скорость' : 'Playback speed'}
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
                 {([0.75, 0.85, 1.0, 1.15, 1.25] as const).map((r) => {
@@ -521,18 +518,18 @@ export function FullPlayerModal(): JSX.Element | null {
                       }}
                       style={[
                         styles.sleepChip,
-                        { backgroundColor: active ? c.accent : c.surface2 }
+                        { backgroundColor: active ? c.accent : `${c.fg}14` }
                       ]}
                     >
-                      <Text style={{ color: active ? '#0b0b0b' : c.fg, fontSize: 12, fontWeight: '700' }}>
-                        {r === 0.85 ? '0.85× Slow' : r === 1.25 ? '1.25× Fast' : `${r}×`}
+                      <Text style={{ color: active ? c.onAccent : c.fg, fontSize: 12, fontWeight: '700' }}>
+                        {r === 0.85 ? '0.85×' : r === 1.25 ? '1.25×' : `${r}×`}
                       </Text>
                     </TouchableOpacity>
                   )
                 })}
               </View>
-              <Text style={{ color: c.muted, fontSize: 11, fontWeight: '800', marginBottom: 8, letterSpacing: 1 }}>
-                {ru ? 'ТАЙМЕР СНА' : 'SLEEP TIMER'}
+              <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600', marginBottom: 8 }}>
+                {ru ? 'Таймер сна' : 'Sleep timer'}
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {(
@@ -558,12 +555,12 @@ export function FullPlayerModal(): JSX.Element | null {
                       }}
                       style={[
                         styles.sleepChip,
-                        { backgroundColor: isActive ? c.accent : c.surface2 }
+                        { backgroundColor: isActive ? c.accent : `${c.fg}14` }
                       ]}
                     >
                       <Text
                         style={{
-                          color: isActive ? '#0b0b0b' : c.fg,
+                          color: isActive ? c.onAccent : c.fg,
                           fontSize: 12,
                           fontWeight: '700'
                         }}
@@ -584,10 +581,10 @@ export function FullPlayerModal(): JSX.Element | null {
                 hapticLight()
                 setShowLyrics((v) => !v)
               }}
-              style={[styles.pillBtn, { backgroundColor: showLyrics ? activePillBg : pillBg }]}
+              style={styles.toolBtn}
             >
-              <Mic2 size={16} color={showLyrics ? c.accent : c.muted} />
-              <Text style={{ color: showLyrics ? c.accent : c.fg, fontSize: 12, fontWeight: '600' }}>
+              <Mic2 size={20} color={showLyrics ? c.accent : c.muted} />
+              <Text style={{ color: showLyrics ? c.accent : c.muted, fontSize: 11, fontWeight: '500' }}>
                 {ru ? 'Текст' : 'Lyrics'}
               </Text>
             </TouchableOpacity>
@@ -596,10 +593,10 @@ export function FullPlayerModal(): JSX.Element | null {
                 hapticLight()
                 usePlayer.getState().toggleRadio()
               }}
-              style={[styles.pillBtn, { backgroundColor: autoplayRadio ? activePillBg : pillBg }]}
+              style={styles.toolBtn}
             >
-              <Radio size={16} color={autoplayRadio ? c.accent : c.muted} />
-              <Text style={{ color: autoplayRadio ? c.accent : c.fg, fontSize: 12, fontWeight: '600' }}>
+              <Radio size={20} color={autoplayRadio ? c.accent : c.muted} />
+              <Text style={{ color: autoplayRadio ? c.accent : c.muted, fontSize: 11, fontWeight: '500' }}>
                 {ru ? 'Радио' : 'Radio'}
               </Text>
             </TouchableOpacity>
@@ -608,36 +605,33 @@ export function FullPlayerModal(): JSX.Element | null {
                 hapticLight()
                 setSleepMenuOpen((v) => !v)
               }}
-              style={[
-                styles.pillBtn,
-                { backgroundColor: sleepActive || sleepMenuOpen || Math.abs(playbackRate - 1) > 0.02 ? activePillBg : pillBg }
-              ]}
+              style={styles.toolBtn}
             >
-              <Moon size={15} color={sleepActive || Math.abs(playbackRate - 1) > 0.02 ? c.accent : c.muted} />
+              <Moon size={20} color={sleepActive || Math.abs(playbackRate - 1) > 0.02 ? c.accent : c.muted} />
               <Text
                 style={{
-                  color: sleepActive || Math.abs(playbackRate - 1) > 0.02 ? c.accent : c.fg,
-                  fontSize: 12,
-                  fontWeight: '600'
+                  color: sleepActive || Math.abs(playbackRate - 1) > 0.02 ? c.accent : c.muted,
+                  fontSize: 11,
+                  fontWeight: '500'
                 }}
               >
                 {sleepMinsLeft
-                  ? `${sleepMinsLeft}м`
+                  ? `${sleepMinsLeft} ${ru ? 'мин' : 'min'}`
                   : sleepAfterTrack
-                  ? '1x'
+                  ? (ru ? 'До конца' : 'This track')
                   : Math.abs(playbackRate - 1) > 0.02
                   ? `${playbackRate}×`
                   : ru
-                  ? 'FX / Сон'
-                  : 'FX / Sleep'}
+                  ? 'Темп и сон'
+                  : 'Speed, sleep'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => usePlayer.getState().setActionTrack(track)}
-              style={[styles.pillBtn, { backgroundColor: pillBg }]}
+              style={styles.toolBtn}
             >
-              <SlidersHorizontal size={15} color={c.muted} />
-              <Text style={{ color: c.fg, fontSize: 12, fontWeight: '600' }}>YT / SC</Text>
+              <SlidersHorizontal size={20} color={c.muted} />
+              <Text style={{ color: c.muted, fontSize: 11, fontWeight: '500' }}>{ru ? 'Источник' : 'Source'}</Text>
             </TouchableOpacity>
             {signedIn && (
               <TouchableOpacity
@@ -645,9 +639,10 @@ export function FullPlayerModal(): JSX.Element | null {
                   useSocial.getState().openShareTrack(track)
                   dismiss()
                 }}
-                style={[styles.pillBtn, { backgroundColor: pillBg }]}
+                style={styles.toolBtn}
               >
-                <Send size={15} color={c.muted} />
+                <Send size={20} color={c.muted} />
+                <Text style={{ color: c.muted, fontSize: 11, fontWeight: '500' }}>{ru ? 'Другу' : 'Share'}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -662,8 +657,7 @@ export function FullPlayerModal(): JSX.Element | null {
             style={[
               styles.creditsSheet,
               {
-                backgroundColor: c.isLight ? '#ffffff' : '#181822',
-                borderColor: c.border,
+                backgroundColor: c.surface,
                 paddingBottom: Math.max(insets.bottom + 14, 24)
               }
             ]}
@@ -767,13 +761,12 @@ const styles = StyleSheet.create({
   grabber: { width: 44, height: 5, borderRadius: 3 },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
   topBtn: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
-  sourcePill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 },
-  topLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 1.4 },
+  sourceTag: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   artWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 14 },
   art: {
     width: ART_SIZE,
     height: ART_SIZE,
-    borderRadius: 24,
+    borderRadius: 10,
     shadowColor: '#000',
     shadowOpacity: 0.5,
     shadowRadius: 24,
@@ -784,7 +777,7 @@ const styles = StyleSheet.create({
   plainLyrics: { fontSize: 16, lineHeight: 26 },
   emptyLyrics: { textAlign: 'center', fontSize: 14, marginTop: 40 },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
-  title: { fontSize: 22, fontWeight: '800' },
+  title: { fontSize: 23, fontWeight: '700', letterSpacing: -0.4 },
   artist: { fontSize: 15, marginTop: 3 },
   likeBtn: { padding: 6 },
   seekTouch: { paddingVertical: 16, marginTop: 8, justifyContent: 'center', position: 'relative' },
@@ -813,20 +806,16 @@ const styles = StyleSheet.create({
   ctrlSide: { padding: 8 },
   ctrlBtn: { padding: 8 },
   bigPlay: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
-  bottomActions: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingTop: 4 },
-  pillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    borderRadius: 99
-  },
+  bottomActions: { flexDirection: 'row', justifyContent: 'space-between', gap: 4, paddingTop: 4 },
+  toolBtn: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: 6 },
   sleepCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 12,
+    // floats above the buttons so the artwork keeps its size
+    position: 'absolute',
+    left: 22,
+    right: 22,
+    zIndex: 5,
+    borderRadius: 12,
+    padding: 16,
     marginBottom: 10
   },
   sleepChip: {
@@ -841,10 +830,8 @@ const styles = StyleSheet.create({
     zIndex: 120
   },
   creditsSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderWidth: 1,
-    borderBottomWidth: 0,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
     padding: 18,
     gap: 6
   },

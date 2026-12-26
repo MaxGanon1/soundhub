@@ -222,7 +222,7 @@ export function SideDrawer({
       right:
         socialBadge > 0 ? (
           <View style={[styles.badgePill, { backgroundColor: c.accent }]}>
-            <Text style={{ color: '#0b0b0b', fontSize: 11, fontWeight: '900' }}>{socialBadge}</Text>
+            <Text style={{ color: c.onAccent, fontSize: 11, fontWeight: '900' }}>{socialBadge}</Text>
           </View>
         ) : null
     },
@@ -243,7 +243,7 @@ export function SideDrawer({
       : [])
   ]
 
-  const drawerBg = c.isLight ? '#f4f4f8' : '#121218'
+  const drawerBg = c.isLight ? '#f4f4f8' : c.surface
 
   return (
     <View style={styles.overlay} pointerEvents="box-none">
@@ -261,7 +261,6 @@ export function SideDrawer({
           styles.drawer,
           {
             backgroundColor: drawerBg,
-            borderRightColor: c.border,
             paddingTop: Math.max(insets.top + 14, 24),
             paddingBottom: Math.max(insets.bottom + 14, 20),
             transform: [{ translateX: slideX }]
@@ -273,12 +272,12 @@ export function SideDrawer({
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => go('social', { socialTab: profile ? 'profile' : 'friends' })}
-            style={[styles.profileCard, { backgroundColor: c.surface, borderColor: c.border }]}
+            style={styles.profileCard}
           >
             <FramedAvatar
               src={profile?.avatarData}
               name={profile?.displayName || profile?.username || 'S'}
-              size={50}
+              size={52}
               badges={profile?.badges}
               ringColor={profile?.profileAccent || c.accent}
             />
@@ -319,16 +318,16 @@ export function SideDrawer({
                   onPress={() => go(id, id === 'social' ? { socialTab: 'friends' } : undefined)}
                   style={[
                     styles.menuRow,
-                    active && { backgroundColor: `${c.accent}1a` }
+                    active && { backgroundColor: c.surface2 }
                   ]}
                 >
                   <Icon size={21} color={iconCol} />
                   <Text
                     numberOfLines={1}
                     style={{
-                      color: active ? c.accent : c.fg,
-                      fontSize: 15,
-                      fontWeight: active ? '800' : '600',
+                      color: c.fg,
+                      fontSize: 16,
+                      fontWeight: active ? '600' : '500',
                       flex: 1
                     }}
                   >
@@ -348,7 +347,7 @@ export function SideDrawer({
             onPress={() => go('social', { socialTab: 'chat' })}
             style={styles.msgHeader}
           >
-            <Text style={{ color: c.fg, fontSize: 18, fontWeight: '900' }}>
+            <Text style={{ color: c.fg, fontSize: 20, fontWeight: '700', letterSpacing: -0.3 }}>
               {ru ? 'Сообщения' : 'Messages'}
             </Text>
             <ChevronRight size={18} color={c.muted} />
@@ -357,7 +356,7 @@ export function SideDrawer({
           {!status?.signedIn ? (
             <TouchableOpacity
               onPress={() => go('social', { socialTab: 'friends' })}
-              style={[styles.emptyMsg, { backgroundColor: c.surface, borderColor: c.border }]}
+              style={styles.emptyMsg}
             >
               <UserPlus size={18} color={c.accent} />
               <Text style={{ color: c.muted, fontSize: 13, flex: 1 }}>
@@ -367,7 +366,7 @@ export function SideDrawer({
           ) : quickFriends.length === 0 ? (
             <TouchableOpacity
               onPress={() => go('social', { socialTab: 'friends' })}
-              style={[styles.emptyMsg, { backgroundColor: c.surface, borderColor: c.border }]}
+              style={styles.emptyMsg}
             >
               <MessageCircle size={18} color={c.accent} />
               <Text style={{ color: c.muted, fontSize: 13, flex: 1 }}>
@@ -407,13 +406,13 @@ export function SideDrawer({
                           size="xs"
                         />
                       </View>
-                      <Text numberOfLines={1} style={{ color: trackTitle ? c.accent : c.muted, fontSize: 11, marginTop: 1 }}>
-                        {trackTitle ? `♪ ${trackTitle}` : `@${f.profile.username}`}
+                      <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13, marginTop: 1 }}>
+                        {trackTitle ? `${ru ? 'Слушает' : 'Listening to'} ${trackTitle}` : `@${f.profile.username}`}
                       </Text>
                     </View>
                     {unread > 0 && (
                       <View style={[styles.badgePill, { backgroundColor: c.accent }]}>
-                        <Text style={{ color: '#0b0b0b', fontSize: 11, fontWeight: '900' }}>{unread}</Text>
+                        <Text style={{ color: c.onAccent, fontSize: 11, fontWeight: '900' }}>{unread}</Text>
                       </View>
                     )}
                   </TouchableOpacity>
@@ -436,7 +435,6 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: DRAWER_W,
-    borderRightWidth: 1,
     paddingHorizontal: 14,
     shadowColor: '#000',
     shadowOpacity: 0.45,
@@ -447,9 +445,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 12,
-    borderRadius: 18,
-    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     marginBottom: 14
   },
   menuList: { gap: 4 },
@@ -459,16 +456,13 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingHorizontal: 12,
     paddingVertical: 13,
-    borderRadius: 14
+    borderRadius: 8
   },
   pointsPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(245,158,11,0.18)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 99
+    paddingVertical: 3
   },
   badgePill: {
     minWidth: 20,
@@ -483,16 +477,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
-    marginBottom: 10
+    paddingHorizontal: 8,
+    marginBottom: 8
   },
   emptyMsg: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1
+    paddingHorizontal: 8,
+    paddingVertical: 6
   },
   friendRow: {
     flexDirection: 'row',
@@ -500,6 +493,6 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 8,
     paddingVertical: 8,
-    borderRadius: 14
+    borderRadius: 8
   }
 })

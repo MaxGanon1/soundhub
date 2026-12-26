@@ -241,7 +241,7 @@ export function AdminScreen(): JSX.Element {
                   }}
                   style={[styles.smallBtn, { backgroundColor: c.accent }]}
                 >
-                  <Plus size={18} color="#0b0b0b" />
+                  <Plus size={18} color={c.onAccent} />
                 </TouchableOpacity>
               </View>
             )}
@@ -362,7 +362,7 @@ export function AdminScreen(): JSX.Element {
                 )}
 
                 {editingScope && (
-                  <View style={{ padding: 10, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.3)', gap: 8 }}>
+                  <View style={{ padding: 10, borderRadius: 8, backgroundColor: 'rgba(0,0,0,0.3)', gap: 8 }}>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                       {BAN_DURATIONS.map((d) => (
                         <TouchableOpacity
@@ -443,7 +443,7 @@ export function AdminScreen(): JSX.Element {
                       backgroundColor: m.isFromAdmin ? `${c.accent}33` : c.surface2,
                       paddingHorizontal: 12,
                       paddingVertical: 8,
-                      borderRadius: 14
+                      borderRadius: 8
                     }}
                   >
                     <Text style={{ color: c.fg, fontSize: 14 }}>{m.body}</Text>
@@ -467,7 +467,7 @@ export function AdminScreen(): JSX.Element {
                   }}
                   style={[styles.smallBtn, { backgroundColor: c.accent }]}
                 >
-                  <Send size={16} color="#0b0b0b" />
+                  <Send size={16} color={c.onAccent} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -486,7 +486,7 @@ export function AdminScreen(): JSX.Element {
                   onPress={() => setDonUid(u.id)}
                   style={[styles.chip, { backgroundColor: donUid === u.id ? c.accent : c.surface2 }]}
                 >
-                  <Text style={{ color: donUid === u.id ? '#0b0b0b' : c.fg, fontSize: 11, fontWeight: '700' }}>
+                  <Text style={{ color: donUid === u.id ? c.onAccent : c.fg, fontSize: 11, fontWeight: '700' }}>
                     @{u.username}
                   </Text>
                 </TouchableOpacity>
@@ -499,7 +499,7 @@ export function AdminScreen(): JSX.Element {
                   onPress={() => { setDonTier(tier); setDonAmount(tier === 'boss' ? '$10' : tier === 'vip' ? '$5' : '') }}
                   style={[styles.chip, { backgroundColor: donTier === tier ? c.accent : c.surface2 }]}
                 >
-                  <Text style={{ color: donTier === tier ? '#0b0b0b' : c.fg, fontSize: 11, fontWeight: '800' }}>
+                  <Text style={{ color: donTier === tier ? c.onAccent : c.fg, fontSize: 11, fontWeight: '800' }}>
                     {tier.toUpperCase()}
                   </Text>
                 </TouchableOpacity>
@@ -522,7 +522,7 @@ export function AdminScreen(): JSX.Element {
               }}
               style={[styles.chip, { backgroundColor: c.accent, paddingVertical: 10, alignItems: 'center' }]}
             >
-              <Text style={{ color: '#0b0b0b', fontWeight: '900', fontSize: 13 }}>Сохранить на стене</Text>
+              <Text style={{ color: c.onAccent, fontWeight: '900', fontSize: 13 }}>Сохранить на стене</Text>
             </TouchableOpacity>
           </View>
 
@@ -610,8 +610,8 @@ export function AdminScreen(): JSX.Element {
               }
               style={[styles.chip, { backgroundColor: c.accent, flexDirection: 'row', gap: 4 }]}
             >
-              <Plus size={13} color="#0b0b0b" />
-              <Text style={{ color: '#0b0b0b', fontSize: 11, fontWeight: '900' }}>Добавить</Text>
+              <Plus size={13} color={c.onAccent} />
+              <Text style={{ color: c.onAccent, fontSize: 11, fontWeight: '900' }}>Добавить</Text>
             </TouchableOpacity>
           </View>
 
@@ -654,7 +654,7 @@ export function AdminScreen(): JSX.Element {
                     onPress={() => setEditItem({ ...editItem, rarity: r })}
                     style={[styles.chip, { backgroundColor: editItem.rarity === r ? c.accent : c.surface2 }]}
                   >
-                    <Text style={{ color: editItem.rarity === r ? '#0b0b0b' : c.fg, fontSize: 10, fontWeight: '800' }}>{r}</Text>
+                    <Text style={{ color: editItem.rarity === r ? c.onAccent : c.fg, fontSize: 10, fontWeight: '800' }}>{r}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -702,7 +702,7 @@ export function AdminScreen(): JSX.Element {
                   }}
                   style={[styles.chip, { backgroundColor: c.accent, flex: 1 }]}
                 >
-                  <Text style={{ color: '#0b0b0b', fontSize: 12, fontWeight: '900' }}>Сохранить</Text>
+                  <Text style={{ color: c.onAccent, fontSize: 12, fontWeight: '900' }}>Сохранить</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => setEditItem(null)} style={[styles.chip, { backgroundColor: c.surface2 }]}>
                   <Text style={{ color: c.fg, fontSize: 12, fontWeight: '700' }}>Отмена</Text>
@@ -762,10 +762,10 @@ export function AdminScreen(): JSX.Element {
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 14, paddingTop: 14 },
   heading: { fontSize: 28, fontWeight: '900', marginBottom: 12 },
-  seg: { flexDirection: 'row', borderRadius: 14, padding: 3, gap: 4, marginBottom: 12 },
+  seg: { flexDirection: 'row', borderRadius: 8, padding: 3, gap: 4, marginBottom: 12 },
   segBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderRadius: 11 },
-  card: { padding: 12, borderRadius: 16, borderWidth: 1 },
-  input: { height: 42, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, fontSize: 14, marginBottom: 8 },
-  smallBtn: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  card: { padding: 12, borderRadius: 8, borderWidth: 1 },
+  input: { height: 42, borderRadius: 8, borderWidth: 1, paddingHorizontal: 12, fontSize: 14, marginBottom: 8 },
+  smallBtn: { width: 42, height: 42, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99, alignItems: 'center', justifyContent: 'center' }
 })

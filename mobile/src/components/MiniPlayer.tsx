@@ -1,8 +1,9 @@
-import { Music2, Pause, Play, SkipForward } from 'lucide-react-native'
+import { Pause, Play, SkipForward } from 'lucide-react-native'
 import React, { useMemo, useRef } from 'react'
 import { ActivityIndicator, Animated, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useColors } from '../store/theme'
+import { Cover } from './Cover'
 
 export function MiniPlayer(): JSX.Element | null {
   const c = useColors()
@@ -69,7 +70,6 @@ export function MiniPlayer(): JSX.Element | null {
 
   if (!track) return null
   const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0
-  const cardBg = c.isLight ? '#ffffff' : '#181822'
 
   return (
     <Animated.View
@@ -77,23 +77,19 @@ export function MiniPlayer(): JSX.Element | null {
       style={[
         styles.bar,
         {
-          backgroundColor: cardBg,
-          borderColor: c.border,
           transform: [{ translateX: slideX }, { translateY: liftY }]
         }
       ]}
     >
+      {/* The card takes its colour from the artwork; the lighter part is the progress. */}
+      {track.cover ? <Image source={{ uri: track.cover }} blurRadius={40} style={styles.tint} resizeMode="cover" /> : null}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(14,14,17,0.62)' }]} />
+      <View style={[styles.progress, { width: `${pct}%` }]} />
       <TouchableOpacity activeOpacity={0.88} onPress={() => openFull(true)} style={styles.content}>
-        {track.cover ? (
-          <Image source={{ uri: track.cover }} style={styles.cover} />
-        ) : (
-          <View style={[styles.cover, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
-            <Music2 size={18} color={c.muted} />
-          </View>
-        )}
+        <Cover uri={track.cover} size={46} radius={7} />
         <View style={styles.meta}>
-          <Text numberOfLines={1} style={[styles.title, { color: c.fg }]}>{track.title}</Text>
-          <Text numberOfLines={1} style={[styles.artist, { color: c.muted }]}>{track.artist}</Text>
+          <Text numberOfLines={1} style={styles.title}>{track.title}</Text>
+          <Text numberOfLines={1} style={styles.artist}>{track.artist}</Text>
         </View>
         <TouchableOpacity
           onPress={(e) => {
@@ -103,11 +99,11 @@ export function MiniPlayer(): JSX.Element | null {
           style={[styles.playBtn, { backgroundColor: c.accent }]}
         >
           {buffering ? (
-            <ActivityIndicator size="small" color="#0b0b0b" />
+            <ActivityIndicator size="small" color={c.onAccent} />
           ) : playing ? (
-            <Pause size={18} color="#0b0b0b" fill="#0b0b0b" />
+            <Pause size={18} color={c.onAccent} fill={c.onAccent} />
           ) : (
-            <Play size={18} color="#0b0b0b" fill="#0b0b0b" style={{ marginLeft: 2 }} />
+            <Play size={18} color={c.onAccent} fill={c.onAccent} style={{ marginLeft: 2 }} />
           )}
         </TouchableOpacity>
         <TouchableOpacity
@@ -117,12 +113,9 @@ export function MiniPlayer(): JSX.Element | null {
           }}
           style={styles.iconBtn}
         >
-          <SkipForward size={20} color={c.fg} />
+          <SkipForward size={22} color="#fff" fill="#fff" />
         </TouchableOpacity>
       </TouchableOpacity>
-      <View style={[styles.progressBg, { backgroundColor: c.surface2 }]}>
-        <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: c.accent }]} />
-      </View>
     </Animated.View>
   )
 }
@@ -131,14 +124,9 @@ const styles = StyleSheet.create({
   bar: {
     marginHorizontal: 10,
     marginBottom: 8,
-    borderRadius: 18,
-    borderWidth: 1,
+    borderRadius: 10,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6
+    backgroundColor: '#1c1c20'
   },
   content: {
     flexDirection: 'row',
@@ -146,21 +134,20 @@ const styles = StyleSheet.create({
     padding: 8,
     gap: 10
   },
-  cover: {
-    width: 44,
-    height: 44,
-    borderRadius: 10
-  },
+  tint: { ...StyleSheet.absoluteFillObject, transform: [{ scale: 1.4 }] },
+  progress: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: 'rgba(255,255,255,0.13)' },
   meta: {
     flex: 1,
     minWidth: 0
   },
   title: {
-    fontSize: 14,
-    fontWeight: '700'
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600'
   },
   artist: {
-    fontSize: 12,
+    color: 'rgba(255,255,255,0.72)',
+    fontSize: 13,
     marginTop: 1
   },
   playBtn: {
@@ -175,12 +162,5 @@ const styles = StyleSheet.create({
     height: 34,
     alignItems: 'center',
     justifyContent: 'center'
-  },
-  progressBg: {
-    height: 2.5,
-    width: '100%'
-  },
-  progressFill: {
-    height: 2.5
   }
 })

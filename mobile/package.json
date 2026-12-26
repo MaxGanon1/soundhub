@@ -11,6 +11,8 @@
     "postinstall": "node scripts/patch-rntp.js"
   },
   "dependencies": {
+    "@expo-google-fonts/onest": "^0.4.2",
+    "@expo-google-fonts/unbounded": "^0.4.1",
     "@noble/ciphers": "^1.2.1",
     "@noble/curves": "^1.8.1",
     "@noble/hashes": "^1.7.1",
@@ -23,6 +25,7 @@
     "expo-crypto": "~14.0.2",
     "expo-document-picker": "~12.0.2",
     "expo-file-system": "~18.0.12",
+    "expo-font": "~13.0.4",
     "expo-haptics": "~14.0.1",
     "expo-image-manipulator": "~13.0.6",
     "expo-image-picker": "~16.0.6",

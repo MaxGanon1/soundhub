@@ -70,17 +70,23 @@ function mapDzTrack(t: DzTrack, fallbackAlbum?: string, fallbackCover?: string, 
   }
 }
 
+/** Deezer answers "quota exceeded" when many requests go out at once; wait and ask again. */
+async function dzJson(url: string): Promise<any> {
+  const data = await fetch(url).then((r) => r.json())
+  if (data?.error?.code !== 4) return data
+  await new Promise((resolve) => setTimeout(resolve, 2000))
+  return fetch(url).then((r) => r.json())
+}
+
 export async function getArtistProfile(name: string): Promise<ArtistProfile> {
-  const search = await fetch(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=3`).then((r) =>
-    r.json()
-  )
+  const search = await dzJson(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=3`)
   const pick: DzArtist | undefined = search?.data?.[0]
   if (!pick?.id) return { name, topTracks: [], albums: [], relatedArtists: [] }
 
   const [top, alb, rel] = await Promise.all([
-    fetch(`https://api.deezer.com/artist/${pick.id}/top?limit=20`).then((r) => r.json()).catch(() => ({ data: [] })),
-    fetch(`https://api.deezer.com/artist/${pick.id}/albums?limit=25`).then((r) => r.json()).catch(() => ({ data: [] })),
-    fetch(`https://api.deezer.com/artist/${pick.id}/related?limit=10`).then((r) => r.json()).catch(() => ({ data: [] }))
+    dzJson(`https://api.deezer.com/artist/${pick.id}/top?limit=20`).catch(() => ({ data: [] })),
+    dzJson(`https://api.deezer.com/artist/${pick.id}/albums?limit=25`).catch(() => ({ data: [] })),
+    dzJson(`https://api.deezer.com/artist/${pick.id}/related?limit=10`).catch(() => ({ data: [] }))
   ])
 
   const albums: AlbumSummary[] = (alb?.data ?? []).map((a: DzAlbum) => ({

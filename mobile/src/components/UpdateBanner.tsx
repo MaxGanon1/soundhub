@@ -16,7 +16,7 @@ export function UpdateBanner(): JSX.Element | null {
   if (status !== 'available' && status !== 'downloading' && status !== 'ready') return null
 
   const isAndroid = Platform.OS === 'android'
-  const bg = c.isLight ? '#ffffff' : '#181824'
+  const bg = c.isLight ? '#ffffff' : c.surface2
 
   const title =
     status === 'downloading'
@@ -70,7 +70,7 @@ export function UpdateBanner(): JSX.Element | null {
             onPress={onAction}
             style={[styles.btn, { backgroundColor: c.accent }]}
           >
-            <Text style={styles.btnText}>{btnLabel}</Text>
+            <Text style={[styles.btnText, { color: c.onAccent }]}>{btnLabel}</Text>
           </TouchableOpacity>
         )}
         <TouchableOpacity
@@ -95,7 +95,7 @@ const styles = StyleSheet.create({
   wrap: {
     marginHorizontal: 10,
     marginBottom: 6,
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
     overflow: 'hidden'
   },
@@ -124,7 +124,6 @@ const styles = StyleSheet.create({
     borderRadius: 99
   },
   btnText: {
-    color: '#0b0b0b',
     fontSize: 12,
     fontWeight: '800'
   },

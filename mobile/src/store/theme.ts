@@ -15,14 +15,14 @@ export interface ThemeTokens {
 
 export const THEME_PRESETS: Record<ThemePresetId, { name: string; tokens: ThemeTokens }> = {
   'ambient-glass': {
-    name: 'Ambient Glass',
+    name: 'SoundHub',
     tokens: {
-      bg: '#0c0c12',
-      surface: 'rgba(26, 26, 36, 0.78)',
-      surface2: 'rgba(46, 46, 62, 0.72)',
-      fg: '#f4f4f8',
-      muted: '#9b9bad',
-      border: 'rgba(255, 255, 255, 0.10)'
+      bg: '#09090b',
+      surface: '#17171a',
+      surface2: '#26262b',
+      fg: '#f3f2f0',
+      muted: '#9e9da4',
+      border: 'rgba(255, 255, 255, 0.07)'
     }
   },
   'midnight-neon': {
@@ -128,8 +128,17 @@ export const useTheme = create<ThemeState>()(
   )
 )
 
-export function useColors(): ThemeTokens & { accent: string } {
+/** Black or white, whichever reads better on the given colour. */
+export function contrastOn(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? '#0b0b0b' : '#ffffff'
+}
+
+export function useColors(): ThemeTokens & { accent: string; onAccent: string } {
   const preset = useTheme((s) => s.preset)
   const accent = useTheme((s) => s.accent)
-  return { ...THEME_PRESETS[preset].tokens, accent }
+  return { ...THEME_PRESETS[preset].tokens, accent, onAccent: contrastOn(accent) }
 }

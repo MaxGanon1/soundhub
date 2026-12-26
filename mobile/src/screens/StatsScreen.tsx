@@ -1,7 +1,8 @@
-import { Coins, Disc3, Flame, Headphones, Music2, Trash2 } from 'lucide-react-native'
+import { Trash2 } from 'lucide-react-native'
 import React, { useMemo } from 'react'
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { TrackRow } from '../components/TrackRow'
+import { DISPLAY } from '../lib/fonts'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
@@ -85,41 +86,36 @@ export function StatsScreen(): JSX.Element {
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={{ paddingBottom: 28 }}>
-      <View style={styles.kpiGrid}>
-        <View style={[styles.kpiCard, { backgroundColor: c.surface, borderColor: c.border }]}>
-          <Headphones size={18} color={c.accent} />
-          <Text style={[styles.kpiVal, { color: c.fg }]}>{fmtDuration(totalSeconds, ru)}</Text>
-          <Text style={[styles.kpiLbl, { color: c.muted }]}>{ru ? 'Время прослушивания' : 'Listening time'}</Text>
+      <Text style={[styles.big, { color: c.fg }]}>{fmtDuration(totalSeconds, ru)}</Text>
+      <Text style={{ color: c.muted, fontSize: 15, marginTop: 2 }}>{ru ? 'музыки прослушано' : 'of music played'}</Text>
+      <View style={[styles.facts, { borderColor: c.border }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.factVal, { color: c.fg }]}>{totalPlays.toLocaleString(ru ? 'ru-RU' : 'en-US')}</Text>
+          <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'включений' : 'plays'}</Text>
         </View>
-        <View style={[styles.kpiCard, { backgroundColor: c.surface, borderColor: c.border }]}>
-          <Music2 size={18} color="#22d3ee" />
-          <Text style={[styles.kpiVal, { color: c.fg }]}>{totalPlays}</Text>
-          <Text style={[styles.kpiLbl, { color: c.muted }]}>{ru ? 'Треков включено' : 'Tracks played'}</Text>
-        </View>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => useSocial.getState().requestNavMarket('shop')}
-          style={[styles.kpiCard, { backgroundColor: c.surface, borderColor: 'rgba(251,191,36,0.38)' }]}
-        >
-          <Coins size={18} color="#fbbf24" />
-          <Text style={[styles.kpiVal, { color: '#fbbf24' }]}>{pointsEarnedTotal.toLocaleString('ru-RU')}</Text>
-          <Text style={[styles.kpiLbl, { color: c.muted }]}>{ru ? 'Поинтов заработано' : 'Points earned'}</Text>
+        <TouchableOpacity style={{ flex: 1 }} activeOpacity={0.7} onPress={() => useSocial.getState().requestNavMarket('shop')}>
+          <Text style={[styles.factVal, { color: '#fbbf24' }]}>{pointsEarnedTotal.toLocaleString('ru-RU')}</Text>
+          <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'поинтов получено' : 'points earned'}</Text>
         </TouchableOpacity>
-        <View style={[styles.kpiCard, { backgroundColor: c.surface, borderColor: c.border }]}>
-          <Disc3 size={18} color="#ff7a1a" />
-          <Text style={[styles.kpiVal, { color: c.fg, fontSize: 18 }]}>
-            {ytPct}% / {scPct}%
-          </Text>
-          <Text style={[styles.kpiLbl, { color: c.muted }]}>YT Music / SoundCloud</Text>
-        </View>
       </View>
+      {srcTotal > 0 && (
+        <View style={{ marginBottom: 30 }}>
+          <View style={styles.split}>
+            <View style={{ flex: Math.max(ytPct, 2), backgroundColor: '#ff0033' }} />
+            <View style={{ flex: Math.max(scPct, 2), backgroundColor: '#ff5500', opacity: 0.55 }} />
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+            <Text style={{ color: c.muted, fontSize: 13 }}>YouTube Music {ytPct}%</Text>
+            <Text style={{ color: c.muted, fontSize: 13 }}>SoundCloud {scPct}%</Text>
+          </View>
+        </View>
+      )}
 
       {/* 7-Day Activity Chart */}
-      <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <View style={styles.card}>
         <View style={styles.cardHeader}>
-          <Flame size={16} color={c.accent} />
           <Text style={[styles.secTitle, { color: c.fg }]}>
-            {ru ? 'Активность за 7 дней' : 'Last 7 days'}
+            {ru ? 'Минуты за неделю' : 'Minutes this week'}
           </Text>
         </View>
         <View style={styles.chartRow}>
@@ -128,8 +124,8 @@ export function StatsScreen(): JSX.Element {
             const isToday = i === weekBars.length - 1
             return (
               <View key={b.key} style={styles.barCol}>
-                <Text style={{ color: c.muted, fontSize: 9, marginBottom: 4 }}>
-                  {b.seconds >= 60 ? `${Math.round(b.seconds / 60)}м` : ''}
+                <Text style={{ color: c.muted, fontSize: 11, marginBottom: 4 }}>
+                  {b.seconds >= 60 ? `${Math.round(b.seconds / 60)}` : ''}
                 </Text>
                 <View style={styles.barTrack}>
                   <View
@@ -153,20 +149,20 @@ export function StatsScreen(): JSX.Element {
 
       {/* Top Artists */}
       {topArtists.length > 0 && (
-        <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+        <View style={styles.card}>
           <Text style={[styles.secTitle, { color: c.fg, marginBottom: 10 }]}>
-            {ru ? 'Топ исполнителей' : 'Top artists'}
+            {ru ? 'Чаще всего слушаешь' : 'Your top artists'}
           </Text>
           <View style={{ gap: 8 }}>
             {topArtists.map((a, idx) => (
               <View key={`${a.name}-${idx}`} style={styles.artistRow}>
-                <Text style={{ color: idx === 0 ? '#fbbf24' : c.muted, width: 22, fontWeight: '900', fontSize: 14 }}>
+                <Text style={{ color: c.fg, width: 34, fontFamily: DISPLAY, fontSize: 18 }}>
                   {idx + 1}
                 </Text>
-                <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '700', flex: 1 }}>
+                <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '600', flex: 1 }}>
                   {a.name}
                 </Text>
-                <Text style={{ color: c.muted, fontSize: 12, fontWeight: '600' }}>
+                <Text style={{ color: c.muted, fontSize: 13 }}>
                   {a.seconds >= 60
                     ? fmtDuration(a.seconds, ru)
                     : `${a.plays} ${ru ? 'вкл.' : 'plays'}`}
@@ -181,7 +177,7 @@ export function StatsScreen(): JSX.Element {
       {topTracks.length > 0 && (
         <View style={{ marginTop: 8 }}>
           <Text style={[styles.secTitle, { color: c.fg, marginBottom: 8 }]}>
-            {ru ? 'Топ треков' : 'Top tracks'}
+            {ru ? 'Любимое на повторе' : 'On repeat'}
           </Text>
           <View style={{ gap: 2 }}>
             {topTracks.map((st, idx) => (
@@ -194,8 +190,8 @@ export function StatsScreen(): JSX.Element {
                     onMore={() => usePlayer.getState().setActionTrack(st.track)}
                   />
                 </View>
-                <View style={[styles.playBadge, { backgroundColor: c.surface2 }]}>
-                  <Text style={{ color: c.accent, fontSize: 11, fontWeight: '800' }}>{st.plays}×</Text>
+                <View style={styles.playBadge}>
+                  <Text style={{ color: c.muted, fontSize: 13 }}>{st.plays}×</Text>
                 </View>
               </View>
             ))}
@@ -215,7 +211,7 @@ export function StatsScreen(): JSX.Element {
               ]
             )
           }
-          style={[styles.resetBtn, { borderColor: c.border }]}
+          style={styles.resetBtn}
         >
           <Trash2 size={14} color={c.muted} />
           <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700' }}>
@@ -228,24 +224,18 @@ export function StatsScreen(): JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 14, paddingTop: 6 },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
-  kpiCard: {
-    width: '48.3%',
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 14,
-    gap: 6
-  },
-  kpiVal: { fontSize: 22, fontWeight: '900' },
-  kpiLbl: { fontSize: 11, fontWeight: '600' },
-  card: { borderRadius: 16, borderWidth: 1, padding: 14, marginBottom: 12 },
+  root: { flex: 1, paddingHorizontal: 16, paddingTop: 6 },
+  big: { fontSize: 34, lineHeight: 42, fontFamily: DISPLAY, marginTop: 10 },
+  facts: { flexDirection: 'row', gap: 16, borderTopWidth: 1, marginTop: 20, paddingTop: 16, marginBottom: 26 },
+  factVal: { fontSize: 24, fontWeight: '700', letterSpacing: -0.4 },
+  split: { flexDirection: 'row', gap: 3, height: 8, borderRadius: 4, overflow: 'hidden' },
+  card: { marginBottom: 30 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
-  secTitle: { fontSize: 16, fontWeight: '800' },
+  secTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
   chartRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: 120, gap: 6 },
   barCol: { flex: 1, alignItems: 'center', height: '100%', justifyContent: 'flex-end' },
-  barTrack: { width: 18, height: 80, borderRadius: 6, justifyContent: 'flex-end', overflow: 'hidden' },
-  barFill: { width: '100%', borderRadius: 6 },
+  barTrack: { width: '100%', height: 80, borderRadius: 4, justifyContent: 'flex-end', overflow: 'hidden' },
+  barFill: { width: '100%', borderRadius: 4 },
   artistRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   playBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 99, marginLeft: 4 },
   resetBtn: {
@@ -254,8 +244,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     paddingVertical: 11,
-    borderRadius: 12,
-    borderWidth: 1,
     marginTop: 18
   }
 })

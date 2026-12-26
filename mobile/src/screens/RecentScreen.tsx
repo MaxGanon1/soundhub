@@ -67,9 +67,9 @@ export function RecentScreen(): JSX.Element {
               onPress={() => void usePlayer.getState().playQueue(allTracks, 0)}
               style={[styles.playAllBtn, { backgroundColor: c.accent }]}
             >
-              <Play size={16} color="#0b0b0b" fill="#0b0b0b" />
-              <Text style={{ color: '#0b0b0b', fontSize: 13, fontWeight: '800' }}>
-                {ru ? 'Слушать всё' : 'Play all'} ({allTracks.length})
+              <Play size={15} color={c.onAccent} fill={c.onAccent} />
+              <Text style={{ color: c.onAccent, fontSize: 14, fontWeight: '600' }}>
+                {ru ? 'Слушать всё' : 'Play all'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -90,19 +90,19 @@ export function RecentScreen(): JSX.Element {
                   ]
                 )
               }
-              style={[styles.clearBtn, { backgroundColor: c.surface2 }]}
+              style={styles.clearBtn}
             >
               <Trash2 size={15} color={c.muted} />
-              <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700' }}>
+              <Text style={{ color: c.muted, fontSize: 14, fontWeight: '500' }}>
                 {ru ? 'Очистить' : 'Clear'}
               </Text>
             </TouchableOpacity>
           </View>
 
-          <View style={{ gap: 18 }}>
+          <View style={{ gap: 26 }}>
             {groups.map(([label, tracks]) => (
               <View key={label} style={{ gap: 4 }}>
-                <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.7, paddingHorizontal: 4 }}>
+                <Text style={{ color: c.fg, fontSize: 20, fontWeight: '700', letterSpacing: -0.3, marginBottom: 4 }}>
                   {label}
                 </Text>
                 <View style={{ gap: 2 }}>
@@ -129,7 +129,7 @@ export function RecentScreen(): JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 14, paddingTop: 10 },
+  root: { flex: 1, paddingHorizontal: 16, paddingTop: 10 },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, gap: 10 },
   playAllBtn: {
     flexDirection: 'row',

@@ -1,17 +1,4 @@
-import {
-  Check,
-  Headphones,
-  KeyRound,
-  Lock,
-  MessageCircle,
-  Play,
-  Search,
-  Send,
-  Shield,
-  ShieldCheck,
-  UserPlus,
-  Users
-} from 'lucide-react-native'
+import { ArrowLeft, Check, Headphones, KeyRound, Lock, MessageCircle, Play, Search, Send, Shield, UserPlus } from 'lucide-react-native'
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
@@ -183,13 +170,13 @@ export function SocialScreen(): JSX.Element {
         >
           {busy ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <ActivityIndicator color="#0b0b0b" size="small" />
-              <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 14 }}>
+              <ActivityIndicator color={c.onAccent} size="small" />
+              <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 14 }}>
                 {ru ? 'Подключаемся…' : 'Connecting…'}
               </Text>
             </View>
           ) : (
-            <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 15 }}>
+            <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 15 }}>
               {authMode === 'login' ? (ru ? 'Войти' : 'Sign In') : ru ? 'Создать профиль' : 'Create Profile'}
             </Text>
           )}
@@ -211,20 +198,19 @@ export function SocialScreen(): JSX.Element {
   return (
     <View style={styles.root}>
       {/* Tabs */}
-      <View style={[styles.seg, { backgroundColor: c.surface2, marginBottom: 12 }]}>
+      <View style={[styles.seg, { marginBottom: 12 }]}>
         {([
-          ['friends', ru ? 'Друзья' : 'Friends', Users, incoming.length],
-          ['chat', ru ? 'Чат' : 'Chat', MessageCircle, 0],
-          ['profile', ru ? 'Профиль' : 'Profile', ShieldCheck, 0],
-          ['support', ru ? 'Саппорт' : 'Support', Headphones, unreadSupport]
-        ] as const).map(([id, label, Icon, badge]) => (
+          ['friends', ru ? 'Друзья' : 'Friends', incoming.length],
+          ['chat', ru ? 'Чат' : 'Chat', 0],
+          ['profile', ru ? 'Профиль' : 'Profile', 0],
+          ['support', ru ? 'Саппорт' : 'Support', unreadSupport]
+        ] as const).map(([id, label, badge]) => (
           <TouchableOpacity
             key={id}
             onPress={() => setTab(id)}
-            style={[styles.segBtn, tab === id && { backgroundColor: c.surface }]}
+            style={[styles.segBtn, { backgroundColor: tab === id ? c.fg : c.surface2 }]}
           >
-            <Icon size={13} color={tab === id ? c.accent : c.muted} />
-            <Text style={{ color: tab === id ? c.fg : c.muted, fontWeight: '700', fontSize: 11 }}>
+            <Text style={{ color: tab === id ? c.bg : c.fg, fontWeight: '600', fontSize: 13 }}>
               {label}
             </Text>
             {badge > 0 && (
@@ -268,7 +254,7 @@ export function SocialScreen(): JSX.Element {
               }}
               style={[styles.smallBtn, { backgroundColor: c.accent }]}
             >
-              <KeyRound size={16} color="#0b0b0b" />
+              <KeyRound size={16} color={c.onAccent} />
             </TouchableOpacity>
           </View>
         </View>
@@ -289,12 +275,12 @@ export function SocialScreen(): JSX.Element {
               onPress={async () => setSearchRes(await mobileSocial.searchUsers(searchQ))}
               style={[styles.smallBtn, { backgroundColor: c.accent }]}
             >
-              <Search size={18} color="#0b0b0b" />
+              <Search size={18} color={c.onAccent} />
             </TouchableOpacity>
           </View>
 
           {searchRes.map((u) => (
-            <View key={u.id} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <View key={u.id} style={styles.person}>
               <TouchableOpacity
                 onPress={() => openProfile(u.id)}
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
@@ -316,7 +302,7 @@ export function SocialScreen(): JSX.Element {
                 }}
                 style={[styles.smallBtn, { backgroundColor: c.accent }]}
               >
-                <UserPlus size={16} color="#0b0b0b" />
+                <UserPlus size={16} color={c.onAccent} />
               </TouchableOpacity>
             </View>
           ))}
@@ -340,7 +326,7 @@ export function SocialScreen(): JSX.Element {
                 onPress={() => void mobileSocial.acceptFriendRequest(r.friendshipId).then(() => useSocial.getState().refreshFriends())}
                 style={[styles.smallBtn, { backgroundColor: c.accent }]}
               >
-                <Check size={16} color="#0b0b0b" />
+                <Check size={16} color={c.onAccent} />
               </TouchableOpacity>
             </View>
           ))}
@@ -361,20 +347,20 @@ export function SocialScreen(): JSX.Element {
                   }
                 : null
             return (
-              <View key={f.friendshipId} style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+              <View key={f.friendshipId} style={styles.person}>
                 <TouchableOpacity
                   onPress={() => openProfile(f.profile.id)}
                   style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
                 >
-                  <FramedAvatar src={f.profile.avatarData} name={f.profile.displayName} size={40} badges={f.profile.badges} ringColor={f.profile.profileAccent} />
+                  <FramedAvatar src={f.profile.avatarData} name={f.profile.displayName} size={48} badges={f.profile.badges} ringColor={f.profile.profileAccent} />
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                       <Text numberOfLines={1} style={{ color: c.fg, fontWeight: '700', fontSize: 15 }}>{f.profile.displayName}</Text>
                       <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
                       <EquippedGiftBadge imageKey={f.profile.equippedGiftKey} imageData={f.profile.equippedGiftData} title={f.profile.equippedGiftTitle} serial={f.profile.equippedGiftSerial} size="xs" />
                     </View>
-                    <Text numberOfLines={1} style={{ color: live ? '#10b981' : c.muted, fontSize: 12 }}>
-                      {live ? `♫ ${live.artist} — ${live.title}` : `@${f.profile.username}`}
+                    <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>
+                      {live ? `${ru ? 'Слушает' : 'Listening to'} ${live.title} • ${live.artist}` : `@${f.profile.username}`}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -383,7 +369,7 @@ export function SocialScreen(): JSX.Element {
                     onPress={() => void usePlayer.getState().playQueue([live], 0)}
                     style={[styles.smallBtn, { backgroundColor: c.accent }]}
                   >
-                    <Play size={15} color="#0b0b0b" fill="#0b0b0b" />
+                    <Play size={15} color={c.onAccent} fill={c.onAccent} />
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity
@@ -414,9 +400,9 @@ export function SocialScreen(): JSX.Element {
                   <TouchableOpacity
                     key={f.friendshipId}
                     onPress={() => void useSocial.getState().openChat(f.profile.id)}
-                    style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}
+                    style={styles.person}
                   >
-                    <FramedAvatar src={f.profile.avatarData} name={f.profile.displayName} size={38} badges={f.profile.badges} ringColor={f.profile.profileAccent} />
+                    <FramedAvatar src={f.profile.avatarData} name={f.profile.displayName} size={48} badges={f.profile.badges} ringColor={f.profile.profileAccent} />
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                         <Text style={{ color: c.fg, fontWeight: '700' }}>{f.profile.displayName}</Text>
@@ -424,17 +410,17 @@ export function SocialScreen(): JSX.Element {
                       </View>
                       <Text style={{ color: c.muted, fontSize: 12 }}>@{f.profile.username}</Text>
                     </View>
-                    <Lock size={14} color="#10b981" />
+                    <Lock size={14} color={c.muted} />
                   </TouchableOpacity>
                 ))
               )}
             </ScrollView>
           ) : (
             <View style={{ flex: 1 }}>
-              <TouchableOpacity onPress={() => void useSocial.getState().openChat(null)} style={{ marginBottom: 8 }}>
-                <Text style={{ color: c.accent, fontWeight: '700' }}>
-                  ← {activeFriend.profile.displayName}
-                </Text>
+              <TouchableOpacity onPress={() => void useSocial.getState().openChat(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                <ArrowLeft size={20} color={c.fg} />
+                <FramedAvatar src={activeFriend.profile.avatarData} name={activeFriend.profile.displayName} size={34} badges={activeFriend.profile.badges} ringColor={activeFriend.profile.profileAccent} />
+                <Text style={{ color: c.fg, fontSize: 17, fontWeight: '600' }}>{activeFriend.profile.displayName}</Text>
               </TouchableOpacity>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
                 {activeMsgs.map((m) => {
@@ -446,7 +432,7 @@ export function SocialScreen(): JSX.Element {
                         styles.bubble,
                         {
                           alignSelf: mine ? 'flex-end' : 'flex-start',
-                          backgroundColor: mine ? `${c.accent}33` : c.surface2
+                          backgroundColor: mine ? c.accent : c.surface2
                         }
                       ]}
                     >
@@ -466,17 +452,17 @@ export function SocialScreen(): JSX.Element {
                             >
                               {m.track.cover && <Image source={{ uri: m.track.cover }} style={styles.trackCover} />}
                               <View style={{ flex: 1 }}>
-                                <Text numberOfLines={1} style={{ color: c.fg, fontWeight: '700', fontSize: 12 }}>
+                                <Text numberOfLines={1} style={{ color: mine ? c.onAccent : c.fg, fontWeight: '600', fontSize: 14 }}>
                                   {m.track.title}
                                 </Text>
-                                <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11 }}>
+                                <Text numberOfLines={1} style={{ color: mine ? c.onAccent : c.muted, opacity: 0.8, fontSize: 12 }}>
                                   {m.track.artist}
                                 </Text>
                               </View>
-                              <Play size={16} color={c.accent} fill={c.accent} />
+                              <Play size={16} color={mine ? c.onAccent : c.fg} fill={mine ? c.onAccent : c.fg} />
                             </TouchableOpacity>
                           )}
-                          {m.text && <Text style={{ color: c.fg, fontSize: 14 }}>{m.text}</Text>}
+                          {m.text && <Text style={{ color: mine ? c.onAccent : c.fg, fontSize: 15, lineHeight: 20 }}>{m.text}</Text>}
                         </>
                       )}
                     </View>
@@ -484,13 +470,13 @@ export function SocialScreen(): JSX.Element {
                 })}
               </ScrollView>
               {chatBannedSelf ? (
-                <View style={{ padding: 12, borderRadius: 12, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455', marginTop: 6 }}>
+                <View style={{ padding: 12, borderRadius: 8, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455', marginTop: 6 }}>
                   <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700' }}>
                     {ru ? 'Отправка сообщений ограничена до' : 'Messaging restricted until'} {formatBanUntil(me.chatBanUntil, ru)}
                   </Text>
                 </View>
               ) : (
-                <View style={{ flexDirection: 'row', gap: 8, paddingTop: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 8 }}>
                   <TextInput
                     value={msgText}
                     onChangeText={setMsgText}
@@ -509,7 +495,7 @@ export function SocialScreen(): JSX.Element {
                     }}
                     style={[styles.smallBtn, { backgroundColor: c.accent }]}
                   >
-                    <Send size={16} color="#0b0b0b" />
+                    <Send size={16} color={c.onAccent} />
                   </TouchableOpacity>
                 </View>
               )}
@@ -542,7 +528,7 @@ export function SocialScreen(): JSX.Element {
                 onPress={() => useSocial.getState().requestNavAdmin('support')}
                 style={[styles.primaryBtn, { backgroundColor: c.accent, paddingHorizontal: 22 }]}
               >
-                <Text style={{ color: '#0b0b0b', fontWeight: '800' }}>{ru ? 'Открыть обращения' : 'Open tickets'}</Text>
+                <Text style={{ color: c.onAccent, fontWeight: '800' }}>{ru ? 'Открыть обращения' : 'Open tickets'}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -571,7 +557,7 @@ export function SocialScreen(): JSX.Element {
                         styles.bubble,
                         {
                           alignSelf: !m.isFromAdmin ? 'flex-end' : 'flex-start',
-                          backgroundColor: !m.isFromAdmin ? `${c.accent}33` : '#f59e0b22'
+                          backgroundColor: !m.isFromAdmin ? c.accent : c.surface2
                         }
                       ]}
                     >
@@ -580,19 +566,19 @@ export function SocialScreen(): JSX.Element {
                           {ru ? 'Поддержка SoundHub' : 'SoundHub Support'}
                         </Text>
                       )}
-                      <Text style={{ color: c.fg, fontSize: 14 }}>{m.body}</Text>
+                      <Text style={{ color: !m.isFromAdmin ? c.onAccent : c.fg, fontSize: 15, lineHeight: 20 }}>{m.body}</Text>
                     </View>
                   ))
                 )}
               </ScrollView>
               {chatBannedSelf ? (
-                <View style={{ padding: 12, borderRadius: 12, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455' }}>
+                <View style={{ padding: 12, borderRadius: 8, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455' }}>
                   <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700' }}>
                     {ru ? 'Отправка сообщений ограничена до' : 'Messaging restricted until'} {formatBanUntil(me.chatBanUntil, ru)}
                   </Text>
                 </View>
               ) : (
-                <View style={{ flexDirection: 'row', gap: 8, paddingTop: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 8 }}>
                   <TextInput
                     value={supportText}
                     onChangeText={setSupportText}
@@ -622,7 +608,7 @@ export function SocialScreen(): JSX.Element {
                     }}
                     style={[styles.smallBtn, { backgroundColor: c.accent }]}
                   >
-                    <Send size={16} color="#0b0b0b" />
+                    <Send size={16} color={c.onAccent} />
                   </TouchableOpacity>
                 </View>
               )}
@@ -674,7 +660,7 @@ export function SocialScreen(): JSX.Element {
               onPress={() => useSocial.getState().setRecoveryCodeModal(null)}
               style={[styles.primaryBtn, { backgroundColor: c.accent, marginTop: 12 }]}
             >
-              <Text style={{ color: '#0b0b0b', fontWeight: '800' }}>{ru ? 'Сохранил(а)' : 'Saved'}</Text>
+              <Text style={{ color: c.onAccent, fontWeight: '800' }}>{ru ? 'Сохранил(а)' : 'Saved'}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -684,22 +670,22 @@ export function SocialScreen(): JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 14, paddingTop: 14 },
+  root: { flex: 1, paddingHorizontal: 16, paddingTop: 8 },
   heroHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
   heading: { fontSize: 28, fontWeight: '900', marginBottom: 12 },
-  seg: { flexDirection: 'row', borderRadius: 14, padding: 3, gap: 4, marginBottom: 14 },
+  seg: { flexDirection: 'row', gap: 7, marginBottom: 14 },
   segBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    paddingVertical: 9,
-    borderRadius: 11
+    height: 34,
+    borderRadius: 17
   },
   input: {
     height: 44,
-    borderRadius: 12,
+    borderRadius: 22,
     borderWidth: 1,
     paddingHorizontal: 12,
     fontSize: 14,
@@ -713,28 +699,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 6
   },
-  smallBtn: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  smallBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     padding: 12,
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1
   },
-  bubble: { maxWidth: '78%', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  bubble: { maxWidth: '78%', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 9 },
   trackCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(0,0,0,0.25)',
+    backgroundColor: 'rgba(0,0,0,0.18)',
     padding: 8,
-    borderRadius: 10,
+    borderRadius: 6,
     marginBottom: 4
   },
   trackCover: { width: 38, height: 38, borderRadius: 7 },
   modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 20 },
-  modalCard: { borderRadius: 22, borderWidth: 1, padding: 20 },
+  modalCard: { borderRadius: 14, padding: 20 },
   recCode: {
     color: '#fbbf24',
     fontSize: 16,
@@ -742,6 +729,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     backgroundColor: 'rgba(0,0,0,0.4)',
     padding: 12,
-    borderRadius: 12
+    borderRadius: 8
   }
 })

@@ -55,7 +55,7 @@ function ItemVisual({ item, size = 72 }: { item: MarketItem; size?: number }): J
   const box = {
     width: size * 0.88,
     height: size * 0.88,
-    borderRadius: 18,
+    borderRadius: 10,
     alignItems: 'center' as const,
     justifyContent: 'center' as const
   }
@@ -219,7 +219,7 @@ export function MarketScreen(): JSX.Element {
     <View style={[styles.root, { backgroundColor: c.bg }]}>
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 28, gap: 14 }}>
         {/* Hero */}
-        <View style={[styles.hero, { backgroundColor: c.surface, borderColor: 'rgba(251,191,36,0.3)' }]}>
+        <View style={[styles.hero, { backgroundColor: c.surface }]}>
           <View style={styles.pillRate}>
             <Coins size={12} color="#fde68a" />
             <Text style={{ color: '#fde68a', fontSize: 10, fontWeight: '800' }}>
@@ -236,7 +236,7 @@ export function MarketScreen(): JSX.Element {
               </Text>
             </View>
             {status?.signedIn ? (
-              <View style={[styles.balBox, { borderColor: 'rgba(251,191,36,0.4)' }]}>
+              <View style={[styles.balBox, { borderColor: 'transparent' }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <Coins size={15} color="#fbbf24" />
                   <Text style={{ color: '#fbbf24', fontSize: 18, fontWeight: '900' }}>
@@ -252,7 +252,7 @@ export function MarketScreen(): JSX.Element {
                 onPress={() => useSocial.getState().requestNavSocial(undefined, 'friends')}
                 style={[styles.signBtn, { backgroundColor: c.accent }]}
               >
-                <Text style={{ color: '#0b0b0b', fontSize: 12, fontWeight: '800' }}>{ru ? 'Войти' : 'Sign in'}</Text>
+                <Text style={{ color: c.onAccent, fontSize: 12, fontWeight: '800' }}>{ru ? 'Войти' : 'Sign in'}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -283,7 +283,7 @@ export function MarketScreen(): JSX.Element {
         ) : tab === 'shop' ? (
           <>
             <Text style={[styles.secTitle, { color: c.fg }]}>
-              🎁 {ru ? 'Подарки в профиль' : 'Profile Gifts'}
+              {ru ? 'Подарки в профиль' : 'Profile Gifts'}
             </Text>
             <View style={styles.grid}>
               {giftItems.map((item) => {
@@ -334,7 +334,7 @@ export function MarketScreen(): JSX.Element {
                         onPress={() => openPurchase(item, false)}
                         style={[styles.smallBtn, { backgroundColor: soldOut ? c.surface2 : c.accent }]}
                       >
-                        <Text style={{ color: soldOut ? c.muted : '#0b0b0b', fontSize: 11, fontWeight: '800' }}>
+                        <Text style={{ color: soldOut ? c.muted : c.onAccent, fontSize: 11, fontWeight: '800' }}>
                           {soldOut ? (ru ? 'Нет' : 'Out') : ru ? 'Себе' : 'Buy'}
                         </Text>
                       </TouchableOpacity>
@@ -394,7 +394,7 @@ export function MarketScreen(): JSX.Element {
                             { backgroundColor: disabled ? 'rgba(16,185,129,0.2)' : c.accent }
                           ]}
                         >
-                          <Text style={{ color: disabled ? '#6ee7b7' : '#0b0b0b', fontSize: 11, fontWeight: '900' }}>
+                          <Text style={{ color: disabled ? '#6ee7b7' : c.onAccent, fontSize: 11, fontWeight: '900' }}>
                             {maxed ? 'Максимум' : owned ? 'Получено ✓' : ru ? 'Купить' : 'Buy'}
                           </Text>
                         </TouchableOpacity>
@@ -452,7 +452,7 @@ export function MarketScreen(): JSX.Element {
                         />
                       </View>
                       <Text style={{ color: c.muted, fontSize: 11 }}>
-                        @{entry.username}{entry.giftsCount > 0 ? ` • 🎁 ${entry.giftsCount}` : ''}
+                        @{entry.username}{entry.giftsCount > 0 ? ` • ${ru ? 'подарков' : 'gifts'}: ${entry.giftsCount}` : ''}
                       </Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
@@ -568,7 +568,7 @@ export function MarketScreen(): JSX.Element {
                                 { backgroundColor: selected ? c.accent : c.surface2 }
                               ]}
                             >
-                              <Text style={{ color: selected ? '#0b0b0b' : c.fg, fontSize: 12, fontWeight: '800' }}>
+                              <Text style={{ color: selected ? c.onAccent : c.fg, fontSize: 12, fontWeight: '800' }}>
                                 @{f.profile.username}
                               </Text>
                             </TouchableOpacity>
@@ -605,9 +605,9 @@ export function MarketScreen(): JSX.Element {
                   style={[styles.confirmBtn, { backgroundColor: c.accent, opacity: buying ? 0.6 : 1 }]}
                 >
                   {buying ? (
-                    <ActivityIndicator color="#0b0b0b" />
+                    <ActivityIndicator color={c.onAccent} />
                   ) : (
-                    <Text style={{ color: '#0b0b0b', fontSize: 14, fontWeight: '900' }}>
+                    <Text style={{ color: c.onAccent, fontSize: 14, fontWeight: '900' }}>
                       {ru ? `Подтвердить (${modalItem.item.price} pts)` : `Confirm (${modalItem.item.price} pts)`}
                     </Text>
                   )}
@@ -623,7 +623,7 @@ export function MarketScreen(): JSX.Element {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  hero: { borderRadius: 22, borderWidth: 1, padding: 16 },
+  hero: { borderRadius: 10, padding: 16 },
   pillRate: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -637,7 +637,7 @@ const styles = StyleSheet.create({
   balBox: {
     backgroundColor: 'rgba(0,0,0,0.35)',
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 7,
     alignItems: 'flex-end'
@@ -647,7 +647,7 @@ const styles = StyleSheet.create({
   tabPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99 },
   secTitle: { fontSize: 16, fontWeight: '900' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  card: { width: '48.3%', borderRadius: 18, borderWidth: 1, padding: 11 },
+  card: { width: '48.3%', borderRadius: 10, borderWidth: 1, padding: 11 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99 },
   pricePill: {
@@ -661,13 +661,13 @@ const styles = StyleSheet.create({
   },
   btnPair: { flexDirection: 'row', gap: 6, marginTop: 10 },
   smallBtn: { flex: 1, height: 32, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
-  specialCard: { flexDirection: 'row', gap: 12, borderRadius: 18, borderWidth: 1, padding: 12, alignItems: 'center' },
+  specialCard: { flexDirection: 'row', gap: 12, borderRadius: 10, borderWidth: 1, padding: 12, alignItems: 'center' },
   buySpecialBtn: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 99 },
-  lbRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, borderWidth: 1, padding: 10 },
-  orderCard: { borderRadius: 16, borderWidth: 1, padding: 12 },
+  lbRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 8, borderWidth: 1, padding: 10 },
+  orderCard: { borderRadius: 8, borderWidth: 1, padding: 12 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 18 },
   modalCard: { borderRadius: 24, borderWidth: 1, padding: 18 },
   friendChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99 },
-  input: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, minHeight: 56, fontSize: 13, marginBottom: 12 },
+  input: { borderRadius: 8, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, minHeight: 56, fontSize: 13, marginBottom: 12 },
   confirmBtn: { height: 44, borderRadius: 99, alignItems: 'center', justifyContent: 'center' }
 })

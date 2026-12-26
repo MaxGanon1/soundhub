@@ -76,7 +76,7 @@ export function NotificationBanner(): JSX.Element | null {
         style={[
           styles.card,
           {
-            backgroundColor: c.isLight ? '#ffffff' : '#1b1b27',
+            backgroundColor: c.isLight ? '#ffffff' : c.surface2,
             borderColor: `${c.accent}55`
           }
         ]}
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     gap: 11,
     paddingVertical: 11,
     paddingHorizontal: 13,
-    borderRadius: 18,
+    borderRadius: 10,
     borderWidth: 1,
     shadowColor: '#000',
     shadowOpacity: 0.45,
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
   iconWrap: {
     width: 36,
     height: 36,
-    borderRadius: 12,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center'
   },

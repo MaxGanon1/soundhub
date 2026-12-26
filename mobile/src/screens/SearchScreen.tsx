@@ -1,4 +1,4 @@
-import { Clock, Disc3, Heart, ListMusic, Play, Search, User, X } from 'lucide-react-native'
+import { Disc3, Heart, Play, Search, User, X } from 'lucide-react-native'
 import React, { useMemo, useState } from 'react'
 import {
   ActivityIndicator,
@@ -11,6 +11,8 @@ import {
   View
 } from 'react-native'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
+import { Cover } from '../components/Cover'
+import { SourceIcon } from '../components/SourceIcon'
 import { TrackRow } from '../components/TrackRow'
 import { BadgeList, EquippedGiftBadge, FramedAvatar } from '../components/UserBadges'
 import { searchAlbums, searchArtists } from '../lib/catalog'
@@ -137,7 +139,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
         {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
         <Text style={[styles.heading, { color: c.fg, marginBottom: 0 }]}>{ru ? 'Поиск' : 'Search'}</Text>
       </View>
-      <View style={[styles.searchBox, { backgroundColor: c.surface2, borderColor: c.border }]}>
+      <View style={[styles.searchBox, { backgroundColor: c.surface2 }]}>
         <Search size={18} color={c.muted} />
         <TextInput
           value={query}
@@ -195,7 +197,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                 { backgroundColor: category === id ? c.fg : c.surface2 }
               ]}
             >
-              <Text style={{ color: category === id ? c.bg : c.fg, fontSize: 12, fontWeight: '800' }}>{label}</Text>
+              <Text style={{ color: category === id ? c.bg : c.fg, fontSize: 13, fontWeight: '600' }}>{label}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -214,9 +216,10 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
               setFilter(id)
               if (query.trim()) void runSearch(query, id)
             }}
-            style={[styles.pill, { backgroundColor: filter === id ? c.accent : c.surface2 }]}
+            style={styles.pill}
           >
-            <Text style={{ color: filter === id ? '#0b0b0b' : c.fg, fontSize: 11, fontWeight: '800' }}>{label}</Text>
+            {id !== 'all' && <SourceIcon source={id} size={15} />}
+            <Text style={{ color: filter === id ? c.fg : c.muted, fontSize: 14, fontWeight: filter === id ? '600' : '500' }}>{id === 'all' ? (ru ? 'Везде' : 'Everywhere') : label}</Text>
           </TouchableOpacity>
         ))}
       </View>
@@ -225,10 +228,9 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
         <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
           {recentSearches.length > 0 && (
             <View>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, marginBottom: 12 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Clock size={14} color={c.muted} />
-                  <Text style={{ color: c.fg, fontSize: 14, fontWeight: '800' }}>
+                  <Text style={{ color: c.fg, fontSize: 20, fontWeight: '700', letterSpacing: -0.3 }}>
                     {ru ? 'Недавние запросы' : 'Recent searches'}
                   </Text>
                 </View>
@@ -261,7 +263,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
               {heroArtist ? (
                 <TouchableOpacity
                   onPress={() => void openArtist(heroArtist)}
-                  style={[styles.heroCard, { backgroundColor: c.surface, borderColor: c.border }]}
+                  style={[styles.heroCard, { backgroundColor: c.surface }]}
                 >
                   {heroArtist.cover ? (
                     <Image source={{ uri: heroArtist.cover }} style={styles.heroRound} />
@@ -275,13 +277,13 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                     <Text style={{ color: c.muted, fontSize: 12 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
                   </View>
                   <View style={[styles.playCircle, { backgroundColor: c.accent }]}>
-                    <Play size={18} color="#0b0b0b" fill="#0b0b0b" />
+                    <Play size={18} color={c.onAccent} fill={c.onAccent} />
                   </View>
                 </TouchableOpacity>
               ) : heroTrack ? (
                 <TouchableOpacity
                   onPress={() => void usePlayer.getState().playQueue(tracks, 0)}
-                  style={[styles.heroCard, { backgroundColor: c.surface, borderColor: c.border }]}
+                  style={[styles.heroCard, { backgroundColor: c.surface }]}
                 >
                   {heroTrack.cover ? (
                     <Image source={{ uri: heroTrack.cover }} style={styles.heroSquare} />
@@ -298,7 +300,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                     <Heart size={20} color={likedIds.includes(heroTrack.id) ? c.accent : c.muted} fill={likedIds.includes(heroTrack.id) ? c.accent : 'none'} />
                   </TouchableOpacity>
                   <View style={[styles.playCircle, { backgroundColor: c.accent }]}>
-                    <Play size={18} color="#0b0b0b" fill="#0b0b0b" />
+                    <Play size={18} color={c.onAccent} fill={c.onAccent} />
                   </View>
                 </TouchableOpacity>
               ) : null}
@@ -327,11 +329,8 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                         </View>
                       )}
                       <View style={{ flex: 1 }}>
-                        <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '700' }}>{it.a.name}</Text>
-                        <Text style={{ color: c.muted, fontSize: 11 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
-                      </View>
-                      <View style={[styles.typeTag, { backgroundColor: c.surface2 }]}>
-                        <Text style={{ color: c.muted, fontSize: 10, fontWeight: '700' }}>{ru ? 'Артист' : 'Artist'}</Text>
+                        <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '600' }}>{it.a.name}</Text>
+                        <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
                       </View>
                     </TouchableOpacity>
                   )
@@ -347,13 +346,10 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                         </View>
                       )}
                       <View style={{ flex: 1 }}>
-                        <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '700' }}>{it.al.name}</Text>
-                        <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11 }}>
+                        <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '600' }}>{it.al.name}</Text>
+                        <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>
                           {it.al.artist}{it.al.year ? ` • ${it.al.year}` : ''}
                         </Text>
-                      </View>
-                      <View style={[styles.typeTag, { backgroundColor: c.surface2 }]}>
-                        <Text style={{ color: c.muted, fontSize: 10, fontWeight: '700' }}>{ru ? 'Альбом' : 'Album'}</Text>
                       </View>
                     </TouchableOpacity>
                   )
@@ -367,14 +363,11 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                     <FramedAvatar src={it.pr.avatarData} name={it.pr.displayName} size={44} badges={it.pr.badges} ringColor={it.pr.profileAccent} />
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                        <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '700' }}>{it.pr.displayName}</Text>
+                        <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '600' }}>{it.pr.displayName}</Text>
                         <BadgeList badges={it.pr.badges} size="xs" ru={ru} />
                         <EquippedGiftBadge imageKey={it.pr.equippedGiftKey} imageData={it.pr.equippedGiftData} title={it.pr.equippedGiftTitle} serial={it.pr.equippedGiftSerial} size="xs" />
                       </View>
-                      <Text style={{ color: c.muted, fontSize: 11 }}>@{it.pr.username}</Text>
-                    </View>
-                    <View style={[styles.typeTag, { backgroundColor: c.surface2 }]}>
-                      <Text style={{ color: c.muted, fontSize: 10, fontWeight: '700' }}>{ru ? 'Профиль' : 'Profile'}</Text>
+                      <Text style={{ color: c.muted, fontSize: 13 }}>@{it.pr.username}</Text>
                     </View>
                   </TouchableOpacity>
                 )
@@ -405,7 +398,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                 )}
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.fg, fontSize: 15, fontWeight: '700' }}>{a.name}</Text>
-                  <Text style={{ color: c.muted, fontSize: 11 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
+                  <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
                 </View>
               </TouchableOpacity>
             ))}
@@ -422,7 +415,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                 )}
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '700' }}>{al.name}</Text>
-                  <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11 }}>
+                  <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>
                     {al.artist}{al.year ? ` • ${al.year}` : ''}
                   </Text>
                 </View>
@@ -431,15 +424,17 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
 
           {category === 'playlists' &&
             matchedPlaylists.map((pl) => (
-              <View key={pl.id} style={styles.mixedRow}>
-                <View style={[styles.sq46, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
-                  <ListMusic size={20} color={c.accent} />
-                </View>
+              <TouchableOpacity
+                key={pl.id}
+                onPress={() => openDetail({ kind: 'collection', collectionType: 'playlist', id: pl.id, title: pl.name, cover: pl.cover })}
+                style={styles.mixedRow}
+              >
+                <Cover uri={pl.cover || pl.trackIds.map((id) => useLibrary.getState().tracksById[id]?.cover).find(Boolean)} size={48} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.fg, fontSize: 14, fontWeight: '700' }}>{pl.name}</Text>
-                  <Text style={{ color: c.muted, fontSize: 11 }}>{pl.trackIds.length} {ru ? 'тр.' : 'tracks'}</Text>
+                  <Text style={{ color: c.muted, fontSize: 13 }}>{pl.trackIds.length} {ru ? 'тр.' : 'tracks'}</Text>
                 </View>
-              </View>
+              </TouchableOpacity>
             ))}
 
           {category === 'profiles' &&
@@ -466,30 +461,28 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 14, paddingTop: 14 },
-  heading: { fontSize: 28, fontWeight: '900', marginBottom: 10 },
+  root: { flex: 1, paddingHorizontal: 16, paddingTop: 11 },
+  heading: { fontSize: 24, fontWeight: '700', letterSpacing: -0.4 },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 16,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    height: 46,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    height: 48,
     gap: 10
   },
   input: { flex: 1, fontSize: 15 },
   catPill: { paddingHorizontal: 14, paddingVertical: 8, minHeight: 34, justifyContent: 'center', alignItems: 'center', borderRadius: 99 },
-  pills: { flexDirection: 'row', gap: 8, marginVertical: 10 },
-  pill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 99 },
+  pills: { flexDirection: 'row', gap: 20, marginTop: 10, marginBottom: 8 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34 },
   recentChip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99 },
-  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, borderWidth: 1, padding: 12, marginBottom: 6 },
+  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 10, padding: 14, marginBottom: 6 },
   heroRound: { width: 58, height: 58, borderRadius: 29 },
-  heroSquare: { width: 58, height: 58, borderRadius: 12 },
+  heroSquare: { width: 58, height: 58, borderRadius: 8 },
   playCircle: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  mixedRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 7, paddingHorizontal: 6, borderRadius: 12 },
-  round46: { width: 46, height: 46, borderRadius: 23 },
-  sq46: { width: 46, height: 46, borderRadius: 10 },
-  typeTag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  mixedRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
+  round46: { width: 48, height: 48, borderRadius: 24 },
+  sq46: { width: 48, height: 48, borderRadius: 6 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'flex-end' },
   modalSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderBottomWidth: 0, padding: 16 }
 })

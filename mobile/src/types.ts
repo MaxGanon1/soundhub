@@ -19,6 +19,8 @@ export interface Track {
   releaseDate?: string
   year?: number
   addedAt: number
+  playCount?: number
+  explicit?: boolean
 }
 
 export interface Playlist {
