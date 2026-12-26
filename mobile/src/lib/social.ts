@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import * as SecureStore from 'expo-secure-store'
+import { Platform } from 'react-native'
 import type {
   AdminUserEntry,
   ChatMessage,
@@ -16,6 +17,7 @@ import type {
   MarketOrder,
   MarketPurchaseResult,
   MarketRarity,
+  PlaybackDevice,
   PointsClaimResult,
   ProfileComment,
   ProfileGift,
@@ -41,9 +43,9 @@ import {
 } from './e2ee'
 
 /** Public Supabase project URL & public anon key (NEVER service_role!) */
-const SUPABASE_URL = 'https://xvnghwzpybkhiicktlvt.supabase.co'
+const SUPABASE_URL = 'https://api.soundhubapp.com'
 const SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh2bmdod3pweWJraGlpY2t0bHZ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxMTkxMjMsImV4cCI6MjExMzY5NTEyM30.4_zikCYTlQjgwRIOq__AS3Jz8w8lTvHVpHEKkdMtyRc'
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk4MzE1ODQwLCJleHAiOjE5NTU5OTU4NDB9.0nTMcDathN7WOBVPTICINWVzUJ9E34ywrYuxushnCZ0'
 
 const LEGACY_VAULT_KEY = 'soundhub_social_vault_v1'
 const PRIV_KEY_STORAGE = 'soundhub_e2ee_priv_v1'
@@ -183,6 +185,7 @@ function mapProfile(r: any): SocialProfile {
     profileBanReason: r.profile_ban_reason ?? '',
     publicKeyJwk: r.public_key_jwk ?? {},
     shareActivity: Boolean(r.share_activity),
+    hideWall: Boolean(r.hide_wall),
     createdAt: r.created_at
   }
 }
@@ -202,6 +205,26 @@ function mapActivity(r: any): ListeningActivity {
   }
 }
 
+function mapDevice(r: any): PlaybackDevice {
+  return {
+    deviceId: r.device_id,
+    platform: r.platform,
+    isPlaying: Boolean(r.is_playing),
+    positionSec: Number(r.position_sec) || 0,
+    tracks: Array.isArray(r.tracks) ? r.tracks : [],
+    pausedBy: r.paused_by ?? undefined,
+    updatedAt: r.updated_at
+  }
+}
+
+async function loadDeviceId(): Promise<string> {
+  const saved = await AsyncStorage.getItem('soundhub_device_id').catch(() => null)
+  if (saved) return saved
+  const id = globalThis.crypto.getRandomValues(new Uint8Array(16)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '')
+  await AsyncStorage.setItem('soundhub_device_id', id).catch(() => undefined)
+  return id
+}
+
 class MobileSocialService {
   private client: SupabaseClient
   private vault: VaultData | null = null
@@ -213,6 +236,7 @@ class MobileSocialService {
   private initialized = false
   private keyUnlocking = false
   private lastActivityKey = ''
+  private deviceId = ''
 
   constructor() {
     this.client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -351,12 +375,17 @@ class MobileSocialService {
     if (this.initialized) return this.snapshotStatus()
     this.initialized = true
     try {
+      this.deviceId = await loadDeviceId()
       const parsed = await this.loadStoredVault()
       if (!parsed?.accessToken || !parsed.refreshToken) return this.snapshotStatus()
-      const { data, error } = await this.client.auth.setSession({
+      let { data, error } = await this.client.auth.setSession({
         access_token: parsed.accessToken,
         refresh_token: parsed.refreshToken
       })
+      // A token issued by the old server is not valid here, but its refresh token was moved over.
+      if (error && error.status && error.status < 500) {
+        ;({ data, error } = await this.client.auth.refreshSession({ refresh_token: parsed.refreshToken }))
+      }
       if (error || !data.session || !data.user) {
         await this.clearVault()
         return this.snapshotStatus()
@@ -426,9 +455,17 @@ class MobileSocialService {
     return out
   }
 
+  // Traffic guards: skip downloads/uploads when nothing changed since the last sync.
+  private libSeenAt = ''
+  private libPushedKey = ''
+  private likesSeenKey = ''
+
   private teardownRealtime(): void {
     if (this.channel) void this.client.removeChannel(this.channel)
     this.channel = null
+    this.libSeenAt = ''
+    this.libPushedKey = ''
+    this.likesSeenKey = ''
   }
 
   private setupRealtime(): void {
@@ -499,11 +536,15 @@ class MobileSocialService {
           this.emit({ type: 'like-removed', trackId: String(old.track_id) })
         }
       )
+      // Only tables from the supabase_realtime publication may be listed here:
+      // a single missing one (e.g. user_library_sync) makes the server reject the whole subscription.
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'user_library_sync', filter: `user_id=eq.${myId}` },
-        () => {
-          this.emit({ type: 'library-changed' })
+        { event: '*', schema: 'public', table: 'playback_devices', filter: `user_id=eq.${myId}` },
+        (payload) => {
+          const row = payload.new as any
+          if (!row?.device_id) return
+          this.emit({ type: 'device', device: mapDevice(row), self: row.device_id === this.deviceId })
         }
       )
 
@@ -837,6 +878,7 @@ class MobileSocialService {
     statusText?: string
     favoriteArtists?: FavoriteArtist[]
     shareActivity?: boolean
+    hideWall?: boolean
   }): Promise<SocialProfile> {
     if (!this.vault?.userId) throw new Error('Not signed in')
     await this.ensureFreshSession()
@@ -878,6 +920,7 @@ class MobileSocialService {
           id: typeof a.id === 'string' ? a.id.slice(0, 80) : undefined
         }))
     }
+    if (patch.hideWall !== undefined) update.hide_wall = patch.hideWall
     if (patch.shareActivity !== undefined) update.share_activity = patch.shareActivity
     const { data, error } = await this.client
       .from('profiles')
@@ -1111,6 +1154,53 @@ class MobileSocialService {
     })
   }
 
+  async publishPlayback(state: {
+    isPlaying: boolean
+    positionSec: number
+    tracks: SharedTrackPayload[]
+  }): Promise<void> {
+    if (!this.vault?.userId || !this.profile || !this.deviceId) return
+    await this.ensureFreshSession()
+    await this.client.from('playback_devices').upsert({
+      user_id: this.vault.userId,
+      device_id: this.deviceId,
+      platform: Platform.OS === 'ios' ? 'ios' : 'android',
+      is_playing: state.isPlaying,
+      position_sec: Math.min(86400, Math.max(0, Math.round(state.positionSec || 0))),
+      tracks: state.tracks.slice(0, 20).map((t) => ({
+        id: t.id.slice(0, 120),
+        source: t.source,
+        title: t.title.slice(0, 160),
+        artist: t.artist.slice(0, 160),
+        cover: t.cover?.startsWith('https://') ? t.cover.slice(0, 500) : undefined,
+        sourceUrl: t.sourceUrl?.startsWith('https://') ? t.sourceUrl.slice(0, 500) : undefined,
+        duration: Math.round(t.duration || 0)
+      })),
+      paused_by: null
+    })
+  }
+
+  async listDevices(): Promise<PlaybackDevice[]> {
+    if (!this.vault?.userId) return []
+    await this.ensureFreshSession()
+    const { data } = await this.client
+      .from('playback_devices')
+      .select('*')
+      .eq('user_id', this.vault.userId)
+      .neq('device_id', this.deviceId)
+    return (data ?? []).map(mapDevice)
+  }
+
+  async pauseDevice(deviceId: string): Promise<void> {
+    if (!this.vault?.userId) return
+    await this.ensureFreshSession()
+    await this.client
+      .from('playback_devices')
+      .update({ is_playing: false, paused_by: this.deviceId })
+      .eq('user_id', this.vault.userId)
+      .eq('device_id', deviceId)
+  }
+
   async getMessages(peerUserId: string, limit = 80): Promise<ChatMessage[]> {
     const userId = this.vault?.userId
     if (!userId) return []
@@ -1178,12 +1268,20 @@ class MobileSocialService {
   async pullLibrarySync(): Promise<SyncedLibraryPayload | null> {
     if (!this.vault?.userId) return null
     await this.ensureFreshSession()
+    // Tiny check first: the full library can weigh hundreds of KB.
+    const { data: head } = await this.client
+      .from('user_library_sync')
+      .select('updated_at')
+      .eq('user_id', this.vault.userId)
+      .maybeSingle()
+    if (head?.updated_at && head.updated_at === this.libSeenAt) return null
     const { data, error } = await this.client
       .from('user_library_sync')
       .select('liked_tracks, playlists, updated_at')
       .eq('user_id', this.vault.userId)
       .maybeSingle()
     if (error || !data) return null
+    this.libSeenAt = data.updated_at ?? ''
     return {
       likedTracks: Array.isArray(data.liked_tracks) ? data.liked_tracks : [],
       playlists: Array.isArray(data.playlists) ? data.playlists : [],
@@ -1193,18 +1291,39 @@ class MobileSocialService {
 
   async pushLibrarySync(payload: SyncedLibraryPayload): Promise<void> {
     if (!this.vault?.userId) return
+    const key = JSON.stringify(payload, (k, v) => (k === 'updatedAt' ? undefined : v))
+    if (key === this.libPushedKey) return
     await this.ensureFreshSession()
-    const { error } = await this.client.from('user_library_sync').upsert({
-      user_id: this.vault.userId,
-      liked_tracks: payload.likedTracks.slice(0, 500),
-      playlists: payload.playlists.slice(0, 50)
-    })
+    const { data: saved, error } = await this.client
+      .from('user_library_sync')
+      .upsert({
+        user_id: this.vault.userId,
+        liked_tracks: payload.likedTracks.slice(0, 1000),
+        playlists: payload.playlists.slice(0, 50)
+      })
+      .select('updated_at')
+      .single()
     if (error) throw new Error(error.message)
+    this.libPushedKey = key
+    this.libSeenAt = saved?.updated_at ?? ''
   }
 
-  async getAccountLikes(): Promise<SharedTrackPayload[]> {
+  /** With onlyIfChanged, returns null when likes are the same as on the previous check. */
+  async getAccountLikes(onlyIfChanged = false): Promise<SharedTrackPayload[] | null> {
     if (!this.vault?.userId) return []
     await this.ensureFreshSession()
+    let seenKey = ''
+    if (onlyIfChanged) {
+      const { data: head, count, error: headErr } = await this.client
+        .from('user_liked_tracks')
+        .select('liked_at', { count: 'exact' })
+        .eq('user_id', this.vault.userId)
+        .order('liked_at', { ascending: false })
+        .limit(1)
+      if (headErr) throw new Error(headErr.message)
+      seenKey = `${count}|${head?.[0]?.liked_at ?? ''}`
+      if (seenKey === this.likesSeenKey) return null
+    }
     const { data, error } = await this.client
       .from('user_liked_tracks')
       .select('track_id, track_data, liked_at')
@@ -1212,6 +1331,7 @@ class MobileSocialService {
       .order('liked_at', { ascending: false })
       .limit(1000)
     if (error) throw new Error(error.message)
+    if (seenKey) this.likesSeenKey = seenKey
     return (data ?? [])
       .map((r: any) => r.track_data as SharedTrackPayload)
       .filter((t): t is SharedTrackPayload => Boolean(t?.id && t?.source))
@@ -1251,7 +1371,7 @@ class MobileSocialService {
     if (!this.vault?.userId || !tracks.length) return
     await this.ensureFreshSession()
     const baseMs = Date.now()
-    const rows = tracks.slice(0, 500).map((track, idx) => ({
+    const rows = tracks.slice(0, 1000).map((track, idx) => ({
       user_id: this.vault!.userId,
       track_id: track.id.slice(0, 120),
       track_data: {

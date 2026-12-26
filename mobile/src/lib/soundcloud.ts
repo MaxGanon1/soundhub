@@ -304,7 +304,7 @@ export async function getRecentSoundCloudUploads(
   })
 }
 
-export async function importSoundCloudProfileLikes(input: string, maxTracks = 100): Promise<{
+export async function importSoundCloudProfileLikes(input: string, maxTracks: number): Promise<{
   username: string
   tracks: Track[]
 }> {
@@ -319,15 +319,23 @@ export async function importSoundCloudProfileLikes(input: string, maxTracks = 10
       `https://api-v2.soundcloud.com/resolve?url=${encodeURIComponent(`https://soundcloud.com/${slug}`)}&client_id=${cid}`
   )
   if (!user?.id) throw new Error('User not found')
-  const likes = await apiGet<{ collection?: { track?: ScTrackRaw }[] }>(
-    (cid) => `https://api-v2.soundcloud.com/users/${user.id}/track_likes?limit=${maxTracks}&client_id=${cid}`
-  )
   const tracks: Track[] = []
-  for (const row of likes.collection ?? []) {
-    const t = row?.track
-    if (!t?.id || !t.title || t.policy === 'BLOCK' || !hasPlayableTranscoding(t)) continue
-    rawCache.set(t.permalink_url, t)
-    tracks.push(mapRawTrack(t))
+  const seen = new Set<number>()
+  let next: string | null = `https://api-v2.soundcloud.com/users/${user.id}/track_likes?limit=200`
+  while (next && tracks.length < maxTracks) {
+    const url: string = next
+    const page: { collection?: { track?: ScTrackRaw }[]; next_href?: string | null } = await apiGet(
+      (cid) => `${url}&client_id=${cid}`
+    )
+    if (!page.collection?.length) break
+    for (const { track: t } of page.collection) {
+      if (!t?.id || seen.has(t.id) || !t.title || t.policy === 'BLOCK' || !hasPlayableTranscoding(t)) continue
+      seen.add(t.id)
+      rawCache.set(t.permalink_url, t)
+      tracks.push(mapRawTrack(t))
+      if (tracks.length >= maxTracks) break
+    }
+    next = page.next_href ?? null
   }
   return { username: user.username || slug, tracks }
 }

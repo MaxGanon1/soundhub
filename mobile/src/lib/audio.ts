@@ -2,9 +2,12 @@ import TrackPlayer, {
   AppKilledPlaybackBehavior,
   Capability,
   Event,
+  IOSCategory,
+  IOSCategoryOptions,
   State,
   TrackType
 } from 'react-native-track-player'
+import { useTheme } from '../store/theme'
 
 export interface AudioCallbacks {
   onStatus: (info: { playing: boolean; buffering: boolean; position: number; duration: number }) => void
@@ -73,7 +76,10 @@ async function ensurePlayer(): Promise<void> {
   }
   try {
     await TrackPlayer.setupPlayer({
-      waitForBuffer: true
+      waitForBuffer: true,
+      // iOS reads this once per launch; Android is handled in playbackService (RemoteDuck).
+      iosCategory: IOSCategory.Playback,
+      iosCategoryOptions: useTheme.getState().pauseOnOtherAudio ? [] : [IOSCategoryOptions.MixWithOthers]
     })
   } catch (e) {
     const msg = (e as Error)?.message || ''

@@ -17,7 +17,7 @@ interface LibraryState {
   addRecentSearch: (q: string) => void
   removeRecentSearch: (q: string) => void
   clearRecentSearches: () => void
-  createPlaylist: (name: string, trackIds?: string[]) => string
+  createPlaylist: (name: string, trackIds?: string[], cover?: string) => string
   addToPlaylist: (playlistId: string, track: Track) => void
   toggleTrackInPlaylist: (playlistId: string, track: Track) => boolean
   deletePlaylist: (playlistId: string) => void
@@ -110,12 +110,12 @@ export const useLibrary = create<LibraryState>()(
 
       clearRecentSearches: () => set({ recentSearches: [] }),
 
-      createPlaylist: (name, trackIds = []) => {
+      createPlaylist: (name, trackIds = [], cover) => {
         const id = `pl-${Date.now()}`
         const now = Date.now()
         set((s) => ({
           playlists: [
-            { id, name: name.trim() || 'Новый плейлист', createdAt: now, updatedAt: now, trackIds },
+            { id, name: name.trim() || 'Новый плейлист', cover, createdAt: now, updatedAt: now, trackIds },
             ...s.playlists
           ]
         }))

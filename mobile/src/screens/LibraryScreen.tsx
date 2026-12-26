@@ -4,7 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOp
 import { tracksWord } from '../components/ArtistAlbumOverlay'
 import { Cover } from '../components/Cover'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
-import { importSoundCloudPlaylist, importSoundCloudProfileLikes } from '../lib/soundcloud'
+import { fetchSpotifyCovers, importFromLink } from '../lib/importer'
 import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
 import { useColors, useTheme } from '../store/theme'
@@ -19,32 +19,34 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
 
   const [adding, setAdding] = useState(false)
   const [newPlName, setNewPlName] = useState('')
-  const [scInput, setScInput] = useState('')
+  const [linkInput, setLinkInput] = useState('')
   const [importing, setImporting] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
 
   const likedCount = likedIds.filter((id) => tracksById[id]).length
 
   const handleImport = async (): Promise<void> => {
-    const val = scInput.trim()
+    const val = linkInput.trim()
     if (!val) return
     setImporting(true)
     setMsg(null)
     try {
-      if (val.includes('/sets/')) {
-        const res = await importSoundCloudPlaylist(val)
-        useLibrary.getState().rememberTracks(res.tracks)
-        useLibrary.getState().createPlaylist(res.name, res.tracks.map((t) => t.id))
-        setMsg(ru ? `Готово: «${res.name}», ${tracksWord(res.tracks.length, ru)}` : `Imported "${res.name}" (${res.tracks.length})`)
-      } else {
-        const res = await importSoundCloudProfileLikes(val, 100)
-        useLibrary.getState().rememberTracks(res.tracks)
-        useLibrary.getState().createPlaylist(`SC • ${res.username}`, res.tracks.map((t) => t.id))
-        setMsg(ru ? `Готово: лайки ${res.username}, ${tracksWord(res.tracks.length, ru)}` : `Imported ${res.tracks.length} likes`)
-      }
-      setScInput('')
+      const res = await importFromLink(val)
+      if (!res.tracks.length) throw new Error('empty')
+      useLibrary.getState().rememberTracks(res.tracks)
+      useLibrary.getState().createPlaylist(res.name, res.tracks.map((t) => t.id), res.cover)
+      const done = ru ? `Готово: «${res.name}», ${tracksWord(res.tracks.length, ru)}` : `Imported "${res.name}" (${res.tracks.length})`
+      const cut = ru ? '. Spotify отдаёт только первые 100 треков' : '. Spotify only shares the first 100 tracks'
+      setMsg(res.truncated ? done + cut : done)
+      setLinkInput('')
+      void fetchSpotifyCovers(res.tracks).then((withCovers) => useLibrary.getState().rememberTracks(withCovers))
     } catch (e) {
-      setMsg((e as Error).message)
+      const unsupported = (e as Error).message === 'unsupported'
+      setMsg(
+        unsupported
+          ? ru ? 'Нужна ссылка на плейлист или альбом, либо ник в SoundCloud' : 'Paste a playlist or album link, or a SoundCloud username'
+          : ru ? 'Не получилось. Проверь ссылку: плейлист или профиль должен быть открытым' : 'Could not import. Check the link: it must be public'
+      )
     } finally {
       setImporting(false)
     }
@@ -100,14 +102,16 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
               <Plus size={20} color={c.onAccent} />
             </TouchableOpacity>
           </View>
-          <Text style={[styles.label, { color: c.fg, marginTop: 18 }]}>{ru ? 'Перенести из SoundCloud' : 'Import from SoundCloud'}</Text>
+          <Text style={[styles.label, { color: c.fg, marginTop: 18 }]}>{ru ? 'Перенести плейлист' : 'Import a playlist'}</Text>
           <View style={styles.inputRow}>
             <TextInput
-              value={scInput}
-              onChangeText={setScInput}
+              value={linkInput}
+              onChangeText={setLinkInput}
+              onSubmitEditing={() => void handleImport()}
+              returnKeyType="done"
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder={ru ? 'Ник или ссылка на плейлист' : 'Username or playlist link'}
+              placeholder={ru ? 'Ссылка или ник в SoundCloud' : 'Link or SoundCloud username'}
               placeholderTextColor={c.muted}
               style={[styles.input, { backgroundColor: c.surface2, color: c.fg }]}
             />
@@ -115,12 +119,14 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
               accessibilityLabel={ru ? 'Перенести' : 'Import'}
               disabled={importing}
               onPress={() => void handleImport()}
-              style={[styles.btn, { backgroundColor: '#ff5500' }]}
+              style={[styles.btn, { backgroundColor: c.accent }]}
             >
-              {importing ? <ActivityIndicator color="#fff" /> : <Download size={18} color="#fff" />}
+              {importing ? <ActivityIndicator color={c.onAccent} /> : <Download size={18} color={c.onAccent} />}
             </TouchableOpacity>
           </View>
-          {msg && <Text style={{ color: c.fg, fontSize: 13, marginTop: 10 }}>{msg}</Text>}
+          <Text style={{ color: msg ? c.fg : c.muted, fontSize: 13, lineHeight: 18, marginTop: 10 }}>
+            {msg ?? (ru ? 'Spotify, YouTube Music и SoundCloud. По нику SoundCloud перенесутся лайки.' : 'Spotify, YouTube Music and SoundCloud. A SoundCloud username imports likes.')}
+          </Text>
         </View>
       )}
 
@@ -141,7 +147,7 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
       })}
       {playlists.length === 0 && !adding && (
         <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, marginTop: 14 }}>
-          {ru ? 'Плейлистов пока нет. Нажми «+», чтобы создать свой или перенести из SoundCloud.' : 'No playlists yet. Tap “+” to create one or import from SoundCloud.'}
+          {ru ? 'Плейлистов пока нет. Нажми «+», чтобы создать свой или перенести из Spotify, YouTube Music или SoundCloud.' : 'No playlists yet. Tap “+” to create one or import from Spotify, YouTube Music or SoundCloud.'}
         </Text>
       )}
     </ScrollView>

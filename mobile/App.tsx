@@ -11,6 +11,7 @@ import { LaunchIntro } from './src/components/LaunchIntro'
 import { MiniPlayer } from './src/components/MiniPlayer'
 import { NotificationBanner } from './src/components/NotificationBanner'
 import { type AppScreen, type DrawerNavOpts, SideDrawer } from './src/components/SideDrawer'
+import { OtherDeviceBar } from './src/components/OtherDeviceBar'
 import { SnowOverlay } from './src/components/SnowOverlay'
 import { TrackActionSheet } from './src/components/TrackActionSheet'
 import { UpdateBanner } from './src/components/UpdateBanner'
@@ -26,6 +27,7 @@ import { SearchScreen } from './src/screens/SearchScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { SocialScreen } from './src/screens/SocialScreen'
 import { StatsScreen } from './src/screens/StatsScreen'
+import { initDevices } from './src/store/devices'
 import { useLibrary } from './src/store/library'
 import { usePlayer } from './src/store/player'
 import { useSocial } from './src/store/social'
@@ -74,6 +76,7 @@ function Shell(): JSX.Element {
         useSocial.getState().requestNavAdmin('support')
       }
     })
+    initDevices()
     void useSocial.getState().init()
     const updTimer = setTimeout(() => void useUpdater.getState().checkForUpdates(true), 3000)
     let syncTimer: ReturnType<typeof setTimeout> | null = null
@@ -220,6 +223,7 @@ function Shell(): JSX.Element {
         </View>
 
         <UpdateBanner />
+        <OtherDeviceBar />
         <MiniPlayer />
 
         <View style={styles.tabBar}>
