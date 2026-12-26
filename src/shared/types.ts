@@ -190,6 +190,8 @@ export interface DiscoverMixRequest {
   seedTrackIds?: string[]
   limit?: number
   force?: boolean
+  /** Interface language: picks the charts for popular new releases */
+  lang?: string
 }
 
 export interface SpotifyImportResult {

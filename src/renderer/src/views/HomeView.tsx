@@ -144,7 +144,7 @@ function FridayBanner({ mix, names }: { mix: MixCardData; names: string[] }): JS
         <span className="block text-[clamp(24px,2vw,34px)] font-bold leading-[1.1] tracking-tight">{title}</span>
         <span className="mt-2 line-clamp-2 block text-[15px] text-white/85">
           {names.length === 0
-            ? ru ? 'Свежие релизы за две недели' : 'Fresh releases from the last two weeks'
+            ? ru ? 'Популярные релизы за две недели' : 'Popular releases from the last two weeks'
             : ru ? `${names.join(', ')} и другие за две недели` : `${names.join(', ')} and more from the last two weeks`}
         </span>
       </button>
@@ -257,11 +257,11 @@ export function HomeView(): JSX.Element {
     const names = topArtists.slice(0, 3).map((a) => a.name)
     const first = topArtists[0]
     return {
-      id: `friday-drops-${topArtists.slice(0, 3).map((a) => a.name.toLowerCase()).join('-')}`,
+      id: `friday-drops-${lang}-${topArtists.slice(0, 3).map((a) => a.name.toLowerCase()).join('-')}`,
       kind: 'friday',
       title: ru ? 'Пятничные новинки для тебя' : 'Release Radar',
       subtitle: names.length === 0
-        ? ru ? 'Свежие релизы за две недели' : 'Fresh releases from the last two weeks'
+        ? ru ? 'Популярные релизы за две недели' : 'Popular releases from the last two weeks'
         : ru
           ? `Свежие релизы за 14 дней: ${names.join(', ')} и твоя сцена`
           : `Fresh drops from the last 14 days: ${names.join(', ')} and your scene`,

@@ -5,7 +5,7 @@ import { TrackList } from '@renderer/components/TrackList'
 import { MixArtwork } from '@renderer/components/MixArtwork'
 import { IconButton } from '@renderer/components/ui'
 import { fmtTotal, plural } from '@renderer/lib/format'
-import { useT } from '@renderer/lib/i18n'
+import { useLocale, useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
 import { toast, useUI } from '@renderer/store/ui'
@@ -20,7 +20,8 @@ export async function fetchMixTracks(mix: MixCardData, force = false): Promise<T
     seedArtists: mix.seedArtists,
     seedTrackIds: mix.seedTrackIds,
     limit: 20,
-    force
+    force,
+    lang: useLocale.getState().lang
   })
   mixCache.set(mix.id, res)
   return res

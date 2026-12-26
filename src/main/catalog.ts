@@ -145,10 +145,41 @@ export class CatalogService {
     }
   }
 
-  /** Popular artists in the user's country (Deezer decides by IP). */
-  async getChartArtists(limit = 6): Promise<string[]> {
-    const data = await this.fetchJson<{ data?: DzArtist[] }>(`https://api.deezer.com/chart/0/artists?limit=${limit}`)
-    return (data.data ?? []).map((a) => a.name)
+  /**
+   * Popular songs released in the last `maxAgeDays` days, in chart order (Apple Music top 100 with release dates).
+   * Western charts can hold nothing new around Christmas, so later countries fill the gap.
+   */
+  async getPopularNewReleases(lang: string, limit = 20, maxAgeDays = 14): Promise<FreshReleaseItem[]> {
+    const cutoff = new Date(Date.now() - maxAgeDays * 86_400_000).toISOString().slice(0, 10)
+    const today = new Date().toISOString().slice(0, 10)
+    const out: FreshReleaseItem[] = []
+    const seen = new Set<string>()
+    const perArtist = new Map<string, number>()
+    for (const country of lang === 'ru' ? ['ru', 'ua'] : ['us', 'gb', 'de', 'ru']) {
+      if (out.length >= limit) break
+      type Song = { artistName: string; name: string; releaseDate?: string; artworkUrl100?: string }
+      const data = await this.fetchJson<{ feed?: { results?: Song[] } }>(
+        `https://rss.marketingtools.apple.com/api/v2/${country}/music/most-played/100/songs.json`
+      ).catch(() => null)
+      for (const s of data?.feed?.results ?? []) {
+        if (!s.releaseDate || s.releaseDate < cutoff || s.releaseDate > today) continue
+        const key = `${s.artistName}|${s.name}`.toLowerCase()
+        const lead = s.artistName.split(/[,&]/)[0].trim().toLowerCase()
+        const count = perArtist.get(lead) ?? 0
+        if (seen.has(key) || count >= 2 || out.length >= limit) continue // one big album must not fill the list
+        seen.add(key)
+        perArtist.set(lead, count + 1)
+        out.push({
+          artist: s.artistName,
+          title: s.name,
+          album: '',
+          cover: proxyImg(s.artworkUrl100?.replace('100x100bb', '600x600bb')),
+          releaseDate: s.releaseDate,
+          year: parseYear(s.releaseDate)
+        })
+      }
+    }
+    return out
   }
 
   async searchArtists(query: string, limit = 8): Promise<ArtistSummary[]> {
