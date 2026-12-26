@@ -4,6 +4,7 @@ import { ArrowLeft, Home, Library, Search } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
 import { AppState, BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { AccountWebHost } from './src/components/AccountWebHost'
 import { ArtistAlbumOverlay } from './src/components/ArtistAlbumOverlay'
 import { DrawerAvatarButton } from './src/components/DrawerAvatarButton'
 import { FullPlayerModal } from './src/components/FullPlayerModal'
@@ -30,6 +31,7 @@ import { SocialScreen } from './src/screens/SocialScreen'
 import { StatsScreen } from './src/screens/StatsScreen'
 import { initDevices } from './src/store/devices'
 import { useLibrary } from './src/store/library'
+import { initRecap } from './src/store/recap'
 import { usePlayer } from './src/store/player'
 import { useSocial } from './src/store/social'
 import { useStats } from './src/store/stats'
@@ -78,6 +80,7 @@ function Shell(): JSX.Element {
       }
     })
     initDevices()
+    initRecap()
     void useSocial.getState().init()
     const updTimer = setTimeout(() => void useUpdater.getState().checkForUpdates(true), 3000)
     let syncTimer: ReturnType<typeof setTimeout> | null = null
@@ -259,6 +262,7 @@ function Shell(): JSX.Element {
         onNavigate={navigateTo}
       />
       <SpotifyWebHost />
+      <AccountWebHost />
       <FullPlayerModal />
       <TrackActionSheet />
       <SnowOverlay />

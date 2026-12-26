@@ -18,6 +18,7 @@ import type {
   MarketPurchaseResult,
   MarketRarity,
   DeviceCommand,
+  MonthRow,
   PlaybackDevice,
   PointsClaimResult,
   ProfileComment,
@@ -1192,6 +1193,28 @@ class MobileSocialService {
       .eq('user_id', this.vault.userId)
       .neq('device_id', this.deviceId)
     return (data ?? []).map(mapDevice)
+  }
+
+  /** Saves this device's months and returns the months of all devices of the account. */
+  async syncMonths(rows: MonthRow[], reset: boolean): Promise<(MonthRow & { own: boolean })[]> {
+    const userId = this.vault?.userId
+    const deviceId = this.deviceId
+    if (!userId || !deviceId) return []
+    await this.ensureFreshSession()
+    const client = this.client
+    if (reset) {
+      const { error } = await client.from('listening_months').delete().eq('user_id', userId).eq('device_id', deviceId)
+      if (error) throw new Error(error.message)
+    }
+    if (rows.length) {
+      const { error } = await client
+        .from('listening_months')
+        .upsert(rows.map(({ month, data }) => ({ user_id: userId, device_id: deviceId, month, data: data })))
+      if (error) throw new Error(error.message)
+    }
+    const { data, error } = await client.from('listening_months').select('device_id, month, data').eq('user_id', userId)
+    if (error) throw new Error(error.message)
+    return (data ?? []).map((r) => ({ month: r.month, data: r.data, own: r.device_id === deviceId }))
   }
 
   async pauseDevice(deviceId: string): Promise<void> {

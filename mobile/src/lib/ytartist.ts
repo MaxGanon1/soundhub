@@ -53,6 +53,7 @@ const lastThumb = (node: unknown): string | undefined => {
 async function post(path: string, body: Record<string, unknown>, hl = 'en'): Promise<any> {
   const res = await fetch(`https://music.youtube.com/youtubei/v1/${path}?prettyPrint=false`, {
     method: 'POST',
+    credentials: 'omit', // Android shares cookies with the sign-in page
     headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
     body: JSON.stringify({
       context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl, gl: 'US' } },
@@ -99,18 +100,32 @@ function toTracks(node: unknown, limit = 100): Track[] {
   return [...out.values()]
 }
 
-/** Public playlist or album by its browse id (VL… / MPRE…). */
+/** The signed-in user's playlists, without the liked songs one. */
+export async function listLibraryPlaylists(browse: (body: Record<string, unknown>) => Promise<any>): Promise<{ id: string; name: string; cover?: string }[]> {
+  const out = new Map<string, { id: string; name: string; cover?: string }>()
+  for (const m of collect(await browse({ browseId: 'FEmusic_liked_playlists' }), 'musicTwoRowItemRenderer')) {
+    const id: string = m.navigationEndpoint?.browseEndpoint?.browseId ?? ''
+    const name = runsText(m.title?.runs).trim()
+    // VLSE is podcasts saved for later
+    if (!id.startsWith('VL') || id === 'VLLM' || id === 'VLSE' || !name) continue
+    out.set(id, { id, name, cover: upgradeThumb(collect(m.thumbnailRenderer, 'thumbnails')[0]) })
+  }
+  return [...out.values()]
+}
+
+/** Playlist or album by its browse id (VL… / MPRE…). Private ones need `browse` with a sign-in. */
 export async function importYouTubePlaylist(
   browseId: string,
-  limit: number
+  limit: number,
+  browse: (body: Record<string, unknown>) => Promise<any> = (body) => post('browse', body)
 ): Promise<{ name: string; cover?: string; tracks: Track[] }> {
-  const page = await post('browse', { browseId })
+  const page = await browse({ browseId })
   const shelf = collect(page, 'musicPlaylistShelfRenderer')[0] ?? collect(page, 'musicShelfRenderer')[0]
   const rows: any[] = [...(shelf?.contents ?? [])]
   const nextToken = (node: unknown): string | undefined => collect(node, 'continuationCommand')[0]?.token
   let token = nextToken(shelf?.contents)
   while (token && rows.length < limit) {
-    const items = collect(await post('browse', { continuation: token }), 'continuationItems')[0]
+    const items = collect(await browse({ continuation: token }), 'continuationItems')[0]
     if (!items?.length) break
     rows.push(...items)
     token = nextToken(items)

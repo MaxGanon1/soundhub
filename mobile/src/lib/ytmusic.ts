@@ -75,6 +75,7 @@ export async function searchYouTubeMusic(query: string, limit = 20): Promise<Tra
   if (!q) return []
   const res = await fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
     method: 'POST',
+    credentials: 'omit',
     headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
     body: JSON.stringify({
       context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'ru', gl: 'RU' } },
@@ -148,6 +149,7 @@ export async function searchYouTubeMusic(query: string, limit = 20): Promise<Tra
 export async function getYouTubeMusicRadio(videoId: string, limit = 15): Promise<Track[]> {
   const res = await fetch('https://music.youtube.com/youtubei/v1/next?prettyPrint=false', {
     method: 'POST',
+    credentials: 'omit',
     headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
     body: JSON.stringify({
       context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'ru', gl: 'RU' } },
@@ -209,6 +211,7 @@ export async function resolveYouTubeDirect(videoId: string): Promise<ResolvedStr
   try {
     const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
       method: 'POST',
+      credentials: 'omit',
       headers: { 'Content-Type': 'application/json', 'User-Agent': IOS_YT_UA },
       body: JSON.stringify({
         context: {

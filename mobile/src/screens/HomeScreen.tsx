@@ -12,6 +12,7 @@ import { BrandLogo } from '../components/BrandLogo'
 import { Cover } from '../components/Cover'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { MIX_COLORS, MixArtwork } from '../components/MixArtwork'
+import { RecapBanner } from '../components/RecapStory'
 import { RadioDial } from '../components/RadioDial'
 import { TrackRow } from '../components/TrackRow'
 import { getFridayDropsMobile, getMixedArtistTracks, searchArtists } from '../lib/catalog'
@@ -239,6 +240,8 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           </TouchableOpacity>
         ))}
       </View>}
+
+      <RecapBanner />
 
       <TouchableOpacity activeOpacity={0.9} onPress={openFriday} style={styles.friday}>
         {dropCovers.length > 0 && (

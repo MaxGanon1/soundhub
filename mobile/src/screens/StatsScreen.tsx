@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react-native'
 import React, { useMemo } from 'react'
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { RecapList } from '../components/RecapStory'
 import { TrackRow } from '../components/TrackRow'
 import { DISPLAY } from '../lib/fonts'
 import { useLibrary } from '../store/library'
@@ -98,6 +99,7 @@ export function StatsScreen(): JSX.Element {
           <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'поинтов получено' : 'points earned'}</Text>
         </TouchableOpacity>
       </View>
+      <RecapList />
       {srcTotal > 0 && (
         <View style={{ marginBottom: 30 }}>
           <View style={styles.split}>
@@ -204,7 +206,7 @@ export function StatsScreen(): JSX.Element {
           onPress={() =>
             Alert.alert(
               ru ? 'Сбросить статистику?' : 'Reset stats?',
-              ru ? 'Локальная статистика прослушивания на этом устройстве очистится. Поинты останутся.' : 'Local stats will be cleared. Points stay.',
+              ru ? 'Статистика этого телефона очистится, вместе с ней обнулятся и итоги месяца и года. Поинты останутся.' : 'Stats on this phone are cleared, monthly and yearly recaps too. Points stay.',
               [
                 { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
                 { text: ru ? 'Сбросить' : 'Reset', style: 'destructive', onPress: () => useStats.getState().clearStats() }

@@ -1,3 +1,4 @@
+import type { MonthStats } from './lib/recap'
 export type SourceId = 'youtube' | 'soundcloud' | 'spotify'
 export type SourceFilter = 'all' | SourceId
 
@@ -412,6 +413,11 @@ export interface SocialStatus {
 }
 
 /** Another device of the same account and what it is playing. */
+export interface MonthRow {
+  month: string
+  data: MonthStats
+}
+
 export interface PlaybackDevice {
   deviceId: string
   platform: 'desktop' | 'ios' | 'android'
