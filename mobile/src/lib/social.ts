@@ -17,6 +17,7 @@ import type {
   MarketOrder,
   MarketPurchaseResult,
   MarketRarity,
+  DeviceCommand,
   PlaybackDevice,
   PointsClaimResult,
   ProfileComment,
@@ -213,6 +214,7 @@ function mapDevice(r: any): PlaybackDevice {
     positionSec: Number(r.position_sec) || 0,
     tracks: Array.isArray(r.tracks) ? r.tracks : [],
     pausedBy: r.paused_by ?? undefined,
+    command: r.command ?? undefined,
     updatedAt: r.updated_at
   }
 }
@@ -1176,7 +1178,8 @@ class MobileSocialService {
         sourceUrl: t.sourceUrl?.startsWith('https://') ? t.sourceUrl.slice(0, 500) : undefined,
         duration: Math.round(t.duration || 0)
       })),
-      paused_by: null
+      paused_by: null,
+      command: null
     })
   }
 
@@ -1196,9 +1199,21 @@ class MobileSocialService {
     await this.ensureFreshSession()
     await this.client
       .from('playback_devices')
-      .update({ is_playing: false, paused_by: this.deviceId })
+      .update({ is_playing: false, paused_by: this.deviceId, command: null })
       .eq('user_id', this.vault.userId)
       .eq('device_id', deviceId)
+  }
+
+  /** The update refreshes updated_at, so the current position goes along with it. */
+  async commandDevice(deviceId: string, command: DeviceCommand, positionSec: number): Promise<void> {
+    if (!this.vault?.userId) return
+    await this.ensureFreshSession()
+    const { error } = await this.client
+      .from('playback_devices')
+      .update({ command, position_sec: Math.min(86400, Math.max(0, Math.round(positionSec || 0))) })
+      .eq('user_id', this.vault.userId)
+      .eq('device_id', deviceId)
+    if (error) throw new Error(error.message)
   }
 
   async getMessages(peerUserId: string, limit = 80): Promise<ChatMessage[]> {
