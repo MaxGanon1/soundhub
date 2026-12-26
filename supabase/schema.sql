@@ -2544,3 +2544,15 @@ revoke all on public.listening_months from anon;
 grant select, insert, update, delete on public.listening_months to authenticated;
 
 notify pgrst, 'reload schema';
+
+-- A closed app never says it stopped. Activity is written on every track change, so a row that is
+-- older than its track (plus 5 minutes) is no longer playing. ponytail: one track on repeat also goes quiet.
+create or replace function public.expire_listening_activity() returns void
+language sql security definer set search_path = '' as $$
+  update public.listening_activity set is_playing = false
+  where is_playing and updated_at < now() - make_interval(secs => greatest(coalesce(track_duration, 0), 300) + 300);
+$$;
+revoke all on function public.expire_listening_activity() from public, anon, authenticated;
+create extension if not exists pg_cron;
+select cron.schedule('expire-listening-activity', '* * * * *', 'select public.expire_listening_activity()');
+select cron.schedule('trim-cron-log', '10 4 * * *', $$delete from cron.job_run_details where end_time < now() - interval '3 days'$$);
