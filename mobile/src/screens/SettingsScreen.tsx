@@ -104,6 +104,14 @@ export function SettingsScreen(): JSX.Element {
   const autoDownloadUpdates = useTheme((s) => s.autoDownloadUpdates)
   const autoplayRadio = usePlayer((s) => s.autoplayRadio)
   const socialStatus = useSocial((s) => s.status)
+  const savePrivacy = (patch: { shareActivity?: boolean; hideWall?: boolean }): void => {
+    mobileSocial
+      .updateProfile(patch)
+      .then(() => {
+        if (patch.shareActivity === false) void mobileSocial.updateActivity(false, null).catch(() => undefined)
+      })
+      .catch((e: Error) => Alert.alert('SoundHub', e.message || (ru ? 'Не удалось сохранить' : 'Could not save')))
+  }
   const lastSyncedAt = useSocial((s) => s.lastSyncedAt)
   const likedCount = useLibrary((s) => s.likedIds.length)
   const plCount = useLibrary((s) => s.playlists.length)
@@ -366,6 +374,45 @@ export function SettingsScreen(): JSX.Element {
         </View>
       </View>
 
+      {/* Privacy */}
+      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Приватность' : 'Privacy'}</Text>
+      <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 14 }]}>
+        {socialStatus?.profile ? (
+          <>
+            <View style={styles.rowBetween}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Скрыть, что я слушаю' : 'Hide what I listen to'}</Text>
+                <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
+                  {ru ? 'Если выключено, текущий трек видят только друзья' : 'When off, only friends see your live track'}
+                </Text>
+              </View>
+              <Switch
+                value={!socialStatus.profile.shareActivity}
+                trackColor={{ true: c.accent }}
+                onValueChange={(v) => savePrivacy({ shareActivity: !v })}
+              />
+            </View>
+            <View style={styles.rowBetween}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Скрыть мою стену' : 'Hide my wall'}</Text>
+                <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
+                  {ru ? 'Записи видишь только ты, другие не смогут писать' : 'Only you see the notes, nobody else can post'}
+                </Text>
+              </View>
+              <Switch
+                value={Boolean(socialStatus.profile.hideWall)}
+                trackColor={{ true: c.accent }}
+                onValueChange={(v) => savePrivacy({ hideWall: v })}
+              />
+            </View>
+          </>
+        ) : (
+          <Text style={{ color: c.muted, fontSize: 13 }}>
+            {ru ? 'Войди во вкладке «Друзья», чтобы настроить' : 'Sign in on the Friends tab to change this'}
+          </Text>
+        )}
+      </View>
+
       {/* 2. Playback */}
       <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Воспроизведение' : 'Playback'}</Text>
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 14 }]}>
@@ -417,6 +464,27 @@ export function SettingsScreen(): JSX.Element {
             value={autoFallback}
             trackColor={{ true: c.accent }}
             onValueChange={(v) => useTheme.getState().setAutoFallback(v)}
+          />
+        </View>
+        <View style={styles.rowBetween}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={{ color: c.fg, fontSize: 14 }}>
+              {ru ? 'Пауза, когда звук в другом приложении' : 'Pause when another app plays sound'}
+            </Text>
+            <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
+              {Platform.OS === 'ios'
+                ? ru
+                  ? 'Сработает после перезапуска SoundHub. Если выключить, кнопки на экране блокировки могут пропасть'
+                  : 'Applies after restarting SoundHub. When off, lock screen controls may disappear'
+                : ru
+                  ? 'Если выключить, музыка играет вместе с другими приложениями'
+                  : 'When off, music keeps playing together with other apps'}
+            </Text>
+          </View>
+          <Switch
+            value={pauseOnOtherAudio}
+            trackColor={{ true: c.accent }}
+            onValueChange={(v) => useTheme.getState().setPauseOnOtherAudio(v)}
           />
         </View>
       </View>
@@ -474,27 +542,6 @@ export function SettingsScreen(): JSX.Element {
       </View>
 
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 14 }]}>
-        <View style={styles.rowBetween}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={{ color: c.fg, fontSize: 14 }}>
-              {ru ? 'Пауза, когда звук в другом приложении' : 'Pause when another app plays sound'}
-            </Text>
-            <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-              {Platform.OS === 'ios'
-                ? ru
-                  ? 'Сработает после перезапуска SoundHub. Если выключить, кнопки на экране блокировки могут пропасть'
-                  : 'Applies after restarting SoundHub. When off, lock screen controls may disappear'
-                : ru
-                  ? 'Если выключить, музыка играет вместе с другими приложениями'
-                  : 'When off, music keeps playing together with other apps'}
-            </Text>
-          </View>
-          <Switch
-            value={pauseOnOtherAudio}
-            trackColor={{ true: c.accent }}
-            onValueChange={(v) => useTheme.getState().setPauseOnOtherAudio(v)}
-          />
-        </View>
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
             {ru ? 'Живой градиент в плеере' : 'Ambient gradient in player'}

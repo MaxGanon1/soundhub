@@ -120,8 +120,6 @@ export function MobileProfileView({
   const [draftBio, setDraftBio] = useState('')
   const [draftPreset, setDraftPreset] = useState('purple')
   const [draftAccent, setDraftAccent] = useState('#a855f7')
-  const [draftShare, setDraftShare] = useState(true)
-  const [draftHideWall, setDraftHideWall] = useState(false)
   const [myAliasDraft, setMyAliasDraft] = useState('')
   const [savingAliases, setSavingAliases] = useState(false)
   const [draftFavs, setDraftFavs] = useState<FavoriteArtist[]>([])
@@ -141,8 +139,6 @@ export function MobileProfileView({
         setDraftBio(res.profile.bio ?? '')
         setDraftPreset(res.profile.bannerPreset ?? 'purple')
         setDraftAccent(res.profile.profileAccent ?? '#a855f7')
-        setDraftShare(res.profile.shareActivity)
-        setDraftHideWall(Boolean(res.profile.hideWall))
         setDraftFavs(res.profile.favoriteArtists ?? [])
       }
     } catch (e) {
@@ -182,8 +178,6 @@ export function MobileProfileView({
         bio: draftBio,
         bannerPreset: draftPreset,
         profileAccent: draftAccent,
-        shareActivity: draftShare,
-        hideWall: draftHideWall,
         favoriteArtists: draftFavs
       })
       setData((prev) => (prev ? { ...prev, profile: prof } : prev))
@@ -521,16 +515,6 @@ export function MobileProfileView({
               {ru ? `Подтянуть артистов из лайков (${draftFavs.length}/8)` : `Pull artists from likes (${draftFavs.length}/8)`}
             </Text>
           </TouchableOpacity>
-
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ color: c.fg, fontSize: 13 }}>{ru ? 'Показывать текущий трек друзьям' : 'Share live track'}</Text>
-            <Switch value={draftShare} trackColor={{ true: accent }} onValueChange={setDraftShare} />
-          </View>
-
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ color: c.fg, fontSize: 13 }}>{ru ? 'Скрыть мою стену от других' : 'Hide my wall from others'}</Text>
-            <Switch value={draftHideWall} trackColor={{ true: accent }} onValueChange={setDraftHideWall} />
-          </View>
 
           <TouchableOpacity
             disabled={saving}

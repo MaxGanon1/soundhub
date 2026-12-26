@@ -52,6 +52,7 @@ import { useT } from '@renderer/lib/i18n'
 import { playNotificationSound, validateAndEncodeCustomSound } from '@renderer/lib/notifySound'
 import { useImporter } from '@renderer/store/importer'
 import { useLibrary } from '@renderer/store/library'
+import { useSocial } from '@renderer/store/social'
 import { useSpotify } from '@renderer/store/spotify'
 import { useTheme } from '@renderer/store/theme'
 import { toast, useUI } from '@renderer/store/ui'
@@ -164,6 +165,42 @@ function Card({
 function formatBytes(b: number): string {
   if (!b) return '0 MB'
   return `${(b / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function PrivacyCard({ ru }: { ru: boolean }): JSX.Element {
+  const profile = useSocial((s) => s.status?.profile)
+  const [busy, setBusy] = useState(false)
+  const save = (patch: { shareActivity?: boolean; hideWall?: boolean }): void => {
+    if (busy) return
+    setBusy(true)
+    window.soundhub.social
+      .updateProfile(patch)
+      .catch((e: Error) => toast(e.message || (ru ? 'Не удалось сохранить' : 'Could not save'), 'error'))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <Card
+      title={ru ? 'Приватность' : 'Privacy'}
+      description={profile ? undefined : ru ? 'Войди в аккаунт во вкладке «Друзья и чат», чтобы настроить' : 'Sign in on the Friends & Chat tab to change this'}
+    >
+      {profile && (
+        <div className="-mx-3">
+          <Toggle
+            checked={!profile.shareActivity}
+            onChange={(v) => save({ shareActivity: !v })}
+            label={ru ? 'Скрыть, что я слушаю' : 'Hide what I listen to'}
+            description={ru ? 'Если выключено, текущий трек видят только друзья' : 'When off, only friends see your live track'}
+          />
+          <Toggle
+            checked={Boolean(profile.hideWall)}
+            onChange={(v) => save({ hideWall: v })}
+            label={ru ? 'Скрыть мою стену' : 'Hide my wall'}
+            description={ru ? 'Записи видишь только ты, другие не смогут писать' : 'Only you see the notes, nobody else can post'}
+          />
+        </div>
+      )}
+    </Card>
+  )
 }
 
 export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.Element {
@@ -448,6 +485,8 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 </div>
               }
             />
+
+            <PrivacyCard ru={ru} />
 
             <Card title={t('set.system')} description={t('set.systemDesc')}>
               <div className="-mx-3 space-y-1">

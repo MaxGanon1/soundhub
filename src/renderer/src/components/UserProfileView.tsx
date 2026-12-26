@@ -19,7 +19,7 @@ import {
   X
 } from 'lucide-react'
 import type { FavoriteArtist, ProfileComment, ProfilePageData } from '@shared/types'
-import { Cover, Eq, Toggle } from './ui'
+import { Cover, Eq } from './ui'
 import { ImageCropModal } from './ImageCropModal'
 import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from './UserBadges'
 import { cx } from '@renderer/lib/format'
@@ -165,8 +165,6 @@ export function UserProfileView({
   const [draftBio, setDraftBio] = useState('')
   const [draftPreset, setDraftPreset] = useState('purple')
   const [draftAccent, setDraftAccent] = useState<string>('#a855f7')
-  const [draftShare, setDraftShare] = useState(true)
-  const [draftHideWall, setDraftHideWall] = useState(false)
   const [draftFavs, setDraftFavs] = useState<FavoriteArtist[]>([])
   const [artistQuery, setArtistQuery] = useState('')
   const [artistResults, setArtistResults] = useState<FavoriteArtist[]>([])
@@ -197,8 +195,6 @@ export function UserProfileView({
         setDraftBio(res.profile.bio ?? '')
         setDraftPreset(res.profile.bannerPreset ?? 'purple')
         setDraftAccent(res.profile.profileAccent ?? '#a855f7')
-        setDraftShare(res.profile.shareActivity)
-        setDraftHideWall(Boolean(res.profile.hideWall))
         setDraftFavs(res.profile.favoriteArtists ?? [])
       }
     } catch (e) {
@@ -270,8 +266,6 @@ export function UserProfileView({
         bio: draftBio,
         bannerPreset: draftPreset,
         profileAccent: draftAccent,
-        shareActivity: draftShare,
-        hideWall: draftHideWall,
         favoriteArtists: draftFavs
       })
       if (status) setStatus({ ...status, profile: prof })
@@ -849,21 +843,6 @@ export function UserProfileView({
                 ))}
               </div>
             )}
-          </div>
-
-          <div className="-mx-3">
-            <Toggle
-              checked={draftShare}
-              onChange={setDraftShare}
-              label={ru ? 'Показывать друзьям, что я слушаю' : 'Share listening activity'}
-              description={ru ? 'Только друзья видят текущий трек' : 'Only friends see your live track'}
-            />
-            <Toggle
-              checked={draftHideWall}
-              onChange={setDraftHideWall}
-              label={ru ? 'Скрыть мою стену' : 'Hide my wall'}
-              description={ru ? 'Записи видишь только ты, другие не смогут писать' : 'Only you see the notes, nobody else can post'}
-            />
           </div>
 
           {((profile.extraUsernameSlots ?? 0) > 0 || status?.isAdmin) && (
