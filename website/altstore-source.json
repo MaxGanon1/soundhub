@@ -17,6 +17,14 @@
       "tintColor": "#a855f7",
       "versions": [
         {
+          "version": "1.7.0",
+          "date": "2026-12-26",
+          "localizedDescription": "Redesigned app, new artist page, \"Made for you\" mixes, \"Best of\" playlists, new logo, and fixed horizontal scrolling. / Новый дизайн: главная, поиск, медиатека, плеер, профиль, чаты, «Недавние» и «Статистика». Новая страница артиста: популярные треки с числом прослушиваний, альбомы и синглы, похожие исполнители. «Только для тебя» с новыми обложками миксов и плейлисты «Лучшее» до 100 треков. Исправлено: горизонтальные ряды нормально листаются в обе стороны, плеер не закрывается при прокрутке текста песни. Новый логотип SoundHub.",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.0/SoundHub-Mobile-iOS.ipa",
+          "size": 8031698,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.6.1",
           "date": "2026-12-25",
           "localizedDescription": "Instant account-bound Realtime likes synced immediately between Phone and PC, fixed all Home screen cards (Liked Songs, Playlists, Daily Mixes, Radio Stations & Friday Drops now open full Spotify-style pages), upgraded Artist page with sticky safe-area header, Liked by Artist, Popular + See More, full Discography filter, Fans Also Like, and clickable artist/album bottom sheet in the Player. / Мгновенная синхронизация лайков в реальном времени (телефон ↔ ПК), все карточки на Главной (Любимые, плейлисты, Миксы дня, Радио и Пятничные новинки) открывают полноценные страницы, обновлённая страница артиста с дискографией и кликабельное имя артиста в плеере.",

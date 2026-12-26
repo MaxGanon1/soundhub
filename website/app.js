@@ -392,11 +392,11 @@ let lang = 'ru'
 let guideMode = 'sideloadly'
 let manifest = FALLBACK_MANIFEST
 const FALLBACK_MOBILE_MANIFEST = {
-  version: '1.6.1',
-  androidUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.6.1/SoundHub-Mobile-Android.apk',
-  androidSizeBytes: 67268361,
-  iosUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.6.1/SoundHub-Mobile-iOS.ipa',
-  iosSizeBytes: 8026039
+  version: '1.7.0',
+  androidUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.0/SoundHub-Mobile-Android.apk',
+  androidSizeBytes: 67288549,
+  iosUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.0/SoundHub-Mobile-iOS.ipa',
+  iosSizeBytes: 8031698
 }
 let mobileManifest = FALLBACK_MOBILE_MANIFEST
 const ALTSTORE_SOURCE_URL = 'https://maxganon1.github.io/soundhub/altstore-source.json'
