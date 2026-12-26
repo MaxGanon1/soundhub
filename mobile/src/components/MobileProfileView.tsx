@@ -313,7 +313,7 @@ export function MobileProfileView({
                   onPress={() => void handlePickImage('avatar')}
                   style={[styles.camBtn, { backgroundColor: accent }]}
                 >
-                  <Camera size={14} color="#0b0b0b" />
+                  <Camera size={14} color={c.onAccent} />
                 </TouchableOpacity>
               )}
             </View>
@@ -325,8 +325,8 @@ export function MobileProfileView({
                     onPress={() => setEditing((v) => !v)}
                     style={[styles.actionBtn, { backgroundColor: editing ? accent : c.surface2 }]}
                   >
-                    <Palette size={14} color={editing ? '#0b0b0b' : c.fg} />
-                    <Text style={{ color: editing ? '#0b0b0b' : c.fg, fontWeight: '700', fontSize: 12 }}>
+                    <Palette size={14} color={editing ? c.onAccent : c.fg} />
+                    <Text style={{ color: editing ? c.onAccent : c.fg, fontWeight: '700', fontSize: 12 }}>
                       {editing ? (ru ? 'Закрыть' : 'Close') : ru ? 'Украсить' : 'Edit'}
                     </Text>
                   </TouchableOpacity>
@@ -343,8 +343,8 @@ export function MobileProfileView({
                     onPress={() => onOpenChat(profile.id)}
                     style={[styles.actionBtn, { backgroundColor: accent }]}
                   >
-                    <MessageCircle size={14} color="#0b0b0b" />
-                    <Text style={{ color: '#0b0b0b', fontWeight: '700', fontSize: 12 }}>
+                    <MessageCircle size={14} color={c.onAccent} />
+                    <Text style={{ color: c.onAccent, fontWeight: '700', fontSize: 12 }}>
                       {ru ? 'Чат' : 'Chat'}
                     </Text>
                   </TouchableOpacity>
@@ -402,7 +402,7 @@ export function MobileProfileView({
 
           {Boolean(profile.statusText) && (
             <View style={{ alignSelf: 'flex-start', marginTop: 8, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 99, backgroundColor: `${accent}25` }}>
-              <Text style={{ color: accent, fontSize: 12, fontWeight: '700' }}>✦ {profile.statusText}</Text>
+              <Text style={{ color: accent, fontSize: 12, fontWeight: '700' }}>{profile.statusText}</Text>
             </View>
           )}
 
@@ -413,7 +413,7 @@ export function MobileProfileView({
           )}
 
           {profileBannedSelf && (
-            <View style={{ marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455' }}>
+            <View style={{ marginTop: 10, padding: 10, borderRadius: 8, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455' }}>
               <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700' }}>
                 {ru ? 'Профиль и комментарии ограничены до' : 'Profile restricted until'} {formatBanUntil(profile.profileBanUntil, ru)}
               </Text>
@@ -430,11 +430,11 @@ export function MobileProfileView({
             >
               {live.cover && <Image source={{ uri: live.cover }} style={{ width: 40, height: 40, borderRadius: 8 }} />}
               <View style={{ flex: 1 }}>
-                <Text style={{ color: '#10b981', fontSize: 10, fontWeight: '800' }}>
-                  {ru ? 'СЕЙЧАС СЛУШАЕТ' : 'LISTENING NOW'}
+                <Text style={{ color: c.muted, fontSize: 12 }}>
+                  {ru ? 'Сейчас слушает' : 'Listening now'}
                 </Text>
-                <Text numberOfLines={1} style={{ color: c.fg, fontSize: 12, fontWeight: '700' }}>
-                  {live.artist} — {live.title}
+                <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '600' }}>
+                  {live.title} • {live.artist}
                 </Text>
               </View>
               <Play size={16} color={accent} fill={accent} />
@@ -473,7 +473,7 @@ export function MobileProfileView({
           />
 
           <Text style={{ color: c.muted, fontSize: 11, fontWeight: '700' }}>
-            {ru ? 'ГРАДИЕНТ ШАПКИ' : 'BANNER GRADIENT'}
+            {ru ? 'Градиент шапки' : 'Banner gradient'}
           </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {BANNER_PRESETS.map((p) => (
@@ -481,7 +481,7 @@ export function MobileProfileView({
                 key={p.id}
                 onPress={() => setDraftPreset(p.id)}
                 style={{
-                  borderRadius: 10,
+                  borderRadius: 6,
                   overflow: 'hidden',
                   borderWidth: draftPreset === p.id ? 2 : 0,
                   borderColor: '#fff'
@@ -493,7 +493,7 @@ export function MobileProfileView({
           </ScrollView>
 
           <Text style={{ color: c.muted, fontSize: 11, fontWeight: '700' }}>
-            {ru ? 'ЦВЕТ АКЦЕНТА' : 'ACCENT COLOR'}
+            {ru ? 'Цвет акцента' : 'Accent colour'}
           </Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {ACCENTS.map((col) => (
@@ -529,8 +529,8 @@ export function MobileProfileView({
             onPress={() => void handleSave()}
             style={[styles.saveBtn, { backgroundColor: accent }]}
           >
-            {saving ? <ActivityIndicator color="#0b0b0b" /> : <Save size={15} color="#0b0b0b" />}
-            <Text style={{ color: '#0b0b0b', fontWeight: '800' }}>{ru ? 'Сохранить' : 'Save'}</Text>
+            {saving ? <ActivityIndicator color={c.onAccent} /> : <Save size={15} color={c.onAccent} />}
+            <Text style={{ color: c.onAccent, fontWeight: '800' }}>{ru ? 'Сохранить' : 'Save'}</Text>
           </TouchableOpacity>
 
           {((profile.extraUsernameSlots ?? 0) > 0 || status?.isAdmin) && (
@@ -603,7 +603,7 @@ export function MobileProfileView({
                     }}
                     style={[styles.saveBtn, { backgroundColor: accent, paddingHorizontal: 16 }]}
                   >
-                    <Text style={{ color: '#0b0b0b', fontWeight: '800', fontSize: 12 }}>+</Text>
+                    <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 12 }}>+</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -619,7 +619,7 @@ export function MobileProfileView({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Gift size={15} color="#fbbf24" />
               <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800' }}>
-                {ru ? `ПОДАРКИ (${data.gifts!.length})` : `GIFTS (${data.gifts!.length})`}
+                {ru ? `Подарки (${data.gifts!.length})` : `GIFTS (${data.gifts!.length})`}
               </Text>
             </View>
             {isSelf && (
@@ -648,7 +648,7 @@ export function MobileProfileView({
                   onPress={() => setSelectedGift(g)}
                   style={{
                     width: '48.2%',
-                    borderRadius: 18,
+                    borderRadius: 10,
                     overflow: 'hidden',
                     borderWidth: equipped ? 1.8 : 1,
                     borderColor: equipped ? '#22d3ee' : rarityPalette.border
@@ -710,7 +710,7 @@ export function MobileProfileView({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Music2 size={15} color={accent} />
             <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800' }}>
-              {ru ? 'ЛЮБИМЫЕ ИСПОЛНИТЕЛИ' : 'FAVORITE ARTISTS'}
+              {ru ? 'Любимые исполнители' : 'Favourite artists'}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -729,7 +729,7 @@ export function MobileProfileView({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <MessageCircle size={15} color={accent} />
           <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800' }}>
-            {ru ? `СТЕНА И КОММЕНТАРИИ (${data.comments.length})` : `WALL (${data.comments.length})`}
+            {ru ? `Стена и комментарии (${data.comments.length})` : `WALL (${data.comments.length})`}
           </Text>
         </View>
 
@@ -746,7 +746,7 @@ export function MobileProfileView({
             onPress={() => void handlePostComment()}
             style={[styles.sendBtn, { backgroundColor: accent }]}
           >
-            {posting ? <ActivityIndicator size="small" color="#0b0b0b" /> : <Send size={16} color="#0b0b0b" />}
+            {posting ? <ActivityIndicator size="small" color={c.onAccent} /> : <Send size={16} color={c.onAccent} />}
           </TouchableOpacity>
         </View>
 
@@ -916,9 +916,9 @@ export function MobileProfileView({
                       ]}
                     >
                       {equippingId === selectedGift.id ? (
-                        <ActivityIndicator color={equipped ? '#fff' : '#0b0b0b'} />
+                        <ActivityIndicator color={equipped ? '#fff' : c.onAccent} />
                       ) : (
-                        <Text style={{ color: equipped ? '#fff' : '#0b0b0b', fontWeight: '900', fontSize: 14 }}>
+                        <Text style={{ color: equipped ? '#fff' : c.onAccent, fontWeight: '900', fontSize: 14 }}>
                           {equipped
                             ? ru ? 'Снять с ника' : 'Unequip badge'
                             : ru ? 'Надеть возле ника' : 'Equip next to name'}
@@ -937,22 +937,22 @@ export function MobileProfileView({
 }
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: 22, overflow: 'hidden', borderWidth: 1 },
+  hero: { borderRadius: 10, overflow: 'hidden' },
   bannerWrap: { height: 130, width: '100%' },
   backBtn: { position: 'absolute', top: 10, left: 10, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   bannerBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99 },
   avatarRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: -38 },
   camBtn: { position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#0c0c12' },
   actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99 },
-  liveCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 8, borderRadius: 14 },
-  card: { padding: 14, borderRadius: 18, borderWidth: 1 },
-  input: { height: 42, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, fontSize: 14 },
+  liveCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 8, borderRadius: 8 },
+  card: { padding: 14, borderRadius: 10, borderWidth: 1 },
+  input: { height: 42, borderRadius: 8, borderWidth: 1, paddingHorizontal: 12, fontSize: 14 },
   saveBtn: { height: 44, borderRadius: 99, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   sendBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  commentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: 'rgba(0,0,0,0.2)', padding: 10, borderRadius: 14 },
+  commentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: 'rgba(0,0,0,0.2)', padding: 10, borderRadius: 8 },
   giftModalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'center', padding: 20 },
-  giftModalCard: { borderRadius: 26, overflow: 'hidden', borderWidth: 1 },
-  giftMetaBox: { width: '100%', marginTop: 14, backgroundColor: 'rgba(0,0,0,0.34)', borderRadius: 16, padding: 12, gap: 8 },
+  giftModalCard: { borderRadius: 14, overflow: 'hidden', borderWidth: 1 },
+  giftMetaBox: { width: '100%', marginTop: 14, backgroundColor: 'rgba(0,0,0,0.34)', borderRadius: 8, padding: 12, gap: 8 },
   giftMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   giftMetaKey: { color: '#94a3b8', fontSize: 12, fontWeight: '600' },
   giftMetaVal: { color: '#f8fafc', fontSize: 12, fontWeight: '800' }

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  AudioLines,
   Bell,
   Check,
   CheckCircle2,
@@ -34,6 +33,7 @@ import {
   XCircle,
   Zap
 } from 'lucide-react'
+import { Logo } from '@renderer/components/Logo'
 import type {
   AppBehaviorSettings,
   AutoUpdateState,
@@ -1126,9 +1126,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
               >
                 <div className="flex flex-wrap items-center justify-between gap-5">
                   <div className="flex items-center gap-4">
-                    <div className="accent-btn neon-glow grid h-14 w-14 shrink-0 place-items-center rounded-2xl shadow-xl">
-                      <AudioLines size={28} strokeWidth={2.4} />
-                    </div>
+                    <Logo size={56} />
                     <div>
                       <div className="flex flex-wrap items-center gap-2.5">
                         <h2 className="text-2xl font-black tracking-tight text-fg">SoundHub</h2>

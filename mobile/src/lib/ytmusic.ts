@@ -1,24 +1,24 @@
 import type { MatchCandidate, ResolvedStream, Track } from '../types'
 import { findSoundCloudMatches, resolveSoundCloudStream } from './soundcloud'
 
-const UA =
+export const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const IOS_YT_UA = 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
 
-interface YtRun {
+export interface YtRun {
   text?: string
 }
-interface YtThumb {
+export interface YtThumb {
   url?: string
 }
 
-function parseDuration(text: string): number {
+export function parseDuration(text: string): number {
   const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(text.trim())
   if (!m) return 0
   return (m[1] ? Number(m[1]) * 3600 : 0) + Number(m[2]) * 60 + Number(m[3])
 }
 
-function upgradeThumb(thumbs?: YtThumb[], videoId?: string): string | undefined {
+export function upgradeThumb(thumbs?: YtThumb[], videoId?: string): string | undefined {
   const valid = (thumbs ?? []).filter((t): t is { url: string } => typeof t.url === 'string' && t.url.startsWith('https://'))
   let url = valid.length ? valid[valid.length - 1].url : undefined
   if (url && (url.includes('googleusercontent.com') || url.includes('ggpht.com'))) {
@@ -28,9 +28,9 @@ function upgradeThumb(thumbs?: YtThumb[], videoId?: string): string | undefined 
   return url
 }
 
-function isNoiseMeta(part: string): boolean {
+export function isNoiseMeta(part: string): boolean {
   return (
-    /^(Song|Video|Podcast|Episode|Album|Single|EP|Песня|Видео|Трек|Альбом|Сингл|Подкаст)$/i.test(part) ||
+    /^(Song|Video|Podcast|Episode|Album|Single|EP|Композиция|Клип|Песня|Видео|Трек|Альбом|Сингл|Подкаст)$/i.test(part) ||
     /\b(?:views|plays)$/i.test(part) ||
     /просмотр/i.test(part)
   )
@@ -40,7 +40,7 @@ function cleanArtistSegment(seg: string): string {
   return seg.replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ').trim()
 }
 
-function parseMetaRuns(runs: YtRun[], extraDurationRuns: YtRun[] = []): { artist: string; album?: string; duration: number } {
+export function parseMetaRuns(runs: YtRun[], extraDurationRuns: YtRun[] = []): { artist: string; album?: string; duration: number } {
   let duration = 0
   const metaParts: string[] = []
   const segments = runs

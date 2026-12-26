@@ -14,7 +14,6 @@ import {
 } from 'electron'
 import fs from 'fs'
 import path from 'path'
-import zlib from 'zlib'
 import { CatalogService } from './catalog'
 import { DiscordRpcService } from './discordRpc'
 import { runE2eeSelfTest } from './e2ee'
@@ -160,74 +159,11 @@ async function runBackgroundAutoUpdate(): Promise<void> {
   }
 }
 
-// --- Minimal programmatic 32x32 PNG icon for Windows system tray ----------------------------
-function crc32(buf: Buffer): number {
-  let c = 0xffffffff
-  for (let i = 0; i < buf.length; i++) {
-    c ^= buf[i]
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-  }
-  return (c ^ 0xffffffff) >>> 0
-}
-
-function pngChunk(type: string, data: Buffer): Buffer {
-  const len = Buffer.alloc(4)
-  len.writeUInt32BE(data.length, 0)
-  const tag = Buffer.from(type, 'ascii')
-  const crcBuf = Buffer.concat([tag, data])
-  const crc = Buffer.alloc(4)
-  crc.writeUInt32BE(crc32(crcBuf), 0)
-  return Buffer.concat([len, crcBuf, crc])
-}
-
+/** The 32px logo; regenerate with scripts/make-icon.mjs (32px entry of icon.ico). */
 function createTrayIcon(): Electron.NativeImage {
-  const size = 32
-  const raw = Buffer.alloc((size * 4 + 1) * size)
-  const r = 8
-  const bars: [number, number, number][] = [
-    [9, 13, 19],
-    [13, 9, 23],
-    [17, 11, 21],
-    [21, 14, 18]
-  ]
-  for (let y = 0; y < size; y++) {
-    const rowStart = y * (size * 4 + 1)
-    raw[rowStart] = 0
-    for (let x = 0; x < size; x++) {
-      const dx = Math.max(0, r - x, x - (size - 1 - r))
-      const dy = Math.max(0, r - y, y - (size - 1 - r))
-      const inside = dx * dx + dy * dy <= r * r
-      const px = rowStart + 1 + x * 4
-      if (!inside) {
-        raw[px] = raw[px + 1] = raw[px + 2] = raw[px + 3] = 0
-        continue
-      }
-      const inBar = bars.some(([bx, y0, y1]) => x >= bx && x <= bx + 1 && y >= y0 && y <= y1)
-      if (inBar) {
-        raw[px] = 10
-        raw[px + 1] = 14
-        raw[px + 2] = 12
-        raw[px + 3] = 255
-      } else {
-        raw[px] = 30
-        raw[px + 1] = 215
-        raw[px + 2] = 96
-        raw[px + 3] = 255
-      }
-    }
-  }
-  const ihdr = Buffer.alloc(13)
-  ihdr.writeUInt32BE(size, 0)
-  ihdr.writeUInt32BE(size, 4)
-  ihdr[8] = 8
-  ihdr[9] = 6
-  const png = Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', zlib.deflateSync(raw)),
-    pngChunk('IEND', Buffer.alloc(0))
-  ])
-  return nativeImage.createFromBuffer(png)
+  return nativeImage.createFromDataURL(
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABMElEQVR42u2XrQ7CMBDH+wR7uxp8FbYo5CySF8A1QSAwCMRCSMChQBMcarIMWEqu2UdoMnYHLUzQ5J9curb32/XryhTXzFGkuJaK60RxnSquzYdKi7FkMfaTP9e58OT0FYxoAogDOnYVuwDii85LiRIgChz2V9MRsWJxoDrN+xdz2tytwPYAIVmxQlEdwHFZwPYAkDBK+M/7vAIA28c0MEoHDMC0p81ymFmB3TamV4DD7GbyW9XE2lD3FYDjql4fboFvZIDFILPCAKxHV9NWoA0aYDep4wh2G4D799vx1QoTBUYJta/6P8AfoPsATduQut3eBmg6iKgHzkcATaIcuUEAKJdOMADstYsFCJYPIgBSUkpGFSKFS0hJKVWIJFZ2Ii3/+cOkE0+zTjxOf/I8fwDBPV/Jio0vHQAAAABJRU5ErkJggg=='
+  )
 }
 
 function sendMediaKey(action: MediaKeyAction): void {

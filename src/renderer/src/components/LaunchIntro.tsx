@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Logo } from './Logo'
 import { useTheme } from '@renderer/store/theme'
 
 export function LaunchIntro(): JSX.Element | null {
@@ -44,12 +45,7 @@ export function LaunchIntro(): JSX.Element | null {
           filter: launchEffects ? `drop-shadow(0 0 28px ${accent}88)` : undefined
         }}
       >
-        <svg width="96" height="96" viewBox="0 0 64 64" aria-hidden="true">
-          <rect x="2" y="2" width="60" height="60" rx="18" fill={accent} />
-          <rect x="16" y="22" width="7" height="20" rx="3.5" fill="#0b0b10" />
-          <rect x="28.5" y="14" width="7" height="36" rx="3.5" fill="#0b0b10" />
-          <rect x="41" y="26" width="7" height="12" rx="3.5" fill="#0b0b10" />
-        </svg>
+        <Logo size={96} />
       </div>
       <div className="relative mt-4 text-3xl font-black tracking-tight text-fg">
         Sound<span style={{ color: accent }}>Hub</span>

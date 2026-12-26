@@ -1,9 +1,7 @@
-import { LinearGradient } from 'expo-linear-gradient'
-import { Flame, Heart, Play, Radio, RefreshCw } from 'lucide-react-native'
+import { Heart, Play, RefreshCw } from 'lucide-react-native'
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
-  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,24 +9,19 @@ import {
   View
 } from 'react-native'
 import { BrandLogo } from '../components/BrandLogo'
+import { Cover } from '../components/Cover'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
+import { MIX_COLORS, MixArtwork } from '../components/MixArtwork'
+import { RadioDial } from '../components/RadioDial'
 import { TrackRow } from '../components/TrackRow'
-import { getFridayDropsMobile, searchArtists } from '../lib/catalog'
+import { getFridayDropsMobile, getMixedArtistTracks, searchArtists } from '../lib/catalog'
+import { DISPLAY } from '../lib/fonts'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
 import type { Track } from '../types'
 
-const DAILY_COLORS = ['#00F5D4', '#FF85B3', '#C6FF5E', '#B8A9FF']
-const THIS_IS_COLORS = ['#FF7A70', '#F7B2E6', '#FFC966', '#2DD4BF', '#60A5FA', '#C084FC']
-const STATION_COLORS: [string, string][] = [
-  ['#1d4ed8', '#0ea5e9'],
-  ['#7e22ce', '#ec4899'],
-  ['#0f766e', '#10b981'],
-  ['#b45309', '#f59e0b'],
-  ['#be123c', '#f43f5e']
-]
 const FALLBACK_ARTISTS = ['CMH', 'Kai Angel', '9mice', 'Miyagi & Andy Panda', 'OG Buda', 'PHARAOH']
 
 const artistPhotoCache = new Map<string, string | null>()
@@ -40,11 +33,11 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
   const likedIds = useLibrary((s) => s.likedIds)
   const playlists = useLibrary((s) => s.playlists)
   const tracksById = useLibrary((s) => s.tracksById)
-  const profileName = useSocial((s) => s.status?.profile?.displayName)
   const current = useCurrentTrack()
 
   const [drops, setDrops] = useState<Track[]>([])
   const [loadingDrops, setLoadingDrops] = useState(true)
+  const myName = useSocial((s) => s.status?.profile?.displayName?.trim())
   const openDetail = usePlayer((s) => s.openDetail)
 
   const [artistPhotos, setArtistPhotos] = useState<Record<string, string>>(() => {
@@ -171,363 +164,232 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
         onPress: () => openDetail({ kind: 'artist', name: a.name, cover: artCover })
       })
     }
-    return items.slice(0, 8)
+    // an even number keeps the two columns level
+    return items.length > 2 ? items.slice(0, Math.min(8, items.length - (items.length % 2))) : items
   }, [likedIds, playlists, tracksById, topArtists, artistPhotos, ru, openDetail])
 
-  const madeForYouTitle = profileName
-    ? ru ? `Только для тебя, ${profileName}` : `Made for you, ${profileName}`
-    : ru ? 'Только для тебя' : 'Made for you'
-  const leadArtist = topArtists[0]
   const similarArtists = topArtists.slice(1, 7)
+  const leadArtist = topArtists[0]
+  const matesOf = (name: string): string[] => topArtists.filter((x) => x.name !== name).slice(0, 2).map((x) => x.name)
+  const dropCovers = drops.filter((d) => d.cover).slice(0, 4)
+
+  const openMix = (type: 'mix' | 'station', a: { name: string; cover?: string }, title: string, accent: string): void => {
+    const mates = matesOf(a.name)
+    openDetail({
+      kind: 'collection',
+      collectionType: type,
+      id: `${type}-${a.name}`,
+      title,
+      subtitle: [a.name, ...mates].join(', '),
+      cover: getCover(a.name, a.cover),
+      accent,
+      seedArtists: [a.name, ...mates]
+    })
+  }
+
+  const openFriday = (): void =>
+    openDetail({
+      kind: 'collection',
+      collectionType: 'friday',
+      id: 'friday-drops',
+      title: ru ? 'Пятничные новинки' : 'Release Radar',
+      subtitle: ru ? 'Свежие релизы за две недели' : 'Fresh releases from the last two weeks',
+      cover: dropCovers[0]?.cover,
+      tracks: drops.length ? drops : undefined,
+      seedArtists: seedNames
+    })
+
+  // Fresh releases grouped by day, newest first
+  const dropDays = useMemo(() => {
+    const days = new Map<string, Track[]>()
+    for (const tr of drops.slice(0, 8)) {
+      const k = tr.releaseDate ?? ''
+      days.set(k, [...(days.get(k) ?? []), tr])
+    }
+    return [...days.entries()]
+  }, [drops])
 
   return (
-    <View style={{ flex: 1 }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad}>
-        <View style={styles.greetRow}>
-          {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
-          <BrandLogo color={c.accent} size={26} />
-          <Text style={[styles.greet, { color: c.fg }]} numberOfLines={1}>{greet}</Text>
-        </View>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad}>
+      <View style={styles.greetRow}>
+        {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
+        <BrandLogo color={c.accent} size={28} />
+        <Text style={[styles.greet, { color: c.fg }]} numberOfLines={1}>{greet}</Text>
+      </View>
 
-        {/* Top 2x4 Spotify-style quick access grid */}
-        {quickItems.length > 0 && (
-          <View style={styles.quickGrid}>
-            {quickItems.map((it) => (
-              <TouchableOpacity
-                key={it.id}
-                activeOpacity={0.8}
-                onPress={it.onPress}
-                style={[styles.quickCard, { backgroundColor: c.surface, borderColor: c.border }]}
-              >
-                {it.liked ? (
-                  <LinearGradient colors={['#6366f1', '#a855f7', '#ec4899']} style={styles.quickThumb}>
-                    <Heart size={18} color="#fff" fill="#fff" />
-                  </LinearGradient>
-                ) : it.cover ? (
-                  <Image source={{ uri: it.cover }} style={styles.quickThumb} />
-                ) : (
-                  <View style={[styles.quickThumb, { backgroundColor: c.surface2 }]} />
-                )}
-                <Text numberOfLines={2} style={{ color: c.fg, fontSize: 12, fontWeight: '800', flex: 1, paddingRight: 8 }}>
-                  {it.title}
-                </Text>
-              </TouchableOpacity>
+      <View style={styles.quickGrid}>
+        {quickItems.map((it) => (
+          <TouchableOpacity key={it.id} activeOpacity={0.8} onPress={it.onPress} style={[styles.quickCard, { backgroundColor: c.surface }]}>
+            {it.liked ? (
+              <View style={[styles.quickThumb, { backgroundColor: '#5b3fd6' }]}>
+                <Heart size={20} color="#fff" fill="#fff" />
+              </View>
+            ) : (
+              <Cover uri={it.cover} size={54} radius={0} />
+            )}
+            <Text numberOfLines={2} style={{ color: c.fg, fontSize: 13, lineHeight: 16, fontWeight: '600', flex: 1, paddingRight: 8 }}>
+              {it.title}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <TouchableOpacity activeOpacity={0.9} onPress={openFriday} style={styles.friday}>
+        {dropCovers.length > 0 && (
+          <View style={styles.fridayCovers}>
+            {dropCovers.map((d) => (
+              <Cover key={d.id} uri={d.cover} radius={0} style={{ flex: 1, height: 92 }} />
             ))}
           </View>
         )}
-
-        {/* Friday Drops Hero Card */}
-        <TouchableOpacity
-          activeOpacity={0.88}
-          onPress={() =>
-            openDetail({
-              kind: 'collection',
-              collectionType: 'friday',
-              id: 'friday-drops',
-              title: ru ? 'Пятничные новинки' : 'Release Radar',
-              subtitle: ru
-                ? `Свежие релизы за 14 дней: ${seedNames.slice(0, 3).join(', ')} и твоя сцена`
-                : `Fresh releases (14d): ${seedNames.slice(0, 3).join(', ')}`,
-              cover: leadArtist ? getCover(leadArtist.name, leadArtist.cover) : undefined,
-              tracks: drops.length ? drops : undefined,
-              seedArtists: seedNames
-            })
-          }
-        >
-          <LinearGradient colors={['#dc001c', '#8e0019', '#200308']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
-            {leadArtist && getCover(leadArtist.name, leadArtist.cover) ? (
-              <Image source={{ uri: getCover(leadArtist.name, leadArtist.cover) }} style={styles.heroThumb} />
-            ) : null}
-            <View style={{ flex: 1 }}>
-              <View style={styles.heroPill}>
-                <Flame size={12} color="#fff" />
-                <Text style={styles.heroPillText}>{ru ? 'НОВИНКИ • 14 ДНЕЙ' : 'NEW • 14 DAYS'}</Text>
-              </View>
-              <Text style={styles.heroTitle}>{ru ? 'Пятничные новинки' : 'Release Radar'}</Text>
-              <Text style={styles.heroSub} numberOfLines={2}>
-                {seedNames.slice(0, 3).join(', ')} {ru ? 'и твоя сцена' : '& your scene'}
-              </Text>
-            </View>
-            <TouchableOpacity
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              onPress={() => drops.length > 0 && void usePlayer.getState().playQueue(drops, 0)}
-              style={[styles.heroPlay, { backgroundColor: c.accent }]}
-            >
-              <Play size={20} color="#0b0b0b" fill="#0b0b0b" />
-            </TouchableOpacity>
-          </LinearGradient>
-        </TouchableOpacity>
-
-        {/* Made For You: Daily Mixes with REAL artist photos */}
-        <Text style={[styles.secTitle, { color: c.fg }]}>{madeForYouTitle}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelfRow}>
-          {topArtists.slice(0, 4).map((a, i) => {
-            const artCover = getCover(a.name, a.cover)
-            const ribbon = DAILY_COLORS[i % DAILY_COLORS.length]
-            const mates = topArtists.filter((x) => x.name !== a.name).slice(0, 2).map((x) => x.name)
-            return (
-              <TouchableOpacity
-                key={`mix-${a.name}-${i}`}
-                activeOpacity={0.85}
-                onPress={() =>
-                  openDetail({
-                    kind: 'collection',
-                    collectionType: 'mix',
-                    id: `daily-${i + 1}-${a.name}`,
-                    title: ru ? `Микс дня #${i + 1}` : `Daily Mix #${i + 1}`,
-                    subtitle: `${a.name}, ${mates.join(', ')}`,
-                    cover: artCover,
-                    accent: ribbon,
-                    seedArtists: [a.name, ...mates]
-                  })
-                }
-                style={{ width: 140 }}
-              >
-                <View style={[styles.mixCard, { backgroundColor: c.surface2 }]}>
-                  {artCover ? (
-                    <Image source={{ uri: artCover }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                  ) : (
-                    <LinearGradient colors={[ribbon, '#161622']} style={StyleSheet.absoluteFill} />
-                  )}
-                  <LinearGradient colors={['transparent', 'rgba(0,0,0,0.72)']} style={StyleSheet.absoluteFill} />
-                  <View style={[styles.mixRibbon, { backgroundColor: ribbon }]}>
-                    <Text style={styles.mixRibbonText}>{ru ? `Микс #${i + 1}` : `Mix #${i + 1}`}</Text>
-                  </View>
-                </View>
-                <Text numberOfLines={1} style={{ color: c.fg, fontSize: 13, fontWeight: '800', marginTop: 6 }}>
-                  {ru ? `Микс дня #${i + 1}` : `Daily Mix #${i + 1}`}
-                </Text>
-                <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11 }}>{a.name}</Text>
-              </TouchableOpacity>
-            )
-          })}
-        </ScrollView>
-
-        {/* Recommended Radio Stations */}
-        <Text style={[styles.secTitle, { color: c.fg }]}>
-          {ru ? 'Рекомендуемые станции' : 'Recommended stations'}
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelfRow}>
-          {topArtists.slice(0, 5).map((a, i) => {
-            const pair = STATION_COLORS[i % STATION_COLORS.length]
-            const artCover = getCover(a.name, a.cover)
-            const mates = topArtists.filter((x) => x.name !== a.name).slice(0, 2).map((x) => x.name)
-            return (
-              <TouchableOpacity
-                key={`st-${a.name}-${i}`}
-                activeOpacity={0.85}
-                onPress={() =>
-                  openDetail({
-                    kind: 'collection',
-                    collectionType: 'station',
-                    id: `station-${a.name}`,
-                    title: `${a.name}: ${ru ? 'радио' : 'Radio'}`,
-                    subtitle: `${a.name}, ${mates.join(', ')}`,
-                    cover: artCover,
-                    accent: pair[0],
-                    seedArtists: [a.name, ...mates]
-                  })
-                }
-                style={{ width: 140 }}
-              >
-                <LinearGradient colors={pair} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.stationCard}>
-                  <View style={styles.stationTag}>
-                    <Radio size={10} color="#fff" />
-                    <Text style={{ color: '#fff', fontSize: 9, fontWeight: '900' }}>RADIO</Text>
-                  </View>
-                  <View style={styles.stationAvatarWrap}>
-                    {artCover ? (
-                      <Image source={{ uri: artCover }} style={styles.stationAvatar} />
-                    ) : (
-                      <View style={[styles.stationAvatar, { backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }]}>
-                        <Radio size={26} color="#fff" />
-                      </View>
-                    )}
-                  </View>
-                </LinearGradient>
-                <Text numberOfLines={1} style={{ color: c.fg, fontSize: 13, fontWeight: '800', marginTop: 6 }}>
-                  {a.name} Radio
-                </Text>
-              </TouchableOpacity>
-            )
-          })}
-        </ScrollView>
-
-        {/* Similar to Lead Artist */}
-        {leadArtist && similarArtists.length > 0 && (
-          <>
-            <Text style={[styles.secTitle, { color: c.fg }]}>
-              {ru ? `Похоже на: ${leadArtist.name}` : `More like ${leadArtist.name}`}
+        <View style={styles.fridayBody}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.fridayTitle}>{ru ? 'Пятничные новинки' : 'Release Radar'}</Text>
+            <Text numberOfLines={1} style={styles.fridaySub}>
+              {loadingDrops
+                ? ru ? 'Ищем свежие релизы…' : 'Looking for fresh releases…'
+                : ru ? 'Свежие релизы за две недели' : 'Fresh releases from the last two weeks'}
             </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelfRow}>
-              {similarArtists.map((a) => {
-                const artCover = getCover(a.name, a.cover)
-                return (
-                  <TouchableOpacity
-                    key={`sim-${a.name}`}
-                    activeOpacity={0.85}
-                    onPress={() => openDetail({ kind: 'artist', name: a.name, cover: artCover })}
-                    style={{ width: 132 }}
-                  >
-                    {artCover ? (
-                      <Image source={{ uri: artCover }} style={styles.simCover} />
-                    ) : (
-                      <View style={[styles.simCover, { backgroundColor: c.surface2 }]} />
-                    )}
-                    <Text numberOfLines={1} style={{ color: c.fg, fontSize: 13, fontWeight: '800', marginTop: 6 }}>
-                      {a.name}
-                    </Text>
-                    <Text style={{ color: c.muted, fontSize: 11 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
-                  </TouchableOpacity>
-                )
-              })}
-            </ScrollView>
-          </>
-        )}
-
-        {/* THIS IS <Artist> */}
-        <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Лучшие треки' : 'Best of artists'}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelfRow}>
-          {topArtists.slice(0, 6).map((a, i) => {
-            const artCover = getCover(a.name, a.cover)
-            const bg = THIS_IS_COLORS[i % THIS_IS_COLORS.length]
-            return (
-              <TouchableOpacity
-                key={`thisis-${a.name}`}
-                activeOpacity={0.85}
-                onPress={() => openDetail({ kind: 'artist', name: a.name, cover: artCover })}
-                style={{ width: 138 }}
-              >
-                <View style={styles.thisIsCard}>
-                  <View style={styles.thisIsTop}>
-                    <Text style={styles.thisIsTopText}>THIS IS</Text>
-                  </View>
-                  <View style={[styles.thisIsBottom, { backgroundColor: bg }]}>
-                    {artCover ? (
-                      <Image source={{ uri: artCover }} style={styles.thisIsImg} />
-                    ) : (
-                      <View style={[styles.thisIsImg, { backgroundColor: 'rgba(0,0,0,0.2)' }]} />
-                    )}
-                    <Text numberOfLines={1} style={styles.thisIsName}>{a.name}</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            )
-          })}
-        </ScrollView>
-
-        {/* Favorite Artists Circle Row */}
-        <Text style={[styles.secTitle, { color: c.fg }]}>
-          {ru ? 'Любимые исполнители' : 'Favorite artists'}
-        </Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelfRow}>
-          {topArtists.slice(0, 10).map((a) => {
-            const artCover = getCover(a.name, a.cover)
-            return (
-              <TouchableOpacity
-                key={`circ-${a.name}`}
-                activeOpacity={0.85}
-                onPress={() => openDetail({ kind: 'artist', name: a.name, cover: artCover })}
-                style={{ width: 104, alignItems: 'center' }}
-              >
-                {artCover ? (
-                  <Image source={{ uri: artCover }} style={styles.circleAvatar} />
-                ) : (
-                  <View style={[styles.circleAvatar, { backgroundColor: c.surface2 }]} />
-                )}
-                <Text numberOfLines={1} style={{ color: c.fg, fontSize: 12, fontWeight: '800', marginTop: 6, textAlign: 'center' }}>
-                  {a.name}
-                </Text>
-              </TouchableOpacity>
-            )
-          })}
-        </ScrollView>
-
-        {/* Fresh Drops list */}
-        <View style={styles.secHeader}>
-          <Text style={[styles.secTitle, { color: c.fg, marginBottom: 0 }]}>
-            {ru ? 'Свежие релизы (≤ 14 дней)' : 'Fresh Releases (≤ 14 days)'}
-          </Text>
-          <TouchableOpacity onPress={() => void loadDrops()}>
-            <RefreshCw size={16} color={c.muted} />
+          </View>
+          <TouchableOpacity
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            disabled={!drops.length}
+            onPress={() => void usePlayer.getState().playQueue(drops, 0)}
+            style={[styles.fridayPlay, { opacity: drops.length ? 1 : 0.6 }]}
+          >
+            <Play size={20} color="#c4122a" fill="#c4122a" style={{ marginLeft: 2 }} />
           </TouchableOpacity>
         </View>
-        {loadingDrops ? (
-          <ActivityIndicator color={c.accent} style={{ marginVertical: 20 }} />
-        ) : (
-          <View style={{ gap: 2 }}>
-            {drops.slice(0, 6).map((tr, i) => (
-              <TrackRow
-                key={`${tr.id}-${i}`}
-                track={tr}
-                active={current?.id === tr.id}
-                onPress={() => void usePlayer.getState().playQueue(drops, i)}
-                onMore={() => usePlayer.getState().setActionTrack(tr)}
-              />
-            ))}
-          </View>
-        )}
+      </TouchableOpacity>
+
+      <Text style={[styles.secTitle, { color: c.fg }]}>{(ru ? 'Только для тебя' : 'Made for you') + (myName ? `, ${myName}` : '')}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
+        {topArtists.slice(0, 4).map((a, i) => (
+          <TouchableOpacity
+            key={a.name}
+            activeOpacity={0.85}
+            onPress={() => openMix('mix', a, ru ? `Микс дня ${i + 1}` : `Daily Mix ${i + 1}`, MIX_COLORS[i])}
+            style={{ width: 124 }}
+          >
+            <MixArtwork size={124} label={ru ? 'Микс дня' : 'Daily mix'} word={String(i + 1)} color={MIX_COLORS[i]} cover={getCover(a.name, a.cover)} />
+            <Text numberOfLines={2} style={[styles.caption, { color: c.muted }]}>{[a.name, ...matesOf(a.name)].join(', ')}</Text>
+          </TouchableOpacity>
+        ))}
       </ScrollView>
-    </View>
+
+      <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Радио по артисту' : 'Artist radio'}</Text>
+      <RadioDial
+        stations={topArtists.slice(0, 8).map((a) => ({ name: a.name, cover: getCover(a.name, a.cover), mates: matesOf(a.name) }))}
+        onOpen={(s) => openMix('station', s, ru ? `${s.name}: радио` : `${s.name} radio`, c.accent)}
+        onPlay={async (s) => {
+          const res = await getMixedArtistTracks([s.name, ...s.mates], 24).catch(() => null)
+          if (!res?.tracks.length) return openMix('station', s, ru ? `${s.name}: радио` : `${s.name} radio`, c.accent)
+          useLibrary.getState().rememberTracks(res.tracks)
+          await usePlayer.getState().playQueue(res.tracks, 0)
+        }}
+      />
+
+      <View style={styles.secHeader}>
+        <Text style={[styles.secTitle, { color: c.fg, marginTop: 0, marginBottom: 0 }]}>{ru ? 'Свежие релизы' : 'Fresh releases'}</Text>
+        <TouchableOpacity accessibilityLabel={ru ? 'Обновить' : 'Refresh'} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} onPress={() => void loadDrops()}>
+          <RefreshCw size={17} color={c.muted} />
+        </TouchableOpacity>
+      </View>
+      {loadingDrops ? (
+        <ActivityIndicator color={c.accent} style={{ marginVertical: 20 }} />
+      ) : dropDays.length === 0 ? (
+        <Text style={{ color: c.muted, fontSize: 14 }}>{ru ? 'За две недели ничего не вышло.' : 'Nothing came out in the last two weeks.'}</Text>
+      ) : (
+        dropDays.map(([day, list]) => {
+          const { num, word } = dayParts(day, ru)
+          return (
+            <View key={day} style={[styles.day, { borderTopColor: c.surface2 }]}>
+              <View style={{ width: 62, paddingTop: 5 }}>
+                <Text style={{ color: c.fg, fontFamily: DISPLAY, fontSize: 21 }}>{num}</Text>
+                <Text style={{ color: c.muted, fontSize: 12 }}>{word}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                {list.map((tr) => (
+                  <TrackRow
+                    key={tr.id}
+                    track={{ ...tr, releaseDate: undefined }}
+                    active={current?.id === tr.id}
+                    onPress={() => void usePlayer.getState().playQueue(drops, Math.max(0, drops.indexOf(tr)))}
+                    onMore={() => usePlayer.getState().setActionTrack(tr)}
+                  />
+                ))}
+              </View>
+            </View>
+          )
+        })
+      )}
+
+      {leadArtist && similarArtists.length > 0 && (
+        <>
+          <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? `Похоже на: ${leadArtist.name}` : `More like ${leadArtist.name}`}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
+            {similarArtists.map((a) => (
+              <TouchableOpacity key={a.name} activeOpacity={0.85} onPress={() => openDetail({ kind: 'artist', name: a.name, cover: getCover(a.name, a.cover) })} style={{ width: 116 }}>
+                <Cover uri={getCover(a.name, a.cover)} size={116} radius={58} />
+                <Text numberOfLines={1} style={[styles.caption, { color: c.fg, fontWeight: '600', textAlign: 'center' }]}>{a.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </>
+      )}
+
+      <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Лучшие треки' : 'Best of artists'}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
+        {topArtists.slice(0, 6).map((a, i) => (
+          <TouchableOpacity key={a.name} activeOpacity={0.85} onPress={() =>
+            openDetail({
+              kind: 'collection',
+              collectionType: 'custom',
+              id: `best-${a.name}`,
+              title: ru ? `Лучшее: ${a.name}` : `Best of ${a.name}`,
+              cover: getCover(a.name, a.cover),
+              accent: MIX_COLORS[(i + 4) % MIX_COLORS.length],
+              seedArtists: [a.name]
+            })
+          }>
+            <MixArtwork size={124} label={ru ? 'Лучшее' : 'Best of'} word={a.name} color={MIX_COLORS[(i + 4) % MIX_COLORS.length]} cover={getCover(a.name, a.cover)} />
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    </ScrollView>
   )
 }
 
+function dayParts(iso: string, ru: boolean): { num: string; word: string } {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!m) return { num: '—', word: '' }
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  const now = new Date()
+  const diff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - d.getTime()) / 86_400_000)
+  const months = ru
+    ? ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+    : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const word = diff === 0 ? (ru ? 'сегодня' : 'today') : diff === 1 ? (ru ? 'вчера' : 'yesterday') : months[d.getMonth()]
+  return { num: String(d.getDate()), word }
+}
+
 const styles = StyleSheet.create({
-  pad: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 28 },
-  greetRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 },
+  pad: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28 },
+  greetRow: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 16 },
   greet: { fontSize: 24, fontWeight: '900', letterSpacing: -0.4, flex: 1 },
-  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
-  quickCard: {
-    width: '48.8%',
-    height: 54,
-    borderRadius: 10,
-    borderWidth: 1,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8
-  },
+  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 7 },
+  quickCard: { width: '49%', height: 54, borderRadius: 6, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 10 },
   quickThumb: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
-  hero: {
-    borderRadius: 20,
-    padding: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 20
-  },
-  heroThumb: { width: 64, height: 64, borderRadius: 12 },
-  heroPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 4,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 99,
-    marginBottom: 5
-  },
-  heroPillText: { color: '#fff', fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
-  heroTitle: { color: '#fff', fontSize: 19, fontWeight: '900' },
-  heroSub: { color: 'rgba(255,255,255,0.8)', fontSize: 11, marginTop: 2 },
-  heroPlay: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  secHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, marginTop: 4 },
-  secTitle: { fontSize: 18, fontWeight: '900', marginBottom: 10 },
-  shelfRow: { gap: 11, paddingBottom: 20 },
-  mixCard: { width: 140, height: 140, borderRadius: 14, overflow: 'hidden', justifyContent: 'flex-end', padding: 8 },
-  mixRibbon: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  mixRibbonText: { color: '#0b0b0b', fontSize: 11, fontWeight: '900' },
-  stationCard: { width: 140, height: 140, borderRadius: 14, padding: 10, justifyContent: 'space-between' },
-  stationTag: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, backgroundColor: 'rgba(0,0,0,0.28)', paddingHorizontal: 7, paddingVertical: 3, borderRadius: 99 },
-  stationAvatarWrap: { alignItems: 'center', marginBottom: 6 },
-  stationAvatar: { width: 76, height: 76, borderRadius: 38, borderWidth: 2, borderColor: 'rgba(255,255,255,0.35)' },
-  simCover: { width: 132, height: 132, borderRadius: 14 },
-  thisIsCard: { width: 138, height: 158, borderRadius: 14, overflow: 'hidden', backgroundColor: '#fff' },
-  thisIsTop: { height: 34, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
-  thisIsTopText: { color: '#000', fontSize: 13, fontWeight: '900', letterSpacing: 0.8 },
-  thisIsBottom: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 8 },
-  thisIsImg: { position: 'absolute', top: -10, width: 82, height: 82, borderRadius: 8 },
-  thisIsName: { color: '#000', fontSize: 12, fontWeight: '900', paddingHorizontal: 6 },
-  circleAvatar: { width: 96, height: 96, borderRadius: 48 }
+  friday: { marginTop: 16, borderRadius: 8, overflow: 'hidden', backgroundColor: '#c4122a' },
+  fridayCovers: { flexDirection: 'row', gap: 2 },
+  fridayBody: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 14 },
+  fridayTitle: { color: '#fff', fontSize: 20, fontWeight: '900' },
+  fridaySub: { color: 'rgba(255,255,255,0.85)', fontSize: 13, marginTop: 2 },
+  fridayPlay: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  secTitle: { fontSize: 19, fontWeight: '900', marginTop: 28, marginBottom: 12 },
+  secHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 28, marginBottom: 12 },
+  shelf: { marginHorizontal: -16 },
+  shelfRow: { gap: 11, paddingHorizontal: 16 },
+  caption: { fontSize: 13, lineHeight: 17, marginTop: 8 },
+  day: { flexDirection: 'row', borderTopWidth: 1, paddingVertical: 8 }
 })

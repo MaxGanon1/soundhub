@@ -2,7 +2,7 @@
   "expo": {
     "name": "SoundHub",
     "slug": "soundhub-mobile",
-    "version": "1.6.1",
+    "version": "1.7.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0c0c0f"
+      "backgroundColor": "#09090b"
     },
     "ios": {
       "supportsTablet": true,
@@ -24,10 +24,10 @@
     },
     "android": {
       "package": "com.soundhub.mobile",
-      "versionCode": 10,
+      "versionCode": 11,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0c0c0f"
+        "backgroundColor": "#a855f7"
       },
       "permissions": [
         "INTERNET",

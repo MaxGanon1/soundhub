@@ -1,58 +1,47 @@
 import { LinearGradient } from 'expo-linear-gradient'
-import {
-  ArrowLeft,
-  ChevronRight,
-  Disc3,
-  Flame,
-  Heart,
-  MoreHorizontal,
-  Music2,
-  Play,
-  Radio,
-  Shuffle,
-  User
-} from 'lucide-react-native'
-import React, { useEffect, useMemo, useState } from 'react'
-import {
-  ActivityIndicator,
-  Image,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View
-} from 'react-native'
+import { ArrowLeft, Heart, MoreHorizontal, Pause, Play, Shuffle, Trash2 } from 'lucide-react-native'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, Alert, Animated, BackHandler, Dimensions, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getArtistProfile, getFridayDropsMobile, getMixedArtistTracks, getOnlineAlbum } from '../lib/catalog'
+import { type ArtistTop, getArtistTop } from '../lib/ytartist'
 import { useLibrary } from '../store/library'
 import { type DetailTarget, useCurrentTrack, usePlayer } from '../store/player'
 import { useColors, useTheme } from '../store/theme'
 import type { AlbumSummary, ArtistProfile, OnlineAlbum, Track } from '../types'
+import { albumKind, ArtistPage, HERO_H } from './ArtistPage'
+import { Cover } from './Cover'
+import { MixArtwork } from './MixArtwork'
+import { TrackRow } from './TrackRow'
 
 export type { DetailTarget }
 
 type DiscFilter = 'all' | 'album' | 'single'
 
+const SCREEN_W = Dimensions.get('window').width
+
 function fmtDuration(sec?: number): string {
   const s = Math.max(0, Math.round(sec || 0))
-  const m = Math.floor(s / 60)
-  const r = s % 60
-  return `${m}:${String(r).padStart(2, '0')}`
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-function fmtFans(n?: number, ru = true): string {
-  if (!n || n <= 0) return ''
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M ${ru ? 'слушателей' : 'listeners'}`
-  if (n >= 1_000) return `${Math.round(n / 1_000)}K ${ru ? 'слушателей' : 'listeners'}`
-  return `${n} ${ru ? 'слушателей' : 'listeners'}`
+/** "1 трек", "3 трека", "12 треков" */
+export function tracksWord(n: number, ru: boolean): string {
+  if (!ru) return `${n} ${n === 1 ? 'track' : 'tracks'}`
+  const d = n % 100 > 10 && n % 100 < 20 ? 5 : n % 10
+  return `${n} ${d === 1 ? 'трек' : d >= 2 && d <= 4 ? 'трека' : 'треков'}`
 }
 
-export function ArtistAlbumOverlay(): JSX.Element {
+/**
+ * Artist, album and playlist pages. A plain layer over the current tab (not a Modal), so the
+ * mini player and the bottom bar stay visible and the track menu can open above it on iOS.
+ */
+export function ArtistAlbumOverlay(): JSX.Element | null {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
   const insets = useSafeAreaInsets()
   const current = useCurrentTrack()
+  const playing = usePlayer((s) => s.playing)
   const globalTarget = usePlayer((s) => s.detailTarget)
   const likedIds = useLibrary((s) => s.likedIds)
   const playlists = useLibrary((s) => s.playlists)
@@ -60,20 +49,19 @@ export function ArtistAlbumOverlay(): JSX.Element {
 
   const [stack, setStack] = useState<DetailTarget[]>([])
   const [artistData, setArtistData] = useState<ArtistProfile | null>(null)
+  const [artistTop, setArtistTop] = useState<ArtistTop | null>(null)
   const [albumData, setAlbumData] = useState<OnlineAlbum | null>(null)
   const [colTracks, setColTracks] = useState<Track[]>([])
   const [colSubtitle, setColSubtitle] = useState<string | undefined>()
   const [colCover, setColCover] = useState<string | undefined>()
   const [loading, setLoading] = useState(false)
-
-  // Artist page extras
-  const [showAllPopular, setShowAllPopular] = useState(false)
   const [discOpen, setDiscOpen] = useState(false)
   const [discFilter, setDiscFilter] = useState<DiscFilter>('all')
+  const scrollY = useRef(new Animated.Value(0)).current
+  const slideX = useRef(new Animated.Value(0)).current
 
   useEffect(() => {
     setStack(globalTarget ? [globalTarget] : [])
-    setShowAllPopular(false)
     setDiscOpen(false)
     setDiscFilter('all')
   }, [globalTarget])
@@ -83,10 +71,11 @@ export function ArtistAlbumOverlay(): JSX.Element {
   useEffect(() => {
     if (!active) return
     let alive = true
-    setShowAllPopular(false)
     setDiscOpen(false)
     setDiscFilter('all')
     setArtistData(null)
+    setArtistTop(null)
+    scrollY.setValue(0)
     setAlbumData(null)
     setColTracks([])
     setColSubtitle(active.kind === 'collection' ? active.subtitle : undefined)
@@ -94,13 +83,17 @@ export function ArtistAlbumOverlay(): JSX.Element {
 
     if (active.kind === 'artist') {
       setLoading(true)
-      getArtistProfile(active.name)
-        .then((res) => {
+      const yt = Promise.race([
+        getArtistTop(active.name).catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 9000))
+      ])
+      Promise.all([getArtistProfile(active.name).catch(() => null), yt])
+        .then(([res, top]) => {
           if (!alive) return
-          if (res.topTracks.length) useLibrary.getState().rememberTracks(res.topTracks)
+          useLibrary.getState().rememberTracks([...(res?.topTracks ?? []), ...(top?.tracks ?? []), ...(top?.videos ?? [])])
           setArtistData(res)
+          setArtistTop(top)
         })
-        .catch(() => undefined)
         .finally(() => {
           if (alive) setLoading(false)
         })
@@ -120,6 +113,23 @@ export function ArtistAlbumOverlay(): JSX.Element {
       if (active.collectionType === 'liked' || active.collectionType === 'playlist' || active.collectionType === 'custom') {
         setLoading(false)
         if (active.tracks?.length) setColTracks(active.tracks)
+        else if (active.seedArtists?.[0]) {
+          // "Best of": the artist's top songs as one playlist
+          const seed = active.seedArtists[0]
+          setLoading(true)
+          getArtistTop(seed)
+            .catch(() => null)
+            .then(async (top) => (top?.tracks.length ? top.tracks : (await getArtistProfile(seed)).topTracks))
+            .then((list) => {
+              if (!alive) return
+              useLibrary.getState().rememberTracks(list)
+              setColTracks(list)
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (alive) setLoading(false)
+            })
+        }
       } else if (active.collectionType === 'friday') {
         if (active.tracks?.length) {
           setColTracks(active.tracks)
@@ -215,20 +225,10 @@ export function ArtistAlbumOverlay(): JSX.Element {
 
   const playTracks = (list: Track[], startIdx = 0, shuffle = false): void => {
     if (!list.length) return
-    if (shuffle) {
-      const shuffled = [...list].sort(() => Math.random() - 0.5)
-      void usePlayer.getState().playQueue(shuffled, 0)
-    } else {
-      void usePlayer.getState().playQueue(list, startIdx)
-    }
+    void usePlayer.getState().playQueue(shuffle ? [...list].sort(() => Math.random() - 0.5) : list, startIdx)
   }
 
-  const shownTracks =
-    active?.kind === 'artist'
-      ? artistData?.topTracks ?? []
-      : active?.kind === 'album'
-        ? albumData?.tracks ?? []
-        : liveCollectionTracks
+  const shownTracks = active?.kind === 'album' ? albumData?.tracks ?? [] : liveCollectionTracks
 
   const heroCover =
     active?.kind === 'artist'
@@ -246,529 +246,259 @@ export function ArtistAlbumOverlay(): JSX.Element {
         : active?.title || ''
 
   const allAlbums = artistData?.albums ?? []
-  const filteredDiscography = useMemo(() => {
-    if (discFilter === 'all') return allAlbums
-    if (discFilter === 'album') return allAlbums.filter((a) => !a.recordType || a.recordType === 'album')
-    return allAlbums.filter((a) => a.recordType === 'single' || a.recordType === 'ep')
-  }, [allAlbums, discFilter])
+  const filteredDiscography = allAlbums.filter(
+    (a) => discFilter === 'all' || (!a.recordType || a.recordType === 'album') === (discFilter === 'album')
+  )
+
+  const backRef = useRef(handleBack)
+  backRef.current = handleBack
+  const isOpen = Boolean(active)
+  useEffect(() => {
+    if (!isOpen) return
+    slideX.setValue(SCREEN_W * 0.25)
+    Animated.timing(slideX, { toValue: 0, duration: 200, useNativeDriver: true }).start()
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (usePlayer.getState().fullPlayerOpen) return false
+      backRef.current()
+      return true
+    })
+    return () => sub.remove()
+  }, [isOpen, slideX])
+
+  // Swipe from the left edge goes back, like everywhere else on iOS.
+  // g.x0 stays 0 until the gesture is granted, so the start point is moveX - dx.
+  const edgePan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) => g.moveX - g.dx < 28 && g.dx > 12 && g.dx > Math.abs(g.dy) * 1.5,
+        onPanResponderMove: (_, g) => slideX.setValue(Math.max(0, g.dx)),
+        onPanResponderRelease: (_, g) => {
+          if (g.dx > 90 || g.vx > 0.5) backRef.current()
+          Animated.timing(slideX, { toValue: 0, duration: 160, useNativeDriver: true }).start()
+        },
+        onPanResponderTerminate: () => slideX.setValue(0)
+      }),
+    [slideX]
+  )
+
+  if (!active) return null
+
+  const isArtist = active.kind === 'artist' && !discOpen
+  const topPad = insets.top + 48
+  const fadeAt = isArtist ? HERO_H - topPad - 40 : 230
+  const barOpacity = discOpen ? 1 : scrollY.interpolate({ inputRange: [fadeAt - 50, fadeAt], outputRange: [0, 1], extrapolate: 'clamp' })
+  const live = playing && shownTracks.some((t) => t.id === current?.id)
+  const col = active.kind === 'collection' ? active : null
+  const tint =
+    col?.collectionType === 'liked' ? '#5b3fd6' : col?.collectionType === 'friday' ? '#c4122a' : col?.accent || c.surface2
+  const lead = col?.seedArtists?.[0] ?? ''
+
+  const deletePlaylist = (): void =>
+    Alert.alert(ru ? `Удалить «${active.kind === 'collection' ? active.title : ''}»?` : 'Delete this playlist?', undefined, [
+      { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
+      {
+        text: ru ? 'Удалить' : 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          usePlayer.getState().openDetail(null)
+          if (col) useLibrary.getState().deletePlaylist(col.id)
+        }
+      }
+    ])
+
+  const artwork =
+    col?.collectionType === 'liked' ? (
+      <View style={[styles.art, { backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }]}>
+        <Heart size={78} color="#fff" fill="#fff" />
+      </View>
+    ) : col?.collectionType === 'custom' && lead ? (
+      <MixArtwork size={ART} label={ru ? 'Лучшее' : 'Best of'} word={lead} color={tint} cover={heroCover} />
+    ) : col?.collectionType === 'mix' || col?.collectionType === 'station' ? (
+      <MixArtwork
+        size={ART}
+        label={col.collectionType === 'mix' ? (ru ? 'Микс дня' : 'Daily mix') : ru ? 'Радио' : 'Radio'}
+        word={(col.collectionType === 'mix' && /\d+$/.exec(col.title)?.[0]) || lead || col.title}
+        color={tint}
+        cover={heroCover}
+      />
+    ) : (
+      <Cover uri={heroCover} size={ART} radius={8} />
+    )
 
   return (
-    <Modal
-      visible={Boolean(active)}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={handleBack}
+    <Animated.View
+      {...edgePan.panHandlers}
+      style={[styles.root, { top: -insets.top, backgroundColor: c.bg, transform: [{ translateX: slideX }] }]}
     >
-      <View style={[styles.root, { backgroundColor: c.bg }]}>
-        {/* Sticky Safe-Area Top Header — never overlaps iPhone status bar */}
-        <View
-          style={[
-            styles.stickyHeader,
-            {
-              paddingTop: Math.max(insets.top + 4, 14),
-              backgroundColor: 'rgba(12,12,18,0.92)',
-              borderBottomColor: 'rgba(255,255,255,0.06)'
-            }
-          ]}
-        >
-          <TouchableOpacity
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            onPress={handleBack}
-            style={styles.backBtn}
-          >
-            <ArrowLeft size={22} color="#fff" />
-          </TouchableOpacity>
-          <Text numberOfLines={1} style={styles.stickyTitle}>
-            {topBarTitle}
-          </Text>
-          <View style={{ width: 38 }} />
-        </View>
-
-        {active && discOpen && active.kind === 'artist' ? (
-          /* ─── Full Discography View (matching Spotify "Релизы") ─── */
-          <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: Math.max(insets.bottom + 36, 48), gap: 12 }}>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {([
-                ['all', ru ? 'Все' : 'All'],
-                ['album', ru ? 'Альбомы' : 'Albums'],
-                ['single', ru ? 'Синглы' : 'Singles']
-              ] as [DiscFilter, string][]).map(([id, label]) => (
-                <TouchableOpacity
-                  key={id}
-                  onPress={() => setDiscFilter(id)}
-                  style={[
-                    styles.filterPill,
-                    { backgroundColor: discFilter === id ? c.accent : c.surface2 }
-                  ]}
-                >
-                  <Text style={{ color: discFilter === id ? '#0b0b0b' : c.fg, fontSize: 13, fontWeight: '800' }}>
-                    {label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            {filteredDiscography.map((al) => (
-              <TouchableOpacity key={al.id} onPress={() => pushAlbum(al)} style={styles.releaseRow}>
-                {al.cover ? (
-                  <Image source={{ uri: al.cover }} style={styles.releaseCover} />
-                ) : (
-                  <View style={[styles.releaseCover, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
-                    <Disc3 size={24} color={c.muted} />
-                  </View>
-                )}
-                <View style={{ flex: 1 }}>
-                  <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '800' }}>{al.name}</Text>
-                  <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-                    {al.recordType === 'single' ? (ru ? 'Сингл' : 'Single') : al.recordType === 'ep' ? 'EP' : ru ? 'Альбом' : 'Album'}
-                    {al.year ? ` • ${al.year}` : ''}
-                    {al.trackCount ? ` • ${al.trackCount} ${ru ? 'тр.' : 'tr.'}` : ''}
-                  </Text>
-                </View>
-                <ChevronRight size={18} color={c.muted} />
+      {discOpen && active.kind === 'artist' ? (
+        <ScrollView contentContainerStyle={{ paddingTop: topPad + 12, paddingHorizontal: 16, paddingBottom: 28, gap: 14 }}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {([
+              ['all', ru ? 'Все' : 'All'],
+              ['album', ru ? 'Альбомы' : 'Albums'],
+              ['single', ru ? 'Синглы и EP' : 'Singles & EPs']
+            ] as [DiscFilter, string][]).map(([id, label]) => (
+              <TouchableOpacity key={id} onPress={() => setDiscFilter(id)} style={[styles.pill, { backgroundColor: discFilter === id ? c.fg : c.surface2 }]}>
+                <Text style={{ color: discFilter === id ? c.bg : c.fg, fontSize: 13, fontWeight: '600' }}>{label}</Text>
               </TouchableOpacity>
             ))}
-          </ScrollView>
-        ) : active && (
-          <ScrollView contentContainerStyle={{ paddingBottom: Math.max(insets.bottom + 40, 52) }}>
-            {/* ─── HERO ─── */}
-            {active.kind === 'artist' ? (
-              <View style={styles.artistHero}>
-                {heroCover ? (
-                  <Image source={{ uri: heroCover }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                ) : (
-                  <LinearGradient colors={['#4c1d95', '#181822']} style={StyleSheet.absoluteFill} />
-                )}
-                <LinearGradient
-                  colors={['rgba(0,0,0,0.2)', 'rgba(11,11,16,0.55)', c.bg]}
-                  style={StyleSheet.absoluteFill}
-                />
-                <View style={styles.artistHeroText}>
-                  <View style={styles.verifiedTag}>
-                    <User size={11} color="#fff" />
-                    <Text style={styles.verifiedText}>{ru ? 'ИСПОЛНИТЕЛЬ' : 'ARTIST'}</Text>
-                  </View>
-                  <Text style={styles.artistName} numberOfLines={2}>
-                    {artistData?.name || active.name}
-                  </Text>
-                  {artistData?.fans ? (
-                    <Text style={styles.artistFans}>{fmtFans(artistData.fans, ru)}</Text>
-                  ) : null}
-                </View>
+          </View>
+          {filteredDiscography.map((al) => (
+            <TouchableOpacity key={al.id} activeOpacity={0.75} onPress={() => pushAlbum(al)} style={styles.releaseRow}>
+              <Cover uri={al.cover} size={72} />
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>{al.name}</Text>
+                <Text style={{ color: c.muted, fontSize: 13, marginTop: 3 }}>
+                  {[albumKind(al, ru), al.year, al.trackCount ? tracksWord(al.trackCount, ru) : ''].filter(Boolean).join(' • ')}
+                </Text>
               </View>
-            ) : active.kind === 'album' ? (
-              <LinearGradient colors={['#3b2a66', '#1b1529', c.bg]} style={styles.albumHero}>
-                <View style={styles.albumCoverWrap}>
-                  {heroCover ? (
-                    <Image source={{ uri: heroCover }} style={styles.albumCover} resizeMode="cover" />
-                  ) : (
-                    <View style={[styles.albumCover, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
-                      <Disc3 size={64} color={c.muted} />
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.albumTitle, { color: c.fg }]}>{albumData?.name || active.title}</Text>
-                <TouchableOpacity onPress={() => pushArtist(albumData?.artist || active.artist || '')}>
-                  <Text style={[styles.albumArtist, { color: c.accent }]}>
-                    {albumData?.artist || active.artist || ''}
-                  </Text>
-                </TouchableOpacity>
-                <Text style={{ color: c.muted, fontSize: 12, marginTop: 4 }}>
-                  {ru ? 'Альбом' : 'Album'}
-                  {albumData?.year ? ` • ${albumData.year}` : ''}
-                  {shownTracks.length > 0 ? ` • ${shownTracks.length} ${ru ? 'тр.' : 'tracks'}` : ''}
-                </Text>
-              </LinearGradient>
-            ) : (
-              /* ─── Collection Hero: Liked / Playlist / Friday / Mix / Station ─── */
-              <LinearGradient
-                colors={[
-                  active.collectionType === 'liked'
-                    ? '#4338ca'
-                    : active.collectionType === 'friday'
-                      ? '#990014'
-                      : active.accent || '#3b2a66',
-                  '#15131f',
-                  c.bg
-                ]}
-                style={styles.albumHero}
-              >
-                <View style={styles.albumCoverWrap}>
-                  {active.collectionType === 'liked' ? (
-                    <LinearGradient colors={['#6366f1', '#a855f7', '#ec4899']} style={[styles.albumCover, { alignItems: 'center', justifyContent: 'center' }]}>
-                      <Heart size={76} color="#fff" fill="#fff" />
-                    </LinearGradient>
-                  ) : active.collectionType === 'station' ? (
-                    <LinearGradient colors={[active.accent || '#7e22ce', '#1e1b4b']} style={[styles.albumCover, { alignItems: 'center', justifyContent: 'center' }]}>
-                      {heroCover ? (
-                        <Image source={{ uri: heroCover }} style={{ width: 132, height: 132, borderRadius: 66, borderWidth: 3, borderColor: 'rgba(255,255,255,0.35)' }} />
-                      ) : (
-                        <Radio size={72} color="#fff" />
-                      )}
-                    </LinearGradient>
-                  ) : heroCover ? (
-                    <View style={{ width: 204, height: 204, borderRadius: 16, overflow: 'hidden' }}>
-                      <Image source={{ uri: heroCover }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-                      {active.collectionType === 'mix' && (
-                        <View style={[styles.mixBannerRibbon, { backgroundColor: active.accent || '#00F5D4' }]}>
-                          <Text style={{ color: '#0b0b0b', fontSize: 13, fontWeight: '900' }}>{active.title}</Text>
-                        </View>
-                      )}
-                      {active.collectionType === 'friday' && (
-                        <View style={[styles.mixBannerRibbon, { backgroundColor: '#ff1e3a' }]}>
-                          <Flame size={12} color="#fff" />
-                          <Text style={{ color: '#fff', fontSize: 11, fontWeight: '900' }}>{ru ? 'НОВИНКИ' : 'NEW'}</Text>
-                        </View>
-                      )}
-                    </View>
-                  ) : (
-                    <View style={[styles.albumCover, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
-                      <Music2 size={64} color={c.muted} />
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.albumTitle, { color: c.fg }]}>{active.title}</Text>
-                {colSubtitle ? (
-                  <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center', marginTop: 4 }} numberOfLines={2}>
-                    {colSubtitle}
-                  </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      ) : (
+        <Animated.ScrollView
+          key={stack.length}
+          scrollEventThrottle={16}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+          contentContainerStyle={{ paddingBottom: 32 }}
+        >
+          {active.kind === 'artist' ? (
+            <ArtistPage
+              key={active.name}
+              name={artistData?.name || active.name}
+              profile={artistData}
+              top={artistTop}
+              loading={loading}
+              heroCover={heroCover}
+              liked={likedByArtist}
+              onOpenAlbum={pushAlbum}
+              onOpenArtist={pushArtist}
+              onOpenDiscography={() => setDiscOpen(true)}
+              onOpenLiked={() =>
+                pushCollection({
+                  kind: 'collection',
+                  collectionType: 'custom',
+                  id: `liked-by-${active.name}`,
+                  title: ru ? 'Тебе понравилось' : 'Liked by you',
+                  subtitle: artistData?.name || active.name,
+                  tracks: likedByArtist,
+                  cover: heroCover
+                })
+              }
+            />
+          ) : (
+            <>
+              <LinearGradient colors={[tint, c.bg]} style={{ paddingTop: topPad + 8, paddingHorizontal: 16 }}>
+                <View style={styles.artShadow}>{artwork}</View>
+                <Text style={[styles.title, { color: c.fg }]}>{active.kind === 'album' ? albumData?.name || active.title : active.title}</Text>
+                {active.kind === 'album' ? (
+                  <TouchableOpacity hitSlop={8} onPress={() => pushArtist(albumData?.artist || active.artist || '')}>
+                    <Text style={{ color: c.fg, fontSize: 15, fontWeight: '600', marginTop: 6 }}>{albumData?.artist || active.artist || ''}</Text>
+                  </TouchableOpacity>
+                ) : colSubtitle ? (
+                  <Text numberOfLines={2} style={{ color: c.muted, fontSize: 14, marginTop: 6 }}>{colSubtitle}</Text>
                 ) : null}
-                <Text style={{ color: c.muted, fontSize: 12, marginTop: 4 }}>
-                  {active.collectionType === 'mix' || active.collectionType === 'station'
-                    ? ru ? 'Для тебя • ' : 'Made for you • '
-                    : ''}
-                  {shownTracks.length} {ru ? 'треков' : 'tracks'}
-                </Text>
               </LinearGradient>
-            )}
-
-            {/* Action Buttons */}
-            <View style={styles.actionsRow}>
-              <TouchableOpacity
-                disabled={shownTracks.length === 0}
-                onPress={() => playTracks(shownTracks, 0, false)}
-                style={[styles.playBigBtn, { backgroundColor: c.accent, opacity: shownTracks.length ? 1 : 0.45 }]}
-              >
-                <Play size={18} color="#0b0b0b" fill="#0b0b0b" />
-                <Text style={{ color: '#0b0b0b', fontSize: 15, fontWeight: '900' }}>
-                  {ru ? 'Слушать' : 'Play'}
+              <View style={styles.actions}>
+                <Text style={{ color: c.muted, fontSize: 13, flex: 1 }}>
+                  {[active.kind === 'album' && (ru ? 'Альбом' : 'Album'), active.kind === 'album' && albumData?.year, shownTracks.length > 0 && tracksWord(shownTracks.length, ru)]
+                    .filter(Boolean)
+                    .join(' • ')}
                 </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                disabled={shownTracks.length === 0}
-                onPress={() => playTracks(shownTracks, 0, true)}
-                style={[styles.shuffleBtn, { backgroundColor: c.surface2, borderColor: c.border, opacity: shownTracks.length ? 1 : 0.45 }]}
-              >
-                <Shuffle size={18} color={c.fg} />
-                <Text style={{ color: c.fg, fontSize: 14, fontWeight: '800' }}>
-                  {ru ? 'Перемешать' : 'Shuffle'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {loading ? (
-              <ActivityIndicator color={c.accent} size="large" style={{ marginVertical: 40 }} />
-            ) : (
-              <>
-                {/* Artist: Liked tracks by this artist */}
-                {active.kind === 'artist' && likedByArtist.length > 0 && (
-                  <TouchableOpacity
-                    onPress={() =>
-                      pushCollection({
-                        kind: 'collection',
-                        collectionType: 'custom',
-                        id: `liked-by-${active.name}`,
-                        title: ru ? `Тебе понравилось: ${artistData?.name || active.name}` : `Liked: ${artistData?.name || active.name}`,
-                        tracks: likedByArtist,
-                        cover: heroCover
-                      })
-                    }
-                    style={[styles.likedArtistCard, { backgroundColor: c.surface, borderColor: c.border }]}
-                  >
-                    <View style={styles.likedArtistIcon}>
-                      <Heart size={18} color="#fff" fill="#fff" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: c.fg, fontSize: 14, fontWeight: '800' }}>
-                        {ru ? 'Тебе понравилось' : 'Liked Songs'}
-                      </Text>
-                      <Text style={{ color: c.muted, fontSize: 12 }}>
-                        {likedByArtist.length} {ru ? 'треков' : 'tracks'} • {artistData?.name || active.name}
-                      </Text>
-                    </View>
-                    <ChevronRight size={18} color={c.muted} />
+                {col?.collectionType === 'playlist' && (
+                  <TouchableOpacity accessibilityLabel={ru ? 'Удалить плейлист' : 'Delete playlist'} onPress={deletePlaylist} style={styles.icon}>
+                    <Trash2 size={21} color={c.muted} />
                   </TouchableOpacity>
                 )}
+                <TouchableOpacity accessibilityLabel={ru ? 'Перемешать' : 'Shuffle'} disabled={!shownTracks.length} onPress={() => playTracks(shownTracks, 0, true)} style={styles.icon}>
+                  <Shuffle size={24} color={c.fg} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityLabel={live ? (ru ? 'Пауза' : 'Pause') : ru ? 'Слушать' : 'Play'}
+                  disabled={!shownTracks.length}
+                  onPress={() => (live ? void usePlayer.getState().toggle() : playTracks(shownTracks))}
+                  style={[styles.play, { backgroundColor: c.accent, opacity: shownTracks.length ? 1 : 0.4 }]}
+                >
+                  {live ? <Pause size={24} color={c.onAccent} fill={c.onAccent} /> : <Play size={24} color={c.onAccent} fill={c.onAccent} style={{ marginLeft: 3 }} />}
+                </TouchableOpacity>
+              </View>
 
-                {/* Tracks List */}
-                {shownTracks.length > 0 ? (
-                  <View style={{ paddingHorizontal: 14, marginTop: 6 }}>
-                    <Text style={[styles.secTitle, { color: c.fg }]}>
-                      {active.kind === 'artist' ? (ru ? 'Популярное' : 'Popular') : ru ? 'Треки' : 'Tracks'}
-                    </Text>
-                    <View style={{ gap: 2 }}>
-                      {(active.kind === 'artist' && !showAllPopular ? shownTracks.slice(0, 5) : shownTracks).map((tr, i) => {
-                        const isCur = current?.id === tr.id
-                        const isLiked = likedIds.includes(tr.id)
-                        return (
-                          <TouchableOpacity
-                            key={`${tr.id}-${i}`}
-                            activeOpacity={0.75}
-                            onPress={() => playTracks(shownTracks, i, false)}
-                            onLongPress={() => usePlayer.getState().setActionTrack(tr)}
-                            style={[
-                              styles.numRow,
-                              isCur && { backgroundColor: `${c.accent}1a` }
-                            ]}
-                          >
-                            {active.kind === 'artist' || active.kind === 'album' ? (
-                              <Text style={{ width: 22, textAlign: 'center', color: isCur ? c.accent : c.muted, fontSize: 13, fontWeight: '800' }}>
-                                {i + 1}
-                              </Text>
-                            ) : null}
-                            {active.kind !== 'album' && tr.cover ? (
-                              <Image source={{ uri: tr.cover }} style={styles.rowCover} />
-                            ) : null}
-                            <View style={{ flex: 1 }}>
-                              <Text numberOfLines={1} style={{ color: isCur ? c.accent : c.fg, fontSize: 14, fontWeight: '700' }}>
-                                {tr.title}
-                              </Text>
-                              <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11, marginTop: 1 }}>
-                                {tr.artist}
-                              </Text>
-                            </View>
-                            <TouchableOpacity
-                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                              onPress={() => useLibrary.getState().toggleLike(tr)}
-                              style={{ padding: 6 }}
-                            >
-                              <Heart size={16} color={isLiked ? c.accent : c.muted} fill={isLiked ? c.accent : 'none'} />
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                              onPress={() => usePlayer.getState().setActionTrack(tr)}
-                              style={{ padding: 4 }}
-                            >
-                              <MoreHorizontal size={18} color={c.muted} />
-                            </TouchableOpacity>
-                            {active.kind === 'album' && (
-                              <Text style={{ color: c.muted, fontSize: 11, fontVariant: ['tabular-nums'], minWidth: 32, textAlign: 'right' }}>
-                                {fmtDuration(tr.duration)}
-                              </Text>
-                            )}
-                          </TouchableOpacity>
-                        )
-                      })}
-                    </View>
-
-                    {active.kind === 'artist' && shownTracks.length > 5 && (
+              {loading ? (
+                <ActivityIndicator color={c.accent} size="large" style={{ marginVertical: 40 }} />
+              ) : shownTracks.length === 0 ? (
+                <Text style={{ color: c.muted, fontSize: 14, paddingHorizontal: 16, marginTop: 16 }}>
+                  {col?.collectionType === 'liked'
+                    ? ru ? 'Нажми на сердечко у трека, и он появится здесь.' : 'Tap the heart on a track and it will appear here.'
+                    : ru ? 'Здесь пока нет треков.' : 'No tracks here yet.'}
+                </Text>
+              ) : (
+                <View style={{ paddingHorizontal: 16 }}>
+                  {shownTracks.map((tr, i) => {
+                    const on = current?.id === tr.id
+                    if (active.kind !== 'album')
+                      return (
+                        <TrackRow
+                          key={`${tr.id}-${i}`}
+                          track={tr}
+                          active={on}
+                          onPress={() => playTracks(shownTracks, i)}
+                          onMore={() => usePlayer.getState().setActionTrack(tr)}
+                        />
+                      )
+                    return (
                       <TouchableOpacity
-                        onPress={() => setShowAllPopular((v) => !v)}
-                        style={[styles.moreBtn, { borderColor: c.border }]}
+                        key={`${tr.id}-${i}`}
+                        activeOpacity={0.7}
+                        onPress={() => playTracks(shownTracks, i)}
+                        onLongPress={() => usePlayer.getState().setActionTrack(tr)}
+                        style={styles.albumRow}
                       >
-                        <Text style={{ color: c.fg, fontSize: 12, fontWeight: '800' }}>
-                          {showAllPopular ? (ru ? 'Скрыть' : 'Show less') : ru ? 'Ещё' : 'See more'}
-                        </Text>
+                        <Text style={{ width: 22, color: on ? c.accent : c.muted, fontSize: 14, fontVariant: ['tabular-nums'] }}>{i + 1}</Text>
+                        <View style={{ flex: 1 }}>
+                          <Text numberOfLines={1} style={{ color: on ? c.accent : c.fg, fontSize: 15, fontWeight: '600' }}>{tr.title}</Text>
+                          <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>{tr.artist}</Text>
+                        </View>
+                        <Text style={{ color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>{fmtDuration(tr.duration)}</Text>
+                        <TouchableOpacity accessibilityLabel={ru ? 'Действия' : 'More'} hitSlop={12} onPress={() => usePlayer.getState().setActionTrack(tr)} style={{ padding: 4 }}>
+                          <MoreHorizontal size={20} color={c.muted} />
+                        </TouchableOpacity>
                       </TouchableOpacity>
-                    )}
-                  </View>
-                ) : (
-                  <Text style={{ color: c.muted, textAlign: 'center', marginTop: 32, fontSize: 13 }}>
-                    {ru ? 'Пока нет треков.' : 'No tracks yet.'}
-                  </Text>
-                )}
+                    )
+                  })}
+                </View>
+              )}
+            </>
+          )}
+        </Animated.ScrollView>
+      )}
 
-                {/* Artist: Popular Releases + Full Discography button */}
-                {active.kind === 'artist' && allAlbums.length > 0 && (
-                  <View style={{ paddingHorizontal: 14, marginTop: 22 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                      <Text style={[styles.secTitle, { color: c.fg, marginBottom: 0 }]}>
-                        {ru ? 'Популярные релизы' : 'Popular releases'}
-                      </Text>
-                      <TouchableOpacity onPress={() => setDiscOpen(true)}>
-                        <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700' }}>
-                          {ru ? 'Показать все' : 'See all'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                    <View style={{ gap: 10 }}>
-                      {allAlbums.slice(0, 4).map((al, idx) => (
-                        <TouchableOpacity key={al.id} onPress={() => pushAlbum(al)} style={styles.releaseRow}>
-                          {al.cover ? (
-                            <Image source={{ uri: al.cover }} style={styles.releaseCover} />
-                          ) : (
-                            <View style={[styles.releaseCover, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
-                              <Disc3 size={24} color={c.muted} />
-                            </View>
-                          )}
-                          <View style={{ flex: 1 }}>
-                            {idx === 0 && (
-                              <Text style={{ color: c.accent, fontSize: 10, fontWeight: '900', marginBottom: 2 }}>
-                                {ru ? 'НОВЫЙ РЕЛИЗ' : 'LATEST RELEASE'}
-                              </Text>
-                            )}
-                            <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '800' }}>{al.name}</Text>
-                            <Text style={{ color: c.muted, fontSize: 12, marginTop: 1 }}>
-                              {al.recordType === 'single' ? (ru ? 'Сингл' : 'Single') : al.recordType === 'ep' ? 'EP' : ru ? 'Альбом' : 'Album'}
-                              {al.year ? ` • ${al.year}` : ''}
-                            </Text>
-                          </View>
-                          <ChevronRight size={18} color={c.muted} />
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <TouchableOpacity
-                      onPress={() => setDiscOpen(true)}
-                      style={[styles.moreBtn, { borderColor: c.border, marginTop: 14 }]}
-                    >
-                      <Text style={{ color: c.fg, fontSize: 12, fontWeight: '800' }}>
-                        {ru ? 'Открыть дискографию' : 'See discography'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {/* Artist: Fans Also Like */}
-                {active.kind === 'artist' && (artistData?.relatedArtists?.length ?? 0) > 0 && (
-                  <View style={{ marginTop: 24 }}>
-                    <Text style={[styles.secTitle, { color: c.fg, paddingHorizontal: 14 }]}>
-                      {ru ? 'Поклонникам также нравится' : 'Fans also like'}
-                    </Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 14 }}>
-                      {artistData!.relatedArtists!.map((ra) => (
-                        <TouchableOpacity
-                          key={ra.id}
-                          onPress={() => pushArtist(ra.name, ra.cover)}
-                          style={{ width: 104, alignItems: 'center' }}
-                        >
-                          {ra.cover ? (
-                            <Image source={{ uri: ra.cover }} style={styles.relCircle} />
-                          ) : (
-                            <View style={[styles.relCircle, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
-                              <User size={30} color={c.muted} />
-                            </View>
-                          )}
-                          <Text numberOfLines={1} style={{ color: c.fg, fontSize: 12, fontWeight: '800', marginTop: 6, textAlign: 'center' }}>
-                            {ra.name}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  </View>
-                )}
-
-                {/* Artist: More albums carousel */}
-                {active.kind === 'artist' && allAlbums.length > 4 && (
-                  <View style={{ marginTop: 24 }}>
-                    <Text style={[styles.secTitle, { color: c.fg, paddingHorizontal: 14 }]}>
-                      {ru ? 'Ещё с этим исполнителем' : 'More releases'}
-                    </Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 12 }}>
-                      {allAlbums.slice(4, 14).map((al) => (
-                        <TouchableOpacity key={al.id} onPress={() => pushAlbum(al)} style={{ width: 136 }}>
-                          {al.cover ? (
-                            <Image source={{ uri: al.cover }} style={styles.carouselCover} />
-                          ) : (
-                            <View style={[styles.carouselCover, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
-                              <Disc3 size={34} color={c.muted} />
-                            </View>
-                          )}
-                          <Text numberOfLines={1} style={{ color: c.fg, fontSize: 13, fontWeight: '800', marginTop: 6 }}>
-                            {al.name}
-                          </Text>
-                          <Text style={{ color: c.muted, fontSize: 11 }}>{al.year || ''}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  </View>
-                )}
-              </>
-            )}
-          </ScrollView>
-        )}
+      {/* The bar with the name fades in once the big title has scrolled away. */}
+      <View pointerEvents="box-none" style={[styles.bar, { height: topPad, paddingTop: insets.top }]}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, opacity: barOpacity }]} />
+        <TouchableOpacity accessibilityLabel={ru ? 'Назад' : 'Back'} hitSlop={10} onPress={handleBack} style={[styles.back, isArtist && { backgroundColor: 'rgba(0,0,0,0.45)' }]}>
+          <ArrowLeft size={21} color={isArtist ? '#fff' : c.fg} />
+        </TouchableOpacity>
+        <Animated.Text numberOfLines={1} style={[styles.barTitle, { color: c.fg, opacity: barOpacity }]}>{topBarTitle}</Animated.Text>
+        <View style={{ width: 34 }} />
       </View>
-    </Modal>
+    </Animated.View>
   )
 }
 
+const ART = Math.min(224, SCREEN_W - 120)
+
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  stickyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    zIndex: 20
-  },
-  backBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
-  stickyTitle: { flex: 1, textAlign: 'center', color: '#fff', fontSize: 16, fontWeight: '900' },
-  artistHero: { width: '100%', height: 270, justifyContent: 'flex-end', overflow: 'hidden' },
-  artistHeroText: { paddingHorizontal: 16, paddingBottom: 16 },
-  verifiedTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 5,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 99,
-    marginBottom: 8
-  },
-  verifiedText: { color: '#fff', fontSize: 10, fontWeight: '900', letterSpacing: 0.9 },
-  artistName: { color: '#fff', fontSize: 34, fontWeight: '900', letterSpacing: -0.6 },
-  artistFans: { color: 'rgba(255,255,255,0.78)', fontSize: 12, fontWeight: '600', marginTop: 4 },
-  albumHero: { paddingHorizontal: 18, paddingTop: 22, paddingBottom: 14, alignItems: 'center' },
-  albumCoverWrap: { shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 18, shadowOffset: { width: 0, height: 10 } },
-  albumCover: { width: 204, height: 204, borderRadius: 16 },
-  mixBannerRibbon: {
-    position: 'absolute',
-    bottom: 12,
-    left: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 5
-  },
-  albumTitle: { fontSize: 24, fontWeight: '900', textAlign: 'center', marginTop: 14 },
-  albumArtist: { fontSize: 15, fontWeight: '800', marginTop: 6 },
-  actionsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 14, paddingVertical: 14 },
-  playBigBtn: { flex: 1, height: 46, borderRadius: 99, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  shuffleBtn: { flex: 1, height: 46, borderRadius: 99, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  likedArtistCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginHorizontal: 14,
-    marginBottom: 14,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1
-  },
-  likedArtistIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#7c3aed',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  secTitle: { fontSize: 18, fontWeight: '900', marginBottom: 10 },
-  numRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 7, paddingHorizontal: 6, borderRadius: 12 },
-  rowCover: { width: 44, height: 44, borderRadius: 8 },
-  moreBtn: {
-    alignSelf: 'center',
-    marginTop: 12,
-    paddingHorizontal: 22,
-    paddingVertical: 8,
-    borderRadius: 99,
-    borderWidth: 1
-  },
-  releaseRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  releaseCover: { width: 64, height: 64, borderRadius: 10 },
-  relCircle: { width: 96, height: 96, borderRadius: 48 },
-  carouselCover: { width: 136, height: 136, borderRadius: 12 },
-  filterPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99 }
+  root: { ...StyleSheet.absoluteFillObject, zIndex: 5 },
+  bar: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12 },
+  back: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  barTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '700' },
+  art: { width: ART, height: ART, borderRadius: 8 },
+  artShadow: { alignSelf: 'center', shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 20, shadowOffset: { width: 0, height: 10 } },
+  title: { fontSize: 27, lineHeight: 33, fontWeight: '800', letterSpacing: -0.5, marginTop: 20 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 12, paddingTop: 4 },
+  icon: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  play: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  pill: { height: 34, paddingHorizontal: 16, borderRadius: 17, justifyContent: 'center' },
+  releaseRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  albumRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 60 }
 })

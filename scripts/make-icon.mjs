@@ -24,90 +24,52 @@ function pngChunk(type, data) {
   return Buffer.concat([len, body, crc])
 }
 
-function signedDistRoundedRect(px, py, cx, cy, hw, hh, r) {
-  const dx = Math.abs(px - cx) - (hw - r)
-  const dy = Math.abs(py - cy) - (hh - r)
-  const outside = Math.hypot(Math.max(dx, 0), Math.max(dy, 0))
-  const inside = Math.min(Math.max(dx, dy), 0)
-  return outside + inside - r
+// The mark in a 64x64 box: one short bar and one sound-wave line (same path as components/Logo.tsx).
+const STROKE = 7
+const arc = (cx, cy, r, from, to) =>
+  Array.from({ length: 33 }, (_, i) => {
+    const a = from + ((to - from) * i) / 32
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)]
+  })
+const LINES = [
+  [[14, 27], [14, 37]],
+  [[26, 14], ...arc(32, 37, 6, Math.PI, 0), ...arc(44, 27, 6, Math.PI, 2 * Math.PI), [50, 50]]
+]
+
+function distToLine(px, py, pts) {
+  let best = Infinity
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1]
+    const dx = pts[i][0] - ax
+    const dy = pts[i][1] - ay
+    const t = clamp01(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1))
+    best = Math.min(best, Math.hypot(px - ax - t * dx, py - ay - t * dy))
+  }
+  return best
+}
+
+function distToRoundedSquare(px, py, r) {
+  const dx = Math.abs(px - 32) - (32 - r)
+  const dy = Math.abs(py - 32) - (32 - r)
+  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - r
 }
 
 function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * t
+  return Math.min(1, Math.max(0, v))
 }
 
 function renderPng(size) {
   const raw = Buffer.alloc((size * 4 + 1) * size)
-  const pad = size * 0.04
-  const hw = size / 2 - pad
-  const hh = size / 2 - pad
-  const cornerR = size * 0.24
-  const center = size / 2
-
-  // 4 equalizer bars normalized to [0..1]
-  const bars = [
-    { x: 0.29, y0: 0.39, y1: 0.61 },
-    { x: 0.43, y0: 0.24, y1: 0.76 },
-    { x: 0.57, y0: 0.31, y1: 0.69 },
-    { x: 0.71, y0: 0.41, y1: 0.59 }
-  ]
-  const barHW = size * 0.043
-  const barR = barHW
-
+  const k = size / 64
   for (let y = 0; y < size; y++) {
-    const rowStart = y * (size * 4 + 1)
-    raw[rowStart] = 0
     for (let x = 0; x < size; x++) {
-      const px = x + 0.5
-      const py = y + 0.5
-      const dOuter = signedDistRoundedRect(px, py, center, center, hw, hh, cornerR)
-      const alphaOuter = clamp01(0.5 - dOuter)
-      if (alphaOuter <= 0) continue
-
-      const gradT = clamp01((x / size) * 0.55 + (y / size) * 0.45)
-      // Vibrant emerald-to-Spotify-green gradient on a subtle dark sheen
-      let r = lerp(46, 17, gradT)
-      let g = lerp(234, 168, gradT)
-      let b = lerp(116, 74, gradT)
-
-      // Subtle inner top highlight glow
-      const glow = Math.pow(clamp01(1 - Math.hypot(x / size - 0.3, y / size - 0.22) * 1.15), 2)
-      r = lerp(r, 110, glow * 0.28)
-      g = lerp(g, 255, glow * 0.25)
-      b = lerp(b, 165, glow * 0.22)
-
-      // Subtle dark rim around inner edge
-      const innerRim = clamp01((dOuter + size * 0.025) / (size * 0.025))
-      r = lerp(r, 8, innerRim * 0.25)
-      g = lerp(g, 20, innerRim * 0.25)
-      b = lerp(b, 12, innerRim * 0.25)
-
-      // Equalizer bars
-      let barAlpha = 0
-      for (const bar of bars) {
-        const bx = bar.x * size
-        const by0 = bar.y0 * size
-        const by1 = bar.y1 * size
-        const dBar = signedDistRoundedRect(px, py, bx, (by0 + by1) / 2, barHW, (by1 - by0) / 2, barR)
-        const a = clamp01(0.5 - dBar)
-        if (a > barAlpha) barAlpha = a
-      }
-
-      if (barAlpha > 0) {
-        r = lerp(r, 11, barAlpha)
-        g = lerp(g, 16, barAlpha)
-        b = lerp(b, 13, barAlpha)
-      }
-
-      const o = rowStart + 1 + x * 4
-      raw[o] = Math.round(clamp01(r / 255) * 255)
-      raw[o + 1] = Math.round(clamp01(g / 255) * 255)
-      raw[o + 2] = Math.round(clamp01(b / 255) * 255)
-      raw[o + 3] = Math.round(alphaOuter * 255)
+      const px = (x + 0.5) / k
+      const py = (y + 0.5) / k
+      const alpha = clamp01(0.5 - distToRoundedSquare(px, py, 17) * k)
+      const mark = clamp01(0.5 - (Math.min(...LINES.map((l) => distToLine(px, py, l))) - STROKE / 2) * k)
+      const o = y * (size * 4 + 1) + 1 + x * 4
+      ;[168, 85, 247].forEach((c, i) => (raw[o + i] = Math.round(c + (255 - c) * mark)))
+      raw[o + 3] = Math.round(alpha * 255)
     }
   }
 
