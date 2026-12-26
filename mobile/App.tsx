@@ -7,6 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { ArtistAlbumOverlay } from './src/components/ArtistAlbumOverlay'
 import { DrawerAvatarButton } from './src/components/DrawerAvatarButton'
 import { FullPlayerModal } from './src/components/FullPlayerModal'
+import { SpotifyWebHost } from './src/components/SpotifyWebHost'
 import { LaunchIntro } from './src/components/LaunchIntro'
 import { MiniPlayer } from './src/components/MiniPlayer'
 import { NotificationBanner } from './src/components/NotificationBanner'
@@ -257,6 +258,7 @@ function Shell(): JSX.Element {
         onClose={() => setDrawerOpen(false)}
         onNavigate={navigateTo}
       />
+      <SpotifyWebHost />
       <FullPlayerModal />
       <TrackActionSheet />
       <SnowOverlay />

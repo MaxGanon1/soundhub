@@ -15,7 +15,7 @@ interface SpotifyState {
   loadConfig: () => Promise<void>
   saveConfig: (clientId: string, clientSecret: string) => Promise<void>
   clearConfig: () => Promise<void>
-  startOAuth: (clientId: string) => Promise<boolean>
+  startOAuth: () => Promise<boolean>
   signOutOAuth: () => Promise<void>
   setImportModalOpen: (open: boolean) => void
   setPlaylistsModalOpen: (open: boolean) => void
@@ -27,7 +27,7 @@ interface SpotifyState {
 
 export const useSpotify = create<SpotifyState>()((set) => ({
   config: { clientId: '', hasSecret: false, configured: false },
-  oauth: { signedIn: false, clientId: '' },
+  oauth: { signedIn: false },
   authorizing: false,
   importing: false,
   importModalOpen: false,
@@ -51,13 +51,13 @@ export const useSpotify = create<SpotifyState>()((set) => ({
     set({ config })
     toast('Spotify API keys cleared')
   },
-  startOAuth: async (clientId) => {
+  startOAuth: async () => {
     set({ authorizing: true })
     try {
-      const oauth = await window.soundhub.spotify.startOAuth(clientId)
+      const oauth = await window.soundhub.spotify.startOAuth()
       set({ oauth, authorizing: false })
-      toast(`Spotify connected${oauth.userName ? `: ${oauth.userName}` : ''}`, 'success')
-      return true
+      if (oauth.signedIn) toast('Spotify connected', 'success')
+      return oauth.signedIn
     } catch (e) {
       set({ authorizing: false })
       toast(`Spotify login failed: ${(e as Error).message}`, 'error')
@@ -127,15 +127,7 @@ export const useSpotify = create<SpotifyState>()((set) => ({
         toast('No Liked Songs found on Spotify')
         return false
       }
-      const lib = useLibrary.getState()
-      lib.rememberTracks(tracks)
-      let added = 0
-      for (const tr of [...tracks].reverse()) {
-        if (!lib.likedIds.includes(tr.id)) {
-          lib.toggleLike(tr)
-          added++
-        }
-      }
+      const added = useLibrary.getState().addLikedTracks(tracks)
       toast(`Imported ${added} new Liked Songs from Spotify`, 'success')
       set({ playlistsModalOpen: false })
       useUI.getState().navigate({ name: 'collection', id: 'liked' })

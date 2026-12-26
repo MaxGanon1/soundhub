@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Download, Heart, Loader2, Lock, RefreshCw, X } from 'lucide-react'
+import { Download, Heart, Loader2, RefreshCw, X } from 'lucide-react'
 import type { SpotifyUserPlaylist } from '@shared/types'
 import { Cover } from './ui'
 import { SourceIcon } from './SourceIcon'
@@ -11,7 +11,6 @@ export function SpotifyPlaylistsModal(): JSX.Element | null {
   const ru = lang === 'ru'
   const open = useSpotify((s) => s.playlistsModalOpen)
   const setOpen = useSpotify((s) => s.setPlaylistsModalOpen)
-  const oauth = useSpotify((s) => s.oauth)
   const importMyPlaylist = useSpotify((s) => s.importMyPlaylist)
   const importMyLiked = useSpotify((s) => s.importMyLiked)
 
@@ -59,7 +58,6 @@ export function SpotifyPlaylistsModal(): JSX.Element | null {
             <div>
               <h2 className="text-xl font-bold">{ru ? 'Мои плейлисты Spotify' : 'My Spotify Playlists'}</h2>
               <p className="text-xs text-muted">
-                {oauth.userName ? `${oauth.userName} • ` : ''}
                 {ru ? 'Только импорт списков (аудио играет через YouTube / SoundCloud)' : 'Playlist import only (audio plays via YouTube / SoundCloud)'}
               </p>
             </div>
@@ -100,7 +98,7 @@ export function SpotifyPlaylistsModal(): JSX.Element | null {
           <div className="min-w-0 flex-1">
             <div className="font-bold">{ru ? 'Любимые треки Spotify' : 'Spotify Liked Songs'}</div>
             <div className="text-xs text-fg/70">
-              {ru ? 'Импортировать до 300 последних треков в «Любимые» SoundHub' : 'Import up to 300 recent liked tracks into SoundHub'}
+              {ru ? 'Импортировать до 1000 треков в «Любимые» SoundHub' : 'Import up to 1000 liked tracks into SoundHub'}
             </div>
           </div>
           <span className="flex h-9 items-center gap-1.5 rounded-full bg-black/25 px-4 text-xs font-bold">
@@ -132,11 +130,9 @@ export function SpotifyPlaylistsModal(): JSX.Element | null {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 truncate text-sm font-semibold">
                       <span className="truncate">{p.name}</span>
-                      {p.isPublic === false && <Lock size={12} className="shrink-0 text-muted" />}
                     </div>
                     <div className="truncate text-xs text-muted">
-                      {p.trackCount} {ru ? 'треков' : 'tracks'}
-                      {p.owner ? ` • ${p.owner}` : ''}
+                      {p.owner ?? 'Spotify'}
                     </div>
                   </div>
                   <button

@@ -734,7 +734,7 @@ function registerIpc(): void {
   ipcMain.handle('spotify:set-config', (_e, cfg: { clientId: string; clientSecret: string }) => spotify.setConfig(cfg))
   ipcMain.handle('spotify:clear-config', () => spotify.clearConfig())
   ipcMain.handle('spotify:oauth-status', () => spotify.getOAuthStatus())
-  ipcMain.handle('spotify:oauth-start', (_e, clientId: string) => spotify.startOAuth(clientId))
+  ipcMain.handle('spotify:oauth-start', () => spotify.startOAuth(mainWindow ?? undefined))
   ipcMain.handle('spotify:oauth-signout', () => spotify.signOutOAuth())
   ipcMain.handle('spotify:my-playlists', () => spotify.listMyPlaylists())
   ipcMain.handle('spotify:import-my-playlist', (_e, playlistId: string) => spotify.importMyPlaylist(playlistId))

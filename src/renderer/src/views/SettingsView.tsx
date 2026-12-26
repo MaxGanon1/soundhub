@@ -60,7 +60,6 @@ import { isYouTubeReady, useYouTube } from '@renderer/store/youtube'
 import { useYtDlp } from '@renderer/store/ytdlp'
 import { ScanStatus } from './shared'
 
-const REDIRECT_URI = 'http://127.0.0.1:43821/callback'
 const SITE_URL = 'https://soundhubapp.com/'
 const DEFAULT_UPDATE_URL = 'https://maxganon1.github.io/soundhub/latest.json'
 
@@ -260,7 +259,6 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
   const spOAuth = useSpotify((s) => s.oauth)
   const spAuthorizing = useSpotify((s) => s.authorizing)
   const { startOAuth, signOutOAuth, setPlaylistsModalOpen, importMyLiked } = useSpotify.getState()
-  const [oauthClientId, setOauthClientId] = useState(spOAuth.clientId)
 
   const [behavior, setBehavior] = useState<AppBehaviorSettings>({
     closeToTray: true,
@@ -289,10 +287,6 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
   const [updateProgress, setUpdateProgress] = useState<UpdateDownloadProgress | null>(null)
   const [updateBusy, setUpdateBusy] = useState(false)
   const [showUpdateServer, setShowUpdateServer] = useState(false)
-
-  useEffect(() => {
-    if (spOAuth.clientId) setOauthClientId(spOAuth.clientId)
-  }, [spOAuth.clientId])
 
   useEffect(() => {
     window.soundhub.app
@@ -372,11 +366,6 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
     }
   }
 
-  const copyRedirect = (): void => {
-    navigator.clipboard
-      ?.writeText(REDIRECT_URI)
-      .then(() => toast(ru ? 'Redirect URI скопирован' : 'Redirect URI copied', 'success'))
-  }
 
   useEffect(() => {
     if (tab !== 'donate') return
@@ -876,11 +865,11 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             </Card>
 
             <Card
-              title={ru ? 'Spotify (только импорт плейлистов)' : 'Spotify (playlists import only)'}
+              title={ru ? 'Spotify' : 'Spotify'}
               description={
                 ru
-                  ? 'Официальный OAuth (PKCE) для импорта «Любимых треков» и приватных плейлистов.'
-                  : 'Official OAuth (PKCE) to import Liked Songs and private playlists.'
+                  ? 'Открытые плейлисты переносятся по ссылке и без входа. Вход нужен для любимых треков и закрытых плейлистов. До 1000 треков за раз.'
+                  : 'Public playlists import by link without sign-in. Sign in for Liked Songs and private playlists. Up to 1000 tracks at a time.'
               }
               action={
                 <span
@@ -895,15 +884,8 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             >
               {spOAuth.signedIn ? (
                 <div className="flex flex-wrap items-center gap-3 rounded-xl bg-surface2/40 p-3.5">
-                  {spOAuth.userAvatar ? (
-                    <Cover src={spOAuth.userAvatar} seed={spOAuth.userName ?? 'sp'} className="h-10 w-10 rounded-full" />
-                  ) : (
-                    <SourceIcon source="spotify" size={34} />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-bold text-fg">{spOAuth.userName ?? 'Spotify User'}</div>
-                    <div className="text-xs text-muted">{ru ? 'Доступ: только чтение плейлистов' : 'Scope: read playlists & likes only'}</div>
-                  </div>
+                  <SourceIcon source="spotify" size={34} />
+                  <div className="min-w-0 flex-1 text-sm font-bold text-fg">{ru ? 'Вход выполнен' : 'Signed in'}</div>
                   <button
                     onClick={() => setPlaylistsModalOpen(true)}
                     className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold"
@@ -924,40 +906,14 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   </button>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <input
-                      value={oauthClientId}
-                      onChange={(e) => setOauthClientId(e.target.value)}
-                      placeholder={ru ? 'Spotify Client ID (из Dashboard)' : 'Spotify Client ID (from Dashboard)'}
-                      spellCheck={false}
-                      className="field h-9 flex-1 rounded-xl px-3 font-mono text-xs outline-none placeholder:font-sans placeholder:text-muted focus:ring-2 focus:ring-accent/50"
-                    />
-                    <button
-                      onClick={() => void startOAuth(oauthClientId)}
-                      disabled={spAuthorizing || !oauthClientId.trim()}
-                      className="accent-btn flex h-9 shrink-0 items-center justify-center gap-2 rounded-full px-5 text-xs font-bold disabled:opacity-50"
-                    >
-                      {spAuthorizing ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
-                      {ru ? 'Войти в Spotify' : 'Sign in with Spotify'}
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
-                    <span>{ru ? 'Redirect URI:' : 'Redirect URI:'}</span>
-                    <button
-                      onClick={copyRedirect}
-                      className="inline-flex items-center gap-1 rounded bg-surface2/70 px-2 py-0.5 font-mono text-fg/90 hover:text-accent"
-                    >
-                      {REDIRECT_URI} <Copy size={11} />
-                    </button>
-                    <button
-                      onClick={() => void window.soundhub.shell.openExternal('https://developer.spotify.com/dashboard')}
-                      className="inline-flex items-center gap-1 text-accent hover:underline"
-                    >
-                      Dashboard <ExternalLink size={11} />
-                    </button>
-                  </div>
-                </div>
+                <button
+                  onClick={() => void startOAuth()}
+                  disabled={spAuthorizing}
+                  className="accent-btn flex h-9 items-center gap-2 rounded-full px-5 text-xs font-bold disabled:opacity-50"
+                >
+                  {spAuthorizing ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
+                  {ru ? 'Войти в Spotify' : 'Sign in to Spotify'}
+                </button>
               )}
             </Card>
           </>

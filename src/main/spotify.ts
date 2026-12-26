@@ -1,6 +1,4 @@
-import crypto from 'crypto'
-import { shell } from 'electron'
-import http from 'http'
+import type { BrowserWindow } from 'electron'
 import type {
   SpotifyConfigStatus,
   SpotifyImportResult,
@@ -9,6 +7,8 @@ import type {
   Track
 } from '../shared/types'
 import { toImageProxyUrl } from './protocol'
+import type { PageTrack } from './spotifyPage'
+import { isSpotifySignedIn, loadSpotifyList, openSpotifySignIn, signOutSpotify } from './spotifyWeb'
 import { dataPath, readJson, writeJson } from './store'
 
 type SpotifyKind = 'playlist' | 'album' | 'artist' | 'track'
@@ -16,15 +16,6 @@ type SpotifyKind = 'playlist' | 'album' | 'artist' | 'track'
 interface StoredSpotifyConfig {
   clientId: string
   clientSecret: string
-}
-
-interface StoredSpotifyOAuth {
-  clientId: string
-  accessToken?: string
-  refreshToken?: string
-  expiresAt?: number
-  userName?: string
-  userAvatar?: string
 }
 
 interface ParsedSpotifyUrl {
@@ -62,15 +53,7 @@ interface EmbedEntity {
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
-const OAUTH_PORT = 43821
-const REDIRECT_URI = `http://127.0.0.1:${OAUTH_PORT}/callback`
-const SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read'
-
 const cleanText = (s?: string): string => (s ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim()
-
-function base64Url(buf: Buffer): string {
-  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
 
 function pickBestImage(images?: SpotifyImage[]): string | undefined {
   const valid = (images ?? []).filter(
@@ -96,18 +79,25 @@ h1{margin:0 0 10px;color:${color};font-size:24px}p{margin:0;color:#b3b3b3;line-h
 <body><div class="card"><h1>${title}</h1><p>${msg}</p></div></body></html>`
 }
 
+function pageTrackToTrack(t: PageTrack): Track {
+  return {
+    ...t,
+    id: `sp:${t.id}`,
+    source: 'spotify',
+    cover: t.cover ? toImageProxyUrl(t.cover) : undefined,
+    sourceUrl: `https://open.spotify.com/track/${t.id}`,
+    addedAt: Date.now()
+  }
+}
+
 export class SpotifyService {
   private file = dataPath('spotify-config.json')
-  private oauthFile = dataPath('spotify-oauth.json')
   private cfg: StoredSpotifyConfig
-  private oauth: StoredSpotifyOAuth
   private token: { value: string; expiresAt: number } | null = null
   private coverCache = new Map<string, Promise<string | undefined>>()
-  private pendingServer: http.Server | null = null
 
   constructor() {
     this.cfg = readJson<StoredSpotifyConfig>(this.file, { clientId: '', clientSecret: '' })
-    this.oauth = readJson<StoredSpotifyOAuth>(this.oauthFile, { clientId: '' })
   }
 
   getConfig(): SpotifyConfigStatus {
@@ -132,343 +122,41 @@ export class SpotifyService {
     return this.getConfig()
   }
 
-  getOAuthStatus(): SpotifyOAuthStatus {
-    return {
-      signedIn: Boolean(this.oauth.refreshToken || (this.oauth.accessToken && (this.oauth.expiresAt ?? 0) > Date.now())),
-      clientId: this.oauth.clientId || this.cfg.clientId || '',
-      userName: this.oauth.userName,
-      userAvatar: this.oauth.userAvatar
-    }
+  async getOAuthStatus(): Promise<SpotifyOAuthStatus> {
+    return { signedIn: await isSpotifySignedIn() }
   }
 
-  signOutOAuth(): SpotifyOAuthStatus {
-    this.oauth = { clientId: this.oauth.clientId || '' }
-    writeJson(this.oauthFile, this.oauth)
+  async signOutOAuth(): Promise<SpotifyOAuthStatus> {
+    await signOutSpotify()
     return this.getOAuthStatus()
   }
 
-  async startOAuth(rawClientId: string): Promise<SpotifyOAuthStatus> {
-    const clientId = rawClientId.trim()
-    if (!clientId) throw new Error('Enter your Spotify Client ID first')
-
-    if (this.pendingServer) {
-      try {
-        this.pendingServer.close()
-      } catch {
-        /* ignore */
-      }
-      this.pendingServer = null
-    }
-
-    const codeVerifier = base64Url(crypto.randomBytes(64))
-    const codeChallenge = base64Url(crypto.createHash('sha256').update(codeVerifier).digest())
-    const state = base64Url(crypto.randomBytes(16))
-
-    const authUrl =
-      'https://accounts.spotify.com/authorize?' +
-      new URLSearchParams({
-        response_type: 'code',
-        client_id: clientId,
-        scope: SCOPES,
-        redirect_uri: REDIRECT_URI,
-        state,
-        code_challenge_method: 'S256',
-        code_challenge: codeChallenge
-      }).toString()
-
-    return new Promise<SpotifyOAuthStatus>((resolve, reject) => {
-      let done = false
-      const cleanup = (srv: http.Server): void => {
-        clearTimeout(timer)
-        if (this.pendingServer === srv) this.pendingServer = null
-        try {
-          srv.close()
-        } catch {
-          /* ignore */
-        }
-      }
-
-      const server = http.createServer(async (req, res) => {
-        const reqUrl = new URL(req.url ?? '/', `http://127.0.0.1:${OAUTH_PORT}`)
-        if (reqUrl.pathname !== '/callback') {
-          res.writeHead(404)
-          res.end('Not found')
-          return
-        }
-        const err = reqUrl.searchParams.get('error')
-        const code = reqUrl.searchParams.get('code')
-        const gotState = reqUrl.searchParams.get('state')
-
-        if (err || !code || gotState !== state) {
-          res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' })
-          res.end(callbackHtml('Authorization failed', err ?? 'Invalid state or missing code.', false))
-          if (!done) {
-            done = true
-            cleanup(server)
-            reject(new Error(err || 'Spotify authorization failed'))
-          }
-          return
-        }
-
-        try {
-          const tokenRes = await fetch('https://accounts.spotify.com/api/token', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({
-              client_id: clientId,
-              grant_type: 'authorization_code',
-              code,
-              redirect_uri: REDIRECT_URI,
-              code_verifier: codeVerifier
-            }).toString()
-          })
-          if (!tokenRes.ok) {
-            const body = await tokenRes.text()
-            throw new Error(`Token exchange failed (HTTP ${tokenRes.status}): ${body.slice(0, 120)}`)
-          }
-          const tokens = (await tokenRes.json()) as {
-            access_token: string
-            refresh_token?: string
-            expires_in: number
-          }
-
-          let userName: string | undefined
-          let userAvatar: string | undefined
-          try {
-            const meRes = await fetch('https://api.spotify.com/v1/me', {
-              headers: { Authorization: `Bearer ${tokens.access_token}` }
-            })
-            if (meRes.ok) {
-              const me = (await meRes.json()) as { display_name?: string; id?: string; images?: SpotifyImage[] }
-              userName = me.display_name || me.id
-              userAvatar = pickBestImage(me.images)
-            }
-          } catch {
-            /* profile optional */
-          }
-
-          this.oauth = {
-            clientId,
-            accessToken: tokens.access_token,
-            refreshToken: tokens.refresh_token,
-            expiresAt: Date.now() + tokens.expires_in * 1000,
-            userName,
-            userAvatar
-          }
-          writeJson(this.oauthFile, this.oauth)
-
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-          res.end(callbackHtml('SoundHub connected!', 'You can close this tab and return to SoundHub.', true))
-          if (!done) {
-            done = true
-            cleanup(server)
-            resolve(this.getOAuthStatus())
-          }
-        } catch (e) {
-          res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' })
-          res.end(callbackHtml('Error', (e as Error).message, false))
-          if (!done) {
-            done = true
-            cleanup(server)
-            reject(e)
-          }
-        }
-      })
-
-      this.pendingServer = server
-      const timer = setTimeout(() => {
-        if (!done) {
-          done = true
-          cleanup(server)
-          reject(new Error('Spotify login timed out'))
-        }
-      }, 3 * 60 * 1000)
-
-      server.on('error', (e) => {
-        if (!done) {
-          done = true
-          cleanup(server)
-          reject(e)
-        }
-      })
-
-      server.listen(OAUTH_PORT, '127.0.0.1', () => {
-        void shell.openExternal(authUrl)
-      })
-    })
-  }
-
-  private async getUserToken(): Promise<string> {
-    if (this.oauth.accessToken && (this.oauth.expiresAt ?? 0) > Date.now() + 60_000) {
-      return this.oauth.accessToken
-    }
-    if (!this.oauth.refreshToken || !this.oauth.clientId) {
-      throw new Error('Not signed in to Spotify')
-    }
-    const res = await fetch('https://accounts.spotify.com/api/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: this.oauth.refreshToken,
-        client_id: this.oauth.clientId
-      }).toString()
-    })
-    if (!res.ok) {
-      this.signOutOAuth()
-      throw new Error('Spotify session expired. Please sign in again.')
-    }
-    const data = (await res.json()) as { access_token: string; refresh_token?: string; expires_in: number }
-    this.oauth = {
-      ...this.oauth,
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token || this.oauth.refreshToken,
-      expiresAt: Date.now() + data.expires_in * 1000
-    }
-    writeJson(this.oauthFile, this.oauth)
-    return data.access_token
-  }
-
-  private async userApiGet<T>(endpoint: string): Promise<T> {
-    const token = await this.getUserToken()
-    const res = await fetch(`https://api.spotify.com/v1${endpoint}`, {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-    if (!res.ok) throw new Error(`Spotify API error (HTTP ${res.status})`)
-    return (await res.json()) as T
+  async startOAuth(parent?: BrowserWindow): Promise<SpotifyOAuthStatus> {
+    return { signedIn: await openSpotifySignIn(parent) }
   }
 
   async listMyPlaylists(): Promise<SpotifyUserPlaylist[]> {
-    const out: SpotifyUserPlaylist[] = []
-    let offset = 0
-    while (out.length < 200) {
-      const page = await this.userApiGet<{
-        items: {
-          id: string
-          name: string
-          public?: boolean
-          images?: SpotifyImage[]
-          owner?: { display_name?: string; id?: string }
-          tracks?: { total?: number }
-        }[]
-        next: string | null
-      }>(`/me/playlists?limit=50&offset=${offset}`)
-      for (const p of page.items ?? []) {
-        if (!p?.id) continue
-        out.push({
-          id: p.id,
-          name: cleanText(p.name) || 'Playlist',
-          trackCount: p.tracks?.total ?? 0,
-          cover: pickBestImage(p.images),
-          owner: p.owner?.display_name || p.owner?.id,
-          isPublic: p.public
-        })
-      }
-      if (!page.next) break
-      offset += 50
-    }
-    return out
+    const res = await loadSpotifyList({ kind: 'playlists' })
+    return res.playlists.map((p) => ({ ...p, cover: p.cover ? toImageProxyUrl(p.cover) : undefined }))
   }
 
   async importMyPlaylist(playlistId: string): Promise<SpotifyImportResult> {
-    interface ApiTrack {
-      id?: string
-      name?: string
-      duration_ms?: number
-      artists?: { name: string }[]
-      album?: { name?: string; images?: SpotifyImage[] }
-      external_urls?: { spotify?: string }
-    }
-    const meta = await this.userApiGet<{
-      name: string
-      description?: string
-      images?: SpotifyImage[]
-      external_urls?: { spotify?: string }
-      tracks: { items: { track: ApiTrack | null }[]; next: string | null }
-    }>(`/playlists/${playlistId}?limit=100`)
-
-    const cover = pickBestImage(meta.images)
-    const now = Date.now()
-    const mapT = (t: ApiTrack | null): Track | null => {
-      if (!t?.id || !t.name) return null
-      return {
-        id: `sp:${t.id}`,
-        source: 'spotify',
-        title: cleanText(t.name),
-        artist: (t.artists ?? []).map((a) => cleanText(a.name)).filter(Boolean).join(', ') || 'Spotify',
-        album: t.album?.name ? cleanText(t.album.name) : undefined,
-        duration: Math.round((t.duration_ms || 0) / 1000),
-        cover: pickBestImage(t.album?.images) ?? cover,
-        sourceUrl: t.external_urls?.spotify ?? `https://open.spotify.com/track/${t.id}`,
-        addedAt: now
-      }
-    }
-
-    const tracks: Track[] = []
-    for (const item of meta.tracks.items ?? []) {
-      const t = mapT(item.track)
-      if (t) tracks.push(t)
-    }
-    let nextOffset = 100
-    let hasNext = Boolean(meta.tracks.next)
-    while (hasNext && tracks.length < 500) {
-      const page = await this.userApiGet<{ items: { track: ApiTrack | null }[]; next: string | null }>(
-        `/playlists/${playlistId}/tracks?limit=100&offset=${nextOffset}`
-      )
-      for (const item of page.items ?? []) {
-        const t = mapT(item.track)
-        if (t) tracks.push(t)
-      }
-      hasNext = Boolean(page.next)
-      nextOffset += 100
-    }
-
+    if (!/^\w+$/.test(playlistId)) throw new Error('Bad playlist id')
+    const res = await loadSpotifyList({ kind: 'playlist', id: playlistId })
+    const tracks = res.tracks.map(pageTrackToTrack)
+    if (!tracks.length) throw new Error('This playlist contains no tracks')
     return {
       kind: 'playlist',
       id: playlistId,
-      name: cleanText(meta.name) || 'Spotify Playlist',
-      subtitle: meta.description ? cleanText(meta.description) : undefined,
-      cover,
-      sourceUrl: meta.external_urls?.spotify ?? `https://open.spotify.com/playlist/${playlistId}`,
+      name: res.name || 'Playlist',
+      cover: res.cover ? toImageProxyUrl(res.cover) : tracks[0].cover,
+      sourceUrl: `https://open.spotify.com/playlist/${playlistId}`,
       tracks
     }
   }
 
   async importMyLiked(): Promise<Track[]> {
-    interface ApiTrack {
-      id?: string
-      name?: string
-      duration_ms?: number
-      artists?: { name: string }[]
-      album?: { name?: string; images?: SpotifyImage[] }
-      external_urls?: { spotify?: string }
-    }
-    const tracks: Track[] = []
-    let offset = 0
-    const now = Date.now()
-    while (tracks.length < 300) {
-      const page = await this.userApiGet<{ items: { track: ApiTrack | null }[]; next: string | null }>(
-        `/me/tracks?limit=50&offset=${offset}`
-      )
-      for (const item of page.items ?? []) {
-        const t = item.track
-        if (!t?.id || !t.name) continue
-        tracks.push({
-          id: `sp:${t.id}`,
-          source: 'spotify',
-          title: cleanText(t.name),
-          artist: (t.artists ?? []).map((a) => cleanText(a.name)).filter(Boolean).join(', ') || 'Spotify',
-          album: t.album?.name ? cleanText(t.album.name) : undefined,
-          duration: Math.round((t.duration_ms || 0) / 1000),
-          cover: pickBestImage(t.album?.images),
-          sourceUrl: t.external_urls?.spotify ?? `https://open.spotify.com/track/${t.id}`,
-          addedAt: now
-        })
-      }
-      if (!page.next) break
-      offset += 50
-    }
-    return tracks
+    return (await loadSpotifyList({ kind: 'liked' })).tracks.map(pageTrackToTrack)
   }
 
   parseUrl(input: string): ParsedSpotifyUrl | null {
@@ -568,7 +256,8 @@ export class SpotifyService {
   async importUrl(rawUrl: string): Promise<SpotifyImportResult> {
     const parsed = this.parseUrl(rawUrl)
     if (!parsed) throw new Error('Paste a valid Spotify playlist, album, artist, or track link')
-    if (this.getOAuthStatus().signedIn && parsed.kind === 'playlist') {
+    // Spotify's own page gives long playlists in full; the embed below stops at 100 tracks
+    if (parsed.kind === 'playlist') {
       try {
         return await this.importMyPlaylist(parsed.id)
       } catch {

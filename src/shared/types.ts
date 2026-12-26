@@ -122,18 +122,13 @@ export interface SpotifyConfigStatus {
 
 export interface SpotifyOAuthStatus {
   signedIn: boolean
-  clientId: string
-  userName?: string
-  userAvatar?: string
 }
 
 export interface SpotifyUserPlaylist {
   id: string
   name: string
-  trackCount: number
   cover?: string
   owner?: string
-  isPublic?: boolean
 }
 
 export interface RemotePlaylistSummary {
@@ -797,7 +792,7 @@ export interface SoundHubApi {
     setConfig(cfg: { clientId: string; clientSecret: string }): Promise<SpotifyConfigStatus>
     clearConfig(): Promise<SpotifyConfigStatus>
     getOAuthStatus(): Promise<SpotifyOAuthStatus>
-    startOAuth(clientId: string): Promise<SpotifyOAuthStatus>
+    startOAuth(): Promise<SpotifyOAuthStatus>
     signOutOAuth(): Promise<SpotifyOAuthStatus>
     listMyPlaylists(): Promise<SpotifyUserPlaylist[]>
     importMyPlaylist(playlistId: string): Promise<SpotifyImportResult>
