@@ -1,4 +1,5 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
+import { randomUUID } from 'crypto'
 import WebSocket from 'ws'
 import type {
   AdminUserEntry,
@@ -15,6 +16,7 @@ import type {
   MarketOrder,
   MarketPurchaseResult,
   MarketRarity,
+  PlaybackDevice,
   PointsClaimResult,
   ProfileComment,
   ProfileGift,
@@ -44,9 +46,9 @@ import { dataPath, readJson, writeJson } from './store'
  * Public Supabase project credentials (populated once the project is created).
  * NOTE: ONLY the public anon key is ever placed here — NEVER service_role!
  */
-const DEFAULT_SUPABASE_URL = 'https://xvnghwzpybkhiicktlvt.supabase.co'
+const DEFAULT_SUPABASE_URL = 'https://api.soundhubapp.com'
 const DEFAULT_SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh2bmdod3pweWJraGlpY2t0bHZ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxMTkxMjMsImV4cCI6MjExMzY5NTEyM30.4_zikCYTlQjgwRIOq__AS3Jz8w8lTvHVpHEKkdMtyRc'
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk4MzE1ODQwLCJleHAiOjE5NTU5OTU4NDB9.0nTMcDathN7WOBVPTICINWVzUJ9E34ywrYuxushnCZ0'
 
 interface SocialServerConfig {
   url: string
@@ -80,6 +82,7 @@ interface ProfileRow {
   profile_ban_reason?: string | null
   public_key_jwk: JsonWebKey
   share_activity: boolean
+  hide_wall?: boolean
   created_at?: string
 }
 
@@ -196,6 +199,36 @@ function unwrapMediaUrl(raw?: string | null): string | undefined {
   return undefined
 }
 
+interface DeviceRow {
+  device_id: string
+  platform: PlaybackDevice['platform']
+  is_playing: boolean
+  position_sec: number
+  tracks: SharedTrackPayload[]
+  paused_by: string | null
+  updated_at: string
+}
+
+function mapDevice(r: DeviceRow): PlaybackDevice {
+  return {
+    deviceId: r.device_id,
+    platform: r.platform,
+    isPlaying: Boolean(r.is_playing),
+    positionSec: Number(r.position_sec) || 0,
+    tracks: Array.isArray(r.tracks) ? r.tracks : [],
+    pausedBy: r.paused_by ?? undefined,
+    updatedAt: r.updated_at
+  }
+}
+
+function loadDeviceId(): string {
+  const saved = readJson<{ id?: string }>(dataPath('device.json'), {})
+  if (saved.id) return saved.id
+  const id = randomUUID()
+  writeJson(dataPath('device.json'), { id })
+  return id
+}
+
 function mapProfile(r: ProfileRow): SocialProfile {
   const favs = Array.isArray(r.favorite_artists)
     ? r.favorite_artists
@@ -229,6 +262,7 @@ function mapProfile(r: ProfileRow): SocialProfile {
     profileBanReason: r.profile_ban_reason ?? '',
     publicKeyJwk: (r.public_key_jwk ?? {}) as Record<string, unknown>,
     shareActivity: Boolean(r.share_activity),
+    hideWall: Boolean(r.hide_wall),
     createdAt: r.created_at
   }
 }
@@ -288,6 +322,7 @@ export class SocialService {
   private profileCache = new Map<string, ProfileRow>()
   private initPromise: Promise<void> | null = null
   private lastActivityKey = ''
+  private readonly deviceId = loadDeviceId()
 
   constructor() {
     this.cfg = this.loadServerConfig()
@@ -299,6 +334,11 @@ export class SocialService {
 
   private loadServerConfig(): SocialServerConfig {
     const saved = readJson<Partial<SocialServerConfig>>(dataPath('social-config.json'), {})
+    // The old cloud project was replaced by our own server; drop a saved copy of its address.
+    if (saved.url?.includes('.supabase.co')) {
+      delete saved.url
+      delete saved.anonKey
+    }
     const url = (
       process.env.SOUNDHUB_SUPABASE_URL ||
       saved.url ||
@@ -395,10 +435,14 @@ export class SocialService {
   private async restoreSession(): Promise<void> {
     if (!this.client || !this.vault || !this.enabled) return
     try {
-      const { data, error } = await this.client.auth.setSession({
+      let { data, error } = await this.client.auth.setSession({
         access_token: this.vault.accessToken,
         refresh_token: this.vault.refreshToken
       })
+      // A token issued by the old server is not valid here, but its refresh token was moved over.
+      if (error && error.status && error.status < 500) {
+        ;({ data, error } = await this.client.auth.refreshSession({ refresh_token: this.vault.refreshToken }))
+      }
       if (error || !data.session || !data.user) {
         clearVault()
         this.vault = null
@@ -633,11 +677,15 @@ export class SocialService {
           this.emit({ type: 'like-removed', trackId: old.track_id })
         }
       )
+      // Only tables from the supabase_realtime publication may be listed here:
+      // a single missing one (e.g. user_library_sync) makes the server reject the whole subscription.
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'user_library_sync', filter: `user_id=eq.${myId}` },
-        () => {
-          this.emit({ type: 'library-changed' })
+        { event: '*', schema: 'public', table: 'playback_devices', filter: `user_id=eq.${myId}` },
+        (payload) => {
+          const row = payload.new as DeviceRow | undefined
+          if (!row?.device_id) return
+          this.emit({ type: 'device', device: mapDevice(row), self: row.device_id === this.deviceId })
         }
       )
 
@@ -946,6 +994,7 @@ export class SocialService {
     statusText?: string
     favoriteArtists?: FavoriteArtist[]
     shareActivity?: boolean
+    hideWall?: boolean
   }): Promise<SocialProfile> {
     const { client, userId } = await this.requireAuth()
     const update: Record<string, unknown> = {}
@@ -991,6 +1040,7 @@ export class SocialService {
           id: typeof a.id === 'string' ? a.id.slice(0, 80) : undefined
         }))
     }
+    if (typeof patch.hideWall === 'boolean') update.hide_wall = patch.hideWall
     if (typeof patch.shareActivity === 'boolean') {
       update.share_activity = patch.shareActivity
       if (!patch.shareActivity) {
@@ -1261,6 +1311,51 @@ export class SocialService {
       track_source_url: sourceUrl ?? null,
       track_duration: track ? Math.max(0, Math.round(track.duration || 0)) : 0
     })
+  }
+
+  async publishPlayback(state: {
+    isPlaying: boolean
+    positionSec: number
+    tracks: SharedTrackPayload[]
+  }): Promise<void> {
+    if (!this.enabled || !this.client || !this.vault?.userId || !this.profile) return
+    const { client, userId } = await this.requireAuth()
+    await client.from('playback_devices').upsert({
+      user_id: userId,
+      device_id: this.deviceId,
+      platform: 'desktop',
+      is_playing: state.isPlaying,
+      position_sec: Math.min(86400, Math.max(0, Math.round(state.positionSec || 0))),
+      tracks: state.tracks.slice(0, 20).map((t) => ({
+        id: t.id.slice(0, 120),
+        source: t.source,
+        title: t.title.slice(0, 160),
+        artist: t.artist.slice(0, 160),
+        cover: unwrapMediaUrl(t.cover),
+        sourceUrl: unwrapMediaUrl(t.sourceUrl),
+        duration: Math.round(t.duration || 0)
+      })),
+      paused_by: null
+    })
+  }
+
+  async listDevices(): Promise<PlaybackDevice[]> {
+    const { client, userId } = await this.requireAuth()
+    const { data } = await client
+      .from('playback_devices')
+      .select('*')
+      .eq('user_id', userId)
+      .neq('device_id', this.deviceId)
+    return ((data ?? []) as DeviceRow[]).map(mapDevice)
+  }
+
+  async pauseDevice(deviceId: string): Promise<void> {
+    const { client, userId } = await this.requireAuth()
+    await client
+      .from('playback_devices')
+      .update({ is_playing: false, paused_by: this.deviceId })
+      .eq('user_id', userId)
+      .eq('device_id', deviceId)
   }
 
   async getMessages(peerUserId: string, limit = 80): Promise<ChatMessage[]> {
@@ -1993,7 +2088,14 @@ export class SocialService {
 
   async dispose(): Promise<void> {
     if (this.client && this.vault?.userId) {
-      await this.updateActivity({ isPlaying: false, track: null }).catch(() => undefined)
+      await Promise.all([
+        this.updateActivity({ isPlaying: false, track: null }),
+        this.client
+          .from('playback_devices')
+          .update({ is_playing: false })
+          .eq('user_id', this.vault.userId)
+          .eq('device_id', this.deviceId)
+      ]).catch(() => undefined)
     }
     this.teardownRealtime()
   }

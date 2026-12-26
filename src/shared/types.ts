@@ -518,6 +518,7 @@ export interface SocialProfile {
   profileBanReason?: string
   publicKeyJwk: Record<string, unknown>
   shareActivity: boolean
+  hideWall?: boolean
   createdAt?: string
 }
 
@@ -667,7 +668,20 @@ export interface SocialStatus {
   supabaseUrl?: string
 }
 
+/** Another device of the same account and what it is playing. */
+export interface PlaybackDevice {
+  deviceId: string
+  platform: 'desktop' | 'ios' | 'android'
+  isPlaying: boolean
+  positionSec: number
+  /** Current track first, then what is up next. */
+  tracks: SharedTrackPayload[]
+  pausedBy?: string
+  updatedAt: string
+}
+
 export type SocialEvent =
+  | { type: 'device'; device: PlaybackDevice; self: boolean }
   | { type: 'message'; message: ChatMessage }
   | { type: 'message-deleted'; messageId: string; peerId: string }
   | { type: 'support-message'; message: SupportMessage }
@@ -676,7 +690,6 @@ export type SocialEvent =
   | { type: 'status-changed'; status: SocialStatus }
   | { type: 'like-added'; track: SharedTrackPayload }
   | { type: 'like-removed'; trackId: string }
-  | { type: 'library-changed' }
 
 export interface MatchCandidate {
   id: string
@@ -839,7 +852,11 @@ export interface SoundHubApi {
       statusText?: string
       favoriteArtists?: FavoriteArtist[]
       shareActivity?: boolean
+      hideWall?: boolean
     }): Promise<SocialProfile>
+    publishPlayback(state: { isPlaying: boolean; positionSec: number; tracks: SharedTrackPayload[] }): Promise<void>
+    listDevices(): Promise<PlaybackDevice[]>
+    pauseDevice(deviceId: string): Promise<void>
     getUserProfile(userId: string): Promise<ProfilePageData>
     addProfileComment(profileId: string, body: string): Promise<ProfileComment>
     deleteProfileComment(commentId: string): Promise<void>

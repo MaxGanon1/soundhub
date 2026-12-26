@@ -125,8 +125,6 @@ export const useSocial = create<SocialState>()((set, get) => ({
         if (lib.likedIds.includes(ev.trackId)) {
           useLibrary.setState({ likedIds: lib.likedIds.filter((id) => id !== ev.trackId) })
         }
-      } else if (ev.type === 'library-changed') {
-        void get().syncLibrary(false)
       } else if (ev.type === 'activity') {
         set((st) => ({
           friends: st.friends.map((f) => (f.profile.id === ev.activity.userId ? { ...f, activity: ev.activity } : f))

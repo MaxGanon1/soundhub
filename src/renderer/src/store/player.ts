@@ -140,6 +140,12 @@ function shuffled<T>(arr: T[]): T[] {
   return a
 }
 
+/** Starts a queue from a given second (used when playback moves here from another device). */
+export function resumeQueueAt(tracks: Track[], position: number): void {
+  pendingSeek = position > 3 ? position : null
+  usePlayer.getState().playQueue(tracks, 0)
+}
+
 function applyVolume(): void {
   const { volume, muted } = usePlayer.getState()
   setBaseAudioVolume(muted ? 0 : volume * volume)

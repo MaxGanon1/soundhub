@@ -2445,3 +2445,72 @@ cross join lateral jsonb_array_elements(
 ) with ordinality as t(elem, ord)
 where coalesce(t.elem->>'id', '') <> ''
 on conflict (user_id, track_id) do nothing;
+
+-- ─── v1.8.0: hidden wall + own devices ("continue here") ─────────────────────────
+-- Idempotent; everything below this line is applied on its own after a data restore.
+alter table public.profiles add column if not exists hide_wall boolean not null default false;
+
+drop policy if exists profile_comments_select_auth on public.profile_comments;
+create policy profile_comments_select_auth on public.profile_comments
+  for select to authenticated
+  using (
+    not public.is_blocked_pair(auth.uid(), profile_id)
+    and not public.is_blocked_pair(auth.uid(), author_id)
+    and (
+      auth.uid() = profile_id
+      or auth.uid() = author_id
+      or public.is_admin(auth.uid())
+      or not exists (select 1 from public.profiles p where p.id = profile_id and p.hide_wall)
+    )
+  );
+
+drop policy if exists profile_comments_insert_auth on public.profile_comments;
+create policy profile_comments_insert_auth on public.profile_comments
+  for insert to authenticated
+  with check (
+    auth.uid() = author_id
+    and not public.is_blocked_pair(auth.uid(), profile_id)
+    and not public.is_profile_banned(auth.uid())
+    and (
+      auth.uid() = profile_id
+      or not exists (select 1 from public.profiles p where p.id = profile_id and p.hide_wall)
+    )
+  );
+
+create table if not exists public.playback_devices (
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  device_id text not null check (char_length(device_id) between 8 and 64),
+  platform text not null check (platform in ('desktop', 'ios', 'android')),
+  is_playing boolean not null default false,
+  position_sec int not null default 0 check (position_sec between 0 and 86400),
+  -- current track first, then what is up next
+  tracks jsonb not null default '[]'::jsonb
+    check (jsonb_typeof(tracks) = 'array' and octet_length(tracks::text) <= 40000),
+  -- set by another device of the same user that took playback over
+  paused_by text check (paused_by is null or char_length(paused_by) <= 64),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, device_id)
+);
+
+drop trigger if exists trg_playback_devices_updated on public.playback_devices;
+create trigger trg_playback_devices_updated
+  before update on public.playback_devices
+  for each row execute function public.touch_updated_at();
+
+alter table public.playback_devices enable row level security;
+alter table public.playback_devices force row level security;
+drop policy if exists playback_devices_all_self on public.playback_devices;
+create policy playback_devices_all_self on public.playback_devices
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+revoke all on public.playback_devices from anon;
+grant select, insert, update, delete on public.playback_devices to authenticated;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.playback_devices;
+exception when duplicate_object then null;
+end $$;
+
+notify pgrst, 'reload schema';

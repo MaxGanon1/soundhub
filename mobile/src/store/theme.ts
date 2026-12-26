@@ -77,6 +77,7 @@ interface ThemeState {
   customSoundUri: string | null
   customSoundName: string | null
   hapticsEnabled: boolean
+  pauseOnOtherAudio: boolean
   autoDownloadUpdates: boolean
   setPreset: (p: ThemePresetId) => void
   setAccent: (c: string) => void
@@ -90,6 +91,7 @@ interface ThemeState {
   setNotificationSound: (v: boolean) => void
   setCustomSound: (uri: string | null, name: string | null) => void
   setHapticsEnabled: (v: boolean) => void
+  setPauseOnOtherAudio: (v: boolean) => void
   setAutoDownloadUpdates: (v: boolean) => void
 }
 
@@ -109,6 +111,7 @@ export const useTheme = create<ThemeState>()(
       customSoundUri: null,
       customSoundName: null,
       hapticsEnabled: true,
+      pauseOnOtherAudio: true,
       autoDownloadUpdates: true,
       setPreset: (preset) => set({ preset }),
       setAccent: (accent) => set({ accent }),
@@ -122,6 +125,7 @@ export const useTheme = create<ThemeState>()(
       setNotificationSound: (notificationSound) => set({ notificationSound }),
       setCustomSound: (customSoundUri, customSoundName) => set({ customSoundUri, customSoundName }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
+      setPauseOnOtherAudio: (pauseOnOtherAudio) => set({ pauseOnOtherAudio }),
       setAutoDownloadUpdates: (autoDownloadUpdates) => set({ autoDownloadUpdates })
     }),
     { name: 'soundhub-mobile-theme', storage: createJSONStorage(() => AsyncStorage) }

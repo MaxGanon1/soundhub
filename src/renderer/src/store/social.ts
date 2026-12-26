@@ -181,10 +181,6 @@ export const useSocial = create<SocialState>()((set, get) => ({
           }
           return
         }
-        if (ev.type === 'library-changed') {
-          void get().syncLibrary(false)
-          return
-        }
         if (ev.type === 'activity') {
           set((st) => ({
             friends: st.friends.map((f) =>

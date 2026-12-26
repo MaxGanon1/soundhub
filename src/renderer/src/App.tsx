@@ -7,6 +7,7 @@ import { LaunchIntro } from './components/LaunchIntro'
 import { LibraryImportModal } from './components/LibraryImportModal'
 import { MatchPickerModal } from './components/MatchPickerModal'
 import { NowPlayingPanel } from './components/NowPlayingPanel'
+import { OtherDeviceBar } from './components/OtherDeviceBar'
 import { PlayerBar } from './components/PlayerBar'
 import { QueuePanel } from './components/QueuePanel'
 import { SaveTrackPopover } from './components/SaveTrackPopover'
@@ -22,6 +23,7 @@ import { Toasts } from './components/Toasts'
 import { TopBar } from './components/TopBar'
 import { audio, hasAudioSource } from './lib/audio'
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
+import { initDevices } from './store/devices'
 import { useLibrary } from './store/library'
 import { useImporter } from './store/importer'
 import { initPlayer, usePlayer } from './store/player'
@@ -90,6 +92,7 @@ export default function App(): JSX.Element {
       .then(() => useImporter.getState().syncPlaylists(true))
       .catch(() => undefined)
     useSpotify.getState().loadConfig().catch(() => undefined)
+    initDevices()
     useSocial.getState().init().catch(() => undefined)
     const unsubActivity = usePlayer.subscribe((state, prev) => {
       const cur = state.queue[state.index]
@@ -339,6 +342,7 @@ export default function App(): JSX.Element {
         <QueuePanel />
         <FriendsPanel />
       </div>
+      <OtherDeviceBar />
       <PlayerBar />
       <ThemePanel />
       <FullscreenPlayer />

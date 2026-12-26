@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { loadAndPlayAudio, seekAudio, setAudioPlaying, setAudioRate, unloadAudio } from '../lib/audio'
+import { prefetchNext, takePrefetched } from '../lib/prefetch'
 import { getSoundCloudRelated } from '../lib/soundcloud'
 import { getYouTubeMusicRadio, resolveMobileStream } from '../lib/ytmusic'
 import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
@@ -63,6 +64,9 @@ interface PlayerState {
 }
 
 let loadSeq = 0
+let prefetchedSeq = 0
+/** Shuffle picks the next track in advance, so the buffered one is the one that plays. */
+let plannedShuffle: { from: string; index: number; id: string } | null = null
 let fallbackTriedForId: string | null = null
 let radioLoading = false
 let sleepTimeout: ReturnType<typeof setTimeout> | null = null
@@ -80,10 +84,25 @@ function toShared(track: Track | undefined): SharedTrackPayload | null {
   }
 }
 
+function nextIndex(s: PlayerState): number | null {
+  if (!s.queue.length) return null
+  if (s.shuffle && s.queue.length > 1) {
+    const from = s.queue[s.index]?.id ?? ''
+    if (plannedShuffle?.from !== from || s.queue[plannedShuffle.index]?.id !== plannedShuffle.id) {
+      let index = Math.floor(Math.random() * (s.queue.length - 1))
+      if (index >= s.index) index++
+      plannedShuffle = { from, index, id: s.queue[index].id }
+    }
+    return plannedShuffle.index
+  }
+  if (s.index + 1 < s.queue.length) return s.index + 1
+  return s.repeat === 'all' ? 0 : null
+}
+
 export const usePlayer = create<PlayerState>()((set, get) => {
-  const startTrackAt = async (track: Track, forceAlternate = false): Promise<void> => {
+  const startTrackAt = async (track: Track, forceAlternate = false, noPrefetch = false): Promise<void> => {
     const seq = ++loadSeq
-    if (!forceAlternate) {
+    if (!forceAlternate && !noPrefetch) {
       fallbackTriedForId = null
       useStats.getState().recordPlay(track)
     }
@@ -93,7 +112,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     try {
       const { preferredSource, autoFallback } = useTheme.getState()
-      const resolved = await resolveMobileStream(track, forceAlternate, preferredSource)
+      const buffered = forceAlternate || noPrefetch ? null : takePrefetched(track, preferredSource)
+      const resolved = buffered ?? (await resolveMobileStream(track, forceAlternate, preferredSource))
       if (seq !== loadSeq) return
 
       const enriched: Track = {
@@ -128,8 +148,15 @@ export const usePlayer = create<PlayerState>()((set, get) => {
               position: info.position,
               duration: info.duration || get().duration
             })
-            // Auto-load radio when nearing end of queue
             const st = get()
+            if (info.playing && info.position > 8 && prefetchedSeq !== seq && st.repeat !== 'one') {
+              const ni = nextIndex(st)
+              if (ni !== null && ni !== st.index) {
+                prefetchedSeq = seq
+                void prefetchNext(st.queue[ni], preferredSource)
+              }
+            }
+            // Auto-load radio when nearing end of queue
             if (
               st.autoplayRadio &&
               !radioLoading &&
@@ -176,6 +203,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
           },
           onError: () => {
             if (seq !== loadSeq) return
+            // The buffered copy may be broken or expired: try the same source again first.
+            if (buffered) {
+              void startTrackAt(enriched, false, true)
+              return
+            }
             // Never auto-skip to next track — retry SAME track on alternate platform!
             if (autoFallback && fallbackTriedForId !== track.id) {
               fallbackTriedForId = track.id
@@ -240,15 +272,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     next: async () => {
       const s = get()
       if (!s.queue.length) return
-      let nextIdx = s.index + 1
-      if (s.shuffle && s.queue.length > 1) {
-        nextIdx = Math.floor(Math.random() * s.queue.length)
-      } else if (nextIdx >= s.queue.length) {
-        if (s.repeat === 'all') nextIdx = 0
-        else {
-          set({ playing: false })
-          return
-        }
+      const nextIdx = nextIndex(s)
+      if (nextIdx === null) {
+        set({ playing: false })
+        return
       }
       set({ index: nextIdx })
       await startTrackAt(s.queue[nextIdx])

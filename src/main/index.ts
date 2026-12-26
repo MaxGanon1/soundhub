@@ -1350,6 +1350,7 @@ function registerIpc(): void {
         statusText?: string
         favoriteArtists?: { name: string; cover?: string; id?: string }[]
         shareActivity?: boolean
+        hideWall?: boolean
       }
     ) => social.updateProfile(patch)
   )
@@ -1368,6 +1369,13 @@ function registerIpc(): void {
   ipcMain.handle('social:activity', (_e, act: { isPlaying: boolean; track?: SharedTrackPayload | null }) =>
     social.updateActivity(act)
   )
+  ipcMain.handle(
+    'social:publish-playback',
+    (_e, state: { isPlaying: boolean; positionSec: number; tracks: SharedTrackPayload[] }) =>
+      social.publishPlayback(state)
+  )
+  ipcMain.handle('social:devices', () => social.listDevices())
+  ipcMain.handle('social:pause-device', (_e, deviceId: string) => social.pauseDevice(deviceId))
   ipcMain.handle('social:messages', (_e, peerUserId: string, limit?: number) => social.getMessages(peerUserId, limit))
   ipcMain.handle(
     'social:send-message',

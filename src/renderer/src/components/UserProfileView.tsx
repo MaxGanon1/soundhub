@@ -166,6 +166,7 @@ export function UserProfileView({
   const [draftPreset, setDraftPreset] = useState('purple')
   const [draftAccent, setDraftAccent] = useState<string>('#a855f7')
   const [draftShare, setDraftShare] = useState(true)
+  const [draftHideWall, setDraftHideWall] = useState(false)
   const [draftFavs, setDraftFavs] = useState<FavoriteArtist[]>([])
   const [artistQuery, setArtistQuery] = useState('')
   const [artistResults, setArtistResults] = useState<FavoriteArtist[]>([])
@@ -197,6 +198,7 @@ export function UserProfileView({
         setDraftPreset(res.profile.bannerPreset ?? 'purple')
         setDraftAccent(res.profile.profileAccent ?? '#a855f7')
         setDraftShare(res.profile.shareActivity)
+        setDraftHideWall(Boolean(res.profile.hideWall))
         setDraftFavs(res.profile.favoriteArtists ?? [])
       }
     } catch (e) {
@@ -269,6 +271,7 @@ export function UserProfileView({
         bannerPreset: draftPreset,
         profileAccent: draftAccent,
         shareActivity: draftShare,
+        hideWall: draftHideWall,
         favoriteArtists: draftFavs
       })
       if (status) setStatus({ ...status, profile: prof })
@@ -855,6 +858,12 @@ export function UserProfileView({
               label={ru ? 'Показывать друзьям, что я слушаю' : 'Share listening activity'}
               description={ru ? 'Только друзья видят текущий трек' : 'Only friends see your live track'}
             />
+            <Toggle
+              checked={draftHideWall}
+              onChange={setDraftHideWall}
+              label={ru ? 'Скрыть мою стену' : 'Hide my wall'}
+              description={ru ? 'Записи видишь только ты, другие не смогут писать' : 'Only you see the notes, nobody else can post'}
+            />
           </div>
 
           {((profile.extraUsernameSlots ?? 0) > 0 || status?.isAdmin) && (
@@ -1174,7 +1183,7 @@ export function UserProfileView({
       </div>
 
       {/* Profile Wall Comments */}
-      <section className="min-w-0 lg:order-1">
+      {(isSelf || !profile.hideWall) && <section className="min-w-0 lg:order-1">
         <h3 className="mb-3 text-lg font-bold text-fg">
           {ru ? 'Стена' : 'Wall'}
           {data.comments.length > 0 && <span className="font-medium text-muted"> {data.comments.length}</span>}
@@ -1273,7 +1282,7 @@ export function UserProfileView({
             })
           )}
         </div>
-      </section>
+      </section>}
       </div>
 
       {cropDraft && (
