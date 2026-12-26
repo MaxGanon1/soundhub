@@ -161,7 +161,7 @@ export function FullPlayerModal(): JSX.Element | null {
         onMoveShouldSetPanResponderCapture: (_, g) => {
           if (isScrubbingRef.current) return false
           const isVerticalDown = g.dy > 10 && Math.abs(g.dy) > Math.abs(g.dx) * 1.15
-          const inHeaderZone = g.y0 < insetsTopRef.current + 115
+          const inHeaderZone = g.moveY - g.dy < insetsTopRef.current + 115 // y0 is still 0 here
           if (isVerticalDown && (!showLyricsRef.current || inHeaderZone)) {
             return true
           }

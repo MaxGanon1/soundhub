@@ -113,6 +113,23 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
       if (active.collectionType === 'liked' || active.collectionType === 'playlist' || active.collectionType === 'custom') {
         setLoading(false)
         if (active.tracks?.length) setColTracks(active.tracks)
+        else if (active.seedArtists?.[0]) {
+          // "Best of": the artist's top songs as one playlist
+          const seed = active.seedArtists[0]
+          setLoading(true)
+          getArtistTop(seed)
+            .catch(() => null)
+            .then(async (top) => (top?.tracks.length ? top.tracks : (await getArtistProfile(seed)).topTracks))
+            .then((list) => {
+              if (!alive) return
+              useLibrary.getState().rememberTracks(list)
+              setColTracks(list)
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (alive) setLoading(false)
+            })
+        }
       } else if (active.collectionType === 'friday') {
         if (active.tracks?.length) {
           setColTracks(active.tracks)
@@ -249,10 +266,11 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
   }, [isOpen, slideX])
 
   // Swipe from the left edge goes back, like everywhere else on iOS.
+  // g.x0 stays 0 until the gesture is granted, so the start point is moveX - dx.
   const edgePan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, g) => g.x0 < 28 && g.dx > 12 && g.dx > Math.abs(g.dy) * 1.5,
+        onMoveShouldSetPanResponderCapture: (_, g) => g.moveX - g.dx < 28 && g.dx > 12 && g.dx > Math.abs(g.dy) * 1.5,
         onPanResponderMove: (_, g) => slideX.setValue(Math.max(0, g.dx)),
         onPanResponderRelease: (_, g) => {
           if (g.dx > 90 || g.vx > 0.5) backRef.current()
@@ -293,6 +311,8 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
       <View style={[styles.art, { backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }]}>
         <Heart size={78} color="#fff" fill="#fff" />
       </View>
+    ) : col?.collectionType === 'custom' && lead ? (
+      <MixArtwork size={ART} label={ru ? 'Лучшее' : 'Best of'} word={lead} color={tint} cover={heroCover} />
     ) : col?.collectionType === 'mix' || col?.collectionType === 'station' ? (
       <MixArtwork
         size={ART}
@@ -454,7 +474,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
 
       {/* The bar with the name fades in once the big title has scrolled away. */}
       <View pointerEvents="box-none" style={[styles.bar, { height: topPad, paddingTop: insets.top }]}>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.surface, opacity: barOpacity }]} />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, opacity: barOpacity }]} />
         <TouchableOpacity accessibilityLabel={ru ? 'Назад' : 'Back'} hitSlop={10} onPress={handleBack} style={[styles.back, isArtist && { backgroundColor: 'rgba(0,0,0,0.45)' }]}>
           <ArrowLeft size={21} color={isArtist ? '#fff' : c.fg} />
         </TouchableOpacity>

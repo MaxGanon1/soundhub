@@ -94,16 +94,18 @@ function toTracks(node: unknown): Track[] {
       explicit:
         m.badges?.some((b: any) => b.musicInlineBadgeRenderer?.icon?.iconType === 'MUSIC_EXPLICIT_BADGE') || undefined
     })
-    if (out.size >= 50) break
+    if (out.size >= 100) break
   }
   return [...out.values()]
 }
 
 /** Lengths (and artists) that the rows leave out, looked up in one request. */
 async function fillMissingDetails(tracks: Track[]): Promise<void> {
-  const missing = tracks.filter((t) => t.duration === 0 || t.artist === 'YouTube Music').slice(0, 50)
+  const missing = tracks.filter((t) => t.duration === 0 || t.artist === 'YouTube Music')
   if (!missing.length) return
-  const data = await post('music/get_queue', { videoIds: missing.map((t) => t.id.slice(3)) }).catch(() => null)
+  const ask = (part: Track[]): Promise<unknown> =>
+    part.length ? post('music/get_queue', { videoIds: part.map((t) => t.id.slice(3)) }).catch(() => null) : Promise.resolve(null)
+  const data = await Promise.all([ask(missing.slice(0, 50)), ask(missing.slice(50, 100))])
   const found = new Map<string, any>()
   for (const v of collect(data, 'playlistPanelVideoRenderer')) if (!found.has(`yt:${v.videoId}`)) found.set(`yt:${v.videoId}`, v)
   for (const t of missing) {

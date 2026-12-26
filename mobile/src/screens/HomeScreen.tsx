@@ -18,6 +18,7 @@ import { getFridayDropsMobile, getMixedArtistTracks, searchArtists } from '../li
 import { DISPLAY } from '../lib/fonts'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
+import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
 import type { Track } from '../types'
 
@@ -36,6 +37,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
 
   const [drops, setDrops] = useState<Track[]>([])
   const [loadingDrops, setLoadingDrops] = useState(true)
+  const myName = useSocial((s) => s.status?.profile?.displayName?.trim())
   const openDetail = usePlayer((s) => s.openDetail)
 
   const [artistPhotos, setArtistPhotos] = useState<Record<string, string>>(() => {
@@ -260,7 +262,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
         </View>
       </TouchableOpacity>
 
-      <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Только для тебя' : 'Made for you'}</Text>
+      <Text style={[styles.secTitle, { color: c.fg }]}>{(ru ? 'Только для тебя' : 'Made for you') + (myName ? `, ${myName}` : '')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
         {topArtists.slice(0, 4).map((a, i) => (
           <TouchableOpacity
@@ -339,7 +341,17 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
       <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Лучшие треки' : 'Best of artists'}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
         {topArtists.slice(0, 6).map((a, i) => (
-          <TouchableOpacity key={a.name} activeOpacity={0.85} onPress={() => openDetail({ kind: 'artist', name: a.name, cover: getCover(a.name, a.cover) })}>
+          <TouchableOpacity key={a.name} activeOpacity={0.85} onPress={() =>
+            openDetail({
+              kind: 'collection',
+              collectionType: 'custom',
+              id: `best-${a.name}`,
+              title: ru ? `Лучшее: ${a.name}` : `Best of ${a.name}`,
+              cover: getCover(a.name, a.cover),
+              accent: MIX_COLORS[(i + 4) % MIX_COLORS.length],
+              seedArtists: [a.name]
+            })
+          }>
             <MixArtwork size={124} label={ru ? 'Лучшее' : 'Best of'} word={a.name} color={MIX_COLORS[(i + 4) % MIX_COLORS.length]} cover={getCover(a.name, a.cover)} />
           </TouchableOpacity>
         ))}
