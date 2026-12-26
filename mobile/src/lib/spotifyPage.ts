@@ -33,13 +33,13 @@ export function spotifyPageUrl(r: SpotifyRequest): string {
 }
 
 export function spotifyPageScript(r: SpotifyRequest): string {
-  const op = r.kind === 'playlist' ? 'fetchPlaylist' : r.kind === 'liked' ? 'fetchLibraryTracks' : 'libraryV3'
-  const step = r.kind === 'playlist' ? 100 : 50
+  // Liked Songs arrive as a playlist on some accounts and as a library list on others
+  const ops = r.kind === 'playlist' ? ['fetchPlaylist'] : r.kind === 'liked' ? ['fetchLibraryTracks', 'fetchPlaylist'] : ['libraryV3']
   const uri = r.kind === 'playlist' ? `spotify:playlist:${r.id}` : ''
   return `(function () {
   if (window.top !== window || window.__shSpotify || location.hostname !== 'open.spotify.com') return
   window.__shSpotify = true
-  var OP = ${JSON.stringify(op)}, URI = ${JSON.stringify(uri)}, STEP = ${step}, MAX = ${SPOTIFY_MAX}
+  var OPS = ${JSON.stringify(ops)}, URI = ${JSON.stringify(uri)}, MAX = ${SPOTIFY_MAX}
   var realFetch = window.fetch, started = false
   function post(m) { window.shPost(JSON.stringify(m)) }
   function text(s) { return String(s || '').replace(/\\s+/g, ' ').trim() }
@@ -64,7 +64,8 @@ export function spotifyPageScript(r: SpotifyRequest): string {
     var img = ((d.images || {}).items || [])[0] || {}
     return { id: id[1], name: text(d.name), cover: image(img.sources), owner: text((((d.ownerV2 || {}).data) || {}).name) || undefined }
   }
-  async function run(url, headers, body) {
+  async function run(OP, url, headers, body) {
+    var STEP = OP === 'fetchPlaylist' ? 100 : 50
     try {
       var q = JSON.parse(body), tracks = [], playlists = [], total = 1, info = {}
       if (OP === 'libraryV3') Object.assign(q.variables, { flatten: true, filters: ['Playlists'], textFilter: '', folderUri: null })
@@ -100,9 +101,10 @@ export function spotifyPageScript(r: SpotifyRequest): string {
           var headers = {}
           req.headers.forEach(function (v, k) { headers[k] = v })
           req.text().then(function (body) {
-            if (started || body.indexOf('"operationName":"' + OP + '"') < 0 || (URI && body.indexOf(URI) < 0)) return
+            var op = OPS.filter(function (o) { return body.indexOf('"operationName":"' + o + '"') >= 0 })[0]
+            if (started || !op || (URI && body.indexOf(URI) < 0)) return
             started = true
-            run(url, headers, body)
+            run(op, url, headers, body)
           }).catch(function () {})
         }
       } catch (e) {}
