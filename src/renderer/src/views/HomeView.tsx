@@ -24,7 +24,13 @@ import { Welcome } from './shared'
 const DAILY_COLORS = ['#e8e23a', '#ff5a3c', '#37c871', '#5aa9ff']
 const THIS_IS_COLORS = ['#c9b8ff', '#f0a030', '#7fd6d0', '#ff8f6b', '#b9d85a', '#f2a7c8']
 const STATION_COLORS = ['#5aa9ff', '#c9b8ff', '#37c871', '#f0a030', '#ff5a3c', '#ff9ec4', '#7fd6d0']
-const FALLBACK_ARTISTS = ['CMH', 'Kai Angel', '9mice', 'Miyagi & Andy Panda', 'CODE80', 'PHARAOH']
+// Below this many artists of their own the user's taste is unknown: show no artists at all
+const MIN_TASTE_ARTISTS = 3
+
+function primaryArtist(tr: Track | undefined): string {
+  const name = tr?.artist?.split(/[,&]| feat\.? | ft\.? /i)[0]?.trim() ?? ''
+  return /^(youtube(\s+music)?|soundcloud|unknown(\s+artist)?)$/i.test(name) ? '' : name
+}
 
 // Module-level cache of real artist avatars so Home renders instantly on revisit
 const artistPhotoCache = new Map<string, string | null>()
@@ -137,7 +143,9 @@ function FridayBanner({ mix, names }: { mix: MixCardData; names: string[] }): JS
       <button onClick={open} className="min-w-[290px] flex-1 text-left">
         <span className="block text-[clamp(24px,2vw,34px)] font-bold leading-[1.1] tracking-tight">{title}</span>
         <span className="mt-2 line-clamp-2 block text-[15px] text-white/85">
-          {ru ? `${names.join(', ')} и другие за две недели` : `${names.join(', ')} and more from the last two weeks`}
+          {names.length === 0
+            ? ru ? 'Свежие релизы за две недели' : 'Fresh releases from the last two weeks'
+            : ru ? `${names.join(', ')} и другие за две недели` : `${names.join(', ')} and more from the last two weeks`}
         </span>
       </button>
       {/* covers that do not fit wrap onto a hidden second line */}
@@ -173,6 +181,7 @@ export function HomeView(): JSX.Element {
   const likedIds = useLibrary((s) => s.likedIds)
   const recentIds = useLibrary((s) => s.recentTracks)
   const recentCols = useLibrary((s) => s.recentCollections)
+  const ownPlaylists = useLibrary((s) => s.playlists)
   const syncedPlaylists = useImporter((s) => s.syncedPlaylists)
   const profileName = useSocial((s) => s.status?.profile?.displayName)
   const { albums, playlists, get } = useCollections()
@@ -185,8 +194,8 @@ export function HomeView(): JSX.Element {
     const counts = new Map<string, { name: string; count: number; cover?: string }>()
     const addTrack = (tr: Track | undefined, weight: number): void => {
       if (!tr?.artist) return
-      const primary = tr.artist.split(/[,&]| feat\.? | ft\.? /i)[0]?.trim()
-      if (!primary || /^(youtube(\s+music)?|soundcloud|unknown(\s+artist)?)$/i.test(primary)) return
+      const primary = primaryArtist(tr)
+      if (!primary) return
       const key = primary.toLowerCase()
       const prev = counts.get(key)
       if (prev) {
@@ -199,20 +208,15 @@ export function HomeView(): JSX.Element {
 
     recentIds.forEach((id) => addTrack(byId[id], 3))
     likedIds.slice(0, 100).forEach((id) => addTrack(byId[id], 2))
-    Object.values(remoteTracks).slice(0, 60).forEach((tr) => addTrack(tr, 1))
+    // own playlists only: remoteTracks also holds mixes that were merely opened
+    ownPlaylists.flatMap((p) => p.trackIds).slice(0, 100).forEach((id) => addTrack(byId[id], 1))
     tracks.slice(0, 60).forEach((tr) => addTrack(tr, 1))
 
     const sorted = [...counts.values()].sort((a, b) => b.count - a.count)
-    for (const fb of FALLBACK_ARTISTS) {
-      if (sorted.length >= 12) break
-      if (!sorted.some((x) => x.name.toLowerCase() === fb.toLowerCase())) {
-        sorted.push({ name: fb, count: 0 })
-      }
-    }
 
     const seeds = [...recentIds, ...likedIds].filter((id) => id.startsWith('yt:') || id.startsWith('sc:')).slice(0, 10)
-    return { topArtists: sorted, seedTrackIds: seeds }
-  }, [recentIds, likedIds, byId, remoteTracks, tracks])
+    return { topArtists: sorted.length >= MIN_TASTE_ARTISTS ? sorted : [], seedTrackIds: seeds }
+  }, [recentIds, likedIds, byId, ownPlaylists, tracks])
 
   // Fetch REAL artist photos in background so Mixes, Stations, THIS IS & Circles look like Spotify
   const [artistPhotos, setArtistPhotos] = useState<Record<string, string>>(() => {
@@ -256,9 +260,11 @@ export function HomeView(): JSX.Element {
       id: `friday-drops-${topArtists.slice(0, 3).map((a) => a.name.toLowerCase()).join('-')}`,
       kind: 'friday',
       title: ru ? 'Пятничные новинки для тебя' : 'Release Radar',
-      subtitle: ru
-        ? `Свежие релизы за 14 дней: ${names.join(', ')} и твоя сцена`
-        : `Fresh drops from the last 14 days: ${names.join(', ')} and your scene`,
+      subtitle: names.length === 0
+        ? ru ? 'Свежие релизы за две недели' : 'Fresh releases from the last two weeks'
+        : ru
+          ? `Свежие релизы за 14 дней: ${names.join(', ')} и твоя сцена`
+          : `Fresh drops from the last 14 days: ${names.join(', ')} and your scene`,
       badge: ru ? 'НОВИНКИ' : 'NEW',
       color: '#ff1e3a',
       cover: first ? getArtistCover(first.name, first.cover) : undefined,
@@ -270,26 +276,27 @@ export function HomeView(): JSX.Element {
     const out: MixCardData[] = []
     for (let i = 0; i < 4; i++) {
       const slice = topArtists.slice(i * 2, i * 2 + 3)
-      const fallbackSlice = slice.length > 0 ? slice : topArtists.slice(0, 3)
-      const names = fallbackSlice.map((a) => a.name)
+      if (slice.length === 0) break
+      const names = slice.map((a) => a.name)
       out.push({
         id: `daily-${i + 1}`,
         kind: 'daily',
         title: ru ? `Микс дня ${i + 1}` : `Daily Mix ${i + 1}`,
         subtitle: names.join(', '),
         color: DAILY_COLORS[i],
-        cover: fallbackSlice.map((a) => getArtistCover(a.name, a.cover)).find(Boolean),
+        cover: slice.map((a) => getArtistCover(a.name, a.cover)).find(Boolean),
         seedArtists: names,
         seedTrackIds: seedTrackIds.slice(i * 2, i * 2 + 2)
       })
     }
+    const discoverArtist = topArtists[5] ?? topArtists[topArtists.length - 1]
     out.push({
       id: 'discover-weekly',
       kind: 'discover',
       title: ru ? 'Открытия недели' : 'Discover Weekly',
       subtitle: ru ? 'Новые треки на основе твоих вкусов' : 'Fresh discoveries picked for you',
       color: '#ff9ec4',
-      cover: topArtists[5] ? getArtistCover(topArtists[5].name, topArtists[5].cover) : undefined,
+      cover: discoverArtist ? getArtistCover(discoverArtist.name, discoverArtist.cover) : undefined,
       seedArtists: topArtists.slice(0, 4).map((a) => a.name),
       seedTrackIds: seedTrackIds.slice(0, 2)
     })
@@ -389,7 +396,13 @@ export function HomeView(): JSX.Element {
       })
     }
 
-    for (const a of topArtists) {
+    // Recently played artists, newest first: empty for a new account
+    const recentArtists = new Map<string, { name: string; cover?: string }>()
+    for (const id of recentIds) {
+      const name = primaryArtist(byId[id])
+      if (name && !recentArtists.has(name.toLowerCase())) recentArtists.set(name.toLowerCase(), { name, cover: byId[id]?.cover })
+    }
+    for (const a of recentArtists.values()) {
       if (items.length >= 8) break
       items.push({
         id: `art:${a.name}`,
@@ -400,7 +413,7 @@ export function HomeView(): JSX.Element {
     }
 
     return items.slice(0, 8)
-  }, [likedIds, byId, remoteTracks, shownSynced, playlists, topArtists, artistPhotos, ru, navigate])
+  }, [likedIds, byId, remoteTracks, shownSynced, playlists, recentIds, artistPhotos, ru, navigate])
 
   const madeForYouTitle = ru ? 'Только для тебя' : 'Made for you'
 
@@ -458,6 +471,28 @@ export function HomeView(): JSX.Element {
         <>
           <FridayBanner mix={fridayMix} names={topArtists.slice(0, 3).map((a) => a.name)} />
 
+          {topArtists.length === 0 ? (
+            <div className="mt-6 rounded-2xl bg-surface2/45 p-7">
+              <h2 className="text-xl font-bold text-fg">{ru ? 'Здесь появятся твои миксы' : 'Your mixes will show up here'}</h2>
+              <p className="mt-1.5 max-w-xl text-[15px] leading-relaxed text-muted">
+                {ru
+                  ? 'Послушай или лайкни треки хотя бы трёх исполнителей, и SoundHub соберёт миксы и радио под твой вкус.'
+                  : 'Play or like tracks by at least three artists and SoundHub will build mixes and radio around your taste.'}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button onClick={() => navigate({ name: 'search' })} className="accent-btn flex h-10 items-center gap-2 rounded-full px-5 text-sm font-bold">
+                  <Search size={15} /> {ru ? 'Найти музыку' : 'Find music'}
+                </button>
+                <button
+                  onClick={() => useImporter.getState().openModal('soundcloud')}
+                  className="flex h-10 items-center gap-2 rounded-full bg-surface2/70 px-5 text-sm font-semibold transition hover:bg-surface2"
+                >
+                  <ListMusic size={15} /> {ru ? 'Импорт лайков и плейлистов' : 'Import likes & playlists'}
+                </button>
+              </div>
+            </div>
+          ) : (
+          <>
           {/* Made For You: Daily Mix #1-4 + Discover Weekly */}
           <Section title={madeForYouTitle}>
             <HScroll>
@@ -539,7 +574,7 @@ export function HomeView(): JSX.Element {
             </Section>
           )}
 
-          {/* Best Of Artists: THIS IS ... */}
+          {/* Best Of Artists: THIS IS ... (never empty: at least MIN_TASTE_ARTISTS artists here) */}
           <Section title={ru ? 'Лучшие треки' : 'Best of artists'}>
             <HScroll>
               {thisIsMixes.slice(2).map((mix) => (
@@ -571,6 +606,8 @@ export function HomeView(): JSX.Element {
               ))}
             </HScroll>
           </Section>
+          </>
+          )}
         </>
       )}
 

@@ -145,6 +145,12 @@ export class CatalogService {
     }
   }
 
+  /** Popular artists in the user's country (Deezer decides by IP). */
+  async getChartArtists(limit = 6): Promise<string[]> {
+    const data = await this.fetchJson<{ data?: DzArtist[] }>(`https://api.deezer.com/chart/0/artists?limit=${limit}`)
+    return (data.data ?? []).map((a) => a.name)
+  }
+
   async searchArtists(query: string, limit = 8): Promise<ArtistSummary[]> {
     const q = query.trim()
     if (!q) return []

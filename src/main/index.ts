@@ -423,7 +423,8 @@ function getLatestFridayWindowKey(nowMs = Date.now()): string {
 
 async function buildFridayDrops(seedArtists: string[], limit = 20, force = false): Promise<Track[]> {
   const cleanSeeds = [...new Set(seedArtists.map((a) => a.trim()).filter(Boolean))].slice(0, 6)
-  const fallbackSeeds = cleanSeeds.length ? cleanSeeds : ['CMH', 'Kai Angel', '9mice', 'CODE80']
+  // Unknown taste: start from the country's chart artists
+  const fallbackSeeds = cleanSeeds.length ? cleanSeeds : await catalog.getChartArtists(6).catch(() => [])
   let cookiesPath = await getActiveYtCookiesPath()
   if (!cookiesPath && SMOKE && process.env.SOUNDHUB_SMOKE_YT_COOKIES && fs.existsSync(process.env.SOUNDHUB_SMOKE_YT_COOKIES)) {
     cookiesPath = process.env.SOUNDHUB_SMOKE_YT_COOKIES
