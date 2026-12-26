@@ -1,13 +1,14 @@
 {
-  "version": "1.7.1",
+  "version": "1.7.2",
   "releaseDate": "2026-12-26",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.1/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67289453,
-  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.1/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 8032623,
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.2/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 67293493,
+  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.2/SoundHub-Mobile-iOS.ipa",
+  "iosSizeBytes": 8038907,
   "notes": [
-    "Исправлена синхронизация лайков и плейлистов: приложение больше не скачивает их заново без остановки.",
-    "Меньше расход интернета и батареи.",
-    "Обновитесь, пожалуйста: старые версии сильно нагружают сервер."
+    "Плейлисты и альбомы из Spotify и YouTube Music теперь можно перенести и на телефоне: Медиатека → «+» → вставь ссылку.",
+    "Лайки из SoundCloud по нику переносятся до 1000 треков вместо 100.",
+    "Короткие ссылки из приложения SoundCloud теперь тоже подходят.",
+    "Большие плейлисты синхронизируются с ПК целиком."
   ]
 }
