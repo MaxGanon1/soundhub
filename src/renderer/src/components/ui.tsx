@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Music } from 'lucide-react'
 import type { SourceId } from '@shared/types'
+import { SourceIcon } from './SourceIcon'
 import { SOURCES } from '@renderer/lib/sources'
 import { cx, hashString } from '@renderer/lib/format'
 
@@ -48,11 +49,8 @@ export function Cover({
 export function SourceBadge({ source, compact }: { source: SourceId; compact?: boolean }): JSX.Element {
   const s = SOURCES[source]
   return (
-    <span
-      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold"
-      style={{ color: s.color, backgroundColor: `${s.color}1f`, boxShadow: `inset 0 0 0 1px ${s.color}38` }}
-    >
-      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: s.color }} />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] text-muted">
+      <SourceIcon source={source} size={13} />
       {compact ? s.short : s.label}
     </span>
   )
@@ -141,7 +139,7 @@ export function Slider({
       }}
     >
       <div className="relative h-1 w-full rounded-full bg-fg/15">
-        <div className="slider-fill absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${pct}%` }} />
+        <div className="slider-fill absolute inset-y-0 left-0 rounded-full bg-fg group-hover:bg-accent" style={{ width: `${pct}%` }} />
         <div
           className={cx(
             'absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-md transition-opacity',
@@ -224,7 +222,7 @@ export function Section({
   return (
     <section className={cx('mt-8', className)}>
       <div className="mb-3 flex items-end justify-between gap-4">
-        <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
+        <h2 className="text-xl font-bold tracking-tight">{title}</h2>
         {action}
       </div>
       {children}

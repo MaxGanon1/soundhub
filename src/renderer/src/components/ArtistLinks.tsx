@@ -1,3 +1,5 @@
+import { isPlaceholderArtist } from '@renderer/lib/format'
+import { useT } from '@renderer/lib/i18n'
 import { useUI } from '@renderer/store/ui'
 
 const KEEP_AMP_DUOS = new Set([
@@ -68,6 +70,14 @@ export function ArtistLinks({
   className?: string
 }): JSX.Element {
   const navigate = useUI((s) => s.navigate)
+  const { lang } = useT()
+  if (isPlaceholderArtist(artist)) {
+    return (
+      <span className={`block min-w-0 truncate text-left ${className}`}>
+        {lang === 'ru' ? 'Исполнитель неизвестен' : 'Unknown artist'}
+      </span>
+    )
+  }
   const names = splitArtists(artist || 'Unknown Artist')
 
   return (

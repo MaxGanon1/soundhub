@@ -3,7 +3,8 @@ import { GripVertical, Heart, MoreHorizontal, Pause, Play } from 'lucide-react'
 import type { Track } from '@shared/types'
 import { ArtistLinks } from './ArtistLinks'
 import { Cover, Eq, SourceBadge } from './ui'
-import { cx, fmtTime } from '@renderer/lib/format'
+import { SourceIcon } from './SourceIcon'
+import { cx, fmtCount, fmtTime } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer, useCurrentTrack, type PlayContext } from '@renderer/store/player'
@@ -15,9 +16,15 @@ interface ListProps {
   showAlbum?: boolean
   showHeader?: boolean
   playlistId?: string
+  /** Shown instead of row numbers (listening history). */
+  times?: string[]
+  /** Play counts instead of the source column. */
+  showPlays?: boolean
+  /** Show only the first rows; playback still continues through the whole list. */
+  limit?: number
 }
 
-export function TrackList({ tracks, context = null, showAlbum = true, showHeader = false, playlistId }: ListProps): JSX.Element {
+export function TrackList({ tracks, context = null, showAlbum = true, showHeader = false, playlistId, times, showPlays = false, limit }: ListProps): JSX.Element {
   const { t } = useT()
   const current = useCurrentTrack()
   const playing = usePlayer((s) => s.playing)
@@ -28,7 +35,11 @@ export function TrackList({ tracks, context = null, showAlbum = true, showHeader
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [dragOver, setDragOver] = useState<number | null>(null)
   const canReorder = Boolean(playlistId && playlistId !== 'liked')
-  const cols = showAlbum
+  const cols = times
+    ? '44px minmax(0,1fr) 20px 32px 52px 32px'
+    : showPlays
+      ? '32px minmax(0,3fr) minmax(76px,1fr) minmax(0,1fr) 32px 52px 32px'
+    : showAlbum
     ? '32px minmax(0,5fr) 112px minmax(0,3fr) 32px 52px 32px'
     : '32px minmax(0,1fr) 112px 32px 52px 32px'
 
@@ -36,7 +47,7 @@ export function TrackList({ tracks, context = null, showAlbum = true, showHeader
     <div>
       {showHeader && (
         <div
-          className="mb-1 grid items-center gap-3 border-b border-fg/10 px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted"
+          className="mb-1 grid items-center gap-3 border-b border-fg/10 px-3 pb-2 text-[11px] font-semibold text-muted"
           style={{ gridTemplateColumns: cols }}
         >
           <span className="text-center">#</span>
@@ -48,11 +59,13 @@ export function TrackList({ tracks, context = null, showAlbum = true, showHeader
           <span />
         </div>
       )}
-      {tracks.map((tr, i) => (
+      {(limit ? tracks.slice(0, limit) : tracks).map((tr, i) => (
         <TrackRow
           key={`${tr.id}-${i}`}
           track={tr}
           index={i}
+          time={times?.[i]}
+          showPlays={showPlays}
           cols={cols}
           showAlbum={showAlbum}
           active={current?.id === tr.id}
@@ -89,6 +102,8 @@ export function TrackList({ tracks, context = null, showAlbum = true, showHeader
 interface RowProps {
   track: Track
   index: number
+  time?: string
+  showPlays: boolean
   cols: string
   showAlbum: boolean
   active: boolean
@@ -123,6 +138,8 @@ function fmtReleaseDate(iso: string, lang: 'ru' | 'en'): string {
 function TrackRow({
   track: tr,
   index,
+  time,
+  showPlays,
   cols,
   showAlbum,
   active,
@@ -171,7 +188,7 @@ function TrackRow({
             className="pointer-events-none absolute -left-2.5 hidden cursor-grab text-muted/70 group-hover:block"
           />
         )}
-        <span className="group-hover:hidden">{active ? <Eq paused={!playing} /> : index + 1}</span>
+        <span className="group-hover:hidden">{active ? <Eq paused={!playing} /> : time ?? index + 1}</span>
         <button
           onClick={active ? toggle : onPlay}
           className="hidden text-fg group-hover:block"
@@ -186,8 +203,16 @@ function TrackRow({
         <div className="min-w-0">
           <div className={cx('truncate text-[15px] font-medium', active && 'text-accent')}>{tr.title}</div>
           <div className="flex min-w-0 items-center gap-2">
+            {tr.explicit && (
+              <span
+                title={lang === 'ru' ? 'Есть мат' : 'Explicit'}
+                className="-mr-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-[3px] bg-fg/20 text-[10px] font-bold leading-none text-fg"
+              >
+                E
+              </span>
+            )}
             <ArtistLinks artist={tr.artist} artistId={tr.artistId} className="text-sm text-muted" />
-            {tr.releaseDate && (
+            {tr.releaseDate && !time && (
               <span className="shrink-0 rounded-md bg-fg/[0.08] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-fg/75">
                 {fmtReleaseDate(tr.releaseDate, lang)}
               </span>
@@ -197,10 +222,22 @@ function TrackRow({
       </div>
 
       <div>
-        <SourceBadge source={tr.source} />
+        {showPlays ? (
+          <span
+            title={tr.playCount ? `${tr.playCount.toLocaleString()} ${lang === 'ru' ? 'прослушиваний' : 'plays'}` : undefined}
+            className="block text-right text-sm tabular-nums text-muted"
+          >
+            {tr.playCount ? fmtCount(tr.playCount) : ''}
+          </span>
+        ) : time ? (
+          <SourceIcon source={tr.source} size={15} />
+        ) : (
+          <SourceBadge source={tr.source} />
+        )}
       </div>
 
-      {showAlbum && <div className="truncate text-sm text-muted">{tr.album}</div>}
+      {/* Empty column keeps the play counts in the middle of the row. */}
+      {showPlays ? <span /> : showAlbum && <div className="truncate text-sm text-muted">{tr.album}</div>}
 
       <button
         onClick={(e) => {
@@ -212,7 +249,7 @@ function TrackRow({
         title={liked ? t('player.unlike') : t('player.like')}
         className={cx(
           'relative grid h-7 w-7 place-items-center rounded-full transition hover:text-accent',
-          liked || inPlaylist ? 'text-accent opacity-100' : 'text-muted opacity-0 group-hover:opacity-100'
+          liked || inPlaylist ? 'text-accent opacity-100' : cx('text-muted', !time && 'opacity-0 group-hover:opacity-100')
         )}
       >
         <Heart size={15} fill={liked ? 'currentColor' : 'none'} />
@@ -221,7 +258,7 @@ function TrackRow({
         )}
       </button>
 
-      <div className="text-right text-sm tabular-nums text-muted">{fmtTime(tr.duration)}</div>
+      <div className="text-right text-sm tabular-nums text-muted">{tr.duration > 0 ? fmtTime(tr.duration) : ''}</div>
 
       <button
         onClick={menu}

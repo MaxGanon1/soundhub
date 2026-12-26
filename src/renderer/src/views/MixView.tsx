@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Flame, ListPlus, Loader2, Pause, Play, RefreshCw, Shuffle, Sparkles } from 'lucide-react'
+import { ListPlus, Loader2, Pause, Play, RefreshCw, Shuffle } from 'lucide-react'
 import type { MixCardData, Track } from '@shared/types'
 import { TrackList } from '@renderer/components/TrackList'
-import { Cover, IconButton } from '@renderer/components/ui'
+import { MixArtwork } from '@renderer/components/MixArtwork'
+import { IconButton } from '@renderer/components/ui'
 import { fmtTotal, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
@@ -11,100 +12,18 @@ import { toast, useUI } from '@renderer/store/ui'
 
 const mixCache = new Map<string, Track[]>()
 
-export function MixArtwork({ mix, size = 'lg' }: { mix: MixCardData; size?: 'sm' | 'lg' }): JSX.Element {
-  const large = size === 'lg'
-  if (mix.kind === 'friday') {
-    return (
-      <div
-        className={`relative overflow-hidden shadow-2xl shadow-black/50 ${large ? 'h-52 w-52 rounded-2xl' : 'h-32 w-32 rounded-xl'}`}
-        style={{ background: 'linear-gradient(145deg, #ff1e3a 0%, #8e0019 55%, #120408 100%)' }}
-      >
-        <div
-          className="absolute -right-6 -top-6 h-28 w-28 rounded-full opacity-40 blur-2xl"
-          style={{ background: '#fff' }}
-        />
-        <div className="absolute inset-0 flex flex-col justify-between p-4 text-white">
-          <div className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/35 backdrop-blur">
-            <Flame size={large ? 15 : 13} />
-          </div>
-          <div>
-            <div className={`${large ? 'text-2xl' : 'text-sm'} font-black uppercase leading-[0.95] tracking-tight`}>
-              {mix.badge ?? 'NEW'}
-            </div>
-            <div className={`mt-1 bg-white px-1.5 py-0.5 font-black uppercase text-black inline-block ${large ? 'text-[11px]' : 'text-[9px]'}`}>
-              {mix.title}
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (mix.kind === 'discover') {
-    return (
-      <div
-        className={`relative overflow-hidden shadow-2xl shadow-black/50 ${large ? 'h-52 w-52 rounded-2xl' : 'aspect-square w-full rounded-xl'}`}
-        style={{ background: 'linear-gradient(135deg, #1b1724 0%, #2c1638 45%, #ff4d4d 100%)' }}
-      >
-        <div
-          className="absolute -bottom-8 -left-6 h-32 w-32 rotate-12 rounded-2xl opacity-75"
-          style={{ background: 'linear-gradient(135deg, #a855f7, #f43f5e)' }}
-        />
-        <div
-          className="absolute -right-5 top-4 h-20 w-20 -rotate-12 rounded-xl opacity-75"
-          style={{ background: 'linear-gradient(135deg, #fb7185, #f97316)' }}
-        />
-        <div className="relative flex h-full flex-col justify-between p-4 text-white">
-          <Sparkles size={18} className="text-white/90" />
-          <div className={`${large ? 'text-[26px]' : 'text-xl'} font-black uppercase leading-[0.96] tracking-tight drop-shadow`}>
-            {mix.title}
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (mix.kind === 'this-is') {
-    return (
-      <div
-        className={`relative flex flex-col overflow-hidden bg-white shadow-2xl shadow-black/50 ${large ? 'h-52 w-52 rounded-2xl' : 'aspect-square w-full rounded-xl'}`}
-      >
-        <div className="flex h-[24%] items-center justify-center bg-white">
-          <span className={`${large ? 'text-xl' : 'text-[13px]'} font-black uppercase tracking-[0.06em] text-black`}>
-            THIS IS
-          </span>
-        </div>
-        <div className="relative flex flex-1 flex-col items-center justify-end pb-2.5" style={{ backgroundColor: mix.color }}>
-          <div
-            className={`absolute left-1/2 top-[-14%] -translate-x-1/2 overflow-hidden shadow-xl ring-2 ring-black/10 ${large ? 'h-[68%] w-[62%] rounded-lg' : 'h-[68%] w-[62%] rounded-md'}`}
-          >
-            <Cover src={mix.cover} seed={mix.title} iconSize={28} className="h-full w-full" />
-          </div>
-          <div className={`w-full truncate px-2 text-center font-black tracking-tight text-black ${large ? 'text-base' : 'text-[13px]'}`}>
-            {mix.seedArtists[0] ?? mix.title}
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  // Daily Mix
-  return (
-    <div
-      className={`relative overflow-hidden shadow-2xl shadow-black/50 ${large ? 'h-52 w-52 rounded-2xl' : 'aspect-square w-full rounded-xl'}`}
-    >
-      <Cover src={mix.cover} seed={mix.title} iconSize={48} className="h-full w-full" />
-      <div
-        className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/75 to-transparent"
-      />
-      <div
-        className={`absolute left-0 ${large ? 'bottom-4 px-3 py-1 text-base' : 'bottom-3 px-2.5 py-0.5 text-[13px]'} font-black tracking-tight text-black shadow-lg`}
-        style={{ backgroundColor: mix.color }}
-      >
-        {mix.title}
-      </div>
-    </div>
-  )
+export async function fetchMixTracks(mix: MixCardData, force = false): Promise<Track[]> {
+  const cached = mixCache.get(mix.id)
+  if (cached && !force) return cached
+  const res = await window.soundhub.discover.getMixTracks({
+    kind: mix.kind,
+    seedArtists: mix.seedArtists,
+    seedTrackIds: mix.seedTrackIds,
+    limit: 20,
+    force
+  })
+  mixCache.set(mix.id, res)
+  return res
 }
 
 export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
@@ -127,18 +46,8 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
     }
     setLoading(true)
     setError(null)
-    window.soundhub.discover
-      .getMixTracks({
-        kind: mix.kind,
-        seedArtists: mix.seedArtists,
-        seedTrackIds: mix.seedTrackIds,
-        limit: 20,
-        force
-      })
-      .then((res) => {
-        mixCache.set(mix.id, res)
-        setTracks(res)
-      })
+    fetchMixTracks(mix, force)
+      .then(setTracks)
       .catch((e: Error) => {
         setError(e.message)
       })
@@ -168,12 +77,12 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
     <div className="pb-10">
       <div
         className="px-6 pb-6 pt-10 transition-colors duration-700"
-        style={{ background: `linear-gradient(180deg, ${mix.color}66 0%, transparent 100%)` }}
+        style={{ background: `linear-gradient(180deg, ${mix.color}38 0%, transparent 100%)` }}
       >
         <div className="flex flex-wrap items-end gap-6">
           <MixArtwork mix={{ ...mix, cover: mix.cover ?? tracks[0]?.cover }} size="lg" />
           <div className="min-w-0 flex-1 pb-1">
-            <div className="text-xs font-bold uppercase tracking-[0.14em] text-fg/80">
+            <div className="text-xs font-bold text-fg/80">
               {mix.kind === 'friday'
                 ? ru
                   ? 'Свежий релиз-радар'
@@ -186,7 +95,7 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
                     ? 'Персональный микс'
                     : 'Made For You'}
             </div>
-            <h1 className="mt-2 line-clamp-2 text-5xl font-black leading-tight tracking-tight text-fg">
+            <h1 className="mt-2 line-clamp-2 text-4xl font-bold leading-tight tracking-tight text-fg">
               {mix.title}
             </h1>
             <p className="mt-2 text-sm text-fg/80">{mix.subtitle}</p>

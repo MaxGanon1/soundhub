@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Rgb } from '@renderer/lib/colors'
 
-export type PresetId = 'classic' | 'glass' | 'neon' | 'minimal' | 'light'
+export type PresetId = 'soundhub' | 'classic' | 'glass' | 'neon' | 'minimal' | 'light'
 
 export interface PresetDef {
   id: PresetId
@@ -32,6 +32,31 @@ export interface PresetDef {
 }
 
 export const PRESETS: PresetDef[] = [
+  {
+    id: 'soundhub',
+    name: 'SoundHub',
+    description: 'Calm neutral dark, covers do the talking',
+    palette: {
+      bg: '9 9 11',
+      surface: '19 19 22',
+      surface2: '44 44 50',
+      text: '243 242 240',
+      muted: '158 157 164',
+      border: '255 255 255',
+      borderAlpha: 0,
+      radius: '10px'
+    },
+    defaults: {
+      transparency: 0,
+      ambientBlur: false,
+      coverAmbiance: false,
+      smoothMotion: true,
+      animatedAmbient: false,
+      lyricsBlur: false,
+      coverPulse: false,
+      blurStrength: 80
+    }
+  },
   {
     id: 'classic',
     name: 'Spotify Classic',
@@ -207,16 +232,16 @@ export const getPreset = (id: PresetId): PresetDef => PRESETS.find((p) => p.id =
 export const useTheme = create<ThemeState>()(
   persist(
     (set, get) => ({
-      preset: 'glass',
-      accent: '#1ed760',
-      transparency: 62,
-      ambientBlur: true,
-      coverAmbiance: true,
+      preset: 'soundhub',
+      accent: '#a855f7',
+      transparency: 0,
+      ambientBlur: false,
+      coverAmbiance: false,
       smoothMotion: true,
-      animatedAmbient: true,
-      lyricsBlur: true,
-      coverPulse: true,
-      snowEffect: true,
+      animatedAmbient: false,
+      lyricsBlur: false,
+      coverPulse: false,
+      snowEffect: false,
       launchEffects: true,
       blurStrength: 90,
       panelOpen: false,
@@ -238,7 +263,7 @@ export const useTheme = create<ThemeState>()(
       resetEffects: () => set({ ...getPreset(get().preset).defaults })
     }),
     {
-      name: 'soundhub-theme',
+      name: 'soundhub-theme-v4',
       partialize: (s) => ({
         preset: s.preset,
         accent: s.accent,

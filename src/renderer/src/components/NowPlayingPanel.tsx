@@ -2,6 +2,7 @@ import { Heart, Maximize2, X } from 'lucide-react'
 import { ArtistLinks } from './ArtistLinks'
 import { Cover, SourceBadge } from './ui'
 import { LyricsView } from './LyricsView'
+import { SidePanel } from '@renderer/components/ResizeHandle'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
@@ -11,7 +12,8 @@ import { useTheme } from '@renderer/store/theme'
 import { toast, useUI } from '@renderer/store/ui'
 
 export function NowPlayingPanel(): JSX.Element | null {
-  const { t } = useT()
+  const { t, lang } = useT()
+  const ru = lang === 'ru'
   const open = useUI((s) => s.nowPlayingOpen)
   const toggleNowPlaying = useUI((s) => s.toggleNowPlaying)
   const toggleFullscreen = useUI((s) => s.toggleFullscreen)
@@ -24,7 +26,7 @@ export function NowPlayingPanel(): JSX.Element | null {
   if (!open) return null
 
   return (
-    <aside className="panel flex w-[340px] shrink-0 animate-fade-in flex-col overflow-hidden">
+    <SidePanel>
       <div className="flex items-center justify-between px-4 pb-2 pt-4">
         <h3 className="text-base font-bold text-fg">{t('player.nowPlaying')}</h3>
         <div className="flex items-center gap-1">
@@ -58,7 +60,7 @@ export function NowPlayingPanel(): JSX.Element | null {
             onClick={() => toggleFullscreen(true)}
             title={t('player.fullscreen')}
             className={cx(
-              'group relative mt-1 aspect-square w-full shrink-0 overflow-hidden rounded-2xl shadow-2xl shadow-black/40',
+              'group relative mt-1 aspect-square w-full shrink-0 overflow-hidden rounded-xl',
               playing && coverPulse && 'cover-pulse'
             )}
           >
@@ -73,8 +75,8 @@ export function NowPlayingPanel(): JSX.Element | null {
           {/* Track info */}
           <div className="mt-4 flex shrink-0 items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="truncate text-lg font-black leading-tight text-fg">{track.title}</div>
-              <ArtistLinks artist={track.artist} artistId={track.artistId} className="mt-0.5 text-sm text-muted" />
+              <div className="truncate text-[21px] font-bold leading-tight tracking-tight text-fg">{track.title}</div>
+              <ArtistLinks artist={track.artist} artistId={track.artistId} className="mt-0.5 text-[15px] text-muted" />
             </div>
             <button
               onClick={() => {
@@ -91,31 +93,35 @@ export function NowPlayingPanel(): JSX.Element | null {
             </button>
           </div>
 
-          <div className="mt-2.5 flex shrink-0 flex-wrap items-center gap-2">
+          <div className="mt-3 flex shrink-0 flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
             <SourceBadge source={track.source} />
             {track.source !== 'local' && (
               <button
                 onClick={() => useSpotify.getState().openMatchPicker(track)}
-                className="rounded-full bg-surface2/60 px-2.5 py-0.5 text-[11px] font-semibold text-fg/80 transition hover:bg-surface2 hover:text-accent"
+                title={t('player.clickChangeMatch')}
+                className="flex items-center gap-1.5 transition hover:text-fg"
               >
-                {track.matchedSource === 'youtube'
-                  ? t('player.matchedYt')
-                  : track.matchedSource === 'soundcloud'
-                    ? t('player.matchedSc')
-                    : 'YT / SC'}
+                {track.matchedSource && track.matchedSource !== track.source ? (
+                  <>
+                    {ru ? 'звук с' : 'audio from'} <SourceBadge source={track.matchedSource} />
+                  </>
+                ) : ru ? (
+                  '(сменить версию)'
+                ) : (
+                  '(change version)'
+                )}
               </button>
             )}
           </div>
 
           {/* Embedded lyrics */}
-          <div className="mt-4 flex min-h-0 flex-1 flex-col rounded-2xl border border-fg/10 bg-surface2/30 px-3.5 pt-2">
-            <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">{t('player.lyrics')}</div>
+          <div className="mt-3 flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1">
               <LyricsView track={track} variant="sidebar" />
             </div>
           </div>
         </div>
       )}
-    </aside>
+    </SidePanel>
   )
 }

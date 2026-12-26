@@ -1378,7 +1378,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
               <section className="relative overflow-hidden rounded-3xl border border-amber-400/25 bg-gradient-to-br from-amber-500/15 via-red-500/10 to-purple-600/15 p-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="max-w-lg">
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-amber-300">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-black text-amber-300">
                       <Heart size={12} fill="currentColor" />
                       {ru ? 'Поддержать SoundHub' : 'Support SoundHub'}
                     </div>

@@ -107,7 +107,7 @@ export function buildCollections(
       id: p.id,
       kind: 'playlist',
       name: p.name,
-      subtitle: `Playlist • ${plural(ts.length, 'track')}`,
+      subtitle: plural(ts.length, 'track'),
       cover: p.cover ?? ts.find((t) => t.cover)?.cover,
       source: sourceOf(ts),
       tracks: ts,
@@ -120,7 +120,7 @@ export function buildCollections(
     id: 'liked',
     kind: 'playlist',
     name: 'Liked Songs',
-    subtitle: `Playlist • ${plural(likedTracks.length, 'track')}`,
+    subtitle: plural(likedTracks.length, 'track'),
     source: sourceOf(likedTracks),
     tracks: likedTracks,
     updatedAt: Date.now()

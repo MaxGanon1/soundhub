@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { GripVertical, Loader2, Radio, Trash2, X } from 'lucide-react'
 import type { Track } from '@shared/types'
 import { Cover, Eq, Toggle } from './ui'
+import { SidePanel } from '@renderer/components/ResizeHandle'
 import { cx, fmtTime } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { usePlayer } from '@renderer/store/player'
@@ -93,7 +94,7 @@ export function QueuePanel(): JSX.Element | null {
   const upcoming = queue.slice(index + 1)
 
   return (
-    <aside className="panel flex w-[320px] shrink-0 animate-fade-in flex-col overflow-hidden">
+    <SidePanel>
       <div className="flex items-center justify-between px-4 pb-2 pt-4">
         <h3 className="text-lg font-bold">{t('queue.title')}</h3>
         <div className="flex items-center gap-1">
@@ -119,9 +120,9 @@ export function QueuePanel(): JSX.Element | null {
           <p className="px-3 py-8 text-center text-sm text-muted">{t('queue.empty')}</p>
         ) : (
           <>
-            <div className="px-2 pb-1 pt-2 text-xs font-bold uppercase tracking-wider text-muted">{t('queue.nowPlaying')}</div>
+            <div className="px-2 pb-1 pt-2 text-xs font-bold text-muted">{t('queue.nowPlaying')}</div>
             <QueueItem track={current} active playing={playing} onClick={() => undefined} />
-            <div className="px-2 pb-1 pt-5 text-xs font-bold uppercase tracking-wider text-muted">
+            <div className="px-2 pb-1 pt-5 text-xs font-bold text-muted">
               {t('queue.nextFrom')}: <span className="normal-case text-fg/80">{context?.name ?? t('queue.title')}</span>
             </div>
             {upcoming.length === 0 && <p className="px-2 py-3 text-sm text-muted">Nothing queued after this track.</p>}
@@ -172,6 +173,6 @@ export function QueuePanel(): JSX.Element | null {
           </div>
         </div>
       </div>
-    </aside>
+    </SidePanel>
   )
 }

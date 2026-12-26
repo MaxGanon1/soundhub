@@ -833,7 +833,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
         <div className="flex min-h-0 flex-1">
           <div className="w-72 shrink-0 overflow-y-auto border-r border-fg/10 p-3">
             <div className="mb-2 flex items-center justify-between px-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted">
+              <span className="text-[11px] font-bold text-muted">
                 {ru ? 'Обращения' : 'Tickets'}
               </span>
               <button onClick={() => void loadThreads()} className="text-muted hover:text-fg">

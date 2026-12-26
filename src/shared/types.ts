@@ -39,6 +39,20 @@ export interface Track {
   year?: number
   trackNo?: number
   discNo?: number
+  /** Public play count from the source, rounded by YouTube Music (e.g. 20M) */
+  playCount?: number
+  explicit?: boolean
+}
+
+/** Most played songs of an artist on YouTube Music, in the order shown there. */
+export interface ArtistTopTracks {
+  tracks: Track[]
+  monthlyListeners?: number
+  videos?: Track[]
+  related?: { name: string; cover?: string }[]
+  about?: string
+  /** Wide photo for the about block. */
+  photo?: string
 }
 
 export interface Playlist {
@@ -202,6 +216,9 @@ export interface AlbumSummary {
   cover?: string
   year?: number
   trackCount?: number
+  releaseDate?: string
+  kind?: 'album' | 'single' | 'ep'
+  fans?: number
 }
 
 export interface ArtistProfile {
@@ -775,6 +792,7 @@ export interface SoundHubApi {
   }
   catalog: {
     getArtist(req: { id?: string; name: string }): Promise<ArtistProfile>
+    getArtistTop(name: string): Promise<ArtistTopTracks>
     getAlbum(albumId: string): Promise<OnlineAlbum>
     getRadio(req: RadioRequest): Promise<Track[]>
   }

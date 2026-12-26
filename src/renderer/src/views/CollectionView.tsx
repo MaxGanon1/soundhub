@@ -103,7 +103,7 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
             />
           )}
           <div className="min-w-0 pb-1">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-fg/80">
+            <div className="flex items-center gap-2 text-xs font-bold text-fg/80">
               {isLikedCol ? (
                 <Heart size={14} fill="currentColor" className="text-accent" />
               ) : c.source === 'mixed' ? (

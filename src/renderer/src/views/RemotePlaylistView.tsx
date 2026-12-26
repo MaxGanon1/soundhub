@@ -116,7 +116,7 @@ export function RemotePlaylistView({
             className="h-52 w-52 shrink-0 rounded-2xl shadow-2xl shadow-black/50"
           />
           <div className="min-w-0 pb-1">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-fg/80">
+            <div className="flex items-center gap-2 text-xs font-bold text-fg/80">
               <SourceIcon source={source} size={14} />
               {source === 'youtube' ? 'YouTube Music' : 'SoundCloud'} • {t('col.playlist')}
             </div>

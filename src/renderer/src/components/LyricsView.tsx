@@ -56,7 +56,10 @@ function useSmoothAudioTime(active: boolean): number {
   return time
 }
 
-export function LyricsView({ track, variant = 'sidebar' }: { track: Track; variant?: 'sidebar' | 'fullscreen' }): JSX.Element {
+export function LyricsView({ track, variant = 'sidebar' , onMissing }: { track: Track; variant?: 'sidebar' | 'fullscreen';
+  /** called when this track turns out to have no lyrics at all */
+  onMissing?: () => void
+}): JSX.Element {
   const { t, lang } = useT()
   const ru = lang === 'ru'
   const playing = usePlayer((s) => s.playing)
@@ -80,6 +83,7 @@ export function LyricsView({ track, variant = 'sidebar' }: { track: Track; varia
       if (!alive) return
       setData(res)
       setLoading(false)
+      if (!res || (!res.lines?.length && !res.plain)) onMissing?.()
     })
     return () => {
       alive = false
@@ -130,12 +134,12 @@ export function LyricsView({ track, variant = 'sidebar' }: { track: Track; varia
 
   const fs = variant === 'fullscreen'
   const textStrong = fs ? 'text-white' : 'text-fg'
-  const textMid = fs ? 'text-white/55' : 'text-fg/55'
-  const textMuted = fs ? 'text-white/40' : 'text-fg/40'
+  const textMid = fs ? 'text-white/70' : 'text-fg/55'
+  const textMuted = fs ? 'text-white/60' : 'text-fg/40'
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-12 text-center text-sm text-muted">
+      <div className={cx('flex flex-col items-center justify-center py-12 text-center text-sm', variant === 'fullscreen' ? 'h-full text-white/70' : 'text-muted')}>
         <Loader2 size={22} className="mb-2 animate-spin text-accent" />
         {t('lyrics.loading')}
       </div>
@@ -171,10 +175,10 @@ export function LyricsView({ track, variant = 'sidebar' }: { track: Track; varia
         userScrolledAt.current = Date.now()
         cancelAnimationFrame(scrollRafRef.current)
       }}
-      className={cx('relative h-full overflow-y-auto pr-2', fs ? 'px-2 py-[18vh]' : 'py-6')}
+      className={cx('relative h-full overflow-y-auto overflow-x-hidden', fs ? 'lyrics-fade no-scrollbar py-[30vh] pr-6' : 'pr-2 py-6')}
     >
       {data.synced ? (
-        <div className={cx('flex flex-col', fs ? 'gap-5' : 'gap-2.5')}>
+        <div className={cx('flex flex-col', fs ? 'gap-[2.4vh]' : 'gap-3')}>
           {data.lines.map((line, i) => {
             const isActive = i === activeIdx
             const isPast = activeIdx >= 0 && i < activeIdx
@@ -187,17 +191,19 @@ export function LyricsView({ track, variant = 'sidebar' }: { track: Track; varia
                 className={cx(
                   'origin-left text-left font-bold leading-snug will-change-[transform,opacity] hover:opacity-100 hover:blur-0',
                   smoothMotion ? 'transition-[transform,opacity,filter,color] duration-500 ease-out' : 'transition-colors duration-100',
-                  fs ? 'text-2xl sm:text-3xl lg:text-[34px]' : 'text-[15px]',
+                  fs ? 'text-[clamp(26px,2.35vw,46px)] !leading-[1.18] tracking-tight' : 'text-[18px]',
                   isActive
-                    ? cx(textStrong, 'opacity-100 scale-[1.03] drop-shadow-[0_0_24px_rgb(var(--accent)/0.45)]')
+                    ? cx(textStrong, 'opacity-100')
                     : isPast
-                      ? cx(textMuted, 'scale-[0.98]')
-                      : cx(textMid, 'scale-[0.98]')
+                      ? textMuted
+                      : textMid
                 )}
                 style={
                   !isActive && lyricsBlur
                     ? { filter: `blur(${Math.min(1.6, dist * 0.45).toFixed(2)}px)` }
-                    : undefined
+                    : !isActive && activeIdx >= 0
+                      ? { opacity: Math.max(0.35, 1 - dist * 0.15) }
+                      : undefined
                 }
               >
                 {line.text}
@@ -216,7 +222,7 @@ export function LyricsView({ track, variant = 'sidebar' }: { track: Track; varia
         </div>
       )}
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-2 pb-4 text-[11px] font-medium uppercase tracking-wider text-muted/80">
+      <div className={cx('mt-8 flex flex-wrap items-center justify-between gap-2 pb-4 text-[11px] font-medium', fs ? 'text-white/60' : 'text-muted/80')}>
         <span>{data.synced ? t('lyrics.synced') : t('lyrics.plain')}</span>
         {data.synced && (
           <div className="flex items-center gap-1 rounded-full bg-surface2/50 px-1.5 py-0.5 normal-case tracking-normal">

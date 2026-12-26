@@ -31,6 +31,8 @@ interface DzAlbum {
   cover_xl?: string
   release_date?: string
   nb_tracks?: number
+  record_type?: string
+  fans?: number
   artist?: { id?: number; name?: string }
 }
 
@@ -198,7 +200,7 @@ export class CatalogService {
     const [artist, top, albumsRes] = await Promise.all([
       this.fetchJson<DzArtist>(`https://api.deezer.com/artist/${artistId}`),
       this.fetchJson<{ data?: DzTrack[] }>(`https://api.deezer.com/artist/${artistId}/top?limit=25`),
-      this.fetchJson<{ data?: DzAlbum[] }>(`https://api.deezer.com/artist/${artistId}/albums?limit=16`)
+      this.fetchJson<{ data?: DzAlbum[] }>(`https://api.deezer.com/artist/${artistId}/albums?limit=60`)
     ])
 
     const seenAlbums = new Set<string>()
@@ -213,7 +215,10 @@ export class CatalogService {
         artist: artist.name,
         cover: proxyImg(a.cover_big || a.cover_medium),
         year: parseYear(a.release_date),
-        trackCount: a.nb_tracks
+        trackCount: a.nb_tracks,
+        releaseDate: a.release_date,
+        kind: a.record_type === 'single' || a.record_type === 'ep' ? a.record_type : 'album',
+        fans: a.fans
       })
     }
 

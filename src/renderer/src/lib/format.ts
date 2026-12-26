@@ -1,3 +1,5 @@
+import { useLocale } from './i18n'
+
 export function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ')
 }
@@ -11,10 +13,24 @@ export function fmtTime(sec: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
 }
 
+/** The importers put the service name here when they could not find an artist. */
+export function isPlaceholderArtist(name?: string): boolean {
+  return !name || /^(youtube( music)?|soundcloud|unknown( artist)?)$/i.test(name.trim())
+}
+
+/** 20000000 -> "20 млн" */
+export function fmtCount(n: number): string {
+  return new Intl.NumberFormat(useLocale.getState().lang === 'ru' ? 'ru-RU' : 'en-US', {
+    notation: 'compact',
+    maximumFractionDigits: n < 10_000_000 ? 1 : 0
+  }).format(n)
+}
+
 export function fmtTotal(sec: number): string {
   const h = Math.floor(sec / 3600)
   const m = Math.round((sec % 3600) / 60)
-  return h ? `${h} hr ${m} min` : `${m} min`
+  const ru = useLocale.getState().lang === 'ru'
+  return h ? `${h} ${ru ? 'ч' : 'hr'} ${m} ${ru ? 'мин' : 'min'}` : `${m} ${ru ? 'мин' : 'min'}`
 }
 
 export function hashString(s: string): number {
@@ -34,6 +50,16 @@ export function greeting(): string {
   return 'Good evening'
 }
 
+const RU_FORMS: Record<string, [string, string, string]> = {
+  track: ['трек', 'трека', 'треков'],
+  folder: ['папка', 'папки', 'папок'],
+  play: ['раз', 'раза', 'раз']
+}
+
 export function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`
+  const forms = useLocale.getState().lang === 'ru' ? RU_FORMS[word] : undefined
+  if (!forms) return `${n} ${word}${n === 1 ? '' : 's'}`
+  const d = n % 10
+  const h = n % 100
+  return `${n} ${forms[d === 1 && h !== 11 ? 0 : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 1 : 2]}`
 }

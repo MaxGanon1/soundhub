@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  AudioLines,
   Heart,
   Loader2,
   Mic2,
@@ -16,25 +15,40 @@ import {
   Volume2,
   VolumeX
 } from 'lucide-react'
-import { Cover, IconButton, Slider, SourceBadge } from './ui'
+import type { SourceId } from '@shared/types'
+import { SourceIcon } from './SourceIcon'
+import { Cover, IconButton, Slider } from './ui'
 import { LyricsView } from './LyricsView'
 import { useAudioTime } from '@renderer/hooks/useAudioTime'
-import { rgbCss } from '@renderer/lib/colors'
+import { rgbCss, type Rgb } from '@renderer/lib/colors'
 import { cx, fmtTime } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
+import { SOURCES } from '@renderer/lib/sources'
 import { useLibrary } from '@renderer/store/library'
 import { useCurrentTrack, usePlayer } from '@renderer/store/player'
 import { useSpotify } from '@renderer/store/spotify'
 import { useTheme } from '@renderer/store/theme'
 import { toast, useUI } from '@renderer/store/ui'
 
+/** The most colourful tone of the cover, darkened until white text is easy to read on it. */
+function stageColor(palette: Rgb[] | null): Rgb {
+  if (!palette?.length) return [26, 26, 30]
+  const chroma = (c: Rgb): number => Math.max(...c) - Math.min(...c)
+  const c = palette.reduce((a, b) => (chroma(b) > chroma(a) ? b : a))
+  const luma = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+  const k = Math.min(1, 92 / Math.max(...c, 1), 46 / Math.max(luma, 1))
+  return [Math.round(c[0] * k), Math.round(c[1] * k), Math.round(c[2] * k)]
+}
+
 export function FullscreenPlayer(): JSX.Element | null {
-  const { t } = useT()
+  const { t, lang } = useT()
+  const ru = lang === 'ru'
   const open = useUI((s) => s.fullscreenOpen)
   const toggleFullscreen = useUI((s) => s.toggleFullscreen)
   const navigate = useUI((s) => s.navigate)
   const track = useCurrentTrack()
   const context = usePlayer((s) => s.context)
+  const upNext = usePlayer((s) => s.queue[s.index + 1])
   const playing = usePlayer((s) => s.playing)
   const buffering = usePlayer((s) => s.buffering)
   const shuffle = usePlayer((s) => s.shuffle)
@@ -47,99 +61,79 @@ export function FullscreenPlayer(): JSX.Element | null {
   const liked = useLibrary((s) => (track ? s.likedIds.includes(track.id) : false))
   const toggleLike = useLibrary((s) => s.toggleLike)
   const ambient = useTheme((s) => s.ambient)
-  const ambientBlur = useTheme((s) => s.ambientBlur)
-  const blurStrength = useTheme((s) => s.blurStrength)
   const coverPulse = useTheme((s) => s.coverPulse)
 
   const time = useAudioTime()
   const [scrub, setScrub] = useState<number | null>(null)
-  const [showLyrics, setShowLyrics] = useState(true)
+  const [lyricsOn, setLyricsOn] = useState(true)
+  const [missingFor, setMissingFor] = useState<string | null>(null)
 
   if (!open || !track) return null
 
   const duration = storeDuration || track.duration || 0
   const VolIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
-  const glowA = ambient?.[0] ? rgbCss(ambient[0], 0.5) : 'rgb(var(--accent) / 0.35)'
-  const glowB = ambient?.[1] ? rgbCss(ambient[1], 0.4) : 'rgb(99 102 241 / 0.25)'
+  const color = stageColor(ambient)
+  const noLyrics = missingFor === track.id
+  const showLyrics = lyricsOn && !noLyrics
+  const modeBtn = 'relative h-10 w-10 !text-white'
+  const dot = <span className="absolute bottom-0 h-1 w-1 rounded-full bg-white" />
+  const coverSize = showLyrics ? 'min(56vh, 36vw, 100vh - 330px)' : 'min(60vh, 60vw, 100vh - 330px)'
 
   return (
-    <div className="fixed inset-0 z-50 flex animate-fade-in flex-col overflow-hidden bg-black text-white">
-      {/* Ambient blurred cover backdrop */}
-      {track.cover && ambientBlur && (
-        <img
-          src={track.cover}
-          alt=""
-          className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-35 saturate-150 transition-all duration-1000"
-          style={{ filter: `blur(${blurStrength}px)` }}
-        />
-      )}
-      <div
-        className="pointer-events-none absolute inset-0 transition-all duration-1000"
-        style={{
-          background: `radial-gradient(circle at 22% 28%, ${glowA}, transparent 52%), radial-gradient(circle at 80% 72%, ${glowB}, transparent 55%), linear-gradient(180deg, rgba(0,0,0,0.45), rgba(0,0,0,0.78))`
-        }}
-      />
+    <div
+      className="fixed inset-0 z-50 flex animate-fade-in flex-col overflow-hidden text-white transition-[background-color] duration-1000"
+      style={{ backgroundColor: rgbCss(color) }}
+    >
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/0 via-black/10 to-black/55" />
 
-      {/* Top header — sits cleanly below the 48px Windows caption buttons */}
-      <div className="drag relative z-10 flex items-center justify-between px-8 pb-2 pt-12">
-        <div className="flex items-center gap-3">
-          <div className="accent-btn grid h-8 w-8 place-items-center rounded-lg">
-            <AudioLines size={17} strokeWidth={2.5} />
-          </div>
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/60">
-              {t('player.nowPlaying')}
-            </div>
-            <div className="text-sm font-semibold text-white/90">{context?.name ?? 'SoundHub'}</div>
-          </div>
-        </div>
-        <div className="no-drag flex items-center gap-2">
+      {/* Header shares the row with the native window buttons (right 140px) */}
+      <div className="drag relative z-10 flex h-16 shrink-0 items-center justify-between gap-4 pl-[4.5vw] pr-[160px]">
+        <div className="min-w-0 truncate text-[15px] font-semibold text-white/80">{context?.name ?? t('player.nowPlaying')}</div>
+        <div className="no-drag flex shrink-0 items-center gap-1">
           <button
-            onClick={() => setShowLyrics((v) => !v)}
+            onClick={() => setLyricsOn((v) => !v)}
+            disabled={noLyrics}
+            aria-pressed={showLyrics}
             className={cx(
-              'flex h-9 items-center gap-2 rounded-full px-4 text-xs font-semibold transition',
-              showLyrics ? 'bg-white/20 text-white' : 'bg-white/10 text-white/70 hover:bg-white/15 hover:text-white'
+              'hidden h-9 items-center gap-2 rounded-full px-4 text-sm font-semibold transition disabled:pointer-events-none lg:flex',
+              showLyrics ? 'bg-white/15 text-white' : 'text-white/70 hover:bg-white/10 hover:text-white'
             )}
           >
-            <Mic2 size={15} /> {t('player.lyrics')}
+            <Mic2 size={16} /> {noLyrics ? (ru ? 'Текста нет' : 'No lyrics') : t('player.lyrics')}
           </button>
           <button
             onClick={() => toggleFullscreen(false)}
             title={t('player.exitFullscreen')}
-            className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 hover:text-white"
+            className="grid h-9 w-9 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white"
           >
-            <Minimize2 size={17} />
+            <Minimize2 size={18} />
           </button>
         </div>
       </div>
 
-      {/* Main stage */}
+      {/* Stage */}
       <div
         className={cx(
-          'relative z-10 mx-auto grid min-h-0 w-full max-w-6xl flex-1 items-center gap-10 px-8 py-4',
-          showLyrics ? 'lg:grid-cols-[minmax(300px,420px)_1fr]' : 'place-items-center'
+          'relative z-10 flex min-h-0 w-full flex-1 items-center gap-[6vw] px-[4.5vw]',
+          !showLyrics && 'justify-center'
         )}
       >
-        <div className={cx('flex flex-col', showLyrics ? 'items-start' : 'items-center text-center')}>
+        <div className="shrink-0" style={{ width: coverSize }}>
           <Cover
             src={track.cover}
             seed={track.album ?? track.title}
             iconSize={72}
-            className={cx(
-              'aspect-square rounded-3xl shadow-[0_30px_90px_rgba(0,0,0,0.65)] ring-1 ring-white/15',
-              playing && coverPulse && 'cover-pulse',
-              showLyrics ? 'w-full max-w-[380px]' : 'w-[min(420px,52vh)]'
-            )}
+            className={cx('aspect-square w-full rounded-lg shadow-[0_24px_60px_rgb(0_0_0/0.4)]', playing && coverPulse && 'cover-pulse')}
           />
-          <div className={cx('mt-6 flex w-full items-start gap-3', showLyrics ? 'justify-between' : 'justify-center')}>
-            <div className="min-w-0">
-              <h1 className="truncate text-3xl font-black tracking-tight sm:text-4xl">{track.title}</h1>
+          <div className="mt-[2.6vh] flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <h1 className="line-clamp-2 text-[clamp(24px,2.3vw,42px)] font-bold leading-[1.1] tracking-tight">{track.title}</h1>
               <button
                 onClick={() => {
                   toggleFullscreen(false)
                   navigate({ name: 'artist', artistId: track.artistId, artistName: track.artist || 'Unknown Artist' })
                 }}
-                className="mt-1 text-lg font-medium text-white/75 transition hover:text-white hover:underline"
+                className="mt-1.5 block max-w-full truncate text-lg text-white/80 transition hover:text-white hover:underline"
               >
                 {track.artist}
               </button>
@@ -149,94 +143,114 @@ export function FullscreenPlayer(): JSX.Element | null {
                 const now = toggleLike(track)
                 toast(now ? t('toast.liked') : t('toast.unliked'))
               }}
-              className={cx(
-                'mt-1 grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/10 transition hover:bg-white/20',
-                liked ? 'text-accent' : 'text-white/75'
-              )}
+              className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-white transition hover:bg-white/10"
               title={liked ? t('player.unlike') : t('player.like')}
             >
-              <Heart size={21} fill={liked ? 'currentColor' : 'none'} />
+              <Heart size={26} fill={liked ? 'currentColor' : 'none'} />
             </button>
-          </div>
-          <div className={cx('mt-3 flex flex-wrap items-center gap-2', !showLyrics && 'justify-center')}>
-            <SourceBadge source={track.source} />
-            {track.source === 'spotify' && (
-              <button
-                onClick={() => useSpotify.getState().openMatchPicker(track)}
-                className="rounded-full bg-white/10 px-3 py-0.5 text-xs font-semibold text-white/85 transition hover:bg-white/20 hover:text-accent"
-              >
-                {track.matchedSource === 'youtube' ? t('player.matchedYt') : t('player.matchedSc')}
-              </button>
-            )}
           </div>
         </div>
 
         {showLyrics && (
-          <div className="hidden h-full min-h-0 lg:block">
-            <LyricsView track={track} variant="fullscreen" />
+          <div className="hidden h-full min-w-0 flex-1 lg:block">
+            <LyricsView track={track} variant="fullscreen" onMissing={() => setMissingFor(track.id)} />
           </div>
         )}
       </div>
 
-      {/* Bottom controls */}
-      <div className="relative z-10 mx-auto w-full max-w-5xl px-8 pb-8 pt-2">
-        <div className="flex items-center gap-3 text-xs tabular-nums text-white/70">
-          <span className="w-11 text-right">{fmtTime(scrub ?? time)}</span>
-          <Slider
-            value={scrub ?? time}
-            max={duration || 1}
-            onChange={setScrub}
-            onCommit={(v) => {
-              setScrub(null)
-              seek(v)
-            }}
-            className="flex-1"
-            label="Seek"
-          />
-          <span className="w-11">{fmtTime(duration)}</span>
+      {/* Controls */}
+      <div className="relative z-10 w-full shrink-0 px-[4.5vw] pb-7 pt-4">
+        <Slider
+          value={scrub ?? time}
+          max={duration || 1}
+          onChange={setScrub}
+          onCommit={(v) => {
+            setScrub(null)
+            seek(v)
+          }}
+          className="stage-slider"
+          label="Seek"
+        />
+        <div className="mt-1 flex justify-between text-[13px] tabular-nums text-white/75">
+          <span>{fmtTime(scrub ?? time)}</span>
+          <span>{fmtTime(duration)}</span>
         </div>
 
-        <div className="mt-4 flex items-center justify-between gap-4">
-          <div className="hidden w-40 items-center gap-2 text-xs text-white/60 sm:flex">
-            {track.streamQuality && <span className="truncate">{track.streamQuality}</span>}
-          </div>
+        <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-center gap-6">
+          <button
+            onClick={() => next()}
+            disabled={!upNext}
+            className={cx('group flex min-w-0 items-center gap-3 justify-self-start text-left', !upNext && 'invisible')}
+          >
+            <Cover src={upNext?.cover} seed={upNext?.title} iconSize={16} className="h-12 w-12 shrink-0 rounded-lg" />
+            <span className="min-w-0">
+              <span className="block text-[13px] text-white/70">{ru ? 'Дальше' : 'Up next'}</span>
+              <span className="block max-w-[22vw] truncate font-semibold group-hover:underline">
+                {upNext ? `${upNext.title}, ${upNext.artist}` : ''}
+              </span>
+            </span>
+          </button>
 
-          <div className="flex items-center gap-6">
-            <IconButton onClick={toggleShuffle} active={shuffle} className="h-9 w-9 text-white/75" title={t('player.shuffle')}>
-              <Shuffle size={19} />
+          <div className="flex items-center gap-5">
+            <IconButton onClick={toggleShuffle} className={cx(modeBtn, !shuffle && 'opacity-65')} title={t('player.shuffle')} aria-pressed={shuffle}>
+              <Shuffle size={20} />
+              {shuffle && dot}
             </IconButton>
-            <IconButton onClick={prev} className="h-10 w-10 text-white" title={t('player.prev')}>
-              <SkipBack size={24} fill="currentColor" />
+            <IconButton onClick={prev} className="h-11 w-11 !text-white" title={t('player.prev')}>
+              <SkipBack size={27} fill="currentColor" />
             </IconButton>
             <button
               onClick={toggle}
-              className="accent-btn grid h-14 w-14 place-items-center rounded-full shadow-2xl"
+              className="grid h-16 w-16 place-items-center rounded-full bg-white text-black transition hover:scale-105 active:scale-95"
               aria-label={playing ? t('player.pause') : t('player.play')}
             >
               {buffering ? (
-                <Loader2 size={24} className="animate-spin" />
+                <Loader2 size={27} className="animate-spin" />
               ) : playing ? (
-                <Pause size={24} fill="currentColor" />
+                <Pause size={27} fill="currentColor" />
               ) : (
-                <Play size={24} fill="currentColor" className="ml-0.5" />
+                <Play size={27} fill="currentColor" className="ml-1" />
               )}
             </button>
-            <IconButton onClick={() => next()} disabled={!hasNext} className="h-10 w-10 text-white" title={t('player.next')}>
-              <SkipForward size={24} fill="currentColor" />
+            <IconButton onClick={() => next()} disabled={!hasNext} className="h-11 w-11 !text-white" title={t('player.next')}>
+              <SkipForward size={27} fill="currentColor" />
             </IconButton>
-            <IconButton onClick={cycleRepeat} active={repeat !== 'off'} className="h-9 w-9 text-white/75" title={t('player.repeat')}>
-              {repeat === 'one' ? <Repeat1 size={19} /> : <Repeat size={19} />}
+            <IconButton onClick={cycleRepeat} className={cx(modeBtn, repeat === 'off' && 'opacity-65')} title={`${t('player.repeat')}: ${repeat}`}>
+              {repeat === 'one' ? <Repeat1 size={20} /> : <Repeat size={20} />}
+              {repeat !== 'off' && dot}
             </IconButton>
           </div>
 
-          <div className="flex w-40 items-center justify-end gap-2">
-            <IconButton onClick={toggleMute} className="h-8 w-8 text-white/80" title={muted ? t('player.unmute') : t('player.mute')}>
-              <VolIcon size={18} />
-            </IconButton>
-            <Slider value={muted ? 0 : volume} max={1} onChange={setVolume} className="w-24" label="Volume" />
+          <div className="flex min-w-0 items-center gap-5 justify-self-end">
+            {track.source === 'local' ? (
+              <SourceLine source="local" quality={track.streamQuality} />
+            ) : (
+              <button
+                onClick={() => useSpotify.getState().openMatchPicker(track)}
+                title={t('player.clickChangeMatch')}
+                className="hidden min-w-0 rounded-lg transition hover:underline md:block"
+              >
+                <SourceLine source={track.matchedSource ?? (track.source === 'spotify' ? 'soundcloud' : track.source)} quality={track.streamQuality} />
+              </button>
+            )}
+            <div className="flex items-center gap-2">
+              <IconButton onClick={toggleMute} className="h-9 w-9 !text-white" title={muted ? t('player.unmute') : t('player.mute')}>
+                <VolIcon size={20} />
+              </IconButton>
+              <Slider value={muted ? 0 : volume} max={1} onChange={setVolume} className="stage-slider w-[110px]" label="Volume" />
+            </div>
           </div>
         </div>
       </div>
     </div>
+  )
+}
+
+function SourceLine({ source, quality }: { source: SourceId; quality?: string }): JSX.Element {
+  return (
+    <span className="flex items-center gap-2 text-[13px] text-white/80" title={quality}>
+      <SourceIcon source={source} size={15} />
+      <span className="truncate">{SOURCES[source].label}</span>
+    </span>
   )
 }

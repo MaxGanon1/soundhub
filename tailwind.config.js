@@ -19,10 +19,14 @@ module.exports = {
         }
       },
       borderRadius: {
-        panel: 'var(--radius)'
+        panel: 'var(--radius)',
+        lg: '5px',
+        xl: '6px',
+        '2xl': '8px',
+        '3xl': '8px'
       },
       fontFamily: {
-        sans: ['"Segoe UI Variable Text"', '"Segoe UI"', 'Inter', 'system-ui', 'sans-serif']
+        sans: ['Onest', '"Segoe UI Variable Text"', '"Segoe UI"', 'Inter', 'system-ui', 'sans-serif']
       },
       keyframes: {
         fadeIn: {

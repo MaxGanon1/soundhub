@@ -85,7 +85,7 @@ export function MatchPickerModal(): JSX.Element | null {
           <div className="flex min-w-0 items-center gap-3.5">
             <Cover src={track.cover} seed={track.title} className="h-14 w-14 shrink-0 rounded-xl shadow-lg" />
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-muted">
                 <SourceIcon source={track.source} size={13} />
                 {t('modal.matchTitle')}
               </div>

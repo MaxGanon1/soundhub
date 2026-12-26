@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { FolderPlus, Link2, Play, Plus, RefreshCw, Search } from 'lucide-react'
-import type { Track } from '@shared/types'
+import type { SourceId, Track } from '@shared/types'
 import { CollectionCard } from '@renderer/components/CollectionCard'
 import { SourceIcon } from '@renderer/components/SourceIcon'
 import { SourcePills } from '@renderer/components/SourcePills'
@@ -8,7 +8,7 @@ import { TrackList } from '@renderer/components/TrackList'
 import { Cover } from '@renderer/components/ui'
 import { useCollections } from '@renderer/hooks/useCollections'
 import { matchesFilter, type Collection } from '@renderer/lib/collections'
-import { cx } from '@renderer/lib/format'
+import { cx, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { SOURCES } from '@renderer/lib/sources'
 import { useImporter } from '@renderer/store/importer'
@@ -27,6 +27,29 @@ function Grid({ items }: { items: Collection[] }): JSX.Element {
       {items.map((c) => (
         <CollectionCard key={c.id} c={c} fluid />
       ))}
+    </div>
+  )
+}
+
+const ROW_BTN = 'h-8 rounded-full bg-surface2/60 px-4 text-[13px] font-semibold text-fg transition hover:bg-surface2'
+
+function ConnectRow({
+  source,
+  name,
+  hint,
+  children
+}: {
+  source: SourceId
+  name: string
+  hint: string
+  children: ReactNode
+}): JSX.Element {
+  return (
+    <div className="flex h-[52px] items-center gap-3.5">
+      <SourceIcon source={source} size={16} />
+      <span className="w-40 shrink-0 font-semibold text-fg">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-sm text-muted">{hint}</span>
+      {children}
     </div>
   )
 }
@@ -84,37 +107,14 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
     return list.sort(cmp[sort])
   }, [allTracks, filter, q, sort])
 
+  const synced = syncedPlaylists.filter((p) => filter === 'all' || p.source === filter)
+  const shownPlaylists = playlists.filter((p) => filter === 'all' || p.tracks.length === 0 || matchesFilter(p, filter))
+
   return (
     <div className="px-6 pb-10 pt-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-black tracking-tight">{t('lib.title')}</h1>
+        <h1 className="text-3xl font-bold tracking-tight">{t('lib.title')}</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => openLibraryImport('youtube')}
-            className="flex h-9 items-center gap-2 rounded-full bg-[#FF0033]/15 px-3.5 text-sm font-semibold text-fg ring-1 ring-[#FF0033]/35 transition hover:bg-[#FF0033]/25"
-          >
-            <SourceIcon source="youtube" size={15} /> YouTube Music
-          </button>
-          <button
-            onClick={() => openLibraryImport('soundcloud')}
-            className="flex h-9 items-center gap-2 rounded-full bg-[#FF5500]/15 px-3.5 text-sm font-semibold text-fg ring-1 ring-[#FF5500]/35 transition hover:bg-[#FF5500]/25"
-          >
-            <SourceIcon source="soundcloud" size={15} /> SoundCloud
-          </button>
-          {spSignedIn && (
-            <button
-              onClick={() => openMyPlaylists(true)}
-              className="flex h-9 items-center gap-2 rounded-full bg-[#1DB954]/20 px-4 text-sm font-semibold text-[#1DB954] ring-1 ring-[#1DB954]/40 transition hover:bg-[#1DB954]/30"
-            >
-              My Spotify Playlists
-            </button>
-          )}
-          <button
-            onClick={() => openImport(true)}
-            className="flex h-9 items-center gap-2 rounded-full bg-[#1DB954]/15 px-4 text-sm font-semibold text-[#1DB954] ring-1 ring-[#1DB954]/30 transition hover:bg-[#1DB954]/25"
-          >
-            <Link2 size={15} /> {t('lib.importSpotify')}
-          </button>
           <button
             onClick={() => navigate({ name: 'collection', id: createPlaylist() })}
             className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold transition hover:bg-surface2"
@@ -128,47 +128,42 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
       </div>
       <ScanStatus />
 
-      <SourcePills className="mt-5" />
-
-      <div className="mt-5 flex gap-1 border-b border-fg/10">
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 border-b border-fg/10">
         {TABS.map((tb) => (
           <button
             key={tb.id}
             onClick={() => navigate({ name: 'library', tab: tb.id })}
             className={cx(
-              'relative px-4 pb-3 pt-1 text-sm font-semibold transition',
+              'relative h-12 text-[15px] font-semibold transition',
               tab === tb.id ? 'text-fg' : 'text-muted hover:text-fg'
             )}
           >
             {tb.label}
-            {tab === tb.id && <span className="slider-fill absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-accent" />}
+            {tab === tb.id && <span className="slider-fill absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-accent" />}
           </button>
         ))}
+        <SourcePills plain className="ml-auto" />
       </div>
 
       <div className="mt-5">
         {tab === 'playlists' ? (
           <div className="space-y-8">
+            {shownPlaylists.length > 0 ? (
+              <Grid items={shownPlaylists} />
+            ) : (
+              <p className="py-6 text-sm text-muted">
+                {ru ? 'Плейлистов пока нет. Создай свой или подключи ниже.' : 'No playlists yet. Create one or connect a service below.'}
+              </p>
+            )}
+
             {/* Auto-synced YouTube Music & SoundCloud Playlists */}
+            {synced.length > 0 && (
             <div>
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-fg">
+                <h2 className="mb-2 text-lg font-bold text-fg">
                   {ru ? 'Из YouTube Music и SoundCloud' : 'From YouTube Music & SoundCloud'}
                 </h2>
-                <button
-                  onClick={() => void syncPlaylists(false)}
-                  disabled={syncing}
-                  className="flex h-8 items-center gap-1.5 rounded-full bg-surface2/60 px-3.5 text-xs font-semibold text-fg/85 transition hover:bg-surface2 disabled:opacity-50"
-                >
-                  <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
-                  {ru ? 'Синхронизировать' : 'Sync'}
-                </button>
-              </div>
-              {syncedPlaylists.filter((p) => filter === 'all' || p.source === filter).length > 0 ? (
                 <div className="-mx-3 grid gap-1 [grid-template-columns:repeat(auto-fill,minmax(176px,1fr))]">
-                  {syncedPlaylists
-                    .filter((p) => filter === 'all' || p.source === filter)
-                    .map((p) => (
+                  {synced.map((p) => (
                       <button
                         key={`${p.source}:${p.id}`}
                         onClick={() =>
@@ -189,9 +184,6 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
                             iconSize={36}
                             className="h-full w-full transition duration-500 group-hover:scale-105"
                           />
-                          <span className="absolute left-2 top-2 rounded-full bg-black/55 p-1 backdrop-blur">
-                            <SourceIcon source={p.source} size={15} />
-                          </span>
                           <span
                             onClick={(e) => {
                               e.stopPropagation()
@@ -210,41 +202,51 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
                           </span>
                         </div>
                         <div className="mt-2.5 truncate text-sm font-semibold text-fg">{p.name}</div>
-                        <div className="mt-0.5 truncate text-xs text-muted">
-                          {p.subtitle || (p.trackCount ? `${p.trackCount} ${ru ? 'треков' : 'tracks'}` : SOURCES[p.source].label)}
+                        <div className="mt-0.5 flex items-center gap-1.5 text-sm text-muted">
+                          <SourceIcon source={p.source} size={14} className="shrink-0" />
+                          <span className="truncate">
+                            {p.subtitle || (p.trackCount ? plural(p.trackCount, 'track') : SOURCES[p.source].label)}
+                          </span>
                         </div>
                       </button>
                     ))}
                 </div>
-              ) : (
-                <div className="rounded-2xl border border-fg/10 bg-surface2/25 p-4 text-xs text-muted">
-                  {ru
-                    ? 'Подключи аккаунт YouTube Music или SoundCloud (или укажи ник SoundCloud) — все твои плейлисты появятся здесь автоматически.'
-                    : 'Connect YouTube Music or SoundCloud (or save a SoundCloud username) to see all your playlists here automatically.'}
-                </div>
-              )}
             </div>
+            )}
 
-            {/* Local / Saved SoundHub Playlists */}
-            <div>
-              <h2 className="mb-2 text-lg font-bold text-fg">
-                {ru ? 'Локальные плейлисты SoundHub' : 'SoundHub Playlists'}
-              </h2>
-              <div className="-mx-3 grid gap-1 [grid-template-columns:repeat(auto-fill,minmax(176px,1fr))]">
+            <section>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-bold text-fg">{ru ? 'Подключить свои плейлисты' : 'Connect your playlists'}</h2>
                 <button
-                  onClick={() => navigate({ name: 'collection', id: createPlaylist() })}
-                  className="group m-3 flex aspect-square flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-fg/15 text-muted transition hover:border-accent/60 hover:text-accent"
+                  onClick={() => void syncPlaylists(false)}
+                  disabled={syncing}
+                  className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted transition hover:bg-surface2/50 hover:text-fg -mr-3 disabled:opacity-50"
                 >
-                  <Plus size={36} />
-                  <span className="text-sm font-semibold">{t('lib.createPlaylist')}</span>
+                  <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
+                  {ru ? 'Синхронизировать' : 'Sync'}
                 </button>
-                {playlists
-                  .filter((p) => filter === 'all' || p.tracks.length === 0 || matchesFilter(p, filter))
-                  .map((c) => (
-                    <CollectionCard key={c.id} c={c} fluid />
-                  ))}
               </div>
-            </div>
+              <ConnectRow source="youtube" name="YouTube Music" hint={ru ? 'Войти в аккаунт' : 'Sign in'}>
+                <button onClick={() => openLibraryImport('youtube')} className={ROW_BTN}>
+                  {ru ? 'Подключить' : 'Connect'}
+                </button>
+              </ConnectRow>
+              <ConnectRow source="soundcloud" name="SoundCloud" hint={ru ? 'Войти или указать ник' : 'Sign in or enter a username'}>
+                <button onClick={() => openLibraryImport('soundcloud')} className={ROW_BTN}>
+                  {ru ? 'Подключить' : 'Connect'}
+                </button>
+              </ConnectRow>
+              <ConnectRow source="spotify" name="Spotify" hint={ru ? 'Импорт по ссылке' : 'Import by link'}>
+                {spSignedIn && (
+                  <button onClick={() => openMyPlaylists(true)} className={ROW_BTN}>
+                    {ru ? 'Мои плейлисты' : 'My playlists'}
+                  </button>
+                )}
+                <button onClick={() => openImport(true)} className={ROW_BTN}>
+                  {ru ? 'Импорт' : 'Import'}
+                </button>
+              </ConnectRow>
+            </section>
           </div>
         ) : tab === 'albums' ? (
           albums.filter((a) => matchesFilter(a, filter)).length ? (

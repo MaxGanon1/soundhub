@@ -110,7 +110,7 @@ export function SoundFxPanel(): JSX.Element | null {
 
         {/* Vibe Presets */}
         <div>
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted">
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-muted">
             <Sparkles size={12} className="text-accent" />
             {ru ? 'Пресеты' : 'Presets'}
           </div>
@@ -198,7 +198,7 @@ export function SoundFxPanel(): JSX.Element | null {
 
         {/* 10-band EQ */}
         <div className="rounded-xl border border-fg/10 bg-black/20 p-3">
-          <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted">
+          <div className="mb-2 text-[11px] font-bold text-muted">
             {ru ? '10-полосный эквалайзер' : '10-band Equalizer'}
           </div>
           <div className="grid grid-cols-10 gap-1">

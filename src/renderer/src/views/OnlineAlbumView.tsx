@@ -91,7 +91,7 @@ export function OnlineAlbumView({ albumId }: { albumId: string }): JSX.Element {
         <div className="flex items-end gap-6">
           <Cover src={album.cover} seed={album.name} iconSize={64} className="h-52 w-52 shrink-0 rounded-2xl shadow-2xl shadow-black/50" />
           <div className="min-w-0 pb-1">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-fg/80">
+            <div className="flex items-center gap-2 text-xs font-bold text-fg/80">
               <Disc3 size={14} className="text-accent" />
               {t('col.album')}
             </div>

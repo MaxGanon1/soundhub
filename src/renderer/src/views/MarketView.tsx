@@ -263,7 +263,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
           {status?.signedIn ? (
             <div className="flex items-center gap-3">
               <div className="rounded-2xl border border-amber-400/35 bg-black/35 px-5 py-3 text-right backdrop-blur">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-200/80">
+                <div className="text-[10px] font-bold text-amber-200/80">
                   {ru ? 'Твой баланс' : 'Your balance'}
                 </div>
                 <div className="mt-0.5 flex items-center justify-end gap-1.5 text-2xl font-black tabular-nums text-amber-300">
@@ -357,11 +357,11 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                   >
                     <div className="flex items-start justify-between gap-2">
                       {soldOut ? (
-                        <span className="rounded-full bg-fg/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted">
+                        <span className="rounded-full bg-fg/15 px-2.5 py-0.5 text-[10px] font-bold text-muted">
                           {ru ? `Распродано • 0 / ${maxS}` : `Sold out • 0 / ${maxS}`}
                         </span>
                       ) : (
-                        <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider', r.badge)}>
+                        <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold ', r.badge)}>
                           {r.label}
                         </span>
                       )}
@@ -456,7 +456,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                     )}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider', r.badge)}>
+                      <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold ', r.badge)}>
                         {r.label}
                       </span>
                       <span className="flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-xs font-black tabular-nums text-amber-300">

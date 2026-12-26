@@ -36,6 +36,7 @@ import { isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
 import {
   findYouTubeMusicMatches,
   getYouTubeMusicNewReleases,
+  getYouTubeMusicArtistTop,
   getYouTubeMusicRadio,
   importYouTubeMusicLiked,
   importYouTubeMusicPlaylist,
@@ -605,6 +606,10 @@ function createWindow(): void {
   })
 
   mainWindow.once('ready-to-show', () => mainWindow?.show())
+  // ready-to-show is sometimes never fired on this machine; show anyway once the page has loaded
+  mainWindow.webContents.once('did-finish-load', () => {
+    setTimeout(() => mainWindow && !mainWindow.isVisible() && mainWindow.show(), 400)
+  })
   mainWindow.on('close', (e) => {
     if (!isQuitting && !SMOKE && appSettings.closeToTray) {
       e.preventDefault()
@@ -824,6 +829,7 @@ function registerIpc(): void {
   )
 
   ipcMain.handle('catalog:artist', (_e, req: { id?: string; name: string }) => catalog.getArtistProfile(req))
+  ipcMain.handle('catalog:artist-top', (_e, name: string) => getYouTubeMusicArtistTop(String(name ?? '')))
   ipcMain.handle('catalog:album', (_e, albumId: string) => catalog.getAlbum(albumId))
   ipcMain.handle('discover:friday-drops', (_e, req?: number | { seedArtists?: string[]; limit?: number }) => {
     if (typeof req === 'number') return buildFridayDrops([], req)

@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { ExternalLink, Lock, MessageCircle, Play, ShieldCheck, Users, X } from 'lucide-react'
 import { Cover, Eq } from './ui'
 import { BadgeList, EquippedGiftBadge, FramedAvatar } from './UserBadges'
+import { SidePanel } from '@renderer/components/ResizeHandle'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { usePlayer } from '@renderer/store/player'
@@ -53,7 +54,7 @@ export function FriendsPanel(): JSX.Element | null {
   if (!open) return null
 
   return (
-    <aside className="panel flex w-[296px] shrink-0 animate-fade-in flex-col overflow-hidden">
+    <SidePanel>
       <div className="flex items-center justify-between border-b border-fg/10 px-4 py-3">
         <div className="flex items-center gap-2">
           <Users size={16} className="text-accent" />
@@ -222,6 +223,6 @@ export function FriendsPanel(): JSX.Element | null {
           </div>
         )}
       </div>
-    </aside>
+    </SidePanel>
   )
 }

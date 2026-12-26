@@ -6,9 +6,7 @@ import {
   ImagePlus,
   Loader2,
   Lock,
-  LogOut,
   MessageCircle,
-  Music2,
   Palette,
   Play,
   Plus,
@@ -48,7 +46,7 @@ const PROFILE_ACCENTS = ['#a855f7', '#1ed760', '#22d3ee', '#ff7a1a', '#f472b6', 
 function getBannerStyle(preset?: string, bannerData?: string): React.CSSProperties {
   if (bannerData) {
     return {
-      backgroundImage: `linear-gradient(to bottom, rgba(0,0,0,0.08), rgba(0,0,0,0.68)), url("${bannerData}")`,
+      backgroundImage: `linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,0.28)), url("${bannerData}")`,
       backgroundSize: 'cover',
       backgroundPosition: 'center'
     }
@@ -414,11 +412,11 @@ export function UserProfileView({
   const extraUsernames = profile.extraUsernames ?? []
 
   return (
-    <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+    <div className="flex-1 space-y-8 overflow-y-auto pb-10">
       {/* Top Hero Card with Banner */}
-      <section className="rounded-3xl border border-fg/10 bg-surface2/25 shadow-xl">
+      <section>
         <div
-          className="relative h-44 w-full overflow-hidden rounded-t-3xl"
+          className="relative h-[210px] w-full overflow-hidden"
           style={getBannerStyle(activePreset, profile.bannerData)}
         >
           <div
@@ -466,7 +464,7 @@ export function UserProfileView({
           )}
         </div>
 
-        <div className="relative px-6 pb-6">
+        <div className="relative px-6">
           <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
             <div className="relative">
               <FramedAvatar
@@ -481,8 +479,7 @@ export function UserProfileView({
                   <button
                     onClick={() => avatarInputRef.current?.click()}
                     title={ru ? 'Загрузить и обрезать аватарку' : 'Upload & crop avatar'}
-                    style={{ backgroundColor: accentColor }}
-                    className="absolute bottom-0 right-0 z-10 grid h-8 w-8 place-items-center rounded-full text-black shadow-lg transition hover:scale-105"
+                    className="absolute -right-1 bottom-0 z-10 grid h-8 w-8 place-items-center rounded-full bg-surface2 text-fg ring-[3px] ring-surface transition hover:brightness-125"
                   >
                     <Camera size={14} />
                   </button>
@@ -522,9 +519,9 @@ export function UserProfileView({
                       setStatus(next)
                       toast(ru ? 'Вы вышли из аккаунта' : 'Signed out', 'info')
                     }}
-                    className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/60 px-3.5 text-xs font-semibold text-red-400 hover:bg-red-500/15"
+                    className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted transition hover:bg-surface2/50 hover:text-fg"
                   >
-                    <LogOut size={13} /> {ru ? 'Выйти' : 'Sign out'}
+                    {ru ? 'Выйти' : 'Sign out'}
                   </button>
                 </>
               ) : (
@@ -564,7 +561,7 @@ export function UserProfileView({
 
           <div className="relative z-20 mt-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-2xl font-black tracking-tight text-fg">{profile.displayName}</h2>
+              <h2 className="text-[28px] font-bold leading-tight tracking-tight text-fg">{profile.displayName}</h2>
               <BadgeList badges={profile.badges} size="md" ru={ru} />
               <EquippedGiftBadge
                 imageKey={profile.equippedGiftKey}
@@ -602,7 +599,7 @@ export function UserProfileView({
                     void navigator.clipboard.writeText(`@${alias}`)
                     toast(ru ? `Скопировано: @${alias}` : `Copied @${alias}`, 'success')
                   }}
-                  className="rounded-full border border-fg/10 bg-black/25 px-2 py-0.5 font-mono text-[11px] text-fg/80 transition hover:border-accent/40 hover:text-accent"
+                  className="transition hover:text-fg"
                 >
                   @{alias}
                 </button>
@@ -625,7 +622,7 @@ export function UserProfileView({
             )}
 
             {liveTrack && (
-              <div className="mt-4 inline-flex max-w-md items-center gap-2.5 rounded-2xl border border-fg/10 bg-black/25 p-2 pr-3">
+              <div className="mt-4 flex max-w-md items-center gap-3">
                 <Cover
                   src={liveTrack.cover}
                   seed={liveTrack.title}
@@ -659,7 +656,7 @@ export function UserProfileView({
 
       {/* Inline Profile Customizer */}
       {isSelf && editing && (
-        <section className="space-y-5 rounded-3xl border border-accent/30 bg-surface2/30 p-6">
+        <section className="mx-6 space-y-5 rounded-xl bg-surface2/30 p-6">
           <h3 className="flex items-center gap-2 text-base font-black text-fg">
             <Palette size={17} style={{ color: accentColor }} />
             {ru ? 'Оформление профиля' : 'Customize Profile'}
@@ -759,7 +756,7 @@ export function UserProfileView({
           {/* Favorite Artists Editor */}
           <div className="rounded-2xl border border-fg/10 bg-black/20 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-muted">
+              <div className="text-xs font-bold text-muted">
                 {ru ? `Любимые исполнители (${draftFavs.length}/8)` : `Favorite Artists (${draftFavs.length}/8)`}
               </div>
               <button
@@ -863,7 +860,7 @@ export function UserProfileView({
           {((profile.extraUsernameSlots ?? 0) > 0 || status?.isAdmin) && (
             <div className="rounded-2xl border border-cyan-400/25 bg-black/20 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                <div className="text-xs font-bold text-cyan-300">
                   {ru
                     ? `Мои доп. юзернеймы (${(profile.extraUsernames ?? []).length}/${status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0})`
                     : `My Extra Usernames (${(profile.extraUsernames ?? []).length}/${status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0})`}
@@ -968,89 +965,53 @@ export function UserProfileView({
         </section>
       )}
 
-      {/* Gifts Showcase (Telegram Collectibles style) */}
+      <div
+        className={cx(
+          'grid gap-x-12 gap-y-9 px-6',
+          ((data.gifts ?? []).length > 0 || favs.length > 0) && 'lg:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]'
+        )}
+      >
+      <div className={cx('min-w-0 space-y-9 lg:order-2', (data.gifts ?? []).length === 0 && favs.length === 0 && 'hidden')}>
       {(data.gifts ?? []).length > 0 && (
-        <section className="rounded-3xl border border-fg/10 bg-surface2/20 p-5">
-          <h3 className="mb-4 flex items-center gap-2 text-sm font-black uppercase tracking-wider text-muted">
-            <Gift size={15} className="text-amber-300" />
-            {ru ? `Подарки (${(data.gifts ?? []).length})` : `Gifts (${(data.gifts ?? []).length})`}
+        <section>
+          <h3 className="mb-3 text-lg font-bold text-fg">
+            {ru ? 'Подарки' : 'Gifts'} <span className="font-medium text-muted">{(data.gifts ?? []).length}</span>
           </h3>
-          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
+          <div className={(data.gifts ?? []).length > 4 ? 'grid grid-cols-3 gap-2' : 'space-y-1'}>
             {(data.gifts ?? []).map((g) => {
               const img = resolveGiftImage(g.imageKey, g.imageData)
               const isEq = Boolean(g.isEquipped || (profile.equippedGiftId && profile.equippedGiftId === g.id))
-              const glowBg =
-                g.rarity === 'legendary'
-                  ? 'radial-gradient(circle at 50% 42%, rgba(251,191,36,0.28), transparent 68%)'
-                  : g.rarity === 'epic'
-                    ? 'radial-gradient(circle at 50% 42%, rgba(168,85,247,0.28), transparent 68%)'
-                    : g.rarity === 'rare'
-                      ? 'radial-gradient(circle at 50% 42%, rgba(56,189,248,0.25), transparent 68%)'
-                      : 'radial-gradient(circle at 50% 42%, rgba(255,255,255,0.12), transparent 68%)'
-              const rarityBorder =
-                g.rarity === 'legendary'
-                  ? 'border-amber-400/45 shadow-[0_0_24px_rgba(251,191,36,0.14)]'
-                  : g.rarity === 'epic'
-                    ? 'border-purple-400/40 shadow-[0_0_20px_rgba(168,85,247,0.12)]'
-                    : g.rarity === 'rare'
-                      ? 'border-sky-400/35'
-                      : 'border-fg/12'
-              const serialText = g.serialNumber
-                ? g.maxSupply
-                  ? `#${g.serialNumber} из ${g.maxSupply}`
-                  : `#${g.serialNumber}`
-                : null
+              const fromUser = Boolean(g.senderUsername && g.senderId !== g.ownerId)
+              const meta = [
+                g.serialNumber && `№${g.serialNumber}${g.maxSupply ? ` ${ru ? 'из' : 'of'} ${g.maxSupply}` : ''}`,
+                fromUser && `${ru ? 'от' : 'from'} @${g.senderUsername}`,
+                isEq && (ru ? 'надет' : 'worn')
+              ]
+                .filter(Boolean)
+                .join(', ')
+              const compact = (data.gifts ?? []).length > 4
               return (
                 <button
                   key={g.id}
                   type="button"
                   onClick={() => setSelectedGift(g)}
-                  style={{ backgroundImage: glowBg }}
+                  title={compact ? [g.itemTitle, meta].filter(Boolean).join(', ') : undefined}
                   className={cx(
-                    'group relative flex flex-col items-center rounded-2xl border bg-[#141422]/85 p-3.5 text-center transition hover:-translate-y-0.5 hover:border-accent/60',
-                    rarityBorder
+                    'flex w-full items-center rounded-lg p-2 transition hover:bg-surface2/50',
+                    compact ? 'flex-col gap-1.5 text-center' : '-mx-2 gap-4 text-left'
                   )}
                 >
-                  <div className="mb-1 flex w-full items-center justify-between gap-1">
-                    {g.serialNumber ? (
-                      <span className="rounded-full border border-amber-300/35 bg-amber-500/20 px-2 py-0.5 text-[10px] font-black text-amber-200">
-                        #{g.serialNumber}
-                      </span>
-                    ) : <span />}
-                    {isEq && (
-                      <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-black text-emerald-300">
-                        {ru ? 'Надет ✓' : 'Worn ✓'}
-                      </span>
-                    )}
-                  </div>
-                  <div className="my-2 grid h-20 w-20 place-items-center transition group-hover:scale-105">
-                    {img ? (
-                      <img src={img} alt={g.itemTitle} className="h-20 w-20 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.45)]" />
-                    ) : (
-                      <Gift size={40} className="text-amber-300" />
-                    )}
-                  </div>
-                  <div className="w-full truncate text-sm font-black text-fg">{g.itemTitle}</div>
-                  <div className="mt-1 flex items-center justify-center gap-1.5 text-[11px] text-muted">
-                    {g.senderUsername && g.senderId !== g.ownerId ? (
-                      <>
-                        <FramedAvatar
-                          src={g.senderAvatarData ?? undefined}
-                          name={g.senderDisplayName || g.senderUsername}
-                          size={16}
-                          badges={undefined}
-                        />
-                        <span className="truncate">{ru ? 'от ' : 'from '}@{g.senderUsername}</span>
-                      </>
-                    ) : (
-                      <span>{ru ? 'Куплен в Маркете' : 'Bought in Market'}</span>
-                    )}
-                  </div>
-                  {serialText && (
-                    <div className="mt-2 rounded-full border border-amber-300/25 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-black text-amber-200">
-                      {serialText}
-                    </div>
+                  {img ? (
+                    <img src={img} alt="" className={cx('shrink-0 object-contain', compact ? 'h-16 w-16' : 'h-[72px] w-[72px]')} />
+                  ) : (
+                    <Gift size={40} className="shrink-0 text-amber-300" />
                   )}
+                  <span className="min-w-0 max-w-full">
+                    <span className={cx('block truncate font-semibold text-fg', compact ? 'text-[13px]' : 'text-[15px]')}>
+                      {g.itemTitle}
+                    </span>
+                    {!compact && <span className="mt-0.5 block truncate text-[13px] text-muted">{meta}</span>}
+                  </span>
                 </button>
               )
             })}
@@ -1196,46 +1157,30 @@ export function UserProfileView({
 
       {/* Favorite Artists Showcase */}
       {favs.length > 0 && (
-        <section className="rounded-3xl border border-fg/10 bg-surface2/20 p-5">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-black uppercase tracking-wider text-muted">
-            <Music2 size={15} style={{ color: accentColor }} />
-            {ru ? 'Любимые исполнители' : 'Favorite Artists'}
-          </h3>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {favs.map((ar) => (
-              <button
-                key={ar.name}
-                onClick={() => navigate({ name: 'artist', artistId: ar.id, artistName: ar.name })}
-                className="group flex items-center gap-2.5 rounded-2xl border border-fg/10 bg-black/20 p-2.5 text-left transition hover:border-fg/25 hover:bg-surface2/50"
-              >
-                <Cover
-                  src={ar.cover}
-                  seed={ar.name}
-                  iconSize={16}
-                  className="h-11 w-11 shrink-0 rounded-xl transition group-hover:scale-105"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-bold text-fg group-hover:text-accent">
-                    {ar.name}
-                  </div>
-                  <div className="text-[10px] text-muted">{ru ? 'Артист' : 'Artist'}</div>
-                </div>
-              </button>
-            ))}
-          </div>
+        <section>
+          <h3 className="mb-2 text-lg font-bold text-fg">{ru ? 'Любимые исполнители' : 'Favorite Artists'}</h3>
+          {favs.map((ar) => (
+            <button
+              key={ar.name}
+              onClick={() => navigate({ name: 'artist', artistId: ar.id, artistName: ar.name })}
+              className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg p-2 text-left transition hover:bg-surface2/50"
+            >
+              <Cover src={ar.cover} seed={ar.name} iconSize={16} className="h-10 w-10 shrink-0 rounded-full" />
+              <span className="min-w-0 truncate text-sm font-semibold text-fg">{ar.name}</span>
+            </button>
+          ))}
         </section>
       )}
+      </div>
 
       {/* Profile Wall Comments */}
-      <section className="rounded-3xl border border-fg/10 bg-surface2/20 p-5">
-        <h3 className="mb-3 flex items-center gap-2 text-sm font-black uppercase tracking-wider text-muted">
-          <MessageCircle size={15} style={{ color: accentColor }} />
-          {ru
-            ? `Стена и комментарии (${data.comments.length})`
-            : `Wall & Comments (${data.comments.length})`}
+      <section className="min-w-0 lg:order-1">
+        <h3 className="mb-3 text-lg font-bold text-fg">
+          {ru ? 'Стена' : 'Wall'}
+          {data.comments.length > 0 && <span className="font-medium text-muted"> {data.comments.length}</span>}
         </h3>
 
-        <div className="flex gap-2">
+        <div className="field flex h-11 items-center rounded-full pl-[18px] pr-1.5 focus-within:ring-2 focus-within:ring-accent/50">
           <input
             value={commentText}
             onChange={(e) => setCommentText(e.target.value)}
@@ -1248,16 +1193,19 @@ export function UserProfileView({
             maxLength={500}
             placeholder={
               isSelf
-                ? ru ? 'Написать заметку на своей стене…' : 'Post a note on your wall…'
-                : ru ? `Оставить комментарий для ${profile.displayName}…` : `Leave a comment for ${profile.displayName}…`
+                ? ru ? 'Написать заметку на своей стене' : 'Post a note on your wall'
+                : ru ? `Написать на стене у ${profile.displayName}` : `Write on ${profile.displayName}'s wall`
             }
-            className="field h-10 flex-1 rounded-full px-4 text-sm outline-none focus:ring-2 focus:ring-accent/50"
+            className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
           />
           <button
             disabled={postingComment || !commentText.trim()}
             onClick={() => void handlePostComment()}
-            style={{ backgroundColor: accentColor }}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-black shadow transition hover:brightness-110 disabled:opacity-40"
+            aria-label={ru ? 'Отправить' : 'Send'}
+            className={cx(
+              'grid h-8 w-8 shrink-0 place-items-center rounded-full transition',
+              commentText.trim() ? 'accent-btn' : 'text-muted'
+            )}
           >
             {postingComment ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
           </button>
@@ -1265,10 +1213,10 @@ export function UserProfileView({
 
         <div className="mt-4 space-y-2.5">
           {data.comments.length === 0 ? (
-            <p className="py-6 text-center text-xs text-muted">
+            <p className="text-sm text-muted">
               {ru
-                ? 'Комментариев пока нет — напиши первый!'
-                : 'No comments yet — leave the first one!'}
+                ? 'Пока никто ничего не написал.'
+                : 'Nothing here yet.'}
             </p>
           ) : (
             data.comments.map((cm) => {
@@ -1277,7 +1225,7 @@ export function UserProfileView({
               return (
                 <div
                   key={cm.id}
-                  className="group flex items-start gap-3 rounded-2xl border border-fg/[0.06] bg-black/20 p-3"
+                  className="group flex items-start gap-3 py-2"
                 >
                   <button
                     onClick={() => onOpenProfile(cm.authorId)}
@@ -1326,6 +1274,7 @@ export function UserProfileView({
           )}
         </div>
       </section>
+      </div>
 
       {cropDraft && (
         <ImageCropModal

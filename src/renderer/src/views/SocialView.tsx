@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   Ban,
   Check,
@@ -8,6 +8,7 @@ import {
   Loader2,
   Lock,
   MessageCircle,
+  MoreHorizontal,
   Music2,
   Play,
   Save,
@@ -20,11 +21,10 @@ import {
   UserCheck,
   UserMinus,
   UserPlus,
-  Users,
   X
 } from 'lucide-react'
-import type { SocialProfile } from '@shared/types'
-import { Cover, Eq } from '@renderer/components/ui'
+import type { ChatMessage, SocialProfile } from '@shared/types'
+import { Cover } from '@renderer/components/ui'
 import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from '@renderer/components/UserBadges'
 import { UserProfileView } from '@renderer/components/UserProfileView'
 import { cx } from '@renderer/lib/format'
@@ -54,6 +54,42 @@ function Avatar({ src, name, size = 40 }: { src?: string; name: string; size?: n
     >
       {initial}
     </div>
+  )
+}
+
+const dayStart = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+
+/** Whole days between the message and today. */
+function daysAgo(iso: string): number {
+  return Math.round((dayStart(new Date()) - dayStart(new Date(iso))) / 86_400_000)
+}
+
+function fmtDay(iso: string, ru: boolean): string {
+  const ago = daysAgo(iso)
+  if (ago <= 0) return ru ? 'Сегодня' : 'Today'
+  if (ago === 1) return ru ? 'Вчера' : 'Yesterday'
+  return new Date(iso).toLocaleDateString(ru ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'long' })
+}
+
+/** Compact stamp for the conversation list: time, "yesterday", weekday, date. */
+function fmtListTime(iso: string, ru: boolean): string {
+  const ago = daysAgo(iso)
+  if (ago <= 0) return fmtMsgTime(iso)
+  if (ago === 1) return ru ? 'вчера' : 'yesterday'
+  return new Date(iso).toLocaleDateString(
+    ru ? 'ru-RU' : 'en-US',
+    ago < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }
+  )
+}
+
+/** Messages from one sender within five minutes read as a single group. */
+function sameGroup(a: ChatMessage | undefined, b: ChatMessage | undefined): boolean {
+  return Boolean(
+    a &&
+      b &&
+      a.senderId === b.senderId &&
+      daysAgo(a.createdAt) === daysAgo(b.createdAt) &&
+      Math.abs(Date.parse(b.createdAt) - Date.parse(a.createdAt)) < 5 * 60_000
   )
 }
 
@@ -127,6 +163,43 @@ export function SocialView({
   const [sending, setSending] = useState(false)
   const chatEndRef = useRef<HTMLDivElement>(null)
 
+  // Last message per friend, for the conversation list
+  const [previews, setPreviews] = useState<Record<string, ChatMessage>>({})
+  const friendIds = friends.map((f) => f.profile.id).join(',')
+  const chatReady = tab === 'chat' && Boolean(status?.signedIn && status.keyUnlocked)
+  useEffect(() => {
+    if (!chatReady || !friendIds) return
+    let stale = false
+    // ponytail: one query per friend, capped at 30; a single "latest per peer" query if lists grow
+    for (const id of friendIds.split(',').slice(0, 30)) {
+      window.soundhub.social
+        .getMessages(id, 1)
+        .then(([m]) => {
+          if (m && !stale) setPreviews((p) => ({ ...p, [id]: m }))
+        })
+        .catch(() => undefined)
+    }
+    return () => {
+      stale = true
+    }
+  }, [chatReady, friendIds])
+
+  // Friend "…" menu
+  const [menuFor, setMenuFor] = useState<string | null>(null)
+  useEffect(() => {
+    if (!menuFor) return
+    const close = (): void => setMenuFor(null)
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('click', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [menuFor])
+
   // Friend search
   const [userQuery, setUserQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SocialProfile[]>([])
@@ -159,8 +232,8 @@ export function SocialView({
 
   const activeMessages = activePeerId ? messagesByPeer[activePeerId] ?? [] : []
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [activeMessages.length, activePeerId])
+    chatEndRef.current?.scrollIntoView()
+  }, [activeMessages.length, activePeerId, tab])
 
   useEffect(() => {
     if (tab === 'support' && status?.signedIn && !status.isAdmin) {
@@ -439,6 +512,22 @@ export function SocialView({
   const totalUnread = Object.values(unreadByPeer).reduce((a, b) => a + b, 0)
   const chatBannedSelf = isBanActive(me.chatBanUntil)
 
+  /** Live messages win over the one fetched for the list. */
+  const lastMessage = (peerId: string): ChatMessage | undefined => {
+    const live = messagesByPeer[peerId]?.at(-1)
+    const fetched = previews[peerId]
+    // An opened chat is complete, so an empty one really is empty (e.g. everything was deleted).
+    if (peerId === activePeerId && messagesByPeer[peerId] && !loadingMessages) return live
+    return live && (!fetched || live.createdAt >= fetched.createdAt) ? live : fetched
+  }
+  const lastOf = (peerId: string): string => lastMessage(peerId)?.createdAt ?? ''
+  const previewText = (m: ChatMessage): string => {
+    const body = !m.decrypted
+      ? ru ? 'сообщение' : 'message'
+      : m.text || (m.track ? `${m.track.artist}, ${m.track.title}` : '')
+    return m.senderId === me.id ? `${ru ? 'Ты' : 'You'}: ${body}` : body
+  }
+
   const handleSendSupport = async (): Promise<void> => {
     const text = supportText.trim()
     if (!text) return
@@ -460,64 +549,36 @@ export function SocialView({
 
   return (
     <div className="flex h-full flex-col">
-      {/* Top header + tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-fg/10 px-6 py-4">
-        <button
-          onClick={() => {
-            setViewedProfileId(null)
-            setTab('profile')
-          }}
-          className="flex items-center gap-3 text-left transition hover:opacity-90"
-        >
-          <FramedAvatar
-            src={me.avatarData}
-            name={me.displayName}
-            size={40}
-            badges={me.badges}
-            ringColor={me.profileAccent}
-          />
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h1 className="text-lg font-black tracking-tight text-fg">{me.displayName}</h1>
-              <BadgeList badges={me.badges} size="sm" ru={ru} />
-              <EquippedGiftBadge
-                imageKey={me.equippedGiftKey}
-                imageData={me.equippedGiftData}
-                title={me.equippedGiftTitle}
-                serial={me.equippedGiftSerial}
-                size="sm"
-              />
-              <span className="sr-only">Protected</span>
-            </div>
-            <div className="text-xs text-muted">@{me.username}</div>
-          </div>
-        </button>
-
-        <div className="flex items-center gap-1 rounded-2xl bg-black/20 p-1">
-          {(
-            [
-              ['chat', ru ? 'Чат' : 'Chat', MessageCircle, totalUnread],
-              ['friends', ru ? 'Друзья' : 'Friends', Users, incoming.length],
-              ['profile', ru ? 'Профиль' : 'Profile', ShieldCheck, 0],
-              ['support', ru ? 'Поддержка' : 'Support', Headphones, unreadSupport]
-            ] as const
-          ).map(([id, label, Icon, badge]) => (
-            <button
-              key={id}
-              onClick={() => setTab(id)}
-              className={cx(
-                'flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition',
-                tab === id ? 'bg-surface2 text-fg shadow' : 'text-muted hover:text-fg'
-              )}
-            >
-              <Icon size={14} />
-              {label}
-              {badge > 0 && (
-                <span className="rounded-full bg-accent px-1.5 text-[10px] font-black text-black">{badge}</span>
-              )}
-            </button>
-          ))}
-        </div>
+      {/* Tabs */}
+      <div className="flex shrink-0 items-center gap-6 border-b border-fg/10 px-6">
+        {(
+          [
+            ['chat', ru ? 'Чат' : 'Chat', totalUnread],
+            ['friends', ru ? 'Друзья' : 'Friends', incoming.length],
+            ['profile', ru ? 'Профиль' : 'Profile', 0],
+            ['support', ru ? 'Поддержка' : 'Support', unreadSupport]
+          ] as const
+        ).map(([id, label, badge]) => (
+          <button
+            key={id}
+            onClick={() => {
+              if (id === 'profile') setViewedProfileId(null)
+              setTab(id)
+            }}
+            className={cx(
+              'relative flex h-[58px] items-center gap-2 text-[15px] font-semibold transition',
+              tab === id ? 'text-fg' : 'text-muted hover:text-fg'
+            )}
+          >
+            {label}
+            {badge > 0 && (
+              <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-accent px-1.5 text-xs font-bold text-accent-fg">
+                {badge}
+              </span>
+            )}
+            {tab === id && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-accent" />}
+          </button>
+        ))}
       </div>
 
       {/* Recovery Key Unlock Banner if key isn't unlocked */}
@@ -551,13 +612,16 @@ export function SocialView({
       {tab === 'chat' && (
         <div className="flex min-h-0 flex-1">
           {/* Friends list sidebar */}
-          <div className="w-64 shrink-0 overflow-y-auto border-r border-fg/10 p-3">
+          <div className="w-[clamp(220px,25%,300px)] shrink-0 overflow-y-auto overflow-x-hidden border-r border-fg/10 p-2.5">
             {friends.length === 0 ? (
               <div className="p-3 text-center text-xs text-muted">
                 {ru ? 'Сначала добавь друзей во вкладке «Друзья».' : 'Add friends first in the Friends tab.'}
               </div>
             ) : (
-              friends.map((f) => {
+              [...friends]
+                .sort((a, b) => lastOf(b.profile.id).localeCompare(lastOf(a.profile.id)))
+                .map((f) => {
+                const last = lastMessage(f.profile.id)
                 const active = activePeerId === f.profile.id
                 const unread = unreadByPeer[f.profile.id] ?? 0
                 const live = f.activity?.isPlaying && f.activity.trackTitle
@@ -566,15 +630,15 @@ export function SocialView({
                     key={f.friendshipId}
                     onClick={() => void openChat(f.profile.id)}
                     className={cx(
-                      'mb-1 flex w-full items-center gap-2.5 rounded-xl p-2 text-left transition',
-                      active ? 'bg-surface2/80 text-fg' : 'hover:bg-surface2/35'
+                      'flex h-16 w-full items-center gap-3.5 rounded-lg px-2.5 text-left transition',
+                      active ? 'bg-surface2/60' : 'hover:bg-surface2/35'
                     )}
                   >
                     <div className="relative">
                       <FramedAvatar
                         src={f.profile.avatarData}
                         name={f.profile.displayName}
-                        size={36}
+                        size={40}
                         badges={f.profile.badges}
                         ringColor={f.profile.profileAccent}
                       />
@@ -584,7 +648,7 @@ export function SocialView({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1">
-                        <span className="truncate text-xs font-bold text-fg">{f.profile.displayName}</span>
+                        <span className="truncate text-sm font-semibold text-fg">{f.profile.displayName}</span>
                         <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
                         <EquippedGiftBadge
                           imageKey={f.profile.equippedGiftKey}
@@ -594,15 +658,18 @@ export function SocialView({
                           size="xs"
                         />
                       </div>
-                      <div className="truncate text-[11px] text-muted">
-                        {live ? `♫ ${f.activity?.trackTitle}` : `@${f.profile.username}`}
+                      <div className="mt-0.5 truncate text-[13px] text-muted">
+                        {last ? previewText(last) : live ? (ru ? `слушает «${f.activity?.trackTitle}»` : `listening to ${f.activity?.trackTitle}`) : `@${f.profile.username}`}
                       </div>
                     </div>
-                    {unread > 0 && (
-                      <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-accent px-1 text-[10px] font-black text-black">
-                        {unread}
-                      </span>
-                    )}
+                    <span className="flex shrink-0 flex-col items-end gap-1 self-start pt-[13px]">
+                      {last && <span className="text-xs tabular-nums text-muted">{fmtListTime(last.createdAt, ru)}</span>}
+                      {unread > 0 && (
+                        <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-accent px-1.5 text-xs font-bold text-accent-fg">
+                          {unread}
+                        </span>
+                      )}
+                    </span>
                   </button>
                 )
               })
@@ -613,7 +680,7 @@ export function SocialView({
           <div className="flex min-w-0 flex-1 flex-col">
             {!activeFriend ? (
               <div className="grid flex-1 place-items-center text-sm text-muted">
-                {ru ? 'Выбери друга слева, чтобы начать зашифрованный чат' : 'Select a friend to start an encrypted chat'}
+                {ru ? 'Выбери, кому написать' : 'Select a friend to start an encrypted chat'}
               </div>
             ) : (
               <>
@@ -622,18 +689,18 @@ export function SocialView({
                     setViewedProfileId(activeFriend.profile.id)
                     setTab('profile')
                   }}
-                  className="flex items-center justify-between border-b border-fg/10 px-5 py-3 text-left transition hover:bg-surface2/25"
+                  className="flex h-[68px] shrink-0 items-center justify-between border-b border-fg/10 px-6 text-left transition hover:bg-surface2/25"
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex min-w-0 items-center gap-3.5">
                     <FramedAvatar
                       src={activeFriend.profile.avatarData}
                       name={activeFriend.profile.displayName}
-                      size={34}
+                      size={40}
                       badges={activeFriend.profile.badges}
                       ringColor={activeFriend.profile.profileAccent}
                     />
-                    <div>
-                      <div className="flex items-center gap-1.5 text-sm font-bold text-fg">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-[15px] font-semibold text-fg">
                         {activeFriend.profile.displayName}
                         <BadgeList badges={activeFriend.profile.badges} size="xs" ru={ru} />
                         <EquippedGiftBadge
@@ -644,86 +711,122 @@ export function SocialView({
                           size="xs"
                         />
                       </div>
-                      <div className="flex items-center gap-1 text-[11px] text-emerald-400">
-                        <Lock size={10} />
-                        {ru ? 'Сквозное шифрование • AES-256-GCM' : 'End-to-End Encrypted • AES-256-GCM'}
+                      <div className="mt-0.5 truncate text-[13px] text-muted">
+                        {activeFriend.activity?.isPlaying && activeFriend.activity.trackTitle
+                          ? `${ru ? 'слушает' : 'listening to'} «${activeFriend.activity.trackTitle}»`
+                          : `@${activeFriend.profile.username}`}
                       </div>
                     </div>
                   </div>
+                  <span
+                    title={ru ? 'Переписка зашифрована, читаете только вы двое' : 'End-to-end encrypted'}
+                    className="shrink-0 text-muted"
+                  >
+                    <Lock size={16} />
+                  </span>
                 </button>
 
-                <div className="flex-1 space-y-2.5 overflow-y-auto px-5 py-4">
-                  {loadingMessages ? (
-                    <div className="flex items-center gap-2 text-xs text-muted">
+                <div className="flex-1 overflow-y-auto px-6 pb-4 pt-5">
+                  {loadingMessages && activeMessages.length === 0 ? (
+                    <div className="flex items-center gap-2 text-sm text-muted">
                       <Loader2 size={14} className="animate-spin" />
-                      {ru ? 'Расшифровываем сообщения…' : 'Decrypting messages…'}
+                      {ru ? 'Загружаем переписку…' : 'Loading messages…'}
                     </div>
                   ) : activeMessages.length === 0 ? (
-                    <div className="py-12 text-center text-xs text-muted">
-                      {ru
-                        ? 'Сообщений пока нет. Отправь привет или трек!'
-                        : 'No messages yet. Say hi or share a track!'}
+                    <div className="py-12 text-center text-sm text-muted">
+                      {ru ? 'Сообщений пока нет. Напиши привет или скинь трек.' : 'No messages yet. Say hi or share a track.'}
                     </div>
                   ) : (
-                    activeMessages.map((m) => {
+                    activeMessages.map((m, i) => {
                       const mine = m.senderId === me.id
+                      const prev = activeMessages[i - 1]
+                      const newDay = !prev || daysAgo(prev.createdAt) !== daysAgo(m.createdAt)
+                      const groupStart = !sameGroup(prev, m)
+                      const groupEnd = !sameGroup(m, activeMessages[i + 1])
+                      const time = groupEnd ? fmtMsgTime(m.createdAt) : ''
+                      const trackOnly = m.decrypted && Boolean(m.track) && !m.text
                       return (
-                        <div key={m.id} className={cx('group flex items-end gap-2', mine ? 'justify-end' : 'justify-start')}>
-                          {mine && (
-                            <button
-                              onClick={() => void deleteMessage(activeFriend.profile.id, m.id)}
-                              title={ru ? 'Удалить сообщение' : 'Delete message'}
-                              className="mb-1 text-muted opacity-0 transition hover:text-red-400 group-hover:opacity-100"
-                            >
-                              <Trash2 size={13} />
-                            </button>
+                        <Fragment key={m.id}>
+                          {newDay && (
+                            <div className={cx('mb-3.5 text-center text-[13px] text-muted', i > 0 && 'mt-7')}>
+                              {fmtDay(m.createdAt, ru)}
+                            </div>
                           )}
                           <div
+                            title={fmtMsgTime(m.createdAt)}
                             className={cx(
-                              'max-w-[74%] rounded-2xl px-3.5 py-2 text-sm shadow-sm',
-                              mine ? 'bg-accent/20 text-fg' : 'bg-surface2/60 text-fg'
+                              'group flex items-center gap-2',
+                              mine ? 'justify-end' : 'justify-start',
+                              !newDay && (groupStart ? 'mt-3.5' : 'mt-1')
                             )}
                           >
-                            {!m.decrypted ? (
-                              <div className="flex items-center gap-1.5 text-xs italic text-muted">
-                                <Lock size={12} />
-                                {ru ? 'Не удалось расшифровать сообщение' : 'Could not decrypt message'}
-                              </div>
-                            ) : (
-                              <>
-                                {m.track && (
-                                  <div className="mb-1.5 flex items-center gap-2.5 rounded-xl bg-black/25 p-2">
-                                    <Cover
-                                      src={m.track.cover}
-                                      seed={m.track.title}
-                                      iconSize={15}
-                                      className="h-11 w-11 shrink-0 rounded-lg"
-                                    />
-                                    <div className="min-w-0 flex-1">
-                                      <div className="truncate text-xs font-bold text-fg">{m.track.title}</div>
-                                      <div className="truncate text-[11px] text-muted">{m.track.artist}</div>
-                                    </div>
-                                    <button
-                                      onClick={() => {
-                                        const tr = sharedPayloadToTrack(m.track!)
-                                        usePlayer.getState().playQueue([tr], 0, {
-                                          name: ru ? `Из чата с ${activeFriend.profile.displayName}` : `From ${activeFriend.profile.displayName}`
-                                        })
-                                      }}
-                                      className="accent-btn grid h-8 w-8 shrink-0 place-items-center rounded-full shadow"
-                                    >
-                                      <Play size={13} fill="currentColor" className="ml-0.5" />
-                                    </button>
-                                  </div>
-                                )}
-                                {m.text && <p className="whitespace-pre-wrap break-words leading-snug">{m.text}</p>}
-                              </>
+                            {mine && (
+                              <button
+                                onClick={() => void deleteMessage(activeFriend.profile.id, m.id)}
+                                title={ru ? 'Удалить сообщение' : 'Delete message'}
+                                className="text-muted opacity-0 transition hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100"
+                              >
+                                <Trash2 size={14} />
+                              </button>
                             )}
-                            <div className="mt-1 text-right text-[10px] tabular-nums text-muted/80">
-                              {fmtMsgTime(m.createdAt)}
+                            <div
+                              className={cx(
+                                'max-w-[min(74%,460px)] rounded-[16px] text-[15px] text-fg',
+                                m.track && m.decrypted ? 'p-2' : 'px-3.5 py-2',
+                                mine ? 'bg-accent/40' : 'bg-surface2/70'
+                              )}
+                            >
+                              {!m.decrypted ? (
+                                <span className="flex items-center gap-1.5 text-sm text-muted">
+                                  <Lock size={13} />
+                                  {ru ? 'Не удалось расшифровать' : 'Could not decrypt'}
+                                </span>
+                              ) : (
+                                <>
+                                  {m.track && (
+                                    <div className="flex w-[300px] max-w-full items-center gap-3">
+                                      <Cover
+                                        src={m.track.cover}
+                                        seed={m.track.title}
+                                        iconSize={18}
+                                        className="h-14 w-14 shrink-0 rounded-[10px]"
+                                      />
+                                      <div className="min-w-0 flex-1">
+                                        <div className="truncate font-semibold">{m.track.title}</div>
+                                        <div className="truncate text-[13px] text-fg/75">{m.track.artist}</div>
+                                      </div>
+                                      <button
+                                        aria-label={ru ? 'Слушать' : 'Play'}
+                                        onClick={() => {
+                                          const tr = sharedPayloadToTrack(m.track!)
+                                          usePlayer.getState().playQueue([tr], 0, {
+                                            name: ru ? `Из чата с ${activeFriend.profile.displayName}` : `From ${activeFriend.profile.displayName}`
+                                          })
+                                        }}
+                                        className="mr-1.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg text-canvas transition hover:scale-105"
+                                      >
+                                        <Play size={15} fill="currentColor" className="ml-0.5" />
+                                      </button>
+                                    </div>
+                                  )}
+                                  {m.text && (
+                                    <p className={cx('whitespace-pre-wrap break-words leading-snug', m.track && 'px-1.5 pb-0.5 pt-2')}>
+                                      {m.text}
+                                      {time && (
+                                        <span className="float-right ml-3 mt-[5px] text-xs leading-none tabular-nums text-fg/60">
+                                          {time}
+                                        </span>
+                                      )}
+                                    </p>
+                                  )}
+                                </>
+                              )}
                             </div>
                           </div>
-                        </div>
+                          {trackOnly && time && (
+                            <div className={cx('mt-1 px-1 text-xs tabular-nums text-muted', mine && 'text-right')}>{time}</div>
+                          )}
+                        </Fragment>
                       )
                     })
                   )}
@@ -741,7 +844,7 @@ export function SocialView({
                     </span>
                   </div>
                 ) : (
-                <div className="flex items-center gap-2 border-t border-fg/10 px-4 py-3">
+                <div className="field mx-6 mb-5 flex h-12 shrink-0 items-center gap-1.5 rounded-full px-1.5 focus-within:ring-2 focus-within:ring-accent/50">
                   <button
                     disabled={sending || !currentTrack}
                     onClick={() => void handleSend(true)}
@@ -754,7 +857,7 @@ export function SocialView({
                           ? 'Включи трек, чтобы отправить его'
                           : 'Play a track to share'
                     }
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface2/60 text-muted transition hover:bg-surface2 hover:text-accent disabled:opacity-35"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-fg/75 transition hover:text-fg disabled:opacity-40"
                   >
                     <Music2 size={17} />
                   </button>
@@ -768,13 +871,13 @@ export function SocialView({
                       }
                     }}
                     maxLength={2000}
-                    placeholder={ru ? 'Написать зашифрованное сообщение…' : 'Write an encrypted message…'}
-                    className="field h-10 flex-1 rounded-full px-4 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent/50"
+                    placeholder={ru ? 'Сообщение' : 'Message'}
+                    className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted"
                   />
                   <button
                     disabled={sending || !msgText.trim()}
                     onClick={() => void handleSend(false)}
-                    className="accent-btn grid h-10 w-10 shrink-0 place-items-center rounded-full disabled:opacity-40"
+                    className="accent-btn grid h-9 w-9 shrink-0 place-items-center rounded-full disabled:opacity-40"
                   >
                     <Send size={16} />
                   </button>
@@ -788,39 +891,43 @@ export function SocialView({
 
       {/* ─── TAB 2: FRIENDS & SEARCH ────────────────────────────────────────── */}
       {tab === 'friends' && (
-        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
-          {/* Search users */}
-          <section className="rounded-2xl border border-fg/10 bg-surface2/25 p-5">
-            <h2 className="text-sm font-bold text-fg">{ru ? 'Найти друзей по @username' : 'Find friends by @username'}</h2>
-            <div className="mt-3 flex gap-2">
-              <div className="relative flex-1">
-                <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+        <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
+          {/* Title + user search */}
+          <section>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="text-3xl font-bold tracking-tight text-fg">{ru ? 'Друзья' : 'Friends'}</h1>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void handleUserSearch()
+                }}
+                className="field flex h-10 w-80 max-w-full items-center rounded-full pl-4 pr-1 focus-within:ring-2 focus-within:ring-accent/50"
+              >
+                <Search size={16} className="shrink-0 text-muted" />
                 <input
                   value={userQuery}
-                  onChange={(e) => setUserQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleUserSearch()
+                  onChange={(e) => {
+                    setUserQuery(e.target.value)
+                    if (!e.target.value) setSearchResults([])
                   }}
-                  placeholder={ru ? 'Например, alex_music' : 'e.g. alex_music'}
-                  className="field h-10 w-full rounded-xl pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-accent/50"
+                  placeholder={ru ? 'Найти по @username' : 'Find by @username'}
+                  className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none placeholder:text-muted"
                 />
-              </div>
-              <button
-                disabled={searching || userQuery.trim().length < 2}
-                onClick={() => void handleUserSearch()}
-                className="accent-btn h-10 rounded-full px-5 text-xs font-bold disabled:opacity-40"
-              >
-                {searching ? '...' : ru ? 'Найти' : 'Search'}
-              </button>
+                {userQuery.trim().length >= 2 && (
+                  <button disabled={searching} className="accent-btn h-8 rounded-full px-3.5 text-[13px] font-semibold disabled:opacity-50">
+                    {searching ? <Loader2 size={14} className="animate-spin" /> : ru ? 'Найти' : 'Search'}
+                  </button>
+                )}
+              </form>
             </div>
             {searchResults.length > 0 && (
-              <div className="mt-3 space-y-2">
+              <div className="mt-4 rounded-lg bg-surface2/30 px-4 py-1">
                 {searchResults.map((u) => {
                   const isFriend = friends.some((f) => f.profile.id === u.id)
                   const isPending =
                     incoming.some((r) => r.profile.id === u.id) || outgoing.some((r) => r.profile.id === u.id)
                   return (
-                    <div key={u.id} className="flex items-center gap-3 rounded-xl bg-black/20 p-2.5">
+                    <div key={u.id} className="flex h-16 items-center gap-3">
                       <button
                         onClick={() => {
                           setViewedProfileId(u.id)
@@ -879,13 +986,13 @@ export function SocialView({
 
           {/* Incoming requests */}
           {incoming.length > 0 && (
-            <section className="rounded-2xl border border-accent/25 bg-accent/[0.06] p-5">
-              <h2 className="text-sm font-bold text-fg">
-                {ru ? `Входящие заявки (${incoming.length})` : `Incoming requests (${incoming.length})`}
+            <section>
+              <h2 className="text-lg font-bold text-fg">
+                {ru ? 'Хотят добавить тебя' : 'Friend requests'}
               </h2>
-              <div className="mt-3 space-y-2">
+              <div className="mt-1">
                 {incoming.map((r) => (
-                  <div key={r.friendshipId} className="flex items-center gap-3 rounded-xl bg-black/20 p-2.5">
+                  <div key={r.friendshipId} className="flex h-16 items-center gap-3">
                     <button
                       onClick={() => {
                         setViewedProfileId(r.profile.id)
@@ -918,37 +1025,34 @@ export function SocialView({
           )}
 
           {/* Friends list */}
-          <section className="rounded-2xl border border-fg/10 bg-surface2/25 p-5">
-            <h2 className="text-sm font-bold text-fg">
-              {ru ? `Мои друзья (${friends.length})` : `Friends (${friends.length})`}
-            </h2>
+          <section className="!mt-4">
             {friends.length === 0 ? (
-              <p className="mt-2 text-xs text-muted">
-                {ru ? 'Пока пусто — найди друзей выше.' : 'No friends yet — search above.'}
+              <p className="py-4 text-sm text-muted">
+                {ru ? 'Пока никого. Найди друзей по юзернейму справа сверху.' : 'No friends yet — search above.'}
               </p>
             ) : (
-              <div className="mt-3 space-y-2">
+              <div>
                 {friends.map((f) => {
                   const live = f.activity?.isPlaying ? activityToTrack(f.activity) : null
                   return (
-                    <div key={f.friendshipId} className="flex flex-wrap items-center gap-3 rounded-xl bg-black/20 p-3">
+                    <div key={f.friendshipId} className="-mx-3 flex h-[72px] items-center gap-4 rounded-lg px-3 transition hover:bg-surface2/30">
                       <button
                         onClick={() => {
                           setViewedProfileId(f.profile.id)
                           setTab('profile')
                         }}
-                        className="flex min-w-0 flex-1 items-center gap-3 text-left transition hover:opacity-85"
+                        className="flex w-[34%] min-w-[170px] items-center gap-4 text-left transition hover:opacity-85"
                       >
                         <FramedAvatar
                           src={f.profile.avatarData}
                           name={f.profile.displayName}
-                          size={40}
+                          size={42}
                           badges={f.profile.badges}
                           ringColor={f.profile.profileAccent}
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-sm font-bold text-fg">{f.profile.displayName}</span>
+                            <span className="truncate text-[15px] font-semibold text-fg">{f.profile.displayName}</span>
                             <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
                             <EquippedGiftBadge
                               imageKey={f.profile.equippedGiftKey}
@@ -958,52 +1062,71 @@ export function SocialView({
                               size="xs"
                             />
                           </div>
-                          <div className="flex items-center gap-1.5 text-xs text-muted">
-                            <span>@{f.profile.username}</span>
-                            {live && (
-                              <>
-                                <span>•</span>
-                                <Eq paused={false} />
-                                <span className="truncate text-emerald-400">{live.title}</span>
-                              </>
-                            )}
-                          </div>
+                          <div className="mt-0.5 truncate text-[13px] text-muted">@{f.profile.username}</div>
                         </div>
                       </button>
-                      {live && (
-                        <button
-                          onClick={() =>
-                            usePlayer.getState().playQueue([live], 0, { name: `${f.profile.displayName} • Live` })
-                          }
-                          className="accent-btn grid h-8 w-8 place-items-center rounded-full"
-                          title={ru ? 'Включить трек друга' : 'Play track'}
-                        >
-                          <Play size={13} fill="currentColor" className="ml-0.5" />
-                        </button>
-                      )}
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        {live ? (
+                          <>
+                            <Cover src={live.cover} seed={live.title} iconSize={16} className="h-11 w-11 shrink-0 rounded" />
+                            <div className="min-w-0">
+                              <div className="truncate text-sm font-semibold text-fg">{live.title}</div>
+                              <div className="truncate text-[13px] text-muted">{live.artist}</div>
+                            </div>
+                            <button
+                              onClick={() =>
+                                usePlayer.getState().playQueue([live], 0, { name: `${f.profile.displayName} • Live` })
+                              }
+                              className="ml-2 grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-surface2 text-fg transition hover:brightness-125"
+                              title={ru ? 'Включить трек друга' : 'Play track'}
+                            >
+                              <Play size={14} fill="currentColor" className="ml-0.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <span className="truncate text-[13px] text-muted">
+                            {ru ? 'сейчас ничего не слушает' : 'not listening right now'}
+                          </span>
+                        )}
+                      </div>
                       <button
                         onClick={() => {
                           setTab('chat')
                           void openChat(f.profile.id)
                         }}
-                        className="flex h-8 items-center gap-1.5 rounded-full bg-surface2/70 px-3 text-xs font-semibold hover:bg-surface2"
+                        className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface2/60 px-4 text-[13px] font-semibold text-fg transition hover:bg-surface2"
                       >
-                        <MessageCircle size={13} /> {ru ? 'Чат' : 'Chat'}
+                        <MessageCircle size={15} /> {ru ? 'Чат' : 'Chat'}
                       </button>
-                      <button
-                        onClick={() => void window.soundhub.social.removeFriendship(f.friendshipId).then(refreshFriends)}
-                        title={ru ? 'Удалить из друзей' : 'Unfriend'}
-                        className="grid h-8 w-8 place-items-center rounded-full bg-surface2/60 text-muted hover:text-amber-300"
-                      >
-                        <UserMinus size={14} />
-                      </button>
-                      <button
-                        onClick={() => void window.soundhub.social.blockUser(f.profile.id).then(refreshFriends)}
-                        title={ru ? 'Заблокировать' : 'Block'}
-                        className="grid h-8 w-8 place-items-center rounded-full bg-surface2/60 text-muted hover:text-red-400"
-                      >
-                        <Ban size={14} />
-                      </button>
+                      <div className="relative shrink-0">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setMenuFor((v) => (v === f.friendshipId ? null : f.friendshipId))
+                          }}
+                          aria-label={ru ? 'Ещё' : 'More'}
+                          aria-expanded={menuFor === f.friendshipId}
+                          className="grid h-9 w-9 place-items-center rounded-full text-muted transition hover:bg-surface2/60 hover:text-fg"
+                        >
+                          <MoreHorizontal size={19} />
+                        </button>
+                        {menuFor === f.friendshipId && (
+                          <div className="absolute right-0 top-10 z-30 w-52 rounded-lg bg-surface2 p-1 shadow-xl shadow-black/50">
+                            <button
+                              onClick={() => void window.soundhub.social.removeFriendship(f.friendshipId).then(refreshFriends)}
+                              className="flex h-9 w-full items-center gap-2.5 rounded px-3 text-left text-[13px] font-medium text-fg hover:bg-fg/10"
+                            >
+                              <UserMinus size={15} /> {ru ? 'Удалить из друзей' : 'Unfriend'}
+                            </button>
+                            <button
+                              onClick={() => void window.soundhub.social.blockUser(f.profile.id).then(refreshFriends)}
+                              className="flex h-9 w-full items-center gap-2.5 rounded px-3 text-left text-[13px] font-medium text-red-400 hover:bg-fg/10"
+                            >
+                              <Ban size={15} /> {ru ? 'Заблокировать' : 'Block'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )
                 })}
@@ -1013,20 +1136,21 @@ export function SocialView({
 
           {/* Outgoing */}
           {outgoing.length > 0 && (
-            <section className="rounded-2xl border border-fg/10 bg-surface2/20 p-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
-                {ru ? 'Исходящие заявки' : 'Outgoing requests'}
-              </h3>
-              <div className="mt-2 space-y-1.5">
+            <section>
+              <h2 className="text-lg font-bold text-fg">
+                {ru ? 'Отправленные заявки' : 'Outgoing requests'}
+              </h2>
+              <div className="mt-1">
                 {outgoing.map((r) => (
-                  <div key={r.friendshipId} className="flex items-center gap-3 rounded-xl px-2 py-1.5 text-xs">
-                    <Avatar src={r.profile.avatarData} name={r.profile.displayName} size={28} />
-                    <span className="flex-1 font-semibold text-fg">
-                      {r.profile.displayName} <span className="text-muted">@{r.profile.username}</span>
-                    </span>
+                  <div key={r.friendshipId} className="flex h-16 items-center gap-4">
+                    <Avatar src={r.profile.avatarData} name={r.profile.displayName} size={40} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[15px] font-semibold text-fg">{r.profile.displayName}</div>
+                      <div className="mt-0.5 truncate text-[13px] text-muted">{ru ? 'ждём ответа' : 'waiting for a reply'}</div>
+                    </div>
                     <button
                       onClick={() => void window.soundhub.social.removeFriendship(r.friendshipId).then(refreshFriends)}
-                      className="text-muted hover:text-red-400"
+                      className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted transition hover:bg-surface2/50 hover:text-fg -mr-3"
                     >
                       {ru ? 'Отменить' : 'Cancel'}
                     </button>
@@ -1038,13 +1162,13 @@ export function SocialView({
 
           {/* Blocked */}
           {blocked.length > 0 && (
-            <section className="rounded-2xl border border-fg/10 bg-surface2/20 p-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+            <section>
+              <h2 className="text-lg font-bold text-fg">
                 {ru ? 'Чёрный список' : 'Blocked users'}
-              </h3>
-              <div className="mt-2 space-y-1.5">
+              </h2>
+              <div className="mt-1">
                 {blocked.map((u) => (
-                  <div key={u.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 text-xs">
+                  <div key={u.id} className="flex h-11 items-center gap-3 text-sm">
                     <span className="flex-1 text-fg">@{u.username}</span>
                     <button
                       onClick={() => void window.soundhub.social.unblockUser(u.id).then(refreshFriends)}

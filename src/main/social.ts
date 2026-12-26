@@ -187,7 +187,7 @@ function unwrapMediaUrl(raw?: string | null): string | undefined {
   if (raw.startsWith('soundhub-media://image')) {
     try {
       const u = new URL(raw)
-      const inner = u.searchParams.get('url')
+      const inner = u.searchParams.get('u')
       if (inner && /^https:\/\//i.test(inner)) return inner.slice(0, 500)
     } catch {
       return undefined

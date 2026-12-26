@@ -1,6 +1,6 @@
 import crypto from 'crypto'
 import fs from 'fs'
-import type { MatchCandidate, RemotePlaylistImport, RemotePlaylistSummary, Track } from '../shared/types'
+import type { ArtistTopTracks, MatchCandidate, RemotePlaylistImport, RemotePlaylistSummary, Track } from '../shared/types'
 import { toImageProxyUrl } from './protocol'
 
 const UA =
@@ -19,6 +19,8 @@ interface YtThumb {
 
 interface MusicListItem {
   playlistItemData?: { videoId?: string }
+  navigationEndpoint?: { browseEndpoint?: { browseId?: string } }
+  badges?: { musicInlineBadgeRenderer?: { icon?: { iconType?: string } } }[]
   overlay?: {
     musicItemThumbnailOverlayRenderer?: {
       content?: {
@@ -126,6 +128,57 @@ function parseMetaRuns(runs: YtRun[], extraDurationRuns: YtRun[] = []): { artist
   }
 }
 
+/** "20M plays", "1.05M monthly audience" -> 20000000, 1050000 */
+function parseCount(text: string): number | undefined {
+  const m = /^([\d.,]+)\s*([KMB])?\s+(?:plays?|views?|monthly)/i.exec(text.trim())
+  if (!m) return undefined
+  const unit = { K: 1e3, M: 1e6, B: 1e9 }[(m[2] ?? '').toUpperCase()] ?? 1
+  const n = Number(m[1].replace(/,/g, ''))
+  return Number.isFinite(n) ? Math.round(n * unit) : undefined
+}
+
+const runsText = (runs?: YtRun[]): string => (runs ?? []).map((r) => r.text ?? '').join('')
+
+/** Lengths (and artists) that search rows leave out, looked up in one request. */
+async function fillMissingDetails(tracks: Track[]): Promise<Track[]> {
+  const missing = tracks.filter((t) => t.duration === 0 || t.artist === 'YouTube Music').slice(0, 50)
+  if (!missing.length) return tracks
+  try {
+    const res = await fetch('https://music.youtube.com/youtubei/v1/music/get_queue?prettyPrint=false', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+      signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'en', gl: 'US' } },
+        videoIds: missing.map((t) => t.id.slice(3))
+      })
+    })
+    if (!res.ok) return tracks
+    type Row = { playlistPanelVideoRenderer?: PlaylistPanelVideo }
+    const data = (await res.json()) as {
+      queueDatas?: {
+        content?: Row & { playlistPanelVideoWrapperRenderer?: { primaryRenderer?: Row } }
+      }[]
+    }
+    const found = new Map<string, PlaylistPanelVideo>()
+    for (const q of data.queueDatas ?? []) {
+      const v =
+        q.content?.playlistPanelVideoRenderer ??
+        q.content?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer
+      if (v?.videoId) found.set(`yt:${v.videoId}`, v)
+    }
+    for (const t of missing) {
+      const v = found.get(t.id)
+      if (!v) continue
+      if (t.duration === 0) t.duration = parseDuration(runsText(v.lengthText?.runs))
+      if (t.artist === 'YouTube Music') t.artist = parseMetaRuns(v.longBylineText?.runs ?? []).artist
+    }
+  } catch {
+    /* the rows are still usable without a length */
+  }
+  return tracks
+}
+
 function normalize(s: string): string {
   return s
     .toLowerCase()
@@ -226,7 +279,8 @@ async function fetchMusicSearch(query: string, params?: string): Promise<Track[]
     title: string,
     metaRuns: YtRun[],
     thumbs?: YtThumb[],
-    durationRuns?: YtRun[]
+    durationRuns?: YtRun[],
+    fallbackArtist?: string
   ): void => {
     if (!videoId || !title || seen.has(videoId)) return
     seen.add(videoId)
@@ -235,7 +289,7 @@ async function fetchMusicSearch(query: string, params?: string): Promise<Track[]
       id: `yt:${videoId}`,
       source: 'youtube',
       title,
-      artist,
+      artist: artist === 'YouTube Music' && fallbackArtist ? fallbackArtist : artist,
       album,
       duration,
       cover: upgradeThumb(thumbs, videoId),
@@ -244,7 +298,7 @@ async function fetchMusicSearch(query: string, params?: string): Promise<Track[]
     })
   }
 
-  const visitListItem = (m?: MusicListItem): void => {
+  const visitListItem = (m?: MusicListItem, fallbackArtist?: string): void => {
     if (!m) return
     const videoId =
       m.playlistItemData?.videoId ||
@@ -257,7 +311,7 @@ async function fetchMusicSearch(query: string, params?: string): Promise<Track[]
     const metaRuns = m.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? []
     const durationRuns = m.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs ?? []
     const thumbs = m.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails
-    pushTrack(videoId, title, metaRuns, thumbs, durationRuns)
+    pushTrack(videoId, title, metaRuns, thumbs, durationRuns, fallbackArtist)
   }
 
   for (const s of sections) {
@@ -269,7 +323,9 @@ async function fetchMusicSearch(query: string, params?: string): Promise<Track[]
         .join('')
         .trim()
       pushTrack(cardVid, cardTitle, card.subtitle?.runs ?? [], card.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails)
-      for (const row of card.contents ?? []) visitListItem(row.musicResponsiveListItemRenderer)
+      // Songs listed under an artist card do not repeat the artist's name.
+      const cardArtist = /^Artist\b/i.test(runsText(card.subtitle?.runs)) ? cardTitle : undefined
+      for (const row of card.contents ?? []) visitListItem(row.musicResponsiveListItemRenderer, cardArtist)
     }
     for (const row of s.musicShelfRenderer?.contents ?? []) visitListItem(row.musicResponsiveListItemRenderer)
     for (const row of s.itemSectionRenderer?.contents ?? []) visitListItem(row.musicResponsiveListItemRenderer)
@@ -327,7 +383,7 @@ export async function searchYouTubeMusic(query: string, limit = 20): Promise<Tra
     if (restUnfiltered[i]) add(restUnfiltered[i])
   }
 
-  const result = out.slice(0, capped)
+  const result = await fillMissingDetails(out.slice(0, capped))
   searchCache.set(key, { at: Date.now(), tracks: result })
   return result
 }
@@ -490,6 +546,152 @@ async function ytBrowse(payload: Record<string, unknown>, authHeaders?: Record<s
   })
   if (!res.ok) throw new Error(`YouTube Music browse HTTP ${res.status}`)
   return res.json()
+}
+
+const ARTISTS_FILTER = 'EgWKAQIgAWoKEAkQBRAKEAMQBA=='
+const artistTopCache = new Map<string, { at: number; top: ArtistTopTracks }>()
+
+function collect<T>(node: unknown, key: string, out: T[] = []): T[] {
+  if (node && typeof node === 'object') {
+    const hit = (node as Record<string, unknown>)[key]
+    if (hit) out.push(hit as T)
+    for (const v of Object.values(node)) collect(v, key, out)
+  }
+  return out
+}
+
+interface TwoRowItem {
+  title?: { runs?: YtRun[] }
+  subtitle?: { runs?: YtRun[] }
+  thumbnailRenderer?: unknown
+  navigationEndpoint?: { watchEndpoint?: { videoId?: string }; browseEndpoint?: { browseId?: string } }
+}
+
+const lastThumb = (node: unknown): string | undefined => {
+  const url = collect<YtThumb[]>(node, 'thumbnails')[0]?.at(-1)?.url
+  return url?.startsWith('https://') ? url : undefined
+}
+
+/** Clips, similar artists, photo and biography from the same artist page. */
+function parseArtistExtras(page: unknown, ruPage: unknown, now: number): Omit<ArtistTopTracks, 'tracks'> {
+  const items = (title: string): TwoRowItem[] =>
+    collect<{ header?: unknown; contents?: { musicTwoRowItemRenderer?: TwoRowItem }[] }>(page, 'musicCarouselShelfRenderer')
+      .filter((c) => runsText(collect<{ runs?: YtRun[] }>(c.header, 'title')[0]?.runs) === title)
+      .flatMap((c) => c.contents ?? [])
+      .flatMap((c) => c.musicTwoRowItemRenderer ?? [])
+
+  const videos = items('Videos').flatMap((v): Track[] => {
+    const videoId = v.navigationEndpoint?.watchEndpoint?.videoId
+    const title = runsText(v.title?.runs).trim()
+    if (!videoId || !title) return []
+    const [artist, views] = runsText(v.subtitle?.runs).split(' • ')
+    const cover = lastThumb(v.thumbnailRenderer)
+    return [
+      {
+        id: `yt:${videoId}`,
+        source: 'youtube',
+        title,
+        artist: artist?.trim() || 'YouTube Music',
+        duration: 0,
+        cover: cover && toImageProxyUrl(cover),
+        sourceUrl: `https://www.youtube.com/watch?v=${videoId}`,
+        addedAt: now,
+        playCount: parseCount(views ?? '')
+      }
+    ]
+  })
+  const related = items('Fans might also like').flatMap((a) => {
+    const name = runsText(a.title?.runs).trim()
+    const cover = lastThumb(a.thumbnailRenderer)
+    return name ? [{ name, cover: cover && toImageProxyUrl(cover) }] : []
+  })
+  const about = [ruPage, page]
+    .map((p) => runsText(collect<{ description?: { runs?: YtRun[] } }>(p, 'musicDescriptionShelfRenderer')[0]?.description?.runs).trim())
+    .find(Boolean)
+  const photo = lastThumb(collect(page, 'musicImmersiveHeaderRenderer')[0])
+  return {
+    videos,
+    related,
+    // Keep the credit, drop the raw (and cut off) links.
+    about: about?.replace(/(Источник|From|Source):?\s*Wikipedia\s*\([\s\S]*$/, (_m, w) =>
+      w === 'Источник' ? 'Источник: Википедия, CC BY-SA 3.0' : 'Source: Wikipedia, CC BY-SA 3.0'
+    ),
+    photo: photo && toImageProxyUrl(photo.replace(/=w\d+-h\d+/, '=w1440-h600'))
+  }
+}
+
+/**
+ * The artist's most played songs with play counts. Returns an empty list when
+ * no artist with exactly this name exists, so the caller can fall back to search.
+ */
+export async function getYouTubeMusicArtistTop(name: string): Promise<ArtistTopTracks> {
+  const target = normalize(name)
+  if (!target) return { tracks: [] }
+  const hit = artistTopCache.get(target)
+  if (hit && Date.now() - hit.at < CACHE_TTL) return hit.top
+
+  const res = await fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
+    body: JSON.stringify({
+      context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'en', gl: 'US' } },
+      query: name,
+      params: ARTISTS_FILTER
+    })
+  })
+  if (!res.ok) throw new Error(`YouTube Music artist search HTTP ${res.status}`)
+  const artistId = collect<MusicListItem>(await res.json(), 'musicResponsiveListItemRenderer').find(
+    (m) => normalize(runsText(m.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs)) === target
+  )?.navigationEndpoint?.browseEndpoint?.browseId
+  if (!artistId) return { tracks: [] }
+
+  const [page, ruPage] = await Promise.all([
+    ytBrowse({ browseId: artistId }),
+    // Same page in Russian, only for the biography.
+    ytBrowse({
+      browseId: artistId,
+      context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'ru', gl: 'US' } }
+    }).catch(() => null)
+  ])
+  const header = collect<{ monthlyListenerCount?: { runs?: YtRun[] } }>(page, 'musicImmersiveHeaderRenderer')[0]
+  // The songs shelf is the only plain list on the page; albums and videos are carousels.
+  const shelf = collect<{ bottomEndpoint?: { browseEndpoint?: { browseId?: string } } }>(page, 'musicShelfRenderer')[0]
+  const allSongsId = shelf?.bottomEndpoint?.browseEndpoint?.browseId
+  const full = allSongsId ? await ytBrowse({ browseId: allSongsId }).catch(() => null) : null
+
+  const now = Date.now()
+  const toTracks = (node: unknown): Track[] => {
+    const seen = new Set<string>()
+    const out: Track[] = []
+    for (const m of collect<MusicListItem>(node, 'musicResponsiveListItemRenderer')) {
+      const base = parseYtPlaylistRow(m, now)
+      if (!base || seen.has(base.id)) continue
+      seen.add(base.id)
+      const extra = (m.flexColumns ?? [])
+        .slice(2)
+        .map((c) => runsText(c.musicResponsiveListItemFlexColumnRenderer?.text?.runs).trim())
+      const plays = extra.map(parseCount).find((n) => n !== undefined)
+      out.push({
+        ...base,
+        album: extra.find((x) => x && parseCount(x) === undefined && !isNoiseMeta(x)),
+        playCount: plays,
+        explicit: m.badges?.some((b) => b.musicInlineBadgeRenderer?.icon?.iconType === 'MUSIC_EXPLICIT_BADGE') || undefined
+      })
+      if (out.length >= 50) break
+    }
+    return out
+  }
+  let tracks = toTracks(full)
+  if (!tracks.length) tracks = toTracks(shelf)
+  const extras = parseArtistExtras(page, ruPage, now)
+  await Promise.all([fillMissingDetails(tracks), fillMissingDetails(extras.videos ?? [])])
+  const top = {
+    ...extras,
+    tracks,
+    monthlyListeners: parseCount(runsText(header?.monthlyListenerCount?.runs))
+  }
+  if (tracks.length) artistTopCache.set(target, { at: Date.now(), top })
+  return top
 }
 
 function normalizeYtPlaylistBrowseId(idOrUrl: string): { browseId: string; listId: string } {
@@ -941,5 +1143,5 @@ export async function getYouTubeMusicNewReleases(
   }
 
   out.sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))
-  return out.slice(0, capped)
+  return fillMissingDetails(out.slice(0, capped))
 }

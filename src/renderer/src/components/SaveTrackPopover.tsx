@@ -80,7 +80,7 @@ export function SaveTrackPopover(): JSX.Element | null {
       {/* Header */}
       <div className="flex items-center gap-2 border-b border-fg/10 px-3.5 py-2.5">
         <div className="min-w-0 flex-1">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-muted">
+          <div className="text-[11px] font-bold text-muted">
             {ru ? 'Сохранить трек' : 'Save track'}
           </div>
           <div className="truncate text-xs font-semibold text-fg">{tr.title}</div>
@@ -125,7 +125,7 @@ export function SaveTrackPopover(): JSX.Element | null {
 
         {playlists.length > 0 && (
           <>
-            <div className="mx-2 my-1.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted">
+            <div className="mx-2 my-1.5 flex items-center justify-between text-[10px] font-bold text-muted">
               <span>{ru ? 'Твои плейлисты' : 'Your playlists'}</span>
             </div>
             <div className="space-y-0.5">

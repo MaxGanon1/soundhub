@@ -39,20 +39,20 @@ export function TopBar(): JSX.Element {
   return (
     <header className="drag relative z-30 flex h-12 shrink-0 items-center gap-3 pl-4 pr-[150px]">
       <div className="flex w-[216px] shrink-0 items-center gap-2">
-        <div className="accent-btn neon-glow grid h-7 w-7 place-items-center rounded-lg">
+        <div className="accent-btn grid h-7 w-7 place-items-center rounded-lg">
           <AudioLines size={16} strokeWidth={2.5} />
         </div>
         <span className="text-[15px] font-bold tracking-tight">SoundHub</span>
       </div>
 
       <div className="no-drag flex items-center gap-1">
-        <IconButton onClick={back} disabled={cursor === 0} className="h-8 w-8 bg-black/20" aria-label={t('topbar.back')}>
+        <IconButton onClick={back} disabled={cursor === 0} className="h-8 w-8 bg-transparent" aria-label={t('topbar.back')}>
           <ChevronLeft size={18} />
         </IconButton>
         <IconButton
           onClick={forward}
           disabled={cursor >= historyLen - 1}
-          className="h-8 w-8 bg-black/20"
+          className="h-8 w-8 bg-transparent"
           aria-label={t('topbar.forward')}
         >
           <ChevronRight size={18} />
@@ -83,8 +83,7 @@ export function TopBar(): JSX.Element {
             onFocus={() => {
               if (query && view.name !== 'search') navigate({ name: 'search' })
             }}
-            className="panel h-10 w-full rounded-full pl-11 pr-10 text-sm outline-none transition placeholder:text-muted focus:ring-2 focus:ring-accent/60"
-            style={{ borderRadius: 9999 }}
+            className="h-9 w-full rounded-full bg-surface2/60 pl-11 pr-10 text-sm outline-none transition placeholder:text-muted focus:ring-2 focus:ring-accent/60"
           />
           {query && (
             <button
@@ -103,7 +102,7 @@ export function TopBar(): JSX.Element {
         title={ru ? 'Друзья слушают' : 'Friend Activity'}
         className={cx(
           'no-drag relative grid h-9 w-9 place-items-center rounded-full transition',
-          friendsOpen ? 'accent-btn' : 'bg-black/20 text-muted hover:text-fg'
+          friendsOpen ? 'accent-btn' : 'bg-transparent text-muted hover:text-fg'
         )}
       >
         <Users size={17} />
@@ -117,7 +116,7 @@ export function TopBar(): JSX.Element {
         title={t('topbar.themes')}
         className={cx(
           'no-drag grid h-9 w-9 place-items-center rounded-full transition',
-          panelOpen ? 'accent-btn' : 'bg-black/20 text-muted hover:text-fg'
+          panelOpen ? 'accent-btn' : 'bg-transparent text-muted hover:text-fg'
         )}
       >
         <Paintbrush size={17} />

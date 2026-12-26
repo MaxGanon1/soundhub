@@ -1044,7 +1044,7 @@ export function SearchView(): JSX.Element {
                 className={cx('h-24 w-24 shrink-0 shadow-xl', spotifyImport.kind === 'artist' ? 'rounded-full' : 'rounded-2xl')}
               />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1DB954]">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#1DB954]">
                   <SourceIcon source="spotify" size={14} />
                   Spotify {spotifyImport.kind}
                 </div>

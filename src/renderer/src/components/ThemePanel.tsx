@@ -111,7 +111,7 @@ export function ThemePanel(): JSX.Element {
       <div className="flex-1 space-y-6 overflow-y-auto px-5 pb-6">
         {/* Presets */}
         <section>
-          <h4 className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-muted">{t('theme.presets')}</h4>
+          <h4 className="mb-2.5 text-[11px] font-bold text-muted">{t('theme.presets')}</h4>
           <div className="grid grid-cols-2 gap-2.5">
             {PRESETS.map((p) => {
               const active = preset === p.id
@@ -142,7 +142,7 @@ export function ThemePanel(): JSX.Element {
 
         {/* Accent */}
         <section>
-          <h4 className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-muted">{t('theme.accent')}</h4>
+          <h4 className="mb-2.5 text-[11px] font-bold text-muted">{t('theme.accent')}</h4>
           <div className="flex flex-wrap items-center gap-3">
             {ACCENTS.map((a) => {
               const active = accent.toLowerCase() === a.hex
@@ -182,7 +182,7 @@ export function ThemePanel(): JSX.Element {
 
         {/* Glass & Effects */}
         <section>
-          <h4 className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-muted">{t('theme.effects')}</h4>
+          <h4 className="mb-1.5 text-[11px] font-bold text-muted">{t('theme.effects')}</h4>
           <div className="-mx-3 space-y-0.5">
             <Toggle
               checked={ambientBlur}

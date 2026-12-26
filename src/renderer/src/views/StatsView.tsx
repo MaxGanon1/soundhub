@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
-import { Coins, Disc3, Flame, Headphones, Music2, Trash2, TrendingUp } from 'lucide-react'
-import { TrackList } from '@renderer/components/TrackList'
+import { ChevronRight, Play } from 'lucide-react'
 import { Cover } from '@renderer/components/ui'
+import { cx, isPlaceholderArtist, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
+import { usePlayer } from '@renderer/store/player'
 import { useSocial } from '@renderer/store/social'
 import { useStats } from '@renderer/store/stats'
 import { toast, useUI } from '@renderer/store/ui'
@@ -24,11 +25,11 @@ export function StatsView(): JSX.Element {
   const { lang } = useT()
   const ru = lang === 'ru'
   const navigate = useUI((s) => s.navigate)
+  const openMenu = useUI((s) => s.openMenu)
   const totalSeconds = useStats((s) => s.totalSeconds)
   const totalPlays = useStats((s) => s.totalPlays)
   const artistPlays = useStats((s) => s.artistPlays)
   const trackPlays = useStats((s) => s.trackPlays)
-  const sourcePlays = useStats((s) => s.sourcePlays)
   const dailySeconds = useStats((s) => s.dailySeconds)
   const pointsEarnedTotal = useSocial((s) => s.status?.profile?.pointsEarnedTotal ?? 0)
   const likedIds = useLibrary((s) => s.likedIds)
@@ -52,7 +53,7 @@ export function StatsView(): JSX.Element {
 
   const topArtists = useMemo(() => {
     const fromStats = Object.values(artistPlays)
-      .filter((a) => a.plays > 0 || a.seconds > 0)
+      .filter((a) => (a.plays > 0 || a.seconds > 0) && !isPlaceholderArtist(a.name))
       .sort((a, b) => b.seconds - a.seconds || b.plays - a.plays)
       .slice(0, 8)
     if (fromStats.length > 0) return fromStats
@@ -76,138 +77,152 @@ export function StatsView(): JSX.Element {
   const topTracks = useMemo(() => {
     return Object.values(trackPlays)
       .sort((a, b) => b.plays - a.plays || b.seconds - a.seconds)
-      .slice(0, 12)
-      .map((x) => x.track)
+      .slice(0, 8)
   }, [trackPlays])
 
-  const yt = sourcePlays.youtube ?? 0
-  const sc = sourcePlays.soundcloud ?? 0
-  const srcTotal = yt + sc
-  const ytPct = srcTotal > 0 ? Math.round((yt / srcTotal) * 100) : 50
-  const scPct = srcTotal > 0 ? 100 - ytPct : 50
+  const topSeconds = topArtists[0]?.seconds ?? 0
+  const topPlays = Math.max(1, ...topArtists.map((a) => a.plays))
+  const totalMin = Math.floor(totalSeconds / 60)
+  const big: [number, string][] =
+    totalMin >= 60
+      ? [[Math.floor(totalMin / 60), ru ? 'ч' : 'h'], [totalMin % 60, ru ? 'мин' : 'min']]
+      : [[totalMin, ru ? 'мин' : 'min']]
 
   return (
-    <div className="space-y-6 px-6 py-5 pb-12">
+    <div className="px-6 py-5 pb-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2.5 text-3xl font-black tracking-tight text-fg">
-            <TrendingUp size={28} className="text-accent" />
-            {ru ? 'Статистика прослушивания' : 'Listening Stats'}
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            {ru ? 'Твоя активность, любимые исполнители и треки на этом ПК.' : 'Your listening activity, top artists and tracks.'}
-          </p>
-        </div>
+        <h1 className="text-3xl font-bold tracking-tight text-fg">{ru ? 'Статистика' : 'Listening Stats'}</h1>
         {(totalPlays > 0 || totalSeconds > 0) && (
           <button
             onClick={() => {
               useStats.getState().clearStats()
               toast(ru ? 'Статистика сброшена' : 'Stats reset', 'info')
             }}
-            className="flex h-9 items-center gap-1.5 rounded-full border border-fg/15 bg-surface2/50 px-4 text-xs font-bold text-muted hover:text-fg"
+            className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted transition hover:bg-surface2/50 hover:text-fg"
           >
-            <Trash2 size={13} /> {ru ? 'Сбросить' : 'Reset'}
+            {ru ? 'Сбросить' : 'Reset'}
           </button>
         )}
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="rounded-2xl border border-fg/10 bg-surface2/30 p-5">
-          <Headphones size={20} className="text-accent" />
-          <div className="mt-3 text-3xl font-black text-fg">{fmtDuration(totalSeconds, ru)}</div>
-          <div className="mt-1 text-xs font-semibold text-muted">{ru ? 'Время прослушивания' : 'Listening time'}</div>
-        </div>
-        <div className="rounded-2xl border border-fg/10 bg-surface2/30 p-5">
-          <Music2 size={20} className="text-cyan-400" />
-          <div className="mt-3 text-3xl font-black text-fg">{totalPlays}</div>
-          <div className="mt-1 text-xs font-semibold text-muted">{ru ? 'Треков включено' : 'Tracks played'}</div>
-        </div>
-        <button
-          onClick={() => navigate({ name: 'market', tab: 'shop' })}
-          className="rounded-2xl border border-amber-400/35 bg-amber-500/[0.08] p-5 text-left transition hover:bg-amber-500/15"
-        >
-          <Coins size={20} className="text-amber-300" />
-          <div className="mt-3 text-3xl font-black text-amber-300">{pointsEarnedTotal.toLocaleString('ru-RU')}</div>
-          <div className="mt-1 text-xs font-semibold text-amber-200/80">{ru ? 'Поинтов заработано → Маркет' : 'Points earned → Market'}</div>
-        </button>
-        <div className="rounded-2xl border border-fg/10 bg-surface2/30 p-5">
-          <Disc3 size={20} className="text-orange-400" />
-          <div className="mt-3 text-2xl font-black text-fg">
-            {ytPct}% / {scPct}%
+      <div className="mt-7 grid items-end gap-x-14 gap-y-8 lg:grid-cols-[minmax(300px,auto)_1fr]">
+        <div>
+          <div className="flex items-baseline gap-2 whitespace-nowrap font-['Unbounded'] font-extrabold tracking-tighter text-fg">
+            {big.map(([n, unit]) => (
+              <span key={unit}>
+                <span className={totalMin >= 60 ? 'text-6xl' : 'text-7xl'}>{n}</span>
+                <span className="ml-1.5 text-2xl tracking-tight">{unit}</span>
+              </span>
+            ))}
           </div>
-          <div className="mt-1 text-xs font-semibold text-muted">YT Music / SoundCloud</div>
+          <p className="mt-3 text-[15px] text-fg">
+            {ru ? 'наслушано на этом ПК, включено ' : 'listened on this PC, '}
+            <b className="whitespace-nowrap font-bold">{plural(totalPlays, 'track')}</b>
+          </p>
+          <button
+            onClick={() => navigate({ name: 'market', tab: 'shop' })}
+            className="mt-2 flex items-center gap-1 text-sm font-medium text-amber-300/90 transition hover:text-amber-200"
+          >
+            {ru
+              ? `Заработано поинтов: ${pointsEarnedTotal.toLocaleString('ru-RU')}`
+              : `Points earned: ${pointsEarnedTotal.toLocaleString('en-US')}`}
+            <ChevronRight size={16} />
+          </button>
         </div>
-      </div>
 
-      {/* 7-day chart */}
-      <div className="rounded-3xl border border-fg/10 bg-surface2/25 p-6">
-        <div className="mb-4 flex items-center gap-2 text-base font-black text-fg">
-          <Flame size={18} className="text-accent" />
-          {ru ? 'Активность за 7 дней' : 'Last 7 days'}
-        </div>
-        <div className="flex h-40 items-end justify-between gap-4">
+        <div className="flex items-end gap-3" aria-label={ru ? 'Активность за 7 дней' : 'Last 7 days'}>
           {weekBars.map((b, i) => {
-            const pct = Math.max(8, Math.round((b.seconds / maxBar) * 100))
             const isToday = i === weekBars.length - 1
             return (
-              <div key={b.key} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-                <span className="h-4 text-[11px] font-bold text-muted">
-                  {b.seconds >= 60 ? `${Math.round(b.seconds / 60)}м` : ''}
+              <div key={b.key} className="flex min-w-0 flex-1 flex-col items-center">
+                <span className="mb-1.5 h-4 whitespace-nowrap text-[13px] font-semibold leading-4 text-fg">
+                  {b.seconds >= 60 ? fmtDuration(b.seconds, ru) : ''}
                 </span>
-                <div className="flex w-full max-w-[44px] flex-1 items-end overflow-hidden rounded-xl bg-white/[0.06]">
+                <div className="flex h-24 w-full max-w-[44px] items-end">
                   <div
-                    className="w-full rounded-xl transition-all"
-                    style={{
-                      height: `${pct}%`,
-                      background: isToday
-                        ? 'rgb(var(--accent))'
-                        : b.seconds > 0
-                          ? 'rgb(var(--accent) / 0.55)'
-                          : 'transparent'
-                    }}
+                    className={cx(
+                      'w-full rounded',
+                      b.seconds === 0 ? 'bg-surface2' : isToday ? 'bg-accent' : 'bg-accent/50'
+                    )}
+                    style={{ height: b.seconds === 0 ? 3 : Math.max(5, Math.round((b.seconds / maxBar) * 96)) }}
                   />
                 </div>
-                <span className={`text-xs font-bold ${isToday ? 'text-fg' : 'text-muted'}`}>{b.label}</span>
+                <span className={cx('mt-2 text-[13px]', isToday ? 'font-semibold text-fg' : 'text-muted')}>{b.label}</span>
               </div>
             )
           })}
         </div>
       </div>
 
-      {/* Top Artists */}
-      {topArtists.length > 0 && (
-        <section>
-          <h2 className="mb-3 text-xl font-black text-fg">{ru ? 'Топ исполнителей' : 'Top Artists'}</h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mt-11 grid gap-x-14 gap-y-9 lg:grid-cols-2">
+        {topArtists.length > 0 && (
+          <section className="min-w-0">
+            <h2 className="mb-2 text-lg font-bold text-fg">{ru ? 'Топ исполнителей' : 'Top Artists'}</h2>
             {topArtists.map((a, idx) => (
               <button
                 key={`${a.name}-${idx}`}
                 onClick={() => navigate({ name: 'artist', artistName: a.name })}
-                className="group flex items-center gap-3 rounded-2xl border border-fg/10 bg-surface2/25 p-3 text-left transition hover:border-accent/40 hover:bg-surface2/50"
+                className="-mx-2 flex h-[58px] w-[calc(100%+1rem)] items-center gap-3.5 rounded-lg px-2 text-left transition hover:bg-surface2/40"
               >
-                <Cover src={a.cover} seed={a.name} className="h-12 w-12 shrink-0 rounded-full" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-bold text-fg group-hover:text-accent">
-                    #{idx + 1} {a.name}
-                  </div>
-                  <div className="text-xs text-muted">
-                    {a.seconds >= 60 ? fmtDuration(a.seconds, ru) : `${a.plays} ${ru ? 'вкл.' : 'plays'}`}
-                  </div>
-                </div>
+                <span className="w-4 text-sm tabular-nums text-muted">{idx + 1}</span>
+                <Cover src={a.cover} seed={a.name} className="h-[42px] w-[42px] shrink-0 rounded-full" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-3">
+                    <span className="flex-1 truncate font-semibold text-fg">{a.name}</span>
+                    <span className="shrink-0 text-[13px] text-muted">
+                      {a.seconds >= 60
+                        ? fmtDuration(a.seconds, ru)
+                        : topSeconds > 0
+                          ? ru ? '< 1 мин' : '< 1 min'
+                          : plural(a.plays, 'play')}
+                    </span>
+                  </span>
+                  <span className="mt-1.5 block h-[3px] rounded-full bg-surface2">
+                    <span
+                      className="block h-full rounded-full bg-fg"
+                      style={{
+                        width: `${Math.max(2, topSeconds > 0 ? (a.seconds / topSeconds) * 100 : (a.plays / topPlays) * 100)}%`
+                      }}
+                    />
+                  </span>
+                </span>
               </button>
             ))}
-          </div>
-        </section>
-      )}
+          </section>
+        )}
 
-      {/* Top Tracks */}
-      {topTracks.length > 0 && (
-        <section>
-          <h2 className="mb-3 text-xl font-black text-fg">{ru ? 'Топ треков' : 'Top Tracks'}</h2>
-          <TrackList tracks={topTracks} context={{ name: ru ? 'Топ треков' : 'Top Tracks' }} showAlbum={false} />
-        </section>
-      )}
+        {topTracks.length > 0 && (
+          <section className="min-w-0">
+            <h2 className="mb-2 text-lg font-bold text-fg">{ru ? 'Топ треков' : 'Top Tracks'}</h2>
+            {topTracks.map(({ track, plays }, idx) => (
+              <button
+                key={track.id}
+                onClick={() =>
+                  usePlayer.getState().playQueue(topTracks.map((x) => x.track), idx, { name: ru ? 'Топ треков' : 'Top Tracks' })
+                }
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  openMenu({ x: e.clientX, y: e.clientY, track, index: idx })
+                }}
+                className="group -mx-2 flex h-[58px] w-[calc(100%+1rem)] items-center gap-3.5 rounded-lg px-2 text-left transition hover:bg-surface2/40"
+              >
+                <span className="grid w-4 text-sm tabular-nums text-muted">
+                  <span className="group-hover:hidden">{idx + 1}</span>
+                  <Play size={14} fill="currentColor" className="hidden text-fg group-hover:block" />
+                </span>
+                <Cover src={track.cover} seed={track.title} iconSize={16} className="h-[42px] w-[42px] shrink-0 rounded" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-fg">{track.title}</span>
+                  <span className="block truncate text-[13px] text-muted">
+                    {isPlaceholderArtist(track.artist) ? (ru ? 'Исполнитель неизвестен' : 'Unknown artist') : track.artist}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[13px] text-muted">{plural(plays, 'play')}</span>
+              </button>
+            ))}
+          </section>
+        )}
+      </div>
     </div>
   )
 }

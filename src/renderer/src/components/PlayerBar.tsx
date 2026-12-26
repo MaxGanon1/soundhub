@@ -21,9 +21,10 @@ import {
   VolumeX
 } from 'lucide-react'
 import { useState } from 'react'
-import type { Track } from '@shared/types'
+import type { SourceId, Track } from '@shared/types'
 import { ArtistLinks } from './ArtistLinks'
-import { Cover, IconButton, Slider, SourceBadge } from './ui'
+import { SourceIcon } from './SourceIcon'
+import { Cover, IconButton, Slider } from './ui'
 import { useAudioTime } from '@renderer/hooks/useAudioTime'
 import { cx, fmtTime } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -33,15 +34,18 @@ import { usePlayer, useCurrentTrack } from '@renderer/store/player'
 import { useSpotify } from '@renderer/store/spotify'
 import { useUI } from '@renderer/store/ui'
 
-function qualityLabel(t: Track, matchedSc: string, matchedYt: string): string {
-  if (t.source === 'spotify') return t.matchedSource === 'youtube' ? matchedYt : matchedSc
+/** Where the sound really comes from (Spotify tracks are matched on YouTube / SoundCloud). */
+function activeSource(t: Track): SourceId {
+  return t.matchedSource ?? (t.source === 'spotify' ? 'soundcloud' : t.source)
+}
+
+function qualityLabel(t: Track): string {
   if (t.source !== 'local') {
-    const active = t.matchedSource ?? t.source
-    return active === 'youtube' ? 'HQ Stream • YT' : 'HLS • SoundCloud'
+    return activeSource(t) === 'youtube' ? 'YouTube Music' : 'SoundCloud'
   }
   const fmt = t.format ?? t.codec ?? 'Audio'
-  if (t.lossless) return `${fmt} • Lossless${t.sampleRate ? ` ${(t.sampleRate / 1000).toFixed(1)} kHz` : ''}`
-  return t.bitrate ? `${fmt} • ${t.bitrate} kbps` : `${fmt} • Local`
+  if (t.lossless) return `${fmt} Lossless${t.sampleRate ? ` ${(t.sampleRate / 1000).toFixed(1)} kHz` : ''}`
+  return t.bitrate ? `${fmt} ${t.bitrate} kbps` : fmt
 }
 
 export function PlayerBar(): JSX.Element {
@@ -78,8 +82,8 @@ export function PlayerBar(): JSX.Element {
   const VolIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
 
   return (
-    <footer className="relative z-20 shrink-0 p-2">
-      <div className="panel flex h-[84px] items-center gap-4 px-3 shadow-2xl shadow-black/40">
+    <footer className="relative z-20 shrink-0">
+      <div className="flex h-[88px] items-center gap-4 px-4">
         {/* Now playing */}
         <div className="flex w-[30%] min-w-[230px] items-center gap-3">
           {track ? (
@@ -92,7 +96,7 @@ export function PlayerBar(): JSX.Element {
                 <Cover
                   src={track.cover}
                   seed={track.album ?? track.title}
-                  className={cx('h-14 w-14 rounded-lg shadow-lg shadow-black/40 transition group-hover:scale-105', playing && 'is-active')}
+                  className={cx('h-14 w-14 rounded-lg transition group-hover:scale-105')}
                 />
                 <span className="absolute inset-0 grid place-items-center bg-black/0 text-white opacity-0 transition group-hover:bg-black/45 group-hover:opacity-100">
                   <PanelRightOpen size={18} />
@@ -100,9 +104,9 @@ export function PlayerBar(): JSX.Element {
               </button>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold">{track.title}</div>
-                <ArtistLinks artist={track.artist} artistId={track.artistId} className="text-xs text-muted" />
-                <div className="mt-1">
-                  <SourceBadge source={track.source} />
+                <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                  <SourceIcon source={track.source} size={13} />
+                  <ArtistLinks artist={track.artist} artistId={track.artistId} className="text-[13px] text-muted" />
                 </div>
               </div>
               <button
@@ -193,18 +197,18 @@ export function PlayerBar(): JSX.Element {
                     ? `${track.matchedTitle}${track.streamQuality ? ` (${track.streamQuality})` : ''} — ${t('player.clickChangeMatch')}`
                     : t('player.clickChangeMatch')
                 }
-                className="hidden cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent transition hover:border-accent/60 hover:bg-accent/20 active:scale-95 lg:flex"
+                className="mr-1 hidden cursor-pointer items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-fg/75 transition hover:text-fg lg:flex"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-                {qualityLabel(track, t('player.matchedSc'), t('player.matchedYt'))}
+                <SourceIcon source={activeSource(track)} size={14} />
+                {qualityLabel(track)}
               </button>
             ) : (
               <span
                 title={track.streamQuality ?? 'Local audio'}
-                className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent lg:flex"
+                className="mr-1 hidden items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-fg/75 lg:flex"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-                {qualityLabel(track, t('player.matchedSc'), t('player.matchedYt'))}
+                <SourceIcon source={activeSource(track)} size={14} />
+                {qualityLabel(track)}
               </span>
             ))}
           <IconButton

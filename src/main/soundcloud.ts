@@ -25,6 +25,7 @@ interface ScTrackRaw {
   id: number
   title: string
   duration: number
+  playback_count?: number
   policy?: string
   created_at?: string
   artwork_url?: string | null
@@ -145,6 +146,7 @@ function mapRawTrack(t: ScTrackRaw): Track {
     title: t.title,
     artist: t.user?.username || 'SoundCloud',
     duration: Math.round((t.duration || 0) / 1000),
+    playCount: t.playback_count || undefined,
     sourceUrl: t.permalink_url,
     cover,
     addedAt: Date.now()

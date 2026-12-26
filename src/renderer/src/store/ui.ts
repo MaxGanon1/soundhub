@@ -70,7 +70,26 @@ function saveRecentSearches(items: string[]): void {
   }
 }
 
+/** Icons only. */
+export const SIDEBAR_COLLAPSED = 68
+export const SIDEBAR_DEFAULT = 224
+export const PANEL_DEFAULT = 340
+
+const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, Math.round(n)))
+const clampSidebar = (w: number): number => (w < 140 ? SIDEBAR_COLLAPSED : clamp(w, 190, 380))
+const clampPanel = (w: number): number => clamp(w, 280, 520)
+
+function loadWidth(key: string, fallback: number, fit: (w: number) => number): number {
+  const n = Number(localStorage.getItem(key))
+  return n > 0 ? fit(n) : fallback
+}
+
 interface UIState {
+  sidebarWidth: number
+  /** Shared by the queue, now playing and friends panels. */
+  panelWidth: number
+  setSidebarWidth: (w: number) => void
+  setPanelWidth: (w: number) => void
   history: View[]
   cursor: number
   searchQuery: string
@@ -111,6 +130,20 @@ let toastSeq = 0
 const MAX_HISTORY = 60
 
 export const useUI = create<UIState>()((set, get) => ({
+  sidebarWidth: loadWidth('soundhub.sidebarWidth', SIDEBAR_DEFAULT, clampSidebar),
+  panelWidth: loadWidth('soundhub.panelWidth', PANEL_DEFAULT, clampPanel),
+  setSidebarWidth: (w) => {
+    const sidebarWidth = clampSidebar(w)
+    if (sidebarWidth === get().sidebarWidth) return
+    localStorage.setItem('soundhub.sidebarWidth', String(sidebarWidth))
+    set({ sidebarWidth })
+  },
+  setPanelWidth: (w) => {
+    const panelWidth = clampPanel(w)
+    if (panelWidth === get().panelWidth) return
+    localStorage.setItem('soundhub.panelWidth', String(panelWidth))
+    set({ panelWidth })
+  },
   history: [{ name: 'home' }],
   cursor: 0,
   searchQuery: '',

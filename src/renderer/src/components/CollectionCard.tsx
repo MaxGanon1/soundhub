@@ -1,8 +1,9 @@
-import { Layers, Pause, Play } from 'lucide-react'
+import { Layers, Music, Pause, Play } from 'lucide-react'
 import { Cover } from './ui'
 import { SourceIcon } from './SourceIcon'
 import type { Collection } from '@renderer/lib/collections'
 import { cx } from '@renderer/lib/format'
+import { useT } from '@renderer/lib/i18n'
 import { usePlayer } from '@renderer/store/player'
 import { useUI } from '@renderer/store/ui'
 
@@ -11,6 +12,7 @@ export function playCollection(c: Collection, start = 0): void {
 }
 
 export function CollectionCard({ c, fluid }: { c: Collection; fluid?: boolean }): JSX.Element {
+  const { lang } = useT()
   const navigate = useUI((s) => s.navigate)
   const isCtx = usePlayer((s) => s.context?.id === c.id)
   const playing = usePlayer((s) => s.playing)
@@ -33,16 +35,17 @@ export function CollectionCard({ c, fluid }: { c: Collection; fluid?: boolean })
           isCtx && 'is-active'
         )}
       >
-        <Cover
-          src={c.cover}
-          seed={c.name}
-          iconSize={40}
-          className="h-full w-full transition duration-500 group-hover:scale-105"
-        />
-        {!round && (
-          <span className="absolute left-2 top-2 rounded-full bg-black/55 p-1 backdrop-blur">
-            {c.source === 'mixed' ? <Layers size={14} className="text-white" /> : <SourceIcon source={c.source} size={14} />}
-          </span>
+        {c.kind === 'playlist' && c.tracks.length === 0 && !c.cover ? (
+          <div className="grid h-full w-full place-items-center bg-surface2/60 text-muted">
+            <Music size={40} />
+          </div>
+        ) : (
+          <Cover
+            src={c.cover}
+            seed={c.name}
+            iconSize={40}
+            className="h-full w-full transition duration-500 group-hover:scale-105"
+          />
         )}
         <button
           onClick={(e) => {
@@ -60,8 +63,9 @@ export function CollectionCard({ c, fluid }: { c: Collection; fluid?: boolean })
         </button>
       </div>
       <div className={cx('mt-3 truncate font-semibold', isCtx && 'text-accent', round && 'text-center')}>{c.name}</div>
-      <div className={cx('mt-0.5 truncate text-sm text-muted', round && 'text-center')}>
-        {c.kind === 'artist' ? 'Artist' : c.subtitle}
+      <div className={cx('mt-0.5 flex items-center gap-1.5 text-sm text-muted', round && 'justify-center')}>
+        {!round && (c.source === 'mixed' ? <Layers size={14} className="shrink-0" /> : <SourceIcon source={c.source} size={14} className="shrink-0" />)}
+        <span className="truncate">{round ? (lang === 'ru' ? 'Артист' : 'Artist') : c.kind === 'playlist' && c.tracks.length === 0 ? (lang === 'ru' ? 'пока пусто' : 'empty') : c.subtitle}</span>
       </div>
     </div>
   )
