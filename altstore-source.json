@@ -17,6 +17,14 @@
       "tintColor": "#a855f7",
       "versions": [
         {
+          "version": "1.7.1",
+          "date": "2026-12-26",
+          "localizedDescription": "Fixed endless likes and playlists sync, less data usage. / Исправлена синхронизация лайков и плейлистов: приложение больше не скачивает их заново без остановки. Меньше расход интернета и батареи. Обновитесь, пожалуйста: старые версии сильно нагружают сервер.",
+          "downloadURL": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.7.1/SoundHub-Mobile-iOS.ipa",
+          "size": 8032623,
+          "minOSVersion": "15.1"
+        },
+        {
           "version": "1.7.0",
           "date": "2026-12-26",
           "localizedDescription": "Redesigned app, new artist page, \"Made for you\" mixes, \"Best of\" playlists, new logo, and fixed horizontal scrolling. / Новый дизайн: главная, поиск, медиатека, плеер, профиль, чаты, «Недавние» и «Статистика». Новая страница артиста: популярные треки с числом прослушиваний, альбомы и синглы, похожие исполнители. «Только для тебя» с новыми обложками миксов и плейлисты «Лучшее» до 100 треков. Исправлено: горизонтальные ряды нормально листаются в обе стороны, плеер не закрывается при прокрутке текста песни. Новый логотип SoundHub.",
