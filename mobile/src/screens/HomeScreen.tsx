@@ -254,7 +254,9 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
             <Text numberOfLines={1} style={styles.fridaySub}>
               {loadingDrops
                 ? ru ? 'Ищем свежие релизы…' : 'Looking for fresh releases…'
-                : ru ? 'Свежие релизы за две недели' : 'Fresh releases from the last two weeks'}
+                : topArtists.length === 0
+                  ? ru ? 'Популярное за две недели' : 'Popular from the last two weeks'
+                  : ru ? 'Свежие релизы за две недели' : 'Fresh releases from the last two weeks'}
             </Text>
           </View>
           <TouchableOpacity
@@ -317,7 +319,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
       {loadingDrops ? (
         <ActivityIndicator color={c.accent} style={{ marginVertical: 20 }} />
       ) : dropDays.length === 0 ? (
-        <Text style={{ color: c.muted, fontSize: 14 }}>{ru ? 'За две недели ничего не вышло.' : 'Nothing came out in the last two weeks.'}</Text>
+        <Text style={{ color: c.muted, fontSize: 14 }}>{ru ? 'Не получилось загрузить релизы. Проверь интернет и нажми «Обновить» справа.' : 'Could not load releases. Check your connection and tap Refresh.'}</Text>
       ) : (
         dropDays.map(([day, list]) => {
           const { num, word } = dayParts(day, ru)

@@ -1,6 +1,7 @@
 import type { AlbumSummary, ArtistProfile, ArtistSummary, OnlineAlbum, Track } from '../types'
 import { findSoundCloudMatches, getRecentSoundCloudUploads } from './soundcloud'
 import { searchYouTubeMusic } from './ytmusic'
+import { useTheme } from '../store/theme'
 
 interface DzArtist {
   id: number
@@ -236,13 +237,7 @@ export async function getMixedArtistTracks(
  * Strict 14-day personalized Friday Release Radar (2-hop Deezer scene + fresh SoundCloud uploads).
  */
 export async function getFridayDropsMobile(seedArtists: string[], limit = 16): Promise<Track[]> {
-  // Unknown taste: start from the country's chart artists
-  const chart = async (): Promise<string[]> =>
-    fetch('https://api.deezer.com/chart/0/artists?limit=6')
-      .then((r) => r.json())
-      .then((d) => ((d?.data ?? []) as DzArtist[]).map((a) => a.name))
-      .catch(() => [])
-  const seeds = (seedArtists.length ? seedArtists : await chart()).slice(0, 6)
+  const seeds = seedArtists.slice(0, 6)
   const cutoff = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)
   const maxFuture = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
 
@@ -342,8 +337,68 @@ export async function getFridayDropsMobile(seedArtists: string[], limit = 16): P
     }
   }
 
+  // Unknown taste, or the user's artists released next to nothing: popular releases instead
+  if (tracks.length < 5) {
+    for (const t of await getPopularNewReleases(limit - tracks.length)) {
+      const key = `${norm(t.artist)}|${norm(t.title)}`
+      if (!seen.has(key)) {
+        seen.add(key)
+        tracks.push(t)
+      }
+    }
+  }
+
   tracks.sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))
   return tracks.slice(0, limit)
+}
+
+/**
+ * Popular songs released in the last 14 days, in chart order (Apple Music top 100 with release dates).
+ * Western charts can hold nothing new around Christmas, so later countries fill the gap.
+ */
+async function getPopularNewReleases(limit: number): Promise<Track[]> {
+  const cutoff = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)
+  const today = new Date().toISOString().slice(0, 10)
+  type Song = { artistName: string; name: string; releaseDate?: string; artworkUrl100?: string }
+  const songs: Song[] = []
+  const seen = new Set<string>()
+  const perArtist = new Map<string, number>()
+  for (const country of useTheme.getState().lang === 'ru' ? ['ru', 'ua'] : ['us', 'gb', 'de', 'ru']) {
+    if (songs.length >= limit) break
+    const data = await fetch(`https://rss.marketingtools.apple.com/api/v2/${country}/music/most-played/100/songs.json`)
+      .then((r) => r.json())
+      .catch(() => null)
+    for (const s of (data?.feed?.results ?? []) as Song[]) {
+      if (!s.releaseDate || s.releaseDate < cutoff || s.releaseDate > today) continue
+      const key = `${s.artistName}|${s.name}`.toLowerCase()
+      const lead = s.artistName.split(/[,&]/)[0].trim().toLowerCase()
+      const count = perArtist.get(lead) ?? 0
+      if (seen.has(key) || count >= 2 || songs.length >= limit) continue // one big album must not fill the list
+      seen.add(key)
+      perArtist.set(lead, count + 1)
+      songs.push(s)
+    }
+  }
+  const found = await Promise.all(
+    songs.map(async (s): Promise<Track | null> => {
+      const yt = (await searchYouTubeMusic(`${s.artistName} ${s.name}`, 1).catch(() => []))[0]
+      const hit = yt ?? (await findSoundCloudMatches(s.name, s.artistName, undefined, 1).catch(() => []))[0]
+      if (!hit) return null
+      return {
+        id: hit.id,
+        source: yt ? 'youtube' : 'soundcloud',
+        title: s.name,
+        artist: s.artistName,
+        duration: hit.duration || 0,
+        cover: s.artworkUrl100?.replace('100x100bb', '600x600bb') ?? hit.cover,
+        sourceUrl: hit.sourceUrl,
+        releaseDate: s.releaseDate,
+        year: parseYear(s.releaseDate),
+        addedAt: Date.now()
+      }
+    })
+  )
+  return found.filter((t): t is Track => Boolean(t))
 }
 
 export async function searchArtists(query: string, limit = 8): Promise<ArtistSummary[]> {
