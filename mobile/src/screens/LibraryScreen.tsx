@@ -4,9 +4,11 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOp
 import { tracksWord } from '../components/ArtistAlbumOverlay'
 import { Cover } from '../components/Cover'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
-import { fetchSpotifyCovers, importFromLink } from '../lib/importer'
+import { fetchSpotifyCovers, importFromLink, importSpotifyLiked, importSpotifyPlaylist, type ImportResult } from '../lib/importer'
+import type { PagePlaylist } from '../lib/spotifyPage'
 import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
+import { loadSpotifyList, setSpotifySignedIn, useSpotifyWeb } from '../store/spotifyWeb'
 import { useColors, useTheme } from '../store/theme'
 
 export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {}): JSX.Element {
@@ -22,35 +24,57 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
   const [linkInput, setLinkInput] = useState('')
   const [importing, setImporting] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const spSignedIn = useSpotifyWeb((s) => s.signedIn)
+  const [spLists, setSpLists] = useState<PagePlaylist[] | null>(null)
 
   const likedCount = likedIds.filter((id) => tracksById[id]).length
 
-  const handleImport = async (): Promise<void> => {
+  const handleImport = async (load?: () => Promise<ImportResult>): Promise<void> => {
     const val = linkInput.trim()
-    if (!val) return
+    if (!val && !load) return
     setImporting(true)
     setMsg(null)
     try {
-      const res = await importFromLink(val)
+      const res = await (load ? load() : importFromLink(val))
       if (!res.tracks.length) throw new Error('empty')
       useLibrary.getState().rememberTracks(res.tracks)
       useLibrary.getState().createPlaylist(res.name, res.tracks.map((t) => t.id), res.cover)
       const done = ru ? `Готово: «${res.name}», ${tracksWord(res.tracks.length, ru)}` : `Imported "${res.name}" (${res.tracks.length})`
       const cut = ru ? '. Spotify отдаёт только первые 100 треков' : '. Spotify only shares the first 100 tracks'
       setMsg(res.truncated ? done + cut : done)
-      setLinkInput('')
+      if (!load) setLinkInput('')
       void fetchSpotifyCovers(res.tracks).then((withCovers) => useLibrary.getState().rememberTracks(withCovers))
     } catch (e) {
       const unsupported = (e as Error).message === 'unsupported'
       setMsg(
         unsupported
           ? ru ? 'Нужна ссылка на плейлист или альбом, либо ник в SoundCloud' : 'Paste a playlist or album link, or a SoundCloud username'
-          : ru ? 'Не получилось. Проверь ссылку: плейлист или профиль должен быть открытым' : 'Could not import. Check the link: it must be public'
+          : load
+            ? ru ? 'Не получилось загрузить из Spotify. Попробуй ещё раз или войди заново' : 'Could not load from Spotify. Try again or sign in again'
+            : ru ? 'Не получилось. Проверь ссылку: плейлист или профиль должен быть открытым' : 'Could not import. Check the link: it must be public'
       )
     } finally {
       setImporting(false)
     }
   }
+
+  const showSpotifyLists = async (): Promise<void> => {
+    setImporting(true)
+    setMsg(null)
+    try {
+      setSpLists((await loadSpotifyList({ kind: 'playlists' })).playlists)
+    } catch {
+      setMsg(ru ? 'Не получилось загрузить плейлисты Spotify. Попробуй ещё раз или войди заново' : 'Could not load Spotify playlists. Try again or sign in again')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const spButton = (label: string, onPress: () => void): JSX.Element => (
+    <TouchableOpacity disabled={importing} onPress={onPress} style={[styles.spBtn, { backgroundColor: c.surface2, opacity: importing ? 0.5 : 1 }]}>
+      <Text style={{ color: c.fg, fontSize: 14, fontWeight: '600' }}>{label}</Text>
+    </TouchableOpacity>
+  )
 
   const create = (): void => {
     if (!newPlName.trim()) return
@@ -127,6 +151,36 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
           <Text style={{ color: msg ? c.fg : c.muted, fontSize: 13, lineHeight: 18, marginTop: 10 }}>
             {msg ?? (ru ? 'Spotify, YouTube Music и SoundCloud. По нику SoundCloud перенесутся лайки.' : 'Spotify, YouTube Music and SoundCloud. A SoundCloud username imports likes.')}
           </Text>
+          <Text style={[styles.label, { color: c.fg, marginTop: 18 }]}>Spotify</Text>
+          {spSignedIn ? (
+            <>
+              <View style={styles.spRow}>
+                {spButton(ru ? 'Любимые треки' : 'Liked Songs', () =>
+                  void handleImport(() => importSpotifyLiked(ru ? 'Spotify: любимые треки' : 'Spotify: Liked Songs'))
+                )}
+                {spButton(ru ? 'Мои плейлисты' : 'My playlists', () => void showSpotifyLists())}
+                {spButton(ru ? 'Выйти' : 'Sign out', () => {
+                  setSpLists(null)
+                  setSpotifySignedIn(false)
+                })}
+              </View>
+              {spLists?.map((p) => (
+                <TouchableOpacity key={p.id} disabled={importing} onPress={() => void handleImport(() => importSpotifyPlaylist(p.id))} style={styles.spItem}>
+                  <Cover uri={p.cover} size={44} radius={6} />
+                  <Text numberOfLines={1} style={{ flex: 1, color: c.fg, fontSize: 15, fontWeight: '600' }}>{p.name}</Text>
+                  <Download size={18} color={c.muted} />
+                </TouchableOpacity>
+              ))}
+              {spLists?.length === 0 && <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'Плейлистов в Spotify нет.' : 'No Spotify playlists.'}</Text>}
+            </>
+          ) : (
+            <>
+              <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18, marginBottom: 10 }}>
+                {ru ? 'Открытые плейлисты переносятся по ссылке. Для любимых треков и закрытых плейлистов нужен вход.' : 'Public playlists import by link. Sign in for Liked Songs and private playlists.'}
+              </Text>
+              <View style={styles.spRow}>{spButton(ru ? 'Войти в Spotify' : 'Sign in to Spotify', () => useSpotifyWeb.setState({ loginOpen: true }))}</View>
+            </>
+          )}
         </View>
       )}
 
@@ -155,6 +209,9 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
 }
 
 const styles = StyleSheet.create({
+  spRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  spBtn: { height: 40, paddingHorizontal: 15, borderRadius: 20, justifyContent: 'center' },
+  spItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   body: { paddingHorizontal: 16, paddingTop: 11, paddingBottom: 28 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
   heading: { flex: 1, fontSize: 24, fontWeight: '700', letterSpacing: -0.4 },

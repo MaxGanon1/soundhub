@@ -1,5 +1,7 @@
+import { loadSpotifyList } from '../store/spotifyWeb'
 import type { Track } from '../types'
 import { importSoundCloudPlaylist, importSoundCloudProfileLikes } from './soundcloud'
+import type { PageTrack } from './spotifyPage'
 import { importYouTubePlaylist } from './ytartist'
 import { UA } from './ytmusic'
 
@@ -35,7 +37,30 @@ export async function fetchSpotifyCovers(tracks: Track[]): Promise<Track[]> {
   return out
 }
 
+const fromPage = (t: PageTrack): Track => ({
+  ...t,
+  id: `sp:${t.id}`,
+  source: 'spotify',
+  sourceUrl: `https://open.spotify.com/track/${t.id}`,
+  addedAt: Date.now()
+})
+
+export async function importSpotifyPlaylist(id: string): Promise<ImportResult> {
+  const res = await loadSpotifyList({ kind: 'playlist', id })
+  return { name: res.name || 'Spotify', cover: res.cover ?? res.tracks[0]?.cover, tracks: res.tracks.map(fromPage) }
+}
+
+export async function importSpotifyLiked(name: string): Promise<ImportResult> {
+  const res = await loadSpotifyList({ kind: 'liked' })
+  return { name, cover: res.tracks[0]?.cover, tracks: res.tracks.map(fromPage) }
+}
+
 async function importSpotify(kind: string, id: string): Promise<ImportResult> {
+  // Spotify's own page gives long playlists in full; the embed below stops at 100 tracks
+  if (kind === 'playlist') {
+    const full = await importSpotifyPlaylist(id).catch(() => null)
+    if (full?.tracks.length) return full
+  }
   const res = await fetch(`https://open.spotify.com/embed/${kind}/${id}`, { headers: { 'User-Agent': UA } })
   const json = /<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/.exec(await res.text())?.[1]
   const entity = json ? JSON.parse(json)?.props?.pageProps?.state?.data?.entity : null
