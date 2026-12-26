@@ -17,6 +17,7 @@ import type {
   MarketPurchaseResult,
   MarketRarity,
   DeviceCommand,
+  MonthRow,
   PlaybackDevice,
   PointsClaimResult,
   ProfileComment,
@@ -31,6 +32,7 @@ import type {
   SyncedLibraryPayload,
   UserBadge
 } from '../shared/types'
+import type { MonthStats } from '../shared/recap'
 import {
   decryptDirectPayload,
   decryptPrivateKeyBackup,
@@ -209,6 +211,20 @@ interface DeviceRow {
   paused_by: string | null
   command: DeviceCommand | null
   updated_at: string
+}
+
+/** Covers go out as plain links: the local image proxy address means nothing on another device. */
+function publicMonth(m: MonthStats): MonthStats {
+  return {
+    ...m,
+    artists: Object.fromEntries(Object.entries(m.artists).map(([k, a]) => [k, { ...a, cover: unwrapMediaUrl(a.cover) }])),
+    tracks: Object.fromEntries(
+      Object.entries(m.tracks).map(([k, x]) => [
+        k,
+        { ...x, track: { ...x.track, cover: unwrapMediaUrl(x.track.cover), sourceUrl: unwrapMediaUrl(x.track.sourceUrl) } }
+      ])
+    )
+  }
 }
 
 function mapDevice(r: DeviceRow): PlaybackDevice {
@@ -1351,6 +1367,24 @@ export class SocialService {
       .eq('user_id', userId)
       .neq('device_id', this.deviceId)
     return ((data ?? []) as DeviceRow[]).map(mapDevice)
+  }
+
+  /** Saves this device's months and returns the months of all devices of the account. */
+  async syncMonths(rows: MonthRow[], reset: boolean): Promise<(MonthRow & { own: boolean })[]> {
+    const { client, userId } = await this.requireAuth()
+    if (reset) {
+      const { error } = await client.from('listening_months').delete().eq('user_id', userId).eq('device_id', this.deviceId)
+      if (error) throw new Error(error.message)
+    }
+    if (rows.length) {
+      const { error } = await client
+        .from('listening_months')
+        .upsert(rows.map(({ month, data }) => ({ user_id: userId, device_id: this.deviceId, month, data: publicMonth(data) })))
+      if (error) throw new Error(error.message)
+    }
+    const { data, error } = await client.from('listening_months').select('device_id, month, data').eq('user_id', userId)
+    if (error) throw new Error(error.message)
+    return (data ?? []).map((r) => ({ month: r.month, data: r.data, own: r.device_id === this.deviceId }))
   }
 
   async pauseDevice(deviceId: string): Promise<void> {

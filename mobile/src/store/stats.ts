@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { Track } from '../types'
+import { clearRecap, countRecap } from './recap'
 
 export interface ArtistStat {
   name: string
@@ -72,7 +73,8 @@ export const useStats = create<StatsState>()(
       dailySeconds: {},
       history: [],
 
-      recordPlay: (track) =>
+      recordPlay: (track) => {
+        countRecap(track, 0, 1)
         set((s) => {
           const now = Date.now()
           const aName = getPrimaryArtist(track.artist)
@@ -113,11 +115,13 @@ export const useStats = create<StatsState>()(
             },
             history: nextHistory
           }
-        }),
+        })
+      },
 
-      addListeningSeconds: (track, seconds) =>
+      addListeningSeconds: (track, seconds) => {
+        if (seconds <= 0) return
+        countRecap(track, seconds, 0)
         set((s) => {
-          if (seconds <= 0) return s
           const aName = getPrimaryArtist(track.artist)
           const aKey = artistKey(track.artist)
           const prevA = s.artistPlays[aKey]
@@ -149,9 +153,11 @@ export const useStats = create<StatsState>()(
               }
             }
           }
-        }),
+        })
+      },
 
-      clearStats: () =>
+      clearStats: () => {
+        clearRecap()
         set({
           totalSeconds: 0,
           totalPlays: 0,
@@ -159,7 +165,8 @@ export const useStats = create<StatsState>()(
           trackPlays: {},
           sourcePlays: { youtube: 0, soundcloud: 0 },
           dailySeconds: {}
-        }),
+        })
+      },
 
       clearHistory: () => set({ history: [] })
     }),

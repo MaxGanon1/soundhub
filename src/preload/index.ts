@@ -147,6 +147,7 @@ const api: SoundHubApi = {
     updateActivity: (act) => ipcRenderer.invoke('social:activity', act),
     publishPlayback: (state) => ipcRenderer.invoke('social:publish-playback', state),
     listDevices: () => ipcRenderer.invoke('social:devices'),
+    syncMonths: (rows, reset) => ipcRenderer.invoke('social:sync-months', rows, reset),
     pauseDevice: (deviceId) => ipcRenderer.invoke('social:pause-device', deviceId),
     commandDevice: (deviceId, command, positionSec) =>
       ipcRenderer.invoke('social:command-device', deviceId, command, positionSec),

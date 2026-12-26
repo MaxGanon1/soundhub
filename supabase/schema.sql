@@ -2518,3 +2518,29 @@ exception when duplicate_object then null;
 end $$;
 
 notify pgrst, 'reload schema';
+
+-- v1.8.2: monthly listening per device, for the month / year recap. Only the user can read it.
+create table if not exists public.listening_months (
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  device_id text not null check (char_length(device_id) between 8 and 64),
+  -- '2026-00' = listened before months were counted, belongs to the year only
+  month text not null check (month ~ '^20[0-9]{2}-(0[0-9]|1[0-2])$'),
+  data jsonb not null check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 250000),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, device_id, month)
+);
+drop trigger if exists trg_listening_months_updated on public.listening_months;
+create trigger trg_listening_months_updated
+  before update on public.listening_months
+  for each row execute function public.touch_updated_at();
+alter table public.listening_months enable row level security;
+alter table public.listening_months force row level security;
+drop policy if exists listening_months_all_self on public.listening_months;
+create policy listening_months_all_self on public.listening_months
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+revoke all on public.listening_months from anon;
+grant select, insert, update, delete on public.listening_months to authenticated;
+
+notify pgrst, 'reload schema';

@@ -24,6 +24,7 @@ import { TopBar } from './components/TopBar'
 import { audio, hasAudioSource } from './lib/audio'
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { initDevices } from './store/devices'
+import { initRecap } from './store/recap'
 import { useLibrary } from './store/library'
 import { useImporter } from './store/importer'
 import { initPlayer, usePlayer } from './store/player'
@@ -93,6 +94,7 @@ export default function App(): JSX.Element {
       .catch(() => undefined)
     useSpotify.getState().loadConfig().catch(() => undefined)
     initDevices()
+    initRecap()
     useSocial.getState().init().catch(() => undefined)
     const unsubActivity = usePlayer.subscribe((state, prev) => {
       const cur = state.queue[state.index]

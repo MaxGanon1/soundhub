@@ -1,3 +1,4 @@
+import type { MonthStats } from './recap'
 export type SourceId = 'spotify' | 'youtube' | 'soundcloud' | 'local'
 export type SourceFilter = 'all' | SourceId
 
@@ -666,6 +667,11 @@ export interface SocialStatus {
 }
 
 /** Another device of the same account and what it is playing. */
+export interface MonthRow {
+  month: string
+  data: MonthStats
+}
+
 export interface PlaybackDevice {
   deviceId: string
   platform: 'desktop' | 'ios' | 'android'
@@ -857,6 +863,7 @@ export interface SoundHubApi {
     }): Promise<SocialProfile>
     publishPlayback(state: { isPlaying: boolean; positionSec: number; tracks: SharedTrackPayload[] }): Promise<void>
     listDevices(): Promise<PlaybackDevice[]>
+    syncMonths(rows: MonthRow[], reset: boolean): Promise<(MonthRow & { own: boolean })[]>
     pauseDevice(deviceId: string): Promise<void>
     commandDevice(deviceId: string, command: DeviceCommand, positionSec: number): Promise<void>
     getUserProfile(userId: string): Promise<ProfilePageData>

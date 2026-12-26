@@ -69,7 +69,8 @@ import type {
   Track,
   UpdateManifest,
   UserBadge,
-  YouTubeAuthConfig
+  YouTubeAuthConfig,
+  MonthRow
 } from '../shared/types'
 
 const TITLEBAR_HEIGHT = 48
@@ -1384,6 +1385,7 @@ function registerIpc(): void {
       social.publishPlayback(state)
   )
   ipcMain.handle('social:devices', () => social.listDevices())
+  ipcMain.handle('social:sync-months', (_e, rows: MonthRow[], reset: boolean) => social.syncMonths(rows, reset))
   ipcMain.handle('social:pause-device', (_e, deviceId: string) => social.pauseDevice(deviceId))
   ipcMain.handle('social:command-device', (_e, deviceId: string, command: DeviceCommand, positionSec: number) =>
     social.commandDevice(deviceId, command, positionSec)

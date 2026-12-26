@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { ChevronRight, Play } from 'lucide-react'
+import { RecapList } from '@renderer/components/RecapStory'
 import { Cover } from '@renderer/components/ui'
 import { cx, isPlaceholderArtist, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -95,6 +96,7 @@ export function StatsView(): JSX.Element {
         {(totalPlays > 0 || totalSeconds > 0) && (
           <button
             onClick={() => {
+              if (!window.confirm(ru ? 'Сбросить статистику этого ПК? Итоги месяца и года тоже обнулятся.' : 'Reset stats on this PC? Monthly and yearly recaps are cleared too.')) return
               useStats.getState().clearStats()
               toast(ru ? 'Статистика сброшена' : 'Stats reset', 'info')
             }}
@@ -105,7 +107,9 @@ export function StatsView(): JSX.Element {
         )}
       </div>
 
-      <div className="mt-7 grid items-end gap-x-14 gap-y-8 lg:grid-cols-[minmax(300px,auto)_1fr]">
+      <RecapList />
+
+      <div className="mt-8 grid items-end gap-x-14 gap-y-8 lg:grid-cols-[minmax(300px,auto)_1fr]">
         <div>
           <div className="flex items-baseline gap-2 whitespace-nowrap font-['Unbounded'] font-extrabold tracking-tighter text-fg">
             {big.map(([n, unit]) => (

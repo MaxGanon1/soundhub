@@ -5,6 +5,7 @@ import { CollectionCard } from '@renderer/components/CollectionCard'
 import { MixArtwork } from '@renderer/components/MixArtwork'
 import { SourceIcon } from '@renderer/components/SourceIcon'
 import { SourcePills } from '@renderer/components/SourcePills'
+import { RecapBanner } from '@renderer/components/RecapStory'
 import { Cover, HScroll, Section } from '@renderer/components/ui'
 import { useCollections } from '@renderer/hooks/useCollections'
 import { matchesFilter, type Collection } from '@renderer/lib/collections'
@@ -464,6 +465,8 @@ export function HomeView(): JSX.Element {
           ))}
         </div>
       )}
+
+      <RecapBanner />
 
       {emptyRemote && <DiscoverSource source={filter} />}
 
