@@ -298,7 +298,7 @@ export class SoundCloudService {
         oauthToken
       ),
       this.apiGet<{ collection?: { playlist?: ScPlaylistRaw }[] }>(
-        (cid) => `https://api-v2.soundcloud.com/users/${userId}/likes?limit=50&client_id=${cid}`,
+        (cid) => `https://api-v2.soundcloud.com/users/${userId}/playlist_likes?limit=50&client_id=${cid}`,
         oauthToken
       )
     ])
@@ -337,13 +337,13 @@ export class SoundCloudService {
     return out
   }
 
-  async getUserLikedTracks(userId: number, oauthToken?: string, maxTracks = 300): Promise<Track[]> {
+  async getUserLikedTracks(userId: number, oauthToken?: string, maxTracks = 1000): Promise<Track[]> {
     const out: Track[] = []
     const seen = new Set<number>()
     let nextUrl: string | null = `https://api-v2.soundcloud.com/users/${userId}/track_likes?limit=200`
     let pages = 0
 
-    while (nextUrl && out.length < maxTracks && pages < 4) {
+    while (nextUrl && out.length < maxTracks && pages < 10) {
       pages++
       const targetUrl: string = nextUrl
       const data: { collection?: { track?: ScTrackRaw }[]; next_href?: string | null } = await this.apiGet<{

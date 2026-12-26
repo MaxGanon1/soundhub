@@ -1392,12 +1392,12 @@ export class SocialService {
       sourceUrl: unwrapMediaUrl(tr.sourceUrl),
       duration: Math.max(0, Math.round(tr.duration || 0))
     })
-    const likedTracks = payload.likedTracks.slice(0, 500).map(cleanTrack)
+    const likedTracks = payload.likedTracks.slice(0, 1000).map(cleanTrack)
     const playlists = payload.playlists.slice(0, 50).map((pl) => ({
       id: pl.id.slice(0, 120),
       name: pl.name.slice(0, 100),
       cover: unwrapMediaUrl(pl.cover),
-      tracks: pl.tracks.slice(0, 200).map(cleanTrack),
+      tracks: pl.tracks.slice(0, 1000).map(cleanTrack),
       updatedAt: pl.updatedAt || Date.now()
     }))
     const { data: saved, error } = await client
@@ -1471,7 +1471,7 @@ export class SocialService {
     if (!tracks.length) return
     const { client, userId } = await this.requireAuth()
     const baseMs = Date.now()
-    const rows = tracks.slice(0, 500).map((track, idx) => ({
+    const rows = tracks.slice(0, 1000).map((track, idx) => ({
       user_id: userId,
       track_id: track.id.slice(0, 120),
       track_data: {

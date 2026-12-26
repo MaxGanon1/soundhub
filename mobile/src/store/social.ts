@@ -420,7 +420,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
         likedTracks: fresh.likedIds
           .map((id) => fresh.tracksById[id])
           .filter((tr): tr is Track => Boolean(tr))
-          .slice(0, 500)
+          .slice(0, 1000)
           .map((tr) => ({
             id: tr.id,
             source: tr.source,
@@ -438,7 +438,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
           tracks: p.trackIds
             .map((id) => fresh.tracksById[id])
             .filter((tr): tr is Track => Boolean(tr))
-            .slice(0, 200)
+            .slice(0, 1000)
             .map((tr) => ({
               id: tr.id,
               source: tr.source,

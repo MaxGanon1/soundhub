@@ -490,7 +490,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
           .filter((tr): tr is Track => Boolean(tr))
           .map(toSharedTrack)
           .filter((t): t is SharedTrackPayload => Boolean(t))
-          .slice(0, 500),
+          .slice(0, 1000),
         playlists: freshLib.playlists.slice(0, 50).map((p) => ({
           id: p.id,
           name: p.name,
@@ -501,7 +501,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
             .filter((tr): tr is Track => Boolean(tr))
             .map(toSharedTrack)
             .filter((t): t is SharedTrackPayload => Boolean(t))
-            .slice(0, 200)
+            .slice(0, 1000)
         }))
       }
       await window.soundhub.social.pushLibrarySync(payload)

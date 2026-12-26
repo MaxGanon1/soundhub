@@ -66,7 +66,7 @@ async function post(path: string, body: Record<string, unknown>, hl = 'en'): Pro
 const colText = (m: any, i: number): string =>
   runsText(m.flexColumns?.[i]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs).trim()
 
-function toTracks(node: unknown): Track[] {
+function toTracks(node: unknown, limit = 100): Track[] {
   const now = Date.now()
   const out = new Map<string, Track>()
   for (const m of collect(node, 'musicResponsiveListItemRenderer')) {
@@ -94,9 +94,40 @@ function toTracks(node: unknown): Track[] {
       explicit:
         m.badges?.some((b: any) => b.musicInlineBadgeRenderer?.icon?.iconType === 'MUSIC_EXPLICIT_BADGE') || undefined
     })
-    if (out.size >= 100) break
+    if (out.size >= limit) break
   }
   return [...out.values()]
+}
+
+/** Public playlist or album by its browse id (VL… / MPRE…). */
+export async function importYouTubePlaylist(
+  browseId: string,
+  limit: number
+): Promise<{ name: string; cover?: string; tracks: Track[] }> {
+  const page = await post('browse', { browseId })
+  const shelf = collect(page, 'musicPlaylistShelfRenderer')[0] ?? collect(page, 'musicShelfRenderer')[0]
+  const rows: any[] = [...(shelf?.contents ?? [])]
+  const nextToken = (node: unknown): string | undefined => collect(node, 'continuationCommand')[0]?.token
+  let token = nextToken(shelf?.contents)
+  while (token && rows.length < limit) {
+    const items = collect(await post('browse', { continuation: token }), 'continuationItems')[0]
+    if (!items?.length) break
+    rows.push(...items)
+    token = nextToken(items)
+  }
+  let header = collect(page, 'musicResponsiveHeaderRenderer')[0]
+  if (!header && browseId.startsWith('VLOLAK')) {
+    // Shared album links open as a bare list; the title lives on the album page.
+    const albumId = /"browseId":"(MPRE\w+)"/.exec(JSON.stringify(page))?.[1]
+    if (albumId) header = collect(await post('browse', { browseId: albumId }).catch(() => null), 'musicResponsiveHeaderRenderer')[0]
+  }
+  const name = runsText(header?.title?.runs).trim() || 'YouTube Music'
+  const cover = upgradeThumb(collect(header?.thumbnail, 'thumbnails')[0])
+  const tracks = toTracks(rows, limit)
+  // Album rows have no artist of their own; the header does.
+  const artist = runsText(header?.straplineTextOne?.runs).trim()
+  if (artist) for (const t of tracks) if (t.artist === 'YouTube Music') t.artist = artist
+  return { name, cover, tracks }
 }
 
 /** Lengths (and artists) that the rows leave out, looked up in one request. */

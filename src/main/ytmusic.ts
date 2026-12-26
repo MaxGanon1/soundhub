@@ -805,7 +805,7 @@ export async function listYouTubeMusicPlaylists(cookiesFilePath?: string): Promi
 export async function importYouTubeMusicPlaylist(
   idOrUrl: string,
   cookiesFilePath?: string,
-  maxTracks = 300
+  maxTracks = 1000
 ): Promise<RemotePlaylistImport> {
   const auth = buildYtAuthHeaders(cookiesFilePath)
   const { browseId, listId } = normalizeYtPlaylistBrowseId(idOrUrl)
@@ -861,7 +861,7 @@ export async function importYouTubeMusicPlaylist(
 
   let contToken = pushRows(initialRows)
   let pages = 0
-  while (contToken && tracks.length < maxTracks && pages < 5) {
+  while (contToken && tracks.length < maxTracks && pages < 10) {
     pages++
     const nextData = await ytBrowse({ continuation: contToken }, auth)
     const contItems = nextData?.onResponseReceivedActions?.[0]?.appendContinuationItemsAction?.continuationItems ?? []
@@ -879,7 +879,7 @@ export async function importYouTubeMusicPlaylist(
   }
 }
 
-export async function importYouTubeMusicLiked(cookiesFilePath?: string, maxTracks = 300): Promise<Track[]> {
+export async function importYouTubeMusicLiked(cookiesFilePath?: string, maxTracks = 1000): Promise<Track[]> {
   const auth = buildYtAuthHeaders(cookiesFilePath)
   if (!auth) throw new Error('Sign in to YouTube Music first')
   const res = await importYouTubeMusicPlaylist('VLLM', cookiesFilePath, maxTracks)

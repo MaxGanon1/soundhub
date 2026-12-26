@@ -1216,7 +1216,7 @@ class MobileSocialService {
       .from('user_library_sync')
       .upsert({
         user_id: this.vault.userId,
-        liked_tracks: payload.likedTracks.slice(0, 500),
+        liked_tracks: payload.likedTracks.slice(0, 1000),
         playlists: payload.playlists.slice(0, 50)
       })
       .select('updated_at')
@@ -1289,7 +1289,7 @@ class MobileSocialService {
     if (!this.vault?.userId || !tracks.length) return
     await this.ensureFreshSession()
     const baseMs = Date.now()
-    const rows = tracks.slice(0, 500).map((track, idx) => ({
+    const rows = tracks.slice(0, 1000).map((track, idx) => ({
       user_id: this.vault!.userId,
       track_id: track.id.slice(0, 120),
       track_data: {
