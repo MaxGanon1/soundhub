@@ -711,9 +711,9 @@ export function SettingsScreen(): JSX.Element {
           </TouchableOpacity>
         )}
         {updateSummary && <Text style={{ color: c.accent, fontSize: 12 }}>{updateSummary}</Text>}
-        <TouchableOpacity onPress={() => void Linking.openURL('https://maxganon1.github.io/soundhub/')}>
+        <TouchableOpacity onPress={() => void Linking.openURL('https://soundhubapp.com/')}>
           <Text style={{ color: c.muted, fontSize: 12, textDecorationLine: 'underline' }}>
-            https://maxganon1.github.io/soundhub/
+            https://soundhubapp.com/
           </Text>
         </TouchableOpacity>
       </View>

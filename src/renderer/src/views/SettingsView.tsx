@@ -61,7 +61,7 @@ import { useYtDlp } from '@renderer/store/ytdlp'
 import { ScanStatus } from './shared'
 
 const REDIRECT_URI = 'http://127.0.0.1:43821/callback'
-const SITE_URL = 'https://maxganon1.github.io/soundhub/'
+const SITE_URL = 'https://soundhubapp.com/'
 const DEFAULT_UPDATE_URL = 'https://maxganon1.github.io/soundhub/latest.json'
 
 type SettingsTab = 'general' | 'accounts' | 'library' | 'updates' | 'donate'

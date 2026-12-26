@@ -9,7 +9,7 @@ export const MOBILE_VERSION: string = appConfig.expo.version
 
 const MOBILE_MANIFEST_URL = 'https://maxganon1.github.io/soundhub/mobile-latest.json'
 const ALTSTORE_FALLBACK_URL = 'https://maxganon1.github.io/soundhub/altstore-source.json'
-const IOS_GUIDE_URL = 'https://maxganon1.github.io/soundhub/#ios-guide'
+const IOS_GUIDE_URL = 'https://soundhubapp.com/#ios-guide'
 
 export type UpdateStatus =
   | 'idle'

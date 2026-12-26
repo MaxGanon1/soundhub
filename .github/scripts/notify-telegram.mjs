@@ -8,8 +8,8 @@ const repo = (process.env.GITHUB_REPOSITORY || 'MaxGanon1/soundhub').trim();
 const ghToken = (process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '').trim();
 const requestedTag = (process.env.RELEASE_TAG || '').trim();
 
-const SITE_URL = 'https://maxganon1.github.io/soundhub/';
-const IOS_GUIDE_URL = 'https://maxganon1.github.io/soundhub/#ios-guide';
+const SITE_URL = 'https://soundhubapp.com/';
+const IOS_GUIDE_URL = 'https://soundhubapp.com/#ios-guide';
 const MAX_MESSAGE_LENGTH = 4000;
 
 function normalizeChannelId(value) {
