@@ -331,7 +331,8 @@ export const useSocial = create<SocialState>()((set, get) => ({
     likesSyncBusy = true
     try {
       const lib = useLibrary.getState()
-      let remoteLikes = await mobileSocial.getAccountLikes()
+      let remoteLikes = await mobileSocial.getAccountLikes(!firstRun && accountLikesBootstrapped)
+      if (!remoteLikes) return
       if ((firstRun || !accountLikesBootstrapped) && remoteLikes) {
         const remoteSet = new Set(remoteLikes.map((t) => t.id))
         const localOnly = lib.likedIds
@@ -349,7 +350,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
           }))
         if (localOnly.length > 0) {
           await mobileSocial.bulkUpsertAccountLikes(localOnly).catch(() => undefined)
-          remoteLikes = await mobileSocial.getAccountLikes()
+          remoteLikes = (await mobileSocial.getAccountLikes()) ?? remoteLikes
         }
         accountLikesBootstrapped = true
       }
@@ -386,7 +387,10 @@ export const useSocial = create<SocialState>()((set, get) => ({
             remoteLikedIds.push(tr.id)
           }
           if (added.length) lib.rememberTracks(added)
-          const newlyAddedFromRemote = remoteLikedIds.filter((id) => !lib.likedIds.includes(id))
+          // user_liked_tracks is the source of truth once loaded; a stale library copy must not revive removed likes.
+          const newlyAddedFromRemote = accountLikesBootstrapped
+            ? []
+            : remoteLikedIds.filter((id) => !lib.likedIds.includes(id))
           if (newlyAddedFromRemote.length > 0) {
             useLibrary.setState({ likedIds: [...newlyAddedFromRemote, ...lib.likedIds] })
           }

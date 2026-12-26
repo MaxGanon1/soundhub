@@ -401,7 +401,8 @@ export const useSocial = create<SocialState>()((set, get) => ({
     likesSyncing = true
     try {
       const lib = useLibrary.getState()
-      let remoteLikes = await window.soundhub.social.getAccountLikes()
+      let remoteLikes = await window.soundhub.social.getAccountLikes(!firstRun && accountLikesBootstrapped)
+      if (!remoteLikes) return
       if ((firstRun || !accountLikesBootstrapped) && remoteLikes) {
         const remoteIdSet = new Set(remoteLikes.map((t) => t.id))
         const localOnlyOnline = lib.likedIds
@@ -412,7 +413,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
           .filter((t): t is SharedTrackPayload => Boolean(t))
         if (localOnlyOnline.length > 0) {
           await window.soundhub.social.bulkUpsertAccountLikes(localOnlyOnline).catch(() => undefined)
-          remoteLikes = await window.soundhub.social.getAccountLikes()
+          remoteLikes = (await window.soundhub.social.getAccountLikes()) ?? remoteLikes
         }
         accountLikesBootstrapped = true
       }
@@ -454,7 +455,10 @@ export const useSocial = create<SocialState>()((set, get) => ({
             remoteLikedIds.push(tr.id)
           }
           if (addedTracks.length > 0) lib.rememberTracks(addedTracks)
-          const newlyAddedFromRemote = remoteLikedIds.filter((id) => !lib.likedIds.includes(id))
+          // user_liked_tracks is the source of truth once loaded; a stale library copy must not revive removed likes.
+          const newlyAddedFromRemote = accountLikesBootstrapped
+            ? []
+            : remoteLikedIds.filter((id) => !lib.likedIds.includes(id))
           if (newlyAddedFromRemote.length > 0) {
             useLibrary.setState({ likedIds: [...newlyAddedFromRemote, ...lib.likedIds] })
           }

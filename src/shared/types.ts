@@ -856,7 +856,7 @@ export interface SoundHubApi {
     deleteMessage(messageId: string): Promise<void>
     pullLibrarySync(): Promise<SyncedLibraryPayload | null>
     pushLibrarySync(payload: SyncedLibraryPayload): Promise<void>
-    getAccountLikes(): Promise<SharedTrackPayload[]>
+    getAccountLikes(onlyIfChanged?: boolean): Promise<SharedTrackPayload[] | null>
     setAccountLike(track: SharedTrackPayload, liked: boolean): Promise<void>
     bulkUpsertAccountLikes(tracks: SharedTrackPayload[]): Promise<void>
     getDonatorsWall(): Promise<DonatorEntry[]>

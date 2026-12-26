@@ -426,9 +426,17 @@ class MobileSocialService {
     return out
   }
 
+  // Traffic guards: skip downloads/uploads when nothing changed since the last sync.
+  private libSeenAt = ''
+  private libPushedKey = ''
+  private likesSeenKey = ''
+
   private teardownRealtime(): void {
     if (this.channel) void this.client.removeChannel(this.channel)
     this.channel = null
+    this.libSeenAt = ''
+    this.libPushedKey = ''
+    this.likesSeenKey = ''
   }
 
   private setupRealtime(): void {
@@ -1178,12 +1186,20 @@ class MobileSocialService {
   async pullLibrarySync(): Promise<SyncedLibraryPayload | null> {
     if (!this.vault?.userId) return null
     await this.ensureFreshSession()
+    // Tiny check first: the full library can weigh hundreds of KB.
+    const { data: head } = await this.client
+      .from('user_library_sync')
+      .select('updated_at')
+      .eq('user_id', this.vault.userId)
+      .maybeSingle()
+    if (head?.updated_at && head.updated_at === this.libSeenAt) return null
     const { data, error } = await this.client
       .from('user_library_sync')
       .select('liked_tracks, playlists, updated_at')
       .eq('user_id', this.vault.userId)
       .maybeSingle()
     if (error || !data) return null
+    this.libSeenAt = data.updated_at ?? ''
     return {
       likedTracks: Array.isArray(data.liked_tracks) ? data.liked_tracks : [],
       playlists: Array.isArray(data.playlists) ? data.playlists : [],
@@ -1193,18 +1209,39 @@ class MobileSocialService {
 
   async pushLibrarySync(payload: SyncedLibraryPayload): Promise<void> {
     if (!this.vault?.userId) return
+    const key = JSON.stringify(payload, (k, v) => (k === 'updatedAt' ? undefined : v))
+    if (key === this.libPushedKey) return
     await this.ensureFreshSession()
-    const { error } = await this.client.from('user_library_sync').upsert({
-      user_id: this.vault.userId,
-      liked_tracks: payload.likedTracks.slice(0, 500),
-      playlists: payload.playlists.slice(0, 50)
-    })
+    const { data: saved, error } = await this.client
+      .from('user_library_sync')
+      .upsert({
+        user_id: this.vault.userId,
+        liked_tracks: payload.likedTracks.slice(0, 500),
+        playlists: payload.playlists.slice(0, 50)
+      })
+      .select('updated_at')
+      .single()
     if (error) throw new Error(error.message)
+    this.libPushedKey = key
+    this.libSeenAt = saved?.updated_at ?? ''
   }
 
-  async getAccountLikes(): Promise<SharedTrackPayload[]> {
+  /** With onlyIfChanged, returns null when likes are the same as on the previous check. */
+  async getAccountLikes(onlyIfChanged = false): Promise<SharedTrackPayload[] | null> {
     if (!this.vault?.userId) return []
     await this.ensureFreshSession()
+    let seenKey = ''
+    if (onlyIfChanged) {
+      const { data: head, count, error: headErr } = await this.client
+        .from('user_liked_tracks')
+        .select('liked_at', { count: 'exact' })
+        .eq('user_id', this.vault.userId)
+        .order('liked_at', { ascending: false })
+        .limit(1)
+      if (headErr) throw new Error(headErr.message)
+      seenKey = `${count}|${head?.[0]?.liked_at ?? ''}`
+      if (seenKey === this.likesSeenKey) return null
+    }
     const { data, error } = await this.client
       .from('user_liked_tracks')
       .select('track_id, track_data, liked_at')
@@ -1212,6 +1249,7 @@ class MobileSocialService {
       .order('liked_at', { ascending: false })
       .limit(1000)
     if (error) throw new Error(error.message)
+    if (seenKey) this.likesSeenKey = seenKey
     return (data ?? [])
       .map((r: any) => r.track_data as SharedTrackPayload)
       .filter((t): t is SharedTrackPayload => Boolean(t?.id && t?.source))

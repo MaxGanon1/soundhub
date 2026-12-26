@@ -2425,10 +2425,12 @@ begin
 exception when duplicate_object then null;
 end $$;
 
+-- user_library_sync must NOT be in realtime: every save re-sent the whole library to all
+-- devices, which saved it again (endless loop, gigabytes of egress).
 do $$
 begin
-  alter publication supabase_realtime add table public.user_library_sync;
-exception when duplicate_object then null;
+  alter publication supabase_realtime drop table public.user_library_sync;
+exception when undefined_object then null;
 end $$;
 
 insert into public.user_liked_tracks (user_id, track_id, track_data, liked_at)
