@@ -22,6 +22,9 @@ export interface LoadAudioOptions {
   artist?: string
   artwork?: string
   duration?: number
+  gainDb?: number
+  /** Starts quiet and gets to full volume over this many seconds */
+  fadeInSec?: number
 }
 
 let playerReady = false
@@ -32,6 +35,40 @@ let lastBuffering = false
 let lastPosition = 0
 let lastDuration = 0
 let currentRate = 1
+let gain = 1 // evens out loudness between songs
+let fade = 1 // smooth change of songs
+let fadeTimer: ReturnType<typeof setInterval> | null = null
+
+const applyVolume = (): void => {
+  if (playerReady) void TrackPlayer.setVolume(gain * fade).catch(() => undefined)
+}
+
+export function setGainDb(db: number): void {
+  gain = Math.pow(10, Math.min(0, db) / 20)
+  applyVolume()
+}
+
+/** Moves the volume to `target` (0..1) over `sec` seconds; 0 seconds sets it right away. */
+export function fadeTo(target: number, sec: number): void {
+  if (fadeTimer) clearInterval(fadeTimer)
+  fadeTimer = null
+  if (sec <= 0) {
+    fade = target
+    applyVolume()
+    return
+  }
+  const from = fade
+  const start = Date.now()
+  fadeTimer = setInterval(() => {
+    const k = Math.min(1, (Date.now() - start) / (sec * 1000))
+    fade = from + (target - from) * k
+    applyVolume()
+    if (k === 1 && fadeTimer) {
+      clearInterval(fadeTimer)
+      fadeTimer = null
+    }
+  }, 100)
+}
 
 function emitStatus(): void {
   activeCb?.onStatus({
@@ -145,6 +182,8 @@ export async function loadAndPlayAudio(
     /* ignore */
   }
 
+  fadeTo(opts?.fadeInSec ? 0.05 : 1, 0)
+  setGainDb(opts?.gainDb ?? 0)
   await TrackPlayer.add({
     url,
     title: opts?.title || 'SoundHub',

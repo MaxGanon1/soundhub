@@ -1,12 +1,13 @@
 import { create } from 'zustand'
-import { loadAndPlayAudio, seekAudio, setAudioPlaying, setAudioRate, unloadAudio } from '../lib/audio'
+import { fadeTo, loadAndPlayAudio, seekAudio, setAudioPlaying, setAudioRate, unloadAudio } from '../lib/audio'
 import { prefetchNext, takePrefetched } from '../lib/prefetch'
-import { getSoundCloudRelated } from '../lib/soundcloud'
-import { getYouTubeMusicRadio, resolveMobileStream } from '../lib/ytmusic'
+import { nextWave, relatedTo } from '../lib/wave'
+import { resolveMobileStream } from '../lib/ytmusic'
 import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
 import { useLibrary } from './library'
 import { useSocial } from './social'
 import { useStats } from './stats'
+import { allowed, isBlocked, useTaste } from './taste'
 import { useTheme } from './theme'
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -37,6 +38,10 @@ interface PlayerState {
   shuffle: boolean
   repeat: RepeatMode
   autoplayRadio: boolean
+  /** The queue is the endless wave */
+  wave: boolean
+  /** The queue was put together by the app (mix, radio, wave), not a playlist of the user */
+  auto: boolean
   error: string | null
   fullPlayerOpen: boolean
   actionTrack: Track | null
@@ -45,7 +50,10 @@ interface PlayerState {
   sleepAfterTrack: boolean
   playbackRate: number
 
-  playQueue: (tracks: Track[], startIndex?: number) => Promise<void>
+  playQueue: (tracks: Track[], startIndex?: number, auto?: boolean) => Promise<void>
+  /** False when nothing was found */
+  playWave: () => Promise<boolean>
+  blockArtist: (artist: string) => void
   toggle: () => Promise<void>
   next: (auto?: boolean) => Promise<void>
   prev: () => Promise<void>
@@ -68,7 +76,11 @@ let prefetchedSeq = 0
 /** Shuffle picks the next track in advance, so the buffered one is the one that plays. */
 let plannedShuffle: { from: string; index: number; id: string } | null = null
 let fallbackTriedForId: string | null = null
+let refreshed: { id: string; at: number } = { id: '', at: 0 }
 let radioLoading = false
+let radioRetryAt = 0
+let fadeOutSeq = 0
+let fadeInNext = false
 let sleepTimeout: ReturnType<typeof setTimeout> | null = null
 
 function toShared(track: Track | undefined): SharedTrackPayload | null {
@@ -100,10 +112,13 @@ function nextIndex(s: PlayerState): number | null {
 }
 
 export const usePlayer = create<PlayerState>()((set, get) => {
-  const startTrackAt = async (track: Track, forceAlternate = false, noPrefetch = false): Promise<void> => {
+  const startTrackAt = async (track: Track, forceAlternate = false, noPrefetch = false, resumeAt = 0): Promise<void> => {
     const seq = ++loadSeq
+    let fadeIn = fadeInNext
+    fadeInNext = false
     if (!forceAlternate && !noPrefetch) {
       fallbackTriedForId = null
+      refreshed = { id: '', at: 0 }
       useStats.getState().recordPlay(track)
     }
     useLibrary.getState().pushRecent(track)
@@ -112,7 +127,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     try {
       const { preferredSource, autoFallback } = useTheme.getState()
-      const buffered = forceAlternate || noPrefetch ? null : takePrefetched(track, preferredSource)
+      const buffered = forceAlternate || noPrefetch ? null : await takePrefetched(track, preferredSource)
+      if (seq !== loadSeq) return
       const resolved = buffered ?? (await resolveMobileStream(track, forceAlternate, preferredSource))
       if (seq !== loadSeq) return
 
@@ -142,6 +158,15 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         {
           onStatus: (info) => {
             if (seq !== loadSeq) return
+            if (fadeIn && info.playing) {
+              fadeIn = false
+              fadeTo(1, 2)
+            }
+            if (resumeAt > 0 && info.playing) {
+              const at = resumeAt
+              resumeAt = 0
+              void seekAudio(at)
+            }
             set({
               playing: info.playing,
               buffering: info.buffering,
@@ -149,30 +174,32 @@ export const usePlayer = create<PlayerState>()((set, get) => {
               duration: info.duration || get().duration
             })
             const st = get()
-            if (info.playing && info.position > 8 && prefetchedSeq !== seq && st.repeat !== 'one') {
+            if (info.playing && info.position > 1 && prefetchedSeq !== seq && st.repeat !== 'one') {
               const ni = nextIndex(st)
               if (ni !== null && ni !== st.index) {
                 prefetchedSeq = seq
                 void prefetchNext(st.queue[ni], preferredSource)
               }
             }
+            // Smooth change of songs: quieter towards the end, the next one starts quiet
+            const cf = useTheme.getState().crossfadeSec
+            const left = info.duration - info.position
+            if (cf > 0 && fadeOutSeq !== seq && info.playing && info.duration > cf * 2 + 4 && left <= cf && left > 0.3 && st.repeat !== 'one' && !st.sleepAfterTrack && nextIndex(st) !== null) {
+              fadeOutSeq = seq
+              fadeTo(0.05, left)
+            }
             // Auto-load radio when nearing end of queue
             if (
-              st.autoplayRadio &&
+              (st.wave
+                ? info.playing && st.index >= st.queue.length - 3
+                : st.autoplayRadio && st.index >= st.queue.length - 1 && info.duration > 15 && info.duration - info.position < 20) &&
               !radioLoading &&
-              st.index >= st.queue.length - 1 &&
-              info.duration > 15 &&
-              info.duration - info.position < 20
+              Date.now() > radioRetryAt
             ) {
               radioLoading = true
               const seed = st.queue[st.index]
-              const fetchRadio =
-                seed.source === 'soundcloud'
-                  ? getSoundCloudRelated(seed.sourceUrl || seed.id, 10)
-                  : seed.source === 'youtube'
-                    ? getYouTubeMusicRadio(seed.id.replace(/^yt:/, ''), 10)
-                    : Promise.resolve([])
-              void fetchRadio
+              radioRetryAt = Date.now() + 15_000
+              void (st.wave ? nextWave(st.queue) : relatedTo(seed, 10).then(allowed))
                 .then((more) => {
                   if (more.length) {
                     const seen = new Set(get().queue.map((x) => x.id))
@@ -180,6 +207,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
                     if (fresh.length) set((s) => ({ queue: [...s.queue, ...fresh] }))
                   }
                 })
+                .catch(() => undefined)
                 .finally(() => {
                   radioLoading = false
                 })
@@ -195,6 +223,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
               }, 3500)
               return
             }
+            fadeInNext = useTheme.getState().crossfadeSec > 0 && get().repeat !== 'one'
             if (get().repeat === 'one') {
               void seekAudio(0).then(() => setAudioPlaying(true))
             } else {
@@ -203,9 +232,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
           },
           onError: () => {
             if (seq !== loadSeq) return
-            // The buffered copy may be broken or expired: try the same source again first.
-            if (buffered) {
-              void startTrackAt(enriched, false, true)
+            // The buffered copy may be broken or the link expired: try the same source again first, from the same second.
+            if (refreshed.id !== track.id || Date.now() - refreshed.at > 60_000) {
+              refreshed = { id: track.id, at: Date.now() }
+              void startTrackAt(enriched, false, true, resumeAt || (get().position > 1 ? get().position : 0))
               return
             }
             // Never auto-skip to next track — retry SAME track on alternate platform!
@@ -223,7 +253,9 @@ export const usePlayer = create<PlayerState>()((set, get) => {
           title: enriched.title,
           artist: enriched.artist,
           artwork: enriched.cover,
-          duration: enriched.duration || undefined
+          duration: enriched.duration || undefined,
+          gainDb: useTheme.getState().leveling ? resolved.gainDb : 0,
+          fadeInSec: fadeIn ? 2 : 0
         }
       )
       void useSocial.getState().syncActivity(true, toShared(enriched))
@@ -244,6 +276,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     shuffle: false,
     repeat: 'off',
     autoplayRadio: true,
+    wave: false,
+    auto: false,
     error: null,
     fullPlayerOpen: false,
     actionTrack: null,
@@ -252,10 +286,29 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     sleepAfterTrack: false,
     playbackRate: 1,
 
-    playQueue: async (tracks, startIndex = 0) => {
+    playWave: async () => {
+      const first = await nextWave([])
+      if (!first.length) return false
+      useLibrary.getState().rememberTracks(first)
+      set({ shuffle: false, repeat: 'off' })
+      void get().playQueue(first, 0, true)
+      set({ wave: true })
+      return true
+    },
+
+    blockArtist: (artist) => {
+      useTaste.getState().block(artist)
+      const { queue, index, auto } = get()
+      if (!auto) return // the user's own playlists stay as they are
+      const current = queue[index]
+      set({ queue: [...queue.slice(0, index + 1), ...queue.slice(index + 1).filter((t) => !isBlocked(t))] })
+      if (current && isBlocked(current)) void get().next()
+    },
+
+    playQueue: async (tracks, startIndex = 0, auto = false) => {
       if (!tracks.length) return
       const idx = Math.min(Math.max(0, startIndex), tracks.length - 1)
-      set({ queue: tracks.slice(), index: idx })
+      set({ queue: tracks.slice(), index: idx, wave: false, auto })
       await startTrackAt(tracks[idx])
     },
 
@@ -295,6 +348,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     seek: async (seconds) => {
       set({ position: seconds })
+      fadeOutSeq = 0
+      fadeTo(1, 0)
       await seekAudio(seconds)
     },
 

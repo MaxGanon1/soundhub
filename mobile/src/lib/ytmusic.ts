@@ -1,3 +1,4 @@
+import { isOtherVersion, lookupSong } from './songList'
 import type { MatchCandidate, ResolvedStream, Track } from '../types'
 import { findSoundCloudMatches, resolveSoundCloudStream } from './soundcloud'
 
@@ -91,7 +92,7 @@ export async function searchYouTubeMusic(query: string, limit = 20): Promise<Tra
   const seen = new Set<string>()
   const now = Date.now()
 
-  const push = (vid: string | undefined, title: string, metaRuns: YtRun[], thumbs?: YtThumb[], durRuns?: YtRun[]): void => {
+  const push = (vid: string | undefined, title: string, metaRuns: YtRun[], thumbs?: YtThumb[], durRuns?: YtRun[], fallbackArtist?: string): void => {
     if (!vid || !title || seen.has(vid)) return
     seen.add(vid)
     const { artist, album, duration } = parseMetaRuns(metaRuns, durRuns)
@@ -99,7 +100,7 @@ export async function searchYouTubeMusic(query: string, limit = 20): Promise<Tra
       id: `yt:${vid}`,
       source: 'youtube',
       title,
-      artist,
+      artist: artist === 'YouTube Music' && fallbackArtist ? fallbackArtist : artist,
       album,
       duration,
       cover: upgradeThumb(thumbs, vid),
@@ -111,9 +112,12 @@ export async function searchYouTubeMusic(query: string, limit = 20): Promise<Tra
   for (const s of sections) {
     const card = s?.musicCardShelfRenderer
     if (card) {
+      const cardTitle = (card.title?.runs ?? []).map((r: YtRun) => r.text ?? '').join('').trim()
+      // Songs listed under an artist card do not repeat the artist's name.
+      const cardArtist = /^(?:Исполнитель|Artist)/i.test(card.subtitle?.runs?.[0]?.text ?? '') ? cardTitle : undefined
       push(
         card.onTap?.watchEndpoint?.videoId,
-        (card.title?.runs ?? []).map((r: YtRun) => r.text ?? '').join('').trim(),
+        cardTitle,
         card.subtitle?.runs ?? [],
         card.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails
       )
@@ -125,7 +129,8 @@ export async function searchYouTubeMusic(query: string, limit = 20): Promise<Tra
           (m.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? []).map((r: YtRun) => r.text ?? '').join('').trim(),
           m.flexColumns?.[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? [],
           m.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails,
-          m.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs
+          m.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text?.runs,
+          cardArtist
         )
       }
     }
@@ -236,14 +241,17 @@ export async function resolveYouTubeDirect(videoId: string): Promise<ResolvedStr
     const fmts: any[] = (data?.streamingData?.adaptiveFormats ?? []).filter(
       (f: any) => typeof f.mimeType === 'string' && f.mimeType.startsWith('audio/') && typeof f.url === 'string'
     )
-    const best = fmts.find((f: any) => f.mimeType.includes('mp4')) ?? fmts[0]
+    const byQuality = fmts.sort((a: any, b: any) => (b.bitrate ?? 0) - (a.bitrate ?? 0))
+    const best = byQuality.find((f: any) => f.mimeType.includes('mp4')) ?? byQuality[0]
     if (!best?.url) return null
 
     const probe = await fetch(best.url, { headers: { 'User-Agent': IOS_YT_UA, Range: 'bytes=0-1023' } }).catch(() => null)
     if (!probe || (probe.status !== 200 && probe.status !== 206)) return null
 
+    const louder = Number(data?.playerConfig?.audioConfig?.loudnessDb) || 0 // compared with YouTube's own target
     return {
       url: best.url,
+      gainDb: Math.max(-14, Math.min(0, -louder)),
       duration: Number(data?.videoDetails?.lengthSeconds) || 0,
       cover: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
     }
@@ -270,10 +278,22 @@ export async function findYouTubeMatches(title: string, artist: string, targetDu
         score
       }
     })
+    .sort((a, b) => Number(isOtherVersion(title, a.title)) - Number(isOtherVersion(title, b.title)))
     .slice(0, limit)
 }
 
 export async function resolveMobileStream(
+  track: Track,
+  forceAlternate = false,
+  preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto'
+): Promise<ResolvedStream> {
+  if (!track.id.startsWith('sp:txt:') || track.duration || track.matchedSourceUrl) return resolveTrack(track, forceAlternate, preferredSource)
+  const info = await lookupSong(track.artist, track.title)
+  const stream = await resolveTrack({ ...track, duration: info.duration ?? 0 }, forceAlternate, preferredSource)
+  return { ...stream, cover: info.cover ?? stream.cover }
+}
+
+async function resolveTrack(
   track: Track,
   forceAlternate = false,
   preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto'
@@ -370,6 +390,9 @@ export async function resolveMobileStream(
     if (hit) return hit
     return resolveAlt('soundcloud')
   }
+
+  // from a plain list: YouTube Music has the originals, SoundCloud search by name alone often finds re-uploads
+  if (track.id.startsWith('sp:txt:')) return resolveAlt('youtube').catch(() => resolveAlt('soundcloud'))
 
   // spotify / catalog track
   const scHit = await resolveAlt('soundcloud').catch(() => null)

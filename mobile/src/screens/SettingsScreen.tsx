@@ -33,6 +33,7 @@ import { mobileSocial } from '../lib/social'
 import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
+import { useTaste } from '../store/taste'
 import { ACCENT_COLORS, THEME_PRESETS, useColors, useTheme } from '../store/theme'
 import { MOBILE_VERSION, useUpdater } from '../store/updater'
 import type { DonatorEntry, PreferredAudioSource, ThemePresetId } from '../types'
@@ -103,6 +104,9 @@ export function SettingsScreen(): JSX.Element {
   const hapticsEnabled = useTheme((s) => s.hapticsEnabled)
   const autoDownloadUpdates = useTheme((s) => s.autoDownloadUpdates)
   const autoplayRadio = usePlayer((s) => s.autoplayRadio)
+  const leveling = useTheme((s) => s.leveling)
+  const crossfadeSec = useTheme((s) => s.crossfadeSec)
+  const blocked = useTaste((s) => s.blocked)
   const socialStatus = useSocial((s) => s.status)
   const savePrivacy = (patch: { shareActivity?: boolean; hideWall?: boolean }): void => {
     mobileSocial
@@ -444,6 +448,51 @@ export function SettingsScreen(): JSX.Element {
             ))}
           </View>
         </View>
+
+        <View style={styles.rowBetween}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Одинаковая громкость песен' : 'Same loudness for all songs'}</Text>
+            <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{ru ? 'Громкие песни играют тише. Работает со следующей песни' : 'Loud songs play quieter. Applies from the next song'}</Text>
+          </View>
+          <Switch value={leveling} trackColor={{ true: c.accent }} onValueChange={(v) => useTheme.getState().setLeveling(v)} />
+        </View>
+
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Плавный переход между песнями' : 'Smooth change of songs'}</Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {[0, 3, 6, 9].map((sec) => (
+              <TouchableOpacity
+                key={sec}
+                accessibilityState={{ selected: crossfadeSec === sec }}
+                onPress={() => useTheme.getState().setCrossfadeSec(sec)}
+                style={[styles.langBtn, { backgroundColor: crossfadeSec === sec ? c.accent : c.surface2 }]}
+              >
+                <Text style={{ color: crossfadeSec === sec ? c.onAccent : c.fg, fontWeight: '700', fontSize: 12 }}>
+                  {sec === 0 ? (ru ? 'Выкл' : 'Off') : `${sec} ${ru ? 'с' : 's'}`}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {blocked.length > 0 && (
+          <View style={{ gap: 8 }}>
+            <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Артисты, которых не советовать' : 'Artists not recommended'}</Text>
+            <Text style={{ color: c.muted, fontSize: 12 }}>{ru ? 'Нажми, чтобы вернуть' : 'Tap to restore'}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {blocked.map((name) => (
+                <TouchableOpacity
+                  key={name}
+                  accessibilityLabel={ru ? `Вернуть: ${name}` : `Restore ${name}`}
+                  onPress={() => useTaste.getState().unblock(name)}
+                  style={{ height: 40, paddingHorizontal: 15, borderRadius: 20, justifyContent: 'center', backgroundColor: c.surface2 }}
+                >
+                  <Text style={{ color: c.fg, fontSize: 14, fontWeight: '600' }}>{name}  ×</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
 
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>

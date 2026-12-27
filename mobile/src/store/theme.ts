@@ -79,6 +79,10 @@ interface ThemeState {
   hapticsEnabled: boolean
   pauseOnOtherAudio: boolean
   autoDownloadUpdates: boolean
+  /** Same loudness for every song */
+  leveling: boolean
+  /** Smooth change of songs, seconds; 0 is off */
+  crossfadeSec: number
   setPreset: (p: ThemePresetId) => void
   setAccent: (c: string) => void
   setLang: (l: 'ru' | 'en') => void
@@ -93,6 +97,8 @@ interface ThemeState {
   setHapticsEnabled: (v: boolean) => void
   setPauseOnOtherAudio: (v: boolean) => void
   setAutoDownloadUpdates: (v: boolean) => void
+  setLeveling: (v: boolean) => void
+  setCrossfadeSec: (v: number) => void
 }
 
 export const useTheme = create<ThemeState>()(
@@ -113,6 +119,8 @@ export const useTheme = create<ThemeState>()(
       hapticsEnabled: true,
       pauseOnOtherAudio: true,
       autoDownloadUpdates: true,
+      leveling: true,
+      crossfadeSec: 0,
       setPreset: (preset) => set({ preset }),
       setAccent: (accent) => set({ accent }),
       setLang: (lang) => set({ lang }),
@@ -126,7 +134,9 @@ export const useTheme = create<ThemeState>()(
       setCustomSound: (customSoundUri, customSoundName) => set({ customSoundUri, customSoundName }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
       setPauseOnOtherAudio: (pauseOnOtherAudio) => set({ pauseOnOtherAudio }),
-      setAutoDownloadUpdates: (autoDownloadUpdates) => set({ autoDownloadUpdates })
+      setAutoDownloadUpdates: (autoDownloadUpdates) => set({ autoDownloadUpdates }),
+      setLeveling: (leveling) => set({ leveling }),
+      setCrossfadeSec: (crossfadeSec) => set({ crossfadeSec })
     }),
     { name: 'soundhub-mobile-theme', storage: createJSONStorage(() => AsyncStorage) }
   )

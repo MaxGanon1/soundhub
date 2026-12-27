@@ -1,3 +1,4 @@
+import { allowed } from '../store/taste'
 import type { AlbumSummary, ArtistProfile, ArtistSummary, OnlineAlbum, Track } from '../types'
 import { findSoundCloudMatches, getRecentSoundCloudUploads } from './soundcloud'
 import { searchYouTubeMusic } from './ytmusic'
@@ -206,7 +207,7 @@ export async function getMixedArtistTracks(
       })),
       ...yt
     ]
-    return { tracks: fallbackTracks.slice(0, limit), artists: cleanSeeds }
+    return { tracks: allowed(fallbackTracks).slice(0, limit), artists: cleanSeeds }
   }
 
   // Interleave tracks across all artists just like Spotify Daily Mix / Radio
@@ -227,7 +228,7 @@ export async function getMixedArtistTracks(
   }
 
   return {
-    tracks: out,
+    tracks: allowed(out),
     artists: resolvedArtists.map((a) => a.name),
     cover: resolvedArtists[0]?.picture_xl || resolvedArtists[0]?.picture_big || resolvedArtists[0]?.picture_medium
   }
@@ -349,7 +350,7 @@ export async function getFridayDropsMobile(seedArtists: string[], limit = 16): P
   }
 
   tracks.sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''))
-  return tracks.slice(0, limit)
+  return allowed(tracks).slice(0, limit)
 }
 
 /**

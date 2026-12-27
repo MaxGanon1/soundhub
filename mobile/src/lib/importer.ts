@@ -1,8 +1,10 @@
 import { ytBrowse } from '../store/accounts'
 import { loadSpotifyList } from '../store/spotifyWeb'
+import { useTheme } from '../store/theme'
 import type { Track } from '../types'
 import { getMySoundCloudLikes, importSoundCloudPlaylist, importSoundCloudProfileLikes } from './soundcloud'
 import type { PageTrack } from './spotifyPage'
+import { loadSongList, telegramChannel } from './songList'
 import { importYouTubePlaylist, listLibraryPlaylists } from './ytartist'
 import { UA } from './ytmusic'
 
@@ -28,7 +30,7 @@ async function spotifyTrackCover(id: string): Promise<string | undefined> {
 
 /** Playlists come without per-track covers. One request per track, so run it after the playlist is saved. */
 export async function fetchSpotifyCovers(tracks: Track[]): Promise<Track[]> {
-  const queue = tracks.filter((t) => t.source === 'spotify' && !t.album)
+  const queue = tracks.filter((t) => t.source === 'spotify' && !t.album && !t.id.startsWith('sp:txt:'))
   const out: Track[] = []
   const worker = async (): Promise<void> => {
     for (let t = queue.shift(); t; t = queue.shift()) {
@@ -107,8 +109,12 @@ async function importSpotify(kind: string, id: string): Promise<ImportResult> {
   return { name, cover, tracks, truncated: kind === 'playlist' && rows.length >= 100 }
 }
 
-/** Accepts a Spotify / YouTube Music / SoundCloud link, or a plain SoundCloud username. */
+/** Accepts a Spotify / YouTube Music / SoundCloud / Telegram channel link, a song list, or a plain SoundCloud username. */
 export async function importFromLink(input: string): Promise<ImportResult> {
+  if (telegramChannel(input) || /\n/.test(input.trim()) || (/\s[-–—]\s/.test(input) && !/https?:/i.test(input))) {
+    const res = await loadSongList(input, MAX_IMPORT_TRACKS)
+    return { name: res.name || (useTheme.getState().lang === 'ru' ? 'Мой список' : 'My list'), tracks: res.tracks }
+  }
   // "Share" on a phone may put text before the link.
   let val = /https?:\/\/\S+/i.exec(input)?.[0] ?? input.trim()
   if (/^(?:www\.|m\.|on\.|open\.|music\.)?(?:soundcloud|spotify|youtube)\.com\//i.test(val)) val = `https://${val}`

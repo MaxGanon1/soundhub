@@ -19,6 +19,7 @@ import { TrackActionSheet } from './src/components/TrackActionSheet'
 import { UpdateBanner } from './src/components/UpdateBanner'
 import { applyAppFont, FONTS } from './src/lib/fonts'
 import { initNotifications, subscribeNotificationTap } from './src/lib/notifications'
+import { ensureClientId } from './src/lib/soundcloud'
 import { mobileSocial } from './src/lib/social'
 import { AdminScreen } from './src/screens/AdminScreen'
 import { HomeScreen } from './src/screens/HomeScreen'
@@ -70,6 +71,7 @@ function Shell(): JSX.Element {
 
   useEffect(() => {
     void initNotifications()
+    void ensureClientId().catch(() => undefined) // so the first SoundCloud song does not wait for it
     const offTap = subscribeNotificationTap((data) => {
       if (data.kind === 'message' || data.kind === 'request') {
         useSocial.getState().requestNavSocial(data.peerId)

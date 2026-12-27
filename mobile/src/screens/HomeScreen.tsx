@@ -1,4 +1,4 @@
-import { Heart, Play, RefreshCw } from 'lucide-react-native'
+import { Heart, Pause, Play, RefreshCw } from 'lucide-react-native'
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
@@ -20,6 +20,7 @@ import { DISPLAY } from '../lib/fonts'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
+import { isBlocked, useTaste } from '../store/taste'
 import { useColors, useTheme } from '../store/theme'
 import type { Track } from '../types'
 
@@ -41,6 +42,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
   const playlists = useLibrary((s) => s.playlists)
   const tracksById = useLibrary((s) => s.tracksById)
   const current = useCurrentTrack()
+  const blocked = useTaste((s) => s.blocked)
 
   const [drops, setDrops] = useState<Track[]>([])
   const [loadingDrops, setLoadingDrops] = useState(true)
@@ -59,7 +61,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
     const counts = new Map<string, { name: string; count: number; cover?: string }>()
     const add = (id: string, weight: number): void => {
       const tr = tracksById[id]
-      if (!tr?.artist) return
+      if (!tr?.artist || isBlocked(tr)) return
       const name = primaryArtist(tr)
       if (!name) return
       const key = name.toLowerCase()
@@ -75,7 +77,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
     likedIds.slice(0, 60).forEach((id) => add(id, 2))
     const sorted = [...counts.values()].sort((a, b) => b.count - a.count)
     return sorted.length >= MIN_TASTE_ARTISTS ? sorted : []
-  }, [recentIds, likedIds, tracksById])
+  }, [recentIds, likedIds, tracksById, blocked])
 
   const seedNames = useMemo(() => topArtists.slice(0, 6).map((a) => a.name), [topArtists])
 
@@ -241,6 +243,8 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
         ))}
       </View>}
 
+      <WaveBanner />
+
       <RecapBanner />
 
       <TouchableOpacity activeOpacity={0.9} onPress={openFriday} style={styles.friday}>
@@ -265,7 +269,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           <TouchableOpacity
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             disabled={!drops.length}
-            onPress={() => void usePlayer.getState().playQueue(drops, 0)}
+            onPress={() => void usePlayer.getState().playQueue(drops, 0, true)}
             style={[styles.fridayPlay, { opacity: drops.length ? 1 : 0.6 }]}
           >
             <Play size={20} color="#c4122a" fill="#c4122a" style={{ marginLeft: 2 }} />
@@ -307,7 +311,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           const res = await getMixedArtistTracks([s.name, ...s.mates], 24).catch(() => null)
           if (!res?.tracks.length) return openMix('station', s, ru ? `${s.name}: радио` : `${s.name} radio`, c.accent)
           useLibrary.getState().rememberTracks(res.tracks)
-          await usePlayer.getState().playQueue(res.tracks, 0)
+          await usePlayer.getState().playQueue(res.tracks, 0, true)
         }}
       />
       </>
@@ -388,6 +392,54 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
   )
 }
 
+// Heights of the bars, the same every time: this is a drawing, not a real spectrum
+const WAVE_BARS = Array.from({ length: 26 }, (_, i) => 12 + Math.round(40 * Math.abs(Math.sin(i * 0.55) * Math.cos(i * 0.17 + 0.6))))
+
+/** One button for endless music around the user's taste. */
+function WaveBanner(): JSX.Element {
+  const c = useColors()
+  const ru = useTheme((s) => s.lang) === 'ru'
+  const wave = usePlayer((s) => s.wave)
+  const playing = usePlayer((s) => s.wave && s.playing)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  const press = async (): Promise<void> => {
+    if (busy) return
+    if (wave) return usePlayer.getState().toggle()
+    setBusy(true)
+    setFailed(false)
+    const ok = await usePlayer.getState().playWave().catch(() => false)
+    setBusy(false)
+    setFailed(!ok)
+  }
+
+  return (
+    <TouchableOpacity activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={ru ? 'Моя волна' : 'My wave'} onPress={() => void press()} style={[styles.wave, { backgroundColor: c.surface }]}>
+      <View style={[styles.wavePlay, { backgroundColor: c.accent }]}>
+        {busy ? (
+          <ActivityIndicator color={c.onAccent} />
+        ) : playing ? (
+          <Pause size={20} color={c.onAccent} fill={c.onAccent} />
+        ) : (
+          <Play size={20} color={c.onAccent} fill={c.onAccent} style={{ marginLeft: 2 }} />
+        )}
+      </View>
+      <View style={{ flexShrink: 1 }}>
+        <Text style={{ color: c.fg, fontSize: 19, fontWeight: '900' }}>{ru ? 'Моя волна' : 'My wave'}</Text>
+        <Text style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>
+          {failed ? (ru ? 'Не вышло, проверь интернет' : 'Failed, check your connection') : ru ? 'Музыка под твой вкус' : 'Music around your taste'}
+        </Text>
+      </View>
+      <View style={styles.waveBars}>
+        {WAVE_BARS.map((h, i) => (
+          <View key={i} style={{ width: 3, height: h, borderRadius: 2, backgroundColor: playing ? c.accent : c.surface2 }} />
+        ))}
+      </View>
+    </TouchableOpacity>
+  )
+}
+
 function dayParts(iso: string, ru: boolean): { num: string; word: string } {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
   if (!m) return { num: '—', word: '' }
@@ -408,6 +460,9 @@ const styles = StyleSheet.create({
   quickGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 7 },
   quickCard: { width: '49%', height: 54, borderRadius: 6, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 10 },
   quickThumb: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
+  wave: { marginTop: 16, height: 84, borderRadius: 8, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 13, paddingLeft: 14 },
+  wavePlay: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  waveBars: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 4, overflow: 'hidden' },
   friday: { marginTop: 16, borderRadius: 8, overflow: 'hidden', backgroundColor: '#c4122a' },
   fridayCovers: { flexDirection: 'row', gap: 2 },
   fridayBody: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 14 },
