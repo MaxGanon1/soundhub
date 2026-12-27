@@ -345,9 +345,9 @@ async function resolveTrack(
     }
   }
 
-  const resolveAlt = async (target: 'youtube' | 'soundcloud'): Promise<ResolvedStream> => {
+  const resolveAlt = async (target: 'youtube' | 'soundcloud', minScore = 0): Promise<ResolvedStream> => {
     if (target === 'soundcloud') {
-      const cands = await findSoundCloudMatches(track.title, track.artist, track.duration, 5).catch(() => [])
+      const cands = (await findSoundCloudMatches(track.title, track.artist, track.duration, 5).catch(() => [])).filter((c) => c.score >= minScore)
       for (const c of cands) {
         const hit = await trySc(c.sourceUrl, c)
         if (hit) return hit
@@ -362,13 +362,19 @@ async function resolveTrack(
     throw new Error('YouTube fallback not found')
   }
 
-  if (forceAlternate) {
-    return resolveAlt(altSrc)
+  // The user wants one service only. A song it does not have is skipped, a wrong song is worse than none.
+  if (preferredSource !== 'auto') {
+    const open = preferredSource === 'youtube' ? tryYt : trySc
+    const links = [track.matchedSource === preferredSource && track.matchedSourceUrl, track.source === preferredSource && (track.sourceUrl || track.id)]
+    for (const link of links) {
+      const hit = link ? await open(link) : null
+      if (hit) return hit
+    }
+    return resolveAlt(preferredSource, 60)
   }
 
-  if (preferredSource === 'soundcloud' && track.source !== 'soundcloud') {
-    const scHit = await resolveAlt('soundcloud').catch(() => null)
-    if (scHit) return scHit
+  if (forceAlternate) {
+    return resolveAlt(altSrc)
   }
 
   if (track.matchedSourceUrl && track.matchedSource) {

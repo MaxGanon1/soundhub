@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react-native'
 import React, { useMemo } from 'react'
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { appAlert } from '../store/dialog'
 import { RecapList } from '../components/RecapStory'
 import { TrackRow } from '../components/TrackRow'
 import { DISPLAY } from '../lib/fonts'
@@ -204,7 +205,7 @@ export function StatsScreen(): JSX.Element {
       {(totalPlays > 0 || totalSeconds > 0) && (
         <TouchableOpacity
           onPress={() =>
-            Alert.alert(
+            appAlert(
               ru ? 'Сбросить статистику?' : 'Reset stats?',
               ru ? 'Статистика этого телефона очистится, вместе с ней обнулятся и итоги месяца и года. Поинты останутся.' : 'Stats on this phone are cleared, monthly and yearly recaps too. Points stay.',
               [

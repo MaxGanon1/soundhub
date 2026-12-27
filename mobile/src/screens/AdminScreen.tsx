@@ -20,7 +20,6 @@ import * as ImagePicker from 'expo-image-picker'
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -29,6 +28,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { appAlert } from '../store/dialog'
 import { BadgeList, formatBanUntil, FramedAvatar, isBanActive } from '../components/UserBadges'
 import { resolveGiftImageSource } from '../lib/giftAssets'
 import { mobileSocial } from '../lib/social'
@@ -127,7 +127,7 @@ export function AdminScreen(): JSX.Element {
       setMarketItems(cat)
       setMarketOrders(ords)
     } catch (e) {
-      Alert.alert('Ошибка', (e as Error).message)
+      appAlert('Ошибка', (e as Error).message)
     } finally {
       setLoading(false)
     }
@@ -210,7 +210,7 @@ export function AdminScreen(): JSX.Element {
                     onPress={() =>
                       void mobileSocial
                         .adminSetExtraUsernames(me.id, myExtras.filter((x) => x !== alias))
-                        .catch((e) => Alert.alert('Ошибка', (e as Error).message))
+                        .catch((e) => appAlert('Ошибка', (e as Error).message))
                     }
                   >
                     <X size={12} color="#f87171" />
@@ -236,7 +236,7 @@ export function AdminScreen(): JSX.Element {
                       await mobileSocial.adminSetExtraUsernames(me.id, [...myExtras, clean])
                       setAliasInput('')
                     } catch (e) {
-                      Alert.alert('Ошибка', (e as Error).message)
+                      appAlert('Ошибка', (e as Error).message)
                     }
                   }}
                   style={[styles.smallBtn, { backgroundColor: c.accent }]}
@@ -286,7 +286,7 @@ export function AdminScreen(): JSX.Element {
                         key={b.id}
                         onPress={async () => {
                           const next = active ? u.badges.filter((x) => x !== b.id) : [...u.badges, b.id]
-                          await mobileSocial.adminSetBadges(u.id, next).catch((e) => Alert.alert('Ошибка', (e as Error).message))
+                          await mobileSocial.adminSetBadges(u.id, next).catch((e) => appAlert('Ошибка', (e as Error).message))
                           setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, badges: next } : x)))
                         }}
                         style={[styles.chip, { backgroundColor: active ? b.bg : c.surface2 }]}
@@ -313,7 +313,7 @@ export function AdminScreen(): JSX.Element {
                           const bal = await mobileSocial.adminAdjustUserPoints(u.id, d)
                           setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, pointsBalance: bal } : x)))
                         } catch (e) {
-                          Alert.alert('Ошибка', (e as Error).message)
+                          appAlert('Ошибка', (e as Error).message)
                         }
                       }}
                       style={[styles.chip, { backgroundColor: d > 0 ? 'rgba(251,191,36,0.18)' : 'rgba(239,68,68,0.18)' }]}
@@ -697,7 +697,7 @@ export function AdminScreen(): JSX.Element {
                       setEditItem(null)
                       await loadAll()
                     } catch (e) {
-                      Alert.alert('Ошибка', (e as Error).message)
+                      appAlert('Ошибка', (e as Error).message)
                     }
                   }}
                   style={[styles.chip, { backgroundColor: c.accent, flex: 1 }]}

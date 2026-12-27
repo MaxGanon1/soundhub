@@ -16,6 +16,7 @@ export function TrackActionSheet(): JSX.Element | null {
   const c = useColors()
   const insets = useSafeAreaInsets()
   const ru = useTheme((s) => s.lang) === 'ru'
+  const only = useTheme((s) => s.preferredSource)
   const track = usePlayer((s) => s.actionTrack)
   const close = () => usePlayer.getState().setActionTrack(null)
   const liked = useLibrary((s) => (track ? s.likedIds.includes(track.id) : false))
@@ -72,8 +73,8 @@ export function TrackActionSheet(): JSX.Element | null {
     setLoadingMatch(true)
     try {
       const [sc, yt] = await Promise.all([
-        findSoundCloudMatches(track.title, track.artist, track.duration, 4).catch(() => []),
-        findYouTubeMatches(track.title, track.artist, track.duration, 4).catch(() => [])
+        only === 'youtube' ? [] : findSoundCloudMatches(track.title, track.artist, track.duration, 4).catch(() => []),
+        only === 'soundcloud' ? [] : findYouTubeMatches(track.title, track.artist, track.duration, 4).catch(() => [])
       ])
       setMatches([...yt, ...sc])
     } finally {
@@ -124,7 +125,7 @@ export function TrackActionSheet(): JSX.Element | null {
               {matches ? (
                 <View style={{ gap: 6, marginTop: 8 }}>
                   <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', marginBottom: 4 }}>
-                    {ru ? 'Выбрать версию аудио (YT / SC)' : 'Pick audio version (YT / SC)'}
+                    {ru ? 'Выбери версию песни' : 'Pick a version'}
                   </Text>
                   {matches.map((m) => (
                     <TouchableOpacity
@@ -217,7 +218,9 @@ export function TrackActionSheet(): JSX.Element | null {
                     <Text style={[styles.itemText, { color: c.fg }]}>
                       {loadingMatch
                         ? ru ? 'Ищем версии…' : 'Searching versions…'
-                        : ru ? 'Переключить версию (YT Music ↔ SoundCloud)' : 'Switch version (YT Music ↔ SoundCloud)'}
+                        : only !== 'auto'
+                          ? ru ? 'Выбрать другую версию' : 'Pick another version'
+                          : ru ? 'Переключить версию (YT Music ↔ SoundCloud)' : 'Switch version (YT Music ↔ SoundCloud)'}
                     </Text>
                   </TouchableOpacity>
                   {signedIn && (
@@ -237,9 +240,8 @@ export function TrackActionSheet(): JSX.Element | null {
                   <TouchableOpacity
                     style={styles.item}
                     onPress={() => {
+                      usePlayer.setState({ storyTrack: track })
                       close()
-                      // iOS shows one sheet at a time: the menu has to be gone first
-                      setTimeout(() => usePlayer.setState({ storyTrack: track }), 350)
                     }}
                   >
                     <ImageIcon size={19} color={c.fg} />

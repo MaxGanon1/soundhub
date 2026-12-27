@@ -2,7 +2,6 @@ import { ArrowLeft, Blend, Check, Headphones, KeyRound, Lock, MessageCircle, Pla
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Modal,
   ScrollView,
@@ -12,6 +11,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { appAlert } from '../store/dialog'
 import { MobileProfileView } from '../components/MobileProfileView'
 import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from '../components/UserBadges'
 import { mobileSocial } from '../lib/social'
@@ -32,7 +32,6 @@ export function SocialScreen(): JSX.Element {
   const unreadSupport = useSocial((s) => s.unreadSupport)
   const activePeerId = useSocial((s) => s.activePeerId)
   const recoveryCodeModal = useSocial((s) => s.recoveryCodeModal)
-  const shareTrackDraft = useSocial((s) => s.shareTrackDraft)
   const currentTrack = useCurrentTrack()
 
   const [tab, setTab] = useState<'friends' | 'chat' | 'profile' | 'support'>('friends')
@@ -514,7 +513,7 @@ export function SocialScreen(): JSX.Element {
                       const text = msgText.trim() || undefined
                       setMsgText('')
                       await useSocial.getState().sendMessage(activeFriend.profile.id, { text }).catch((e) => {
-                        Alert.alert('Ошибка', (e as Error).message)
+                        appAlert('Ошибка', (e as Error).message)
                       })
                     }}
                     style={[styles.smallBtn, { backgroundColor: c.accent }]}
@@ -625,7 +624,7 @@ export function SocialScreen(): JSX.Element {
                         }))
                         setSupportText('')
                       } catch (e) {
-                        Alert.alert('Ошибка', (e as Error).message)
+                        appAlert('Ошибка', (e as Error).message)
                       } finally {
                         setSendingSupport(false)
                       }
@@ -640,34 +639,6 @@ export function SocialScreen(): JSX.Element {
           )}
         </View>
       )}
-
-      {/* Share Track Modal */}
-      <Modal visible={Boolean(shareTrackDraft)} transparent animationType="fade">
-        <View style={styles.modalBg}>
-          <View style={[styles.modalCard, { backgroundColor: c.surface, borderColor: c.border }]}>
-            <Text style={{ color: c.fg, fontSize: 17, fontWeight: '800', marginBottom: 10 }}>
-              {ru ? 'Отправить трек другу' : 'Send track to friend'}
-            </Text>
-            {friends.map((f) => (
-              <TouchableOpacity
-                key={f.friendshipId}
-                style={[styles.card, { backgroundColor: c.surface2, borderColor: c.border }]}
-                onPress={async () => {
-                  if (!shareTrackDraft) return
-                  await useSocial.getState().sendMessage(f.profile.id, { track: shareTrackDraft })
-                  useSocial.getState().closeShareTrack()
-                }}
-              >
-                <Text style={{ color: c.fg, fontWeight: '700', flex: 1 }}>{f.profile.displayName}</Text>
-                <Send size={15} color={c.accent} />
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity onPress={() => useSocial.getState().closeShareTrack()} style={{ marginTop: 8, alignSelf: 'center' }}>
-              <Text style={{ color: c.muted }}>{ru ? 'Закрыть' : 'Close'}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
 
       {/* Recovery Code Modal */}
       <Modal visible={Boolean(recoveryCodeModal)} transparent animationType="fade">

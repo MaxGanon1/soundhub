@@ -16,7 +16,6 @@ import {
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   Platform,
   ScrollView,
@@ -26,6 +25,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { appAlert } from '../store/dialog'
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Stop } from 'react-native-svg'
 import { BadgeList, FramedAvatar } from '../components/UserBadges'
 import { pickCustomNotifySound, playMobileNotifySound } from '../lib/notifySound'
@@ -117,7 +117,7 @@ export function SettingsScreen(): JSX.Element {
       .then(() => {
         if (patch.shareActivity === false) void mobileSocial.updateActivity(false, null).catch(() => undefined)
       })
-      .catch((e: Error) => Alert.alert('SoundHub', e.message || (ru ? 'Не удалось сохранить' : 'Could not save')))
+      .catch((e: Error) => appAlert('SoundHub', e.message || (ru ? 'Не удалось сохранить' : 'Could not save')))
   }
   const lastSyncedAt = useSocial((s) => s.lastSyncedAt)
   const likedCount = useLibrary((s) => s.likedIds.length)
@@ -427,12 +427,12 @@ export function SettingsScreen(): JSX.Element {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
             <Sliders size={14} color={c.muted} />
             <Text style={{ color: c.fg, fontWeight: '700', fontSize: 14 }}>
-              {ru ? 'Предпочитаемый источник аудио' : 'Preferred audio source'}
+              {ru ? 'Откуда играет музыка' : 'Where music plays from'}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {([
-              ['auto', ru ? 'Авто' : 'Auto'],
+              ['auto', ru ? 'Вместе' : 'Both'],
               ['soundcloud', 'SoundCloud'],
               ['youtube', 'YT Music']
             ] as [PreferredAudioSource, string][]).map(([id, label]) => (
@@ -450,6 +450,11 @@ export function SettingsScreen(): JSX.Element {
               </TouchableOpacity>
             ))}
           </View>
+          <Text style={{ color: c.muted, fontSize: 12, marginTop: 8 }}>
+            {preferredSource === 'auto'
+              ? ru ? 'Берём песню там, где она нашлась' : 'A song plays from wherever it is found'
+              : ru ? `Только ${preferredSource === 'youtube' ? 'YT Music' : 'SoundCloud'}. Песни, которых там нет, пропускаются` : `Only ${preferredSource === 'youtube' ? 'YT Music' : 'SoundCloud'}. Songs it does not have are skipped`}
+          </Text>
         </View>
 
         <View style={styles.rowBetween}>
@@ -508,7 +513,7 @@ export function SettingsScreen(): JSX.Element {
           />
         </View>
 
-        <View style={styles.rowBetween}>
+        {preferredSource === 'auto' && <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
             {ru ? 'Автопереключение YT ↔ SC при ошибке' : 'Auto-switch YT ↔ SC on error'}
           </Text>
@@ -517,7 +522,7 @@ export function SettingsScreen(): JSX.Element {
             trackColor={{ true: c.accent }}
             onValueChange={(v) => useTheme.getState().setAutoFallback(v)}
           />
-        </View>
+        </View>}
         <View style={styles.rowBetween}>
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Text style={{ color: c.fg, fontSize: 14 }}>
@@ -698,7 +703,7 @@ export function SettingsScreen(): JSX.Element {
                 useTheme.getState().setNotificationSound(true)
                 void playMobileNotifySound(picked.uri)
               } catch (e) {
-                Alert.alert('Ошибка', (e as Error).message)
+                appAlert('Ошибка', (e as Error).message)
               }
             }}
             style={[styles.pillBtn, { backgroundColor: c.surface2, flexDirection: 'row', gap: 5, paddingHorizontal: 12 }]}

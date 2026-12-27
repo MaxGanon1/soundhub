@@ -1,6 +1,7 @@
 import { Crown, Gem, Shield, Zap } from 'lucide-react-native'
 import React from 'react'
-import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { appAlert } from '../store/dialog'
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { resolveGiftImageSource } from '../lib/giftAssets'
 import type { UserBadge } from '../types'
@@ -73,12 +74,19 @@ export function EquippedGiftBadge({
   return (
     <TouchableOpacity
       activeOpacity={0.75}
-      onPress={() => Alert.alert(label, 'Коллекционный подарок SoundHub')}
+      onPress={() => appAlert(label, 'Коллекционный подарок SoundHub', [{ text: 'Понятно' }], <Image source={src} style={{ width: 120, height: 120 }} resizeMode="contain" />)}
       style={{ width: dim, height: dim, alignItems: 'center', justifyContent: 'center' }}
     >
       <Image source={src} style={{ width: dim, height: dim }} resizeMode="contain" />
     </TouchableOpacity>
   )
+}
+
+function BadgeIcon({ badge, size }: { badge: UserBadge; size: number }): JSX.Element {
+  const color = BADGE_META[badge].iconColor
+  if (badge === 'rich') return <Gem size={size} color={color} />
+  const Icon = badge === 'vip' ? Zap : badge === 'mod' ? Shield : Crown
+  return <Icon size={size} color={color} fill={color} />
 }
 
 export function BadgeList({
@@ -106,7 +114,16 @@ export function BadgeList({
           <TouchableOpacity
             key={b}
             activeOpacity={0.75}
-            onPress={() => Alert.alert(meta.title, tip)}
+            onPress={() =>
+              appAlert(
+                meta.title,
+                tip.split(' — ')[1] ?? tip,
+                [{ text: ru ? 'Понятно' : 'OK' }],
+                <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: meta.bg, borderWidth: 3, borderColor: meta.ring, alignItems: 'center', justifyContent: 'center' }}>
+                  <BadgeIcon badge={b} size={42} />
+                </View>
+              )
+            }
             style={{
               width: dim,
               height: dim,
@@ -118,15 +135,7 @@ export function BadgeList({
               justifyContent: 'center'
             }}
           >
-            {b === 'vip' ? (
-              <Zap size={iconPx} color={meta.iconColor} fill={meta.iconColor} />
-            ) : b === 'rich' ? (
-              <Gem size={iconPx} color={meta.iconColor} />
-            ) : b === 'mod' ? (
-              <Shield size={iconPx} color={meta.iconColor} fill={meta.iconColor} />
-            ) : (
-              <Crown size={iconPx} color={meta.iconColor} fill={meta.iconColor} />
-            )}
+            <BadgeIcon badge={b} size={iconPx} />
           </TouchableOpacity>
         )
       })}

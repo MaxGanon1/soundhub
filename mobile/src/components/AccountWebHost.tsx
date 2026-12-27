@@ -1,6 +1,8 @@
 import { X } from 'lucide-react-native'
 import React, { useEffect, useRef } from 'react'
-import { Alert, Linking, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Linking, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { DialogHost } from './DialogHost'
+import { appAlert } from '../store/dialog'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import { saveSoundCloudToken, setYouTubeSignedIn, useAccounts, ytPageMessage, ytPageReady, type WebService } from '../store/accounts'
@@ -43,7 +45,7 @@ const YT_WATCH = `(function () {
 })(); true;`
 
 const explainPopup = (ru: boolean): void =>
-  Alert.alert(
+  appAlert(
     ru ? 'Эта кнопка здесь не работает' : 'This button does not work here',
     ru
       ? 'SoundCloud открывает такой вход в отдельном окне браузера. Войди по почте и паролю. Лайки можно перенести и без входа: закрой это окно и введи свой ник SoundCloud.'
@@ -112,6 +114,7 @@ export function AccountWebHost(): JSX.Element {
               />
             )}
           </SafeAreaView>
+          <DialogHost />
         </SafeAreaProvider>
       </Modal>
     </>

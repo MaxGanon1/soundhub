@@ -52,6 +52,9 @@ if scroll_to('Feed of new songs|Лента новых песен'):
     shot('feed2'); print('feed state', state(), flush=True)
     if tap('^(More|Другие действия)$', 5) and tap('Story card|Карточка для сторис', 5):
         time.sleep(7); [sh(f'input tap 400 {y}') for y in (1600, 1700, 1800, 1900)]; time.sleep(2); shot('story'); tap('^(Share|Поделиться)$', 5); time.sleep(6); shot('share'); print('SHARE', re.findall(r'(?:mCurrentFocus|topResumedActivity)[^\n]*', sh('dumpsys window; dumpsys activity activities'))[:2], flush=True)
+        sh('input keyevent BACK'); time.sleep(2); shot('story-back'); sh('input keyevent BACK'); time.sleep(2); print('STORY CLOSED', not find('^(Share|Поделиться)$', 1), 'FEED STILL', bool(find('^(More|Другие действия)$', 5)), flush=True); shot('story-closed')
+sh('am force-stop com.soundhub.mobile'); sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(10)
+sh('input tap 85 200'); time.sleep(2); tap('^(Market|Маркет)$', 5); time.sleep(5); tap('^(Buy|Себе|Купить)$', 10); time.sleep(1); print('DIALOG', bool(find('^(Cancel|Отмена)$', 5)), flush=True); shot('dialog'); sh('input keyevent BACK'); time.sleep(1); print('DIALOG CLOSED', not find('^(Cancel|Отмена)$', 1), flush=True)
 sh('am force-stop com.soundhub.mobile'); sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(10)
 tap('^(My wave|Моя волна)$'); time.sleep(12); shot('playing')
 sh('input tap 85 200'); time.sleep(2); shot('drawer')
