@@ -18,6 +18,7 @@ import { dataPath, readJson, writeJson } from './store'
 
 const SEARCH_CACHE_TTL = 5 * 60 * 1000
 const STREAM_CACHE_TTL = 90 * 60 * 1000
+const SC_LINK_TTL = 4 * 60 * 1000
 const MAX_CACHE_BYTES = 500 * 1024 * 1024
 const ALLOWED_BROWSERS = new Set<CookieBrowser>(['chrome', 'edge', 'firefox', 'brave', 'opera', 'vivaldi'])
 
@@ -32,6 +33,11 @@ const AUDIO_MIME: Record<string, string> = {
   flac: 'audio/flac',
   wav: 'audio/wav',
   aac: 'audio/aac'
+}
+
+/** Skips leftovers of an interrupted download, which would otherwise play as a cut-off song. */
+function isFinishedFile(name: string, hash: string): boolean {
+  return name.startsWith(`${hash}.`) && !/\.(part|ytdl|temp)\b|\.part-/i.test(name)
 }
 
 interface YtDlpThumb {
@@ -308,6 +314,8 @@ export class YtDlpService {
   private sessionCookiesFile = dataPath('yt-cookies.txt')
   private cfg: PersistedYtConfig
   private downloadPromise: Promise<YtDlpStatus> | null = null
+  /** Verified binary; checking its version takes over a second, so it is not repeated for every song. */
+  private binPath: string | null = null
   private searchCache = new Map<string, { at: number; tracks: Track[] }>()
   private streamCache = new Map<string, { resolved: ResolvedStream; expiresAt: number }>()
   private inflightStreams = new Map<string, Promise<ResolvedStream>>()
@@ -474,6 +482,7 @@ export class YtDlpService {
 
     if (process.platform !== 'win32') fs.chmodSync(tmp, 0o755)
     fs.renameSync(tmp, this.managedPath)
+    this.binPath = null
     onProgress({ phase: 'verifying', received, total: total || received, percent: 100 })
     const status = await this.getStatus()
     if (!status.installed) throw new Error('Downloaded yt-dlp binary failed verification')
@@ -482,9 +491,12 @@ export class YtDlpService {
   }
 
   private async runYtDlp(args: string[], timeoutMs = 25000, signal?: AbortSignal): Promise<string> {
-    const status = await this.getStatus()
-    if (!status.installed || !status.path) throw new Error('yt-dlp is not installed')
-    const bin = status.path
+    if (!this.binPath) {
+      const status = await this.getStatus()
+      if (!status.installed || !status.path) throw new Error('yt-dlp is not installed')
+      this.binPath = status.path
+    }
+    const bin = this.binPath
     return new Promise((resolve, reject) => {
       if (signal?.aborted) return reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }))
       const proc = spawn(bin, args, { windowsHide: true, env: childEnv() })
@@ -528,7 +540,10 @@ export class YtDlpService {
       proc.stderr.on('data', (chunk: string) => {
         stderr += chunk
       })
-      proc.on('error', (err) => finish(err))
+      proc.on('error', (err) => {
+        this.binPath = null
+        finish(err)
+      })
       proc.on('close', (code) => {
         if (code === 0 || (stdout.trim().startsWith('{') && args.includes('--ignore-errors'))) {
           finish()
@@ -671,6 +686,26 @@ export class YtDlpService {
     return this.resolveBySource('youtube', sourceUrl)
   }
 
+  /** Finds the binary ahead of the first song. */
+  async warmUp(): Promise<void> {
+    if (!this.binPath) this.binPath = (await this.getStatus()).path ?? null
+  }
+
+  /** Forgets a link or a cached file that failed to play. */
+  dropStream(sourceUrl: string): void {
+    for (const source of ['soundcloud', 'youtube'] as const) {
+      this.streamCache.delete(`${source}:${sourceUrl}`)
+      const hash = sha1(`${source}:${sourceUrl}`).slice(0, 16)
+      try {
+        for (const f of fs.readdirSync(this.cacheDir)) {
+          if (isFinishedFile(f, hash)) fs.rmSync(path.join(this.cacheDir, f), { force: true })
+        }
+      } catch {
+        /* the file is in use or already gone */
+      }
+    }
+  }
+
   async testYouTubeStream(): Promise<{ ok: boolean; message: string }> {
     try {
       const st = await this.resolveYouTubeStream('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
@@ -689,7 +724,7 @@ export class YtDlpService {
 
     const promise = this.doResolve(source, sourceUrl)
       .then((resolved) => {
-        this.streamCache.set(key, { resolved, expiresAt: Date.now() + STREAM_CACHE_TTL })
+        this.streamCache.set(key, { resolved, expiresAt: Date.now() + (source === 'soundcloud' ? SC_LINK_TTL : STREAM_CACHE_TTL) })
         return resolved
       })
       .finally(() => {
@@ -748,7 +783,7 @@ export class YtDlpService {
   private async resolveYouTubeToCache(sourceUrl: string): Promise<ResolvedStream> {
     fs.mkdirSync(this.cacheDir, { recursive: true })
     const hash = sha1(`youtube:${sourceUrl}`).slice(0, 16)
-    const existing = fs.readdirSync(this.cacheDir).find((f) => f.startsWith(`${hash}.`) && !f.endsWith('.part'))
+    const existing = fs.readdirSync(this.cacheDir).find((f) => isFinishedFile(f, hash))
     if (existing) {
       const cachedPath = path.join(this.cacheDir, existing)
       try {
@@ -774,7 +809,6 @@ export class YtDlpService {
         'bestaudio[ext=webm]/bestaudio[ext=m4a]/bestaudio',
         '--no-playlist',
         '--no-warnings',
-        '--no-part',
         '-o',
         template,
         '--print',
@@ -793,7 +827,7 @@ export class YtDlpService {
 
     let filePath = printedPath && fs.existsSync(printedPath) ? printedPath : ''
     if (!filePath) {
-      const produced = fs.readdirSync(this.cacheDir).find((f) => f.startsWith(`${hash}.`) && !f.endsWith('.part'))
+      const produced = fs.readdirSync(this.cacheDir).find((f) => isFinishedFile(f, hash))
       if (!produced) throw new Error('Failed to cache YouTube audio stream')
       filePath = path.join(this.cacheDir, produced)
     }
@@ -819,14 +853,14 @@ export class YtDlpService {
 
   private async downloadToCache(source: 'soundcloud' | 'youtube', sourceUrl: string, hash: string): Promise<string> {
     fs.mkdirSync(this.cacheDir, { recursive: true })
-    const existing = fs.readdirSync(this.cacheDir).find((f) => f.startsWith(`${hash}.`) && !f.endsWith('.part'))
+    const existing = fs.readdirSync(this.cacheDir).find((f) => isFinishedFile(f, hash))
     if (existing) return path.join(this.cacheDir, existing)
 
     const extra = source === 'youtube' ? [...this.ytAuthArgs(), ...this.ytJsArgs()] : []
     const template = path.join(this.cacheDir, `${hash}.%(ext)s`)
     await this.runYtDlp([...extra, '-f', 'bestaudio', '--no-playlist', '--no-warnings', '-o', template, sourceUrl], 90000)
 
-    const produced = fs.readdirSync(this.cacheDir).find((f) => f.startsWith(`${hash}.`) && !f.endsWith('.part'))
+    const produced = fs.readdirSync(this.cacheDir).find((f) => isFinishedFile(f, hash))
     if (!produced) throw new Error('Failed to cache audio stream')
     this.pruneCache()
     return path.join(this.cacheDir, produced)

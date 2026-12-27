@@ -1128,6 +1128,13 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('stream:resolve', async (_e, req: StreamResolveRequest) => {
+    if (req.fresh) {
+      for (const u of [req.sourceUrl, req.matchUrl]) {
+        if (!u) continue
+        soundcloud.dropStream(u)
+        ytdlp.dropStream(u)
+      }
+    }
     const resolveAlternateSource = async (
       target: 'youtube' | 'soundcloud',
       title: string,
@@ -1728,6 +1735,7 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
     if (!SMOKE) cleanupOldUpdates()
     if (!SMOKE) setTimeout(() => void runBackgroundAutoUpdate(), 3000)
     soundcloud.ensureClientId().catch(() => undefined)
+    ytdlp.warmUp().catch(() => undefined)
     handleMediaProtocol((p) => library.isAllowed(p) || ytdlp.isCacheFile(p))
     registerIpc()
     createWindow()

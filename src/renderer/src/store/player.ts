@@ -69,23 +69,29 @@ let resumePosition = Number(localStorage.getItem(RESUME_KEY) ?? 0) || 0
 let pendingSeek: number | null = null
 let fallbackAttemptedKey: string | null = null
 let currentLoadSeq = 0
-const prefetchedIds = new Set<string>()
+// A new link for the same song is tried once before switching platforms; again after a minute, for long sets.
+let refreshed: { id: string; at: number; pos?: number } = { id: '', at: 0 }
+const PREFETCH_TTL = 3.5 * 60 * 1000 // a prepared SoundCloud link lives about 6 minutes
+const UPCOMING = 3
+const prefetchedAt = new Map<string, number>()
+let hoverTimer: ReturnType<typeof setTimeout> | null = null
+let hoverBusy = false
 let prefetchTimer: ReturnType<typeof setTimeout> | null = null
 let radioPromise: Promise<Track[]> | null = null
 let radioTriedForIndex = -1
 let crossfadeTriggeredForIndex = -1
 let fadeInOnNextPlay = false
 
-function prefetchTrack(track: Track | undefined): void {
-  if (!track || (track.source !== 'soundcloud' && track.source !== 'spotify' && track.source !== 'youtube')) return
-  if (prefetchedIds.has(track.id)) return
-  if (prefetchedIds.size > 100) prefetchedIds.clear()
-  prefetchedIds.add(track.id)
+function prefetchTrack(track: Track | undefined): Promise<void> {
+  if (!track || (track.source !== 'soundcloud' && track.source !== 'spotify' && track.source !== 'youtube')) return Promise.resolve()
+  if (Date.now() - (prefetchedAt.get(track.id) ?? 0) < PREFETCH_TTL) return Promise.resolve()
+  if (prefetchedAt.size > 300) prefetchedAt.clear()
+  prefetchedAt.set(track.id, Date.now())
 
   const stored = useLibrary.getState().remoteTracks[track.id]
   const matchUrl = track.matchedSourceUrl ?? stored?.matchedSourceUrl
   const matchSource = track.matchedSource ?? stored?.matchedSource
-  window.soundhub.stream
+  return window.soundhub.stream
     .resolve({
       id: track.id,
       source: track.source,
@@ -109,8 +115,22 @@ function prefetchTrack(track: Track | undefined): void {
       }
     })
     .catch(() => {
-      prefetchedIds.delete(track.id)
+      prefetchedAt.delete(track.id)
     })
+}
+
+/** Prepares the song under the cursor, so a click starts it right away. One at a time. */
+export function warmOnHover(track: Track | null): void {
+  if (hoverTimer) clearTimeout(hoverTimer)
+  hoverTimer = null
+  if (!track) return
+  hoverTimer = setTimeout(() => {
+    if (hoverBusy) return
+    hoverBusy = true
+    void prefetchTrack(track).finally(() => {
+      hoverBusy = false
+    })
+  }, 180)
 }
 
 function scheduleUpcomingPrefetch(): void {
@@ -118,11 +138,18 @@ function scheduleUpcomingPrefetch(): void {
   prefetchTimer = setTimeout(() => {
     const s = usePlayer.getState()
     if (!s.queue.length) return
-    const next1 = s.index < s.queue.length - 1 ? s.queue[s.index + 1] : s.repeat === 'all' ? s.queue[0] : undefined
-    const next2 = s.index + 2 < s.queue.length ? s.queue[s.index + 2] : undefined
-    prefetchTrack(next1)
-    if (next2) setTimeout(() => prefetchTrack(next2), 600)
-  }, 1500)
+    const next = s.queue.slice(s.index + 1, s.index + 1 + UPCOMING)
+    if (!next.length && s.repeat === 'all') next.push(s.queue[0])
+    const seq = currentLoadSeq
+    void (async () => {
+      // Two at a time; stops when another song is started, its own list follows.
+      const first = prefetchTrack(next[0])
+      await new Promise((r) => setTimeout(r, 600))
+      if (seq === currentLoadSeq) void prefetchTrack(next[1])
+      await first
+      if (seq === currentLoadSeq) void prefetchTrack(next[2])
+    })()
+  }, 300)
 }
 
 export const getResumePosition = (): number => resumePosition
@@ -159,14 +186,15 @@ function formatStreamQuality(format?: string, bitrate?: number, sampleRate?: num
   return parts.length ? parts.join(' • ') : undefined
 }
 
-async function load(autoplay: boolean, opts?: { tryAlternate?: boolean }): Promise<void> {
+async function load(autoplay: boolean, opts?: { tryAlternate?: boolean; fresh?: boolean }): Promise<void> {
   const seq = ++currentLoadSeq
   const { queue, index } = usePlayer.getState()
   const t = queue[index]
   if (!t) return
 
-  if (!opts?.tryAlternate) {
+  if (!opts?.tryAlternate && !opts?.fresh) {
     fallbackAttemptedKey = null
+    refreshed = { id: '', at: 0 }
     useStats.getState().recordPlay(t)
   }
 
@@ -206,7 +234,8 @@ async function load(autoplay: boolean, opts?: { tryAlternate?: boolean }): Promi
         duration: t.duration,
         matchUrl,
         matchSource,
-        tryAlternate: Boolean(opts?.tryAlternate)
+        tryAlternate: Boolean(opts?.tryAlternate),
+        fresh: Boolean(opts?.fresh)
       })
       if (seq !== currentLoadSeq) return
 
@@ -628,6 +657,8 @@ export function initPlayer(): void {
       audio.currentTime = Math.min(pendingSeek, audio.duration || pendingSeek)
       pendingSeek = null
     }
+    if (refreshed.pos != null && refreshed.id === st().queue[st().index]?.id) audio.currentTime = refreshed.pos
+    refreshed.pos = undefined
   })
   audio.addEventListener('timeupdate', () => {
     const s = st()
@@ -696,6 +727,13 @@ export function initPlayer(): void {
     if (!hasAudioSource() || !t) return
     if (t.source === 'local') {
       toast(`Can't play "${t.title}" — file missing or unsupported`, 'error')
+      return
+    }
+    // The link may simply have expired (long pause, long set): get a new one and continue from the same second.
+    if (refreshed.id !== t.id || Date.now() - refreshed.at > 60_000) {
+      refreshed = { id: t.id, at: Date.now(), pos: audio.currentTime > 1 ? audio.currentTime : undefined }
+      prefetchedAt.delete(t.id)
+      void load(true, { fresh: true })
       return
     }
     // Never auto-skip to the next track — retry the SAME track on the alternate platform instead!

@@ -734,6 +734,8 @@ export interface StreamResolveRequest {
   matchSource?: 'soundcloud' | 'youtube'
   /** Force resolving from the alternate platform (YouTube Music <-> SoundCloud) on playback error */
   tryAlternate?: boolean
+  /** The last link or cached file failed to play: drop it and get a new one */
+  fresh?: boolean
 }
 
 export interface ResolvedStream {

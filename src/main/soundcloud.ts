@@ -13,7 +13,7 @@ const UA =
 
 const SEARCH_TTL = 5 * 60 * 1000
 const TRANSCODING_TTL = 30 * 60 * 1000
-const STREAM_TTL = 20 * 60 * 1000
+const STREAM_TTL = 4 * 60 * 1000 // SoundCloud links stop working after about 6 minutes
 
 interface ScTranscoding {
   url: string
@@ -562,6 +562,12 @@ export class SoundCloudService {
         Math.abs((a.duration || 0) - (targetDuration || 0)) - Math.abs((b.duration || 0) - (targetDuration || 0))
     )
     return candidates.slice(0, limit)
+  }
+
+  /** Forgets a link that failed to play. */
+  dropStream(sourceUrl: string): void {
+    this.streamCache.delete(sourceUrl)
+    this.transcodingCache.delete(sourceUrl)
   }
 
   resolveStream(sourceUrl: string): Promise<ResolvedStream> {

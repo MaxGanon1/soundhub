@@ -28,7 +28,7 @@ import { cx, fmtTime } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { SOURCES } from '@renderer/lib/sources'
 import { useLibrary } from '@renderer/store/library'
-import { useCurrentTrack, usePlayer } from '@renderer/store/player'
+import { warmOnHover, useCurrentTrack, usePlayer } from '@renderer/store/player'
 import { useSocial } from '@renderer/store/social'
 import { useSpotify } from '@renderer/store/spotify'
 import { toast, useUI } from '@renderer/store/ui'
@@ -444,6 +444,8 @@ export function SearchView(): JSX.Element {
       return (
         <div
           onClick={() => playFromSearch(tr)}
+          onMouseEnter={() => warmOnHover(tr)}
+          onMouseLeave={() => warmOnHover(null)}
           onContextMenu={(e) => openItemMenu(e, tr)}
           className={cx(
             'group relative flex cursor-pointer items-center gap-4 rounded-2xl border border-fg/[0.08] bg-surface2/55 p-4 shadow-lg transition hover:bg-surface2/80',
@@ -662,6 +664,8 @@ export function SearchView(): JSX.Element {
         <div
           key={item.key}
           onClick={() => playFromSearch(tr)}
+          onMouseEnter={() => warmOnHover(tr)}
+          onMouseLeave={() => warmOnHover(null)}
           onContextMenu={(e) => openItemMenu(e, tr)}
           className={cx(
             'group flex cursor-pointer items-center gap-3.5 rounded-xl px-2.5 py-2 transition-colors',

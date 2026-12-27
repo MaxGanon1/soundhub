@@ -7,7 +7,7 @@ import { SourceIcon } from './SourceIcon'
 import { cx, fmtCount, fmtTime } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
-import { usePlayer, useCurrentTrack, type PlayContext } from '@renderer/store/player'
+import { usePlayer, useCurrentTrack, warmOnHover, type PlayContext } from '@renderer/store/player'
 import { useUI } from '@renderer/store/ui'
 
 interface ListProps {
@@ -173,6 +173,8 @@ function TrackRow({
       onDrop={onDrop}
       onDragEnd={onDragEnd}
       onDoubleClick={onPlay}
+      onMouseEnter={() => warmOnHover(tr)}
+      onMouseLeave={() => warmOnHover(null)}
       onContextMenu={menu}
       className={cx(
         'group grid items-center gap-3 rounded-xl px-3 py-1.5 transition-colors',

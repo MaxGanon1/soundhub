@@ -5,7 +5,7 @@ import { resolveMobileStream } from './ytmusic'
 // Buffers the next track while the current one plays, so a weak connection does not cut the music.
 // Only one upcoming track is kept; the file is dropped as soon as another one is buffered.
 const DIR = `${FileSystem.cacheDirectory ?? ''}next-track/`
-const URL_TTL_MS = 5 * 60 * 1000
+const URL_TTL_MS = 4 * 60 * 1000 // SoundCloud links stop working after about 6 minutes
 
 interface Slot {
   key: string
@@ -17,6 +17,7 @@ interface Slot {
 let slot: Slot | null = null
 let playingFile: string | null = null
 let busyKey = ''
+let resolving: Promise<unknown> = Promise.resolve()
 let counter = 0
 
 const keyOf = (t: Track, pref: PreferredAudioSource): string => `${t.id}|${t.matchedSourceUrl ?? ''}|${pref}`
@@ -43,7 +44,9 @@ export async function prefetchNext(track: Track, pref: PreferredAudioSource): Pr
   busyKey = key
   slot = null
   try {
-    const stream = await resolveMobileStream(track, false, pref)
+    const pending = resolveMobileStream(track, false, pref)
+    resolving = pending.catch(() => undefined)
+    const stream = await pending
     if (busyKey !== key) return
     slot = { key, stream, at: Date.now() }
     const ext = fileExt(stream)
@@ -62,7 +65,9 @@ export async function prefetchNext(track: Track, pref: PreferredAudioSource): Pr
 }
 
 /** Hands over the buffered stream once; null when there is none for this track. */
-export function takePrefetched(track: Track, pref: PreferredAudioSource): ResolvedStream | null {
+export async function takePrefetched(track: Track, pref: PreferredAudioSource): Promise<ResolvedStream | null> {
+  // Already being prepared: wait for that instead of asking a second time.
+  if (!slot && busyKey === keyOf(track, pref)) await resolving
   const s = slot
   const hit = s && s.key === keyOf(track, pref) ? s : null
   if (hit) slot = null

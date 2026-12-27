@@ -236,7 +236,8 @@ export async function resolveYouTubeDirect(videoId: string): Promise<ResolvedStr
     const fmts: any[] = (data?.streamingData?.adaptiveFormats ?? []).filter(
       (f: any) => typeof f.mimeType === 'string' && f.mimeType.startsWith('audio/') && typeof f.url === 'string'
     )
-    const best = fmts.find((f: any) => f.mimeType.includes('mp4')) ?? fmts[0]
+    const byQuality = fmts.sort((a: any, b: any) => (b.bitrate ?? 0) - (a.bitrate ?? 0))
+    const best = byQuality.find((f: any) => f.mimeType.includes('mp4')) ?? byQuality[0]
     if (!best?.url) return null
 
     const probe = await fetch(best.url, { headers: { 'User-Agent': IOS_YT_UA, Range: 'bytes=0-1023' } }).catch(() => null)

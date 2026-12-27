@@ -68,6 +68,7 @@ let prefetchedSeq = 0
 /** Shuffle picks the next track in advance, so the buffered one is the one that plays. */
 let plannedShuffle: { from: string; index: number; id: string } | null = null
 let fallbackTriedForId: string | null = null
+let refreshed: { id: string; at: number } = { id: '', at: 0 }
 let radioLoading = false
 let sleepTimeout: ReturnType<typeof setTimeout> | null = null
 
@@ -100,10 +101,11 @@ function nextIndex(s: PlayerState): number | null {
 }
 
 export const usePlayer = create<PlayerState>()((set, get) => {
-  const startTrackAt = async (track: Track, forceAlternate = false, noPrefetch = false): Promise<void> => {
+  const startTrackAt = async (track: Track, forceAlternate = false, noPrefetch = false, resumeAt = 0): Promise<void> => {
     const seq = ++loadSeq
     if (!forceAlternate && !noPrefetch) {
       fallbackTriedForId = null
+      refreshed = { id: '', at: 0 }
       useStats.getState().recordPlay(track)
     }
     useLibrary.getState().pushRecent(track)
@@ -112,7 +114,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     try {
       const { preferredSource, autoFallback } = useTheme.getState()
-      const buffered = forceAlternate || noPrefetch ? null : takePrefetched(track, preferredSource)
+      const buffered = forceAlternate || noPrefetch ? null : await takePrefetched(track, preferredSource)
+      if (seq !== loadSeq) return
       const resolved = buffered ?? (await resolveMobileStream(track, forceAlternate, preferredSource))
       if (seq !== loadSeq) return
 
@@ -142,6 +145,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         {
           onStatus: (info) => {
             if (seq !== loadSeq) return
+            if (resumeAt > 0 && info.playing) {
+              const at = resumeAt
+              resumeAt = 0
+              void seekAudio(at)
+            }
             set({
               playing: info.playing,
               buffering: info.buffering,
@@ -149,7 +157,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
               duration: info.duration || get().duration
             })
             const st = get()
-            if (info.playing && info.position > 8 && prefetchedSeq !== seq && st.repeat !== 'one') {
+            if (info.playing && info.position > 1 && prefetchedSeq !== seq && st.repeat !== 'one') {
               const ni = nextIndex(st)
               if (ni !== null && ni !== st.index) {
                 prefetchedSeq = seq
@@ -203,9 +211,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
           },
           onError: () => {
             if (seq !== loadSeq) return
-            // The buffered copy may be broken or expired: try the same source again first.
-            if (buffered) {
-              void startTrackAt(enriched, false, true)
+            // The buffered copy may be broken or the link expired: try the same source again first, from the same second.
+            if (refreshed.id !== track.id || Date.now() - refreshed.at > 60_000) {
+              refreshed = { id: track.id, at: Date.now() }
+              void startTrackAt(enriched, false, true, resumeAt || (get().position > 1 ? get().position : 0))
               return
             }
             // Never auto-skip to next track — retry SAME track on alternate platform!
