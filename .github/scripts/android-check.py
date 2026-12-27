@@ -4,13 +4,13 @@ OUT = sys.argv[1]
 adb = lambda *a: subprocess.run(['adb', *a], capture_output=True, timeout=60).stdout
 sh = lambda c: adb('shell', c).decode(errors='replace')
 n = 0
+import uiautomator2
+ui = uiautomator2.connect(); ui.jsonrpc.setConfigurator({'waitForIdleTimeout': 0, 'waitForSelectorTimeout': 0})  # snow never lets the screen go idle
 def shot(name):
     global n; n += 1
     open(f'{OUT}/{n:02d}-{name}.png', 'wb').write(adb('exec-out', 'screencap', '-p'))
 def nodes():
-    d = sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1')
-    if 'dumped' not in d: print('dump:', d.strip()[:120], flush=True)
-    x = sh('cat /sdcard/u.xml')
+    x = ui.dump_hierarchy()
     return [(re.search(r' text="([^"]*)"', m).group(1), re.search(r'content-desc="([^"]*)"', m).group(1), re.search(r'hint="([^"]*)"', m).group(1) if 'hint=' in m else '', list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', m).groups()))) for m in re.findall(r'<node [^>]*>', x)]
 def find(pat, wait=20):
     end = time.time() + wait
@@ -22,11 +22,12 @@ def tap(pat, wait=20):
     x = find(pat, wait); print('tap', pat, bool(x), flush=True)
     if x: b = x[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.5)
     return bool(x)
+print('sees', [t for x in nodes() for t in x[:2] if t][:12], flush=True)
 sh('settings put global hide_error_dialogs 1'); sh('am force-stop com.google.android.apps.nexuslauncher')
 sh('pm grant com.soundhub.mobile android.permission.POST_NOTIFICATIONS')
 sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(12); shot('start')
 print('webview', re.findall(r'Current WebView package[^\n]*', sh('dumpsys webviewupdate')))
-tap(r'^(Library|Медиатека)$', 15) or sh('input tap 920 2268'); tap('import|импорт'); shot('panel')
+tap(r'^(Library|Медиатека)$', 15) or sh('input tap 920 2268'); print('library', [x[:3] for x in nodes() if any(x[:3])], flush=True); tap('import|импорт|мпорт|еренести|Create|Создать|Добавить'); shot('panel')
 tap('SoundCloud username|ник в SoundCloud'); sh("input text 'https://open.spotify.com/playlist/5S8SJdl1BDc0ugpkEvFsIL'"); sh('input keyevent 111'); time.sleep(1)
 tap(r'^(Import|Перенести)$'); t = time.time()
 r = find(r'^(Imported|Could not|Готово|Не получилось)', 180); shot('spotify')
