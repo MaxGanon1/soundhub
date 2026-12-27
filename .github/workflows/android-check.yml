@@ -19,7 +19,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: soundhub-android-apk
-          run-id: 52033651036
+          run-id: 52170864546
           github-token: ${{ github.token }}
       - if: ${{ matrix.which == 'released' }}
         run: curl -fsSL -o SoundHub-Mobile-Android.apk https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-Android.apk
@@ -38,7 +38,7 @@ jobs:
           disable-animations: true
           script: |
             adb install -r SoundHub-Mobile-Android.apk
-            mkdir -p shots && python3 .github/scripts/android-check.py shots
+            mkdir -p shots && python3 .github/scripts/feed-check.py shots
             adb logcat -d -t 3000 > shots/log.txt
       - uses: actions/upload-artifact@v4
         if: always()
