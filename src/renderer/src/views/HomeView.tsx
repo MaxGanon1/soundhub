@@ -15,7 +15,7 @@ import { useT } from '@renderer/lib/i18n'
 import { SOURCES } from '@renderer/lib/sources'
 import { useImporter } from '@renderer/store/importer'
 import { useLibrary } from '@renderer/store/library'
-import { usePlayer, WAVE_ID } from '@renderer/store/player'
+import { usePlayer, warmWave, WAVE_ID } from '@renderer/store/player'
 import { useSocial } from '@renderer/store/social'
 import { isBlocked, useTaste } from '@renderer/store/taste'
 import { useTheme } from '@renderer/store/theme'
@@ -185,6 +185,10 @@ function WaveBanner(): JSX.Element {
   const [busy, setBusy] = useState(false)
   const [noGl, setNoGl] = useState(false)
   const effect = useTheme((s) => s.waveEffect) && !noGl
+  const loaded = useLibrary((s) => s.loaded)
+  useEffect(() => {
+    if (loaded && !active) void warmWave()
+  }, [loaded, active])
   const track = usePlayer((s) => (s.context?.id === WAVE_ID ? s.queue[s.index] : undefined))
 
   const press = async (): Promise<void> => {
@@ -198,7 +202,7 @@ function WaveBanner(): JSX.Element {
 
   if (effect)
     return (
-      <button onClick={() => void press()} aria-label={t('wave.title')} className="group relative -mx-7 -my-2 flex h-[380px] items-center justify-center overflow-hidden text-white" style={{ width: 'calc(100% + 3.5rem)' }}>
+      <button onClick={() => void press()} onMouseEnter={() => !active && void warmWave()} aria-label={t('wave.title')} className="group relative -mx-7 -my-2 flex h-[380px] items-center justify-center overflow-hidden text-white" style={{ width: 'calc(100% + 3.5rem)' }}>
         <WaveOrb playing={playing} onFail={() => setNoGl(true)} />
         <span className="relative flex w-[190px] flex-col items-center text-center transition-transform duration-300 group-hover:scale-105">
           <span className="grid h-12 w-12 place-items-center">
@@ -215,6 +219,7 @@ function WaveBanner(): JSX.Element {
   return (
     <button
       onClick={() => void press()}
+      onMouseEnter={() => !active && void warmWave()}
       className="group mt-4 flex h-[104px] w-full items-center gap-6 overflow-hidden rounded-2xl bg-surface2/45 px-7 text-left transition hover:bg-surface2/70"
     >
       <span className="accent-btn grid h-14 w-14 shrink-0 place-items-center rounded-full">

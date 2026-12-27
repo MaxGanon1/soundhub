@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { fadeTo, loadAndPlayAudio, seekAudio, setAudioPlaying, setAudioRate, unloadAudio } from '../lib/audio'
 import { prefetchNext, takePrefetched } from '../lib/prefetch'
-import { nextWave, relatedTo } from '../lib/wave'
+import { nextWave, prepareWave, takeWave, relatedTo } from '../lib/wave'
 import { resolveMobileStream } from '../lib/ytmusic'
 import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
 import { useLibrary } from './library'
@@ -287,12 +287,13 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     playbackRate: 1,
 
     playWave: async () => {
-      const first = await nextWave([])
+      const first = await takeWave()
       if (!first.length) return false
       useLibrary.getState().rememberTracks(first)
       set({ shuffle: false, repeat: 'off' })
       void get().playQueue(first, 0, true)
       set({ wave: true })
+      setTimeout(() => void prepareWave(get().queue), 20_000) // the one after this
       return true
     },
 
@@ -429,3 +430,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 })
 
 export const useCurrentTrack = (): Track | null => usePlayer((s) => s.queue[s.index] ?? null)
+
+/** Gets the wave and its first song ready before the button is pressed. */
+export async function warmWave(): Promise<void> {
+  const [first] = await prepareWave()
+  // only one song is kept ready: while music plays that place belongs to the next one in the queue
+  if (first && !usePlayer.getState().playing) await prefetchNext(first, useTheme.getState().preferredSource)
+}

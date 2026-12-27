@@ -18,7 +18,7 @@ import {
 import { tr } from '@renderer/lib/i18n'
 import { useAudioFx } from './audioFx'
 import { useLibrary } from './library'
-import { allowed, isBlocked, nextWave, useTaste } from './taste'
+import { allowed, isBlocked, nextWave, prepareWave, takeWave, useTaste } from './taste'
 import { useStats } from './stats'
 import { toast } from './ui'
 
@@ -128,6 +128,11 @@ function prefetchTrack(track: Track | undefined): Promise<void> {
 }
 
 /** Prepares the song under the cursor, so a click starts it right away. One at a time. */
+/** Gets the wave and its first song ready before the button is pressed. */
+export async function warmWave(): Promise<void> {
+  await prefetchTrack((await prepareWave())[0])
+}
+
 export function warmOnHover(track: Track | null): void {
   if (hoverTimer) clearTimeout(hoverTimer)
   hoverTimer = null
@@ -346,11 +351,12 @@ export const usePlayer = create<PlayerState>()(
       },
 
       playWave: async () => {
-        const first = await nextWave([])
+        const first = await takeWave()
         if (!first.length) return false
         useLibrary.getState().rememberTracks(first)
         set({ shuffle: false, autoplayRadio: true })
         get().playQueue(first, 0, { id: WAVE_ID, name: tr('wave.title') })
+        setTimeout(() => void prepareWave(get().queue), 20_000) // the one after this
         return true
       },
 
