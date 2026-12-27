@@ -29,4 +29,6 @@ tap(r'^(Import|Перенести)$'); t = time.time()
 r = find(r'^(Imported|Could not|Готово|Не получилось)', 80); shot('spotify')
 print('SPOTIFY RESULT after %.0fs:' % (time.time() - t), r and (r[0] or r[1]), flush=True)
 for tab in ('YouTube Music', 'SoundCloud', 'Spotify'):
-    sh('input swipe 500 1500 500 900'); tap(f'^{tab}$'); tap(f'^(Sign in to|Войти в) {tab}$'); time.sleep(9); shot('login-' + tab.split()[0]); tap('^(Close|Закрыть)$', 6)
+    sh('input swipe 500 1500 500 900'); tap(f'^{tab}$'); tap(f'^(Sign in to|Войти в) {tab}$'); time.sleep(9); shot('login-' + tab.split()[0]); 
+    if tab == 'SoundCloud' and tap('Continue with Google|Google', 10): time.sleep(4); shot('sc-google'); tap('^(OK|Понятно)$', 5)
+    tap('^(Close|Закрыть)$', 6)

@@ -2,7 +2,7 @@ import React from 'react'
 import { Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useColors, useTheme } from '../store/theme'
 
-const PASSWORD_URL = {
+export const PASSWORD_URL = {
   spotify: 'https://accounts.spotify.com/password-reset',
   soundcloud: 'https://soundcloud.com/signin/forgot'
 }
@@ -20,8 +20,8 @@ export function GoogleLoginHint({ service }: { service: 'spotify' | 'soundcloud'
             ? 'Если Google не пустит, есть два других способа: вставь ссылку на открытый плейлист или перенеси музыку в SoundHub на ПК, она появится и здесь.'
             : 'If Google refuses, paste a link to a public playlist, or import on your PC: the music shows up here too.'
           : ru
-            ? 'Входи по почте и паролю: кнопку Google внутри приложений сам Google блокирует. Если аккаунт создан через Google, сначала задай пароль на ту же почту.'
-            : 'Use your email and password: Google blocks its button inside apps. If you signed up with Google, set a password for the same email first.'}
+            ? 'Надёжнее всего войти по почте и паролю: кнопку Google внутри приложений часто блокируют. Если аккаунт создан через Google, сначала задай пароль на ту же почту.'
+            : 'Email and password work best: the Google button is often blocked inside apps. If you signed up with Google, set a password for the same email first.'}
       </Text>
       {service !== 'youtube' && (
         <TouchableOpacity accessibilityRole="link" onPress={() => void Linking.openURL(PASSWORD_URL[service])} style={[styles.btn, { backgroundColor: c.surface2 }]}>

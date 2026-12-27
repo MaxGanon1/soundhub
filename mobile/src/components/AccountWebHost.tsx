@@ -1,10 +1,10 @@
 import { X } from 'lucide-react-native'
 import React, { useEffect, useRef } from 'react'
-import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { Alert, Linking, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import { saveSoundCloudToken, setYouTubeSignedIn, useAccounts, ytPageMessage, ytPageReady, type WebService } from '../store/accounts'
-import { GoogleLoginHint } from './GoogleLoginHint'
+import { GoogleLoginHint, PASSWORD_URL } from './GoogleLoginHint'
 import { useColors, useTheme } from '../store/theme'
 
 const LOGIN_URL: Record<WebService, string> = {
@@ -28,6 +28,8 @@ const uaFor = (service: WebService): string | undefined => (service === 'youtube
 
 const SC_WATCH = `(function () {
   if (window.shWatch) return; window.shWatch = 1;
+  // Google, Facebook and Apple open in a popup that has to talk back to this page; a web view shows it blank instead
+  window.open = function () { window.ReactNativeWebView.postMessage('popup'); return null };
   setInterval(function () {
     var m = /(?:^|; )oauth_token=([^;]+)/.exec(document.cookie);
     if (m) window.ReactNativeWebView.postMessage(decodeURIComponent(m[1]));
@@ -39,6 +41,18 @@ const YT_WATCH = `(function () {
     if (/(?:^|; )(?:SAPISID|__Secure-3PAPISID)=/.test(document.cookie)) window.ReactNativeWebView.postMessage('signed-in');
   }, 700);
 })(); true;`
+
+const explainPopup = (ru: boolean): void =>
+  Alert.alert(
+    ru ? 'Эта кнопка здесь не работает' : 'This button does not work here',
+    ru
+      ? 'SoundCloud открывает такой вход в отдельном окне браузера. Войди по почте и паролю. Лайки можно перенести и без входа: закрой это окно и введи свой ник SoundCloud.'
+      : 'SoundCloud opens it in a separate browser window. Use your email and password. Likes import without signing in too: close this and enter your SoundCloud username.',
+    [
+      { text: ru ? 'Задать пароль' : 'Set a password', onPress: () => void Linking.openURL(PASSWORD_URL.soundcloud) },
+      { text: ru ? 'Понятно' : 'OK', style: 'cancel' }
+    ]
+  )
 
 const isFrom = (url: string, re: RegExp): boolean => re.test(url)
 
@@ -90,7 +104,9 @@ export function AccountWebHost(): JSX.Element {
                 onMessage={(e) => {
                   const { url, data } = e.nativeEvent
                   if (login === 'soundcloud') {
-                    if (isFrom(url, /^https:\/\/(?:[\w-]+\.)?soundcloud\.com\//)) saveSoundCloudToken(data)
+                    if (!isFrom(url, /^https:\/\/(?:[\w-]+\.)?soundcloud\.com\//)) return
+                    if (data === 'popup') explainPopup(ru)
+                    else saveSoundCloudToken(data)
                   } else if (data === 'signed-in' && isFrom(url, /^https:\/\/(?:music|www|m)\.youtube\.com\//)) setYouTubeSignedIn(true)
                 }}
               />
