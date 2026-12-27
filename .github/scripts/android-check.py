@@ -27,17 +27,17 @@ sh('settings put global hide_error_dialogs 1'); sh('am force-stop com.google.and
 sh('pm grant com.soundhub.mobile android.permission.POST_NOTIFICATIONS')
 sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(12); shot('start')
 print('webview', re.findall(r'Current WebView package[^\n]*', sh('dumpsys webviewupdate')))
-tap(r'^(Library|Медиатека)$', 15) or sh('input tap 920 2268'); print('library', [x[:3] for x in nodes() if any(x[:3])], flush=True); tap('or import|или импорт'); shot('panel')
-tap('SoundCloud username|ник в SoundCloud'); ui(focused=True).set_text('https://open.spotify.com/playlist/5S8SJdl1BDc0ugpkEvFsIL'); time.sleep(2)
-print('typed', [x[0] for x in nodes() if 'spotify.com' in x[0]], flush=True)
-tap(r'^(Import|Перенести)$'); t = time.time(); time.sleep(12); shot('progress'); print('progress', [x[0] for x in nodes() if re.search('Загружено|Loaded', x[0])], flush=True)
-r = find(r'^(Imported|Could not|Готово|Не получилось|Нужна)', 180); shot('spotify')
-print('SPOTIFY RESULT after %.0fs:' % (time.time() - t), r and (r[0] or r[1]), flush=True)
-for tab in sys.argv[2:]:
-    sh('input swipe 500 1500 500 900'); tap(f'^{tab}$'); tap(f'^(Sign in to|Войти в) {tab}$'); time.sleep(9); shot('login-' + tab.split()[0]); 
-    if tab == 'SoundCloud' and tap('Continue with Google|Google', 10): time.sleep(4); shot('sc-google'); tap('(?i)^(OK|Понятно)$', 5)
-    tap('^(Close|Закрыть)$', 6)
-sh('am force-stop com.soundhub.mobile'); sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(12)
-tap(r'^(Library|Медиатека)$', 15) or sh('input tap 920 2268'); time.sleep(3); shot('after-restart')
-print('AFTER RESTART:', [x[0] for x in nodes() if re.search('part|часть|tracks|трек', x[0])], flush=True)
-sys.exit(0 if r and re.match('Imported|Готово', r[0] or r[1]) else 1)
+# the wave: orb on screen, press, music starts; then a mood playlist
+state = lambda: re.findall(r'state=PlaybackState \{state=(\w+)[^,]*, position=(\d+)', sh('dumpsys media_session'))
+print('orb webview', any('WebView' in m for m in re.findall(r'class="([^"]*)"', ui.dump_hierarchy())), flush=True)
+time.sleep(6); t = time.time(); ok = tap('^(My wave|Моя волна)$'); start = None
+while time.time() - t < 40 and not start:
+    if any(x[0] in ('3', 'PLAYING') and int(x[1]) >= 0 for x in state()): start = time.time() - t
+    time.sleep(.3)
+print('WAVE STARTED after', start, state(), flush=True); time.sleep(3); shot('wave'); time.sleep(1); shot('wave2')
+print('gfx', re.findall(r'(?:Janky frames|50th|90th)[^\n]*', sh('dumpsys gfxinfo com.soundhub.mobile'))[:3], re.findall(r'TOTAL PSS:\s*\d+', sh('dumpsys meminfo com.soundhub.mobile')), flush=True)
+sh('input swipe 500 1700 500 700 600'); time.sleep(1); shot('scrolled'); mood = tap('^(Feel good|Хорошее настроение)$', 8); time.sleep(5); shot('mood')
+sh('input tap 220 1000'); time.sleep(6); shot('playlist')
+alive = bool(sh('pidof com.soundhub.mobile').strip()); print('ALIVE', alive, flush=True)
+print('crashes', re.findall(r'FATAL EXCEPTION[^\n]*', adb('logcat', '-d').decode(errors='replace')), flush=True)
+sys.exit(0 if ok and alive and mood else 1)

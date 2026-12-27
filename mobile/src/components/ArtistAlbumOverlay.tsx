@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Animated, BackHandler, Dimensions, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getArtistProfile, getFridayDropsMobile, getMixedArtistTracks, getOnlineAlbum } from '../lib/catalog'
-import { type ArtistTop, getArtistTop } from '../lib/ytartist'
+import { type ArtistTop, getArtistTop, importYouTubePlaylist } from '../lib/ytartist'
 import { useLibrary } from '../store/library'
 import { type DetailTarget, useCurrentTrack, usePlayer } from '../store/player'
 import { useColors, useTheme } from '../store/theme'
@@ -12,6 +12,7 @@ import type { AlbumSummary, ArtistProfile, OnlineAlbum, Track } from '../types'
 import { albumKind, ArtistPage, HERO_H } from './ArtistPage'
 import { Cover } from './Cover'
 import { MixArtwork } from './MixArtwork'
+import { MoodPage } from './Moods'
 import { TrackRow } from './TrackRow'
 
 export type { DetailTarget }
@@ -113,7 +114,19 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
       if (active.collectionType === 'liked' || active.collectionType === 'playlist' || active.collectionType === 'custom') {
         setLoading(false)
         if (active.tracks?.length) setColTracks(active.tracks)
-        else if (active.seedArtists?.[0]) {
+        else if (active.youtubeId) {
+          setLoading(true)
+          importYouTubePlaylist(`VL${active.youtubeId}`, 200)
+            .then((res) => {
+              if (!alive) return
+              useLibrary.getState().rememberTracks(res.tracks)
+              setColTracks(res.tracks)
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (alive) setLoading(false)
+            })
+        } else if (active.seedArtists?.[0]) {
           // "Best of": the artist's top songs as one playlist
           const seed = active.seedArtists[0]
           setLoading(true)
@@ -385,6 +398,12 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                   cover: heroCover
                 })
               }
+            />
+          ) : active.kind === 'mood' ? (
+            <MoodPage
+              id={active.id}
+              topPad={topPad}
+              onOpen={(p, accent) => pushCollection({ kind: 'collection', collectionType: 'custom', id: `yt-${p.id}`, title: p.name, subtitle: 'YouTube Music', cover: p.cover, accent, youtubeId: p.id })}
             />
           ) : (
             <>

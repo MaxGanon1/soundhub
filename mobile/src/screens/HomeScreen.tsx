@@ -12,6 +12,7 @@ import { BrandLogo } from '../components/BrandLogo'
 import { Cover } from '../components/Cover'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { MIX_COLORS, MixArtwork } from '../components/MixArtwork'
+import { MoodRow } from '../components/Moods'
 import { RecapBanner } from '../components/RecapStory'
 import { RadioDial } from '../components/RadioDial'
 import { TrackRow } from '../components/TrackRow'
@@ -278,6 +279,8 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
+
+      <MoodRow />
 
       {topArtists.length === 0 ? (
         <View style={{ marginTop: 24, borderRadius: 16, padding: 18, backgroundColor: c.surface }}>
