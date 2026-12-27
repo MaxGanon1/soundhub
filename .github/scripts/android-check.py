@@ -47,7 +47,9 @@ def scroll_to(pat, up=12, wait=1):
 sh('am force-stop com.soundhub.mobile'); sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(10); shot('restart')
 if scroll_to('Feed of new songs|Лента новых песен'):
     tap('Feed of new songs|Лента новых песен'); print('FEED', bool(find('^(Full song|Целиком)$', 25)), flush=True); time.sleep(8); shot('feed'); names = lambda: [x[0] for x in nodes() if x[0]][:6]; print('feed first', names(), flush=True)
-    sh('input swipe 540 1700 540 500 250'); time.sleep(6); shot('feed2'); print('feed second', names(), flush=True); print('feed state', state(), flush=True)
+    for k, sw in enumerate(['540 1700 540 500 250', '540 1950 540 700 120', '300 1900 300 600 600', '540 600 540 1700 250']):
+        sh('input swipe ' + sw); time.sleep(3); print('FEED swipe', k, names()[:2], flush=True)
+    shot('feed2'); print('feed state', state(), flush=True)
     if tap('^(More|Другие действия)$', 5) and tap('Story card|Карточка для сторис', 5):
         time.sleep(7); [sh(f'input tap 400 {y}') for y in (1600, 1700, 1800, 1900)]; time.sleep(2); shot('story'); tap('^(Share|Поделиться)$', 5); time.sleep(6); shot('share'); print('SHARE', re.findall(r'(?:mCurrentFocus|topResumedActivity)[^\n]*', sh('dumpsys window; dumpsys activity activities'))[:2], flush=True)
 sh('am force-stop com.soundhub.mobile'); sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(10)
