@@ -443,9 +443,10 @@ let lang = 'ru'
 let guideMode = 'sideloadly'
 let manifest = FALLBACK_MANIFEST
 const FALLBACK_MOBILE_MANIFEST = {
-  version: '1.8.0',
-  androidUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-Android.apk',
-  androidSizeBytes: 67403138,
+  version: '1.8.1',
+  iosVersion: '1.8.0',
+  androidUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.1/SoundHub-Mobile-Android.apk',
+  androidSizeBytes: 67406662,
   iosUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-iOS.ipa',
   iosSizeBytes: 8145383
 }
@@ -591,7 +592,7 @@ function render() {
   document.getElementById('mob-ios-btn-label').textContent = c.iosBtn
   const mobIosPill = document.getElementById('mob-ios-pill')
   if (mobIosPill) {
-    mobIosPill.textContent = `IPA • v${mobileManifest.version} • ${formatMB(mobileManifest.iosSizeBytes)} • iOS 15.1+`
+    mobIosPill.textContent = `IPA • v${mobileManifest.iosVersion || mobileManifest.version} • ${formatMB(mobileManifest.iosSizeBytes)} • iOS 15.1+`
   }
   const mobIosBtn = document.getElementById('mob-ios-btn')
   if (mobIosBtn && mobileManifest.iosUrl) {
