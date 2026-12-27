@@ -27,7 +27,7 @@ sh('settings put global hide_error_dialogs 1'); sh('am force-stop com.google.and
 sh('pm grant com.soundhub.mobile android.permission.POST_NOTIFICATIONS')
 sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(12); shot('start')
 print('webview', re.findall(r'Current WebView package[^\n]*', sh('dumpsys webviewupdate')))
-tap(r'^(Library|Медиатека)$', 15) or sh('input tap 920 2268'); print('library', [x[:3] for x in nodes() if any(x[:3])], flush=True); tap('import|импорт|мпорт|еренести|Create|Создать|Добавить'); shot('panel')
+tap(r'^(Library|Медиатека)$', 15) or sh('input tap 920 2268'); print('library', [x[:3] for x in nodes() if any(x[:3])], flush=True); tap('or import|или импорт'); shot('panel')
 tap('SoundCloud username|ник в SoundCloud'); sh("input text 'https://open.spotify.com/playlist/5S8SJdl1BDc0ugpkEvFsIL'"); sh('input keyevent 111'); time.sleep(1)
 tap(r'^(Import|Перенести)$'); t = time.time()
 r = find(r'^(Imported|Could not|Готово|Не получилось)', 180); shot('spotify')
