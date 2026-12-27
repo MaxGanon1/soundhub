@@ -41,6 +41,7 @@ import { HomeView } from './views/HomeView'
 import { LibraryView } from './views/LibraryView'
 import { MarketView } from './views/MarketView'
 import { MixView } from './views/MixView'
+import { MoodView } from './views/MoodView'
 import { OnlineAlbumView } from './views/OnlineAlbumView'
 import { RecentView } from './views/RecentView'
 import { RemotePlaylistView } from './views/RemotePlaylistView'
@@ -66,6 +67,7 @@ function ViewRouter(): JSX.Element {
         />
       )}
       {view.name === 'mix' && <MixView mix={view.mix} />}
+      {view.name === 'mood' && <MoodView id={view.id} />}
       {view.name === 'artist' && <ArtistView artistId={view.artistId} artistName={view.artistName} />}
       {view.name === 'online-album' && <OnlineAlbumView albumId={view.albumId} />}
       {view.name === 'social' && <SocialView initialTab={view.tab} initialPeerId={view.peerId} />}

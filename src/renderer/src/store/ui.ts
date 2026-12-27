@@ -10,6 +10,7 @@ export type View =
   | { name: 'collection'; id: string }
   | { name: 'remote-playlist'; source: 'youtube' | 'soundcloud'; playlistId: string; title?: string; cover?: string }
   | { name: 'mix'; mix: MixCardData }
+  | { name: 'mood'; id: string }
   | { name: 'artist'; artistId?: string; artistName: string }
   | { name: 'online-album'; albumId: string; title?: string }
   | { name: 'social'; tab?: 'chat' | 'friends' | 'profile' | 'support'; peerId?: string }

@@ -819,6 +819,7 @@ export interface SoundHubApi {
     getRadio(req: RadioRequest): Promise<Track[]>
     /** Songs from a pasted list or a public Telegram channel */
     loadSongList(text: string): Promise<{ name: string; tracks: Track[] }>
+    getMood(id: string, lang: 'ru' | 'en'): Promise<import('./moods').MoodSection[]>
   }
   discover: {
     getMixTracks(req: DiscoverMixRequest): Promise<Track[]>

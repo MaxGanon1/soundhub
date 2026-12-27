@@ -14,6 +14,7 @@ export type RepeatMode = 'off' | 'all' | 'one'
 
 export type DetailTarget =
   | { kind: 'artist'; name: string; cover?: string }
+  | { kind: 'mood'; id: string; title: string; cover?: undefined }
   | { kind: 'album'; id: string; title: string; artist?: string; cover?: string }
   | {
       kind: 'collection'
@@ -25,6 +26,8 @@ export type DetailTarget =
       accent?: string
       tracks?: Track[]
       seedArtists?: string[]
+      /** Playlist on YouTube Music to load the songs from */
+      youtubeId?: string
       badge?: string
     }
 

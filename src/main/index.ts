@@ -1,3 +1,4 @@
+import { loadMood } from '../shared/moods'
 import { loadSongList, lookupSong } from '../shared/songList'
 import {
   app,
@@ -856,6 +857,7 @@ function registerIpc(): void {
     return out.slice(0, limit)
   })
   ipcMain.handle('catalog:song-list', (_e, text: string) => loadSongList(String(text ?? '').slice(0, 400_000), 1000))
+  ipcMain.handle('catalog:mood', (_e, id: string, lang: string) => loadMood(String(id), lang === 'ru' ? 'ru' : 'en'))
   ipcMain.handle('catalog:radio', async (_e, req: RadioRequest): Promise<Track[]> => {
     const limit = Math.min(Math.max(req.limit ?? 12, 3), 25)
     const excludedIds = new Set<string>(req.excludeIds ?? [])

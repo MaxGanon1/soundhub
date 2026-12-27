@@ -22,6 +22,7 @@ import { useTheme } from '@renderer/store/theme'
 import { useSpotify } from '@renderer/store/spotify'
 import { toast, useUI } from '@renderer/store/ui'
 import { fetchMixTracks } from './MixView'
+import { MoodRow } from './MoodView'
 import { fetchRemotePlaylistCached } from './RemotePlaylistView'
 import { Welcome } from './shared'
 
@@ -544,6 +545,8 @@ export function HomeView(): JSX.Element {
       {showDiscovery && (
         <>
           <FridayBanner mix={fridayMix} names={topArtists.slice(0, 3).map((a) => a.name)} />
+
+          {(filter === 'all' || filter === 'youtube') && <MoodRow />}
 
           {topArtists.length === 0 ? (
             <div className="mt-6 rounded-2xl bg-surface2/45 p-7">
