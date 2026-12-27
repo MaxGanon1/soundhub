@@ -8,7 +8,9 @@ def shot(name):
     global n; n += 1
     open(f'{OUT}/{n:02d}-{name}.png', 'wb').write(adb('exec-out', 'screencap', '-p'))
 def nodes():
-    sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+    d = sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1')
+    if 'dumped' not in d: print('dump:', d.strip()[:120], flush=True)
+    x = sh('cat /sdcard/u.xml')
     return [(re.search(r' text="([^"]*)"', m).group(1), re.search(r'content-desc="([^"]*)"', m).group(1), re.search(r'hint="([^"]*)"', m).group(1) if 'hint=' in m else '', list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', m).groups()))) for m in re.findall(r'<node [^>]*>', x)]
 def find(pat, wait=20):
     end = time.time() + wait
@@ -20,10 +22,11 @@ def tap(pat, wait=20):
     x = find(pat, wait); print('tap', pat, bool(x), flush=True)
     if x: b = x[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.5)
     return bool(x)
+sh('settings put global hide_error_dialogs 1'); sh('am force-stop com.google.android.apps.nexuslauncher')
 sh('pm grant com.soundhub.mobile android.permission.POST_NOTIFICATIONS')
 sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(12); shot('start')
 print('webview', re.findall(r'Current WebView package[^\n]*', sh('dumpsys webviewupdate')))
-tap(r'^(Library|Медиатека)$', 40); tap('import|импорт'); shot('panel')
+tap(r'^(Library|Медиатека)$', 15) or sh('input tap 920 2268'); tap('import|импорт'); shot('panel')
 tap('SoundCloud username|ник в SoundCloud'); sh("input text 'https://open.spotify.com/playlist/5S8SJdl1BDc0ugpkEvFsIL'"); sh('input keyevent 111'); time.sleep(1)
 tap(r'^(Import|Перенести)$'); t = time.time()
 r = find(r'^(Imported|Could not|Готово|Не получилось)', 180); shot('spotify')
@@ -33,5 +36,6 @@ for tab in ('YouTube Music', 'SoundCloud', 'Spotify'):
     if tab == 'SoundCloud' and tap('Continue with Google|Google', 10): time.sleep(4); shot('sc-google'); tap('^(OK|Понятно)$', 5)
     tap('^(Close|Закрыть)$', 6)
 sh('am force-stop com.soundhub.mobile'); sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(12)
-tap(r'^(Library|Медиатека)$', 40); time.sleep(3); shot('after-restart')
+tap(r'^(Library|Медиатека)$', 15) or sh('input tap 920 2268'); time.sleep(3); shot('after-restart')
 print('AFTER RESTART:', [x[0] for x in nodes() if re.search('part|часть|tracks|трек', x[0])], flush=True)
+sys.exit(0 if r and re.match('Imported|Готово', r[0] or r[1]) else 1)
