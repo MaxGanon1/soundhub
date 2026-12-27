@@ -107,3 +107,41 @@ jobs:
         with:
           name: soundhub-ios-ipa
           path: SoundHub-Mobile-iOS.ipa
+
+  check-android:
+    name: Check in an emulator (${{ matrix.which }})
+    needs: build-android
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [new, released]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: soundhub-android-apk
+      - name: Take the released version for comparison
+        if: ${{ matrix.which == 'released' }}
+        run: curl -fsSL -o SoundHub-Mobile-Android.apk https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-Android.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install -r SoundHub-Mobile-Android.apk
+            mkdir -p shots && python3 .github/scripts/android-check.py shots
+            adb logcat -d -t 400 > shots/log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.which }}
+          path: shots

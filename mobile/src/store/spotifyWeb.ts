@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import type { PageMessage, SpotifyRequest } from '../lib/spotifyPage'
 
 export type SpotifyResult = Extract<PageMessage, { type: 'done' }>
-type Job = { id: number; req: SpotifyRequest; resolve: (r: SpotifyResult) => void; reject: (e: Error) => void }
+export type SpotifyJob = { id: number; req: SpotifyRequest; resolve: (r: SpotifyResult) => void; reject: (e: Error) => void }
 
 const SIGNED_KEY = 'soundhub_spotify_signed_in'
 const LOAD_TIMEOUT_MS = 45_000
@@ -13,7 +13,7 @@ interface SpotifyWebState {
   loginOpen: boolean
   signingOut: boolean
   /** The hidden page works on one list at a time. */
-  job: Job | null
+  job: SpotifyJob | null
 }
 
 export const useSpotifyWeb = create<SpotifyWebState>()(() => ({ signedIn: false, loginOpen: false, signingOut: false, job: null }))

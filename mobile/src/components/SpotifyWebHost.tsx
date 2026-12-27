@@ -1,10 +1,10 @@
 import { X } from 'lucide-react-native'
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import { spotifyPageScript, spotifyPageUrl, type PageMessage } from '../lib/spotifyPage'
-import { setSpotifySignedIn, useSpotifyWeb } from '../store/spotifyWeb'
+import { setSpotifySignedIn, useSpotifyWeb, type SpotifyJob } from '../store/spotifyWeb'
 import { GoogleLoginHint } from './GoogleLoginHint'
 import { useColors, useTheme } from '../store/theme'
 
@@ -16,6 +16,48 @@ const DESKTOP_UA =
     ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15'
     : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36'
 const BRIDGE = 'window.shPost = function (s) { window.ReactNativeWebView.postMessage(s) };'
+
+/**
+ * The hidden page with one list. The script must be in place before the page's own code runs. iOS guarantees that;
+ * Android injects it at a random moment, so there the page is downloaded first and opened with the script in its head.
+ */
+function ListPage({ job }: { job: SpotifyJob }): JSX.Element | null {
+  const url = spotifyPageUrl(job.req)
+  const script = BRIDGE + spotifyPageScript(job.req)
+  const android = Platform.OS === 'android'
+  const [html, setHtml] = useState<string | null>(null)
+  useEffect(() => {
+    if (!android) return
+    fetch(url, { headers: { 'User-Agent': DESKTOP_UA } })
+      .then((r) => r.text())
+      .then((page) => {
+        if (!/<head[^>]*>/i.test(page)) throw new Error('unexpected page')
+        setHtml(page.replace(/<head[^>]*>/i, (head) => `${head}<script>${script}</script>`))
+      })
+      .catch((e: Error) => job.reject(e))
+  }, [])
+  if (android && !html) return null
+  return (
+    <WebView
+      source={html ? { html, baseUrl: url } : { uri: url }}
+      originWhitelist={['*']}
+      userAgent={DESKTOP_UA}
+      sharedCookiesEnabled
+      mediaPlaybackRequiresUserAction
+      injectedJavaScriptBeforeContentLoaded={android ? undefined : script}
+      onMessage={(e) => {
+        try {
+          const msg = JSON.parse(e.nativeEvent.data) as PageMessage
+          if (msg.type === 'done') job.resolve(msg)
+          else if (msg.type === 'error') job.reject(new Error(msg.message))
+        } catch {
+          /* not ours */
+        }
+      }}
+      onError={() => job.reject(new Error('network'))}
+    />
+  )
+}
 
 /** Spotify's own pages: the sign-in screen, and a hidden page that reads lists for the import. */
 export function SpotifyWebHost(): JSX.Element {
@@ -30,24 +72,7 @@ export function SpotifyWebHost(): JSX.Element {
             <WebView source={{ uri: LOGOUT_URL }} userAgent={DESKTOP_UA} sharedCookiesEnabled onLoadEnd={() => useSpotifyWeb.setState({ signingOut: false })} />
           ) : (
             job && (
-              <WebView
-                key={job.id}
-                source={{ uri: spotifyPageUrl(job.req) }}
-                userAgent={DESKTOP_UA}
-                sharedCookiesEnabled
-                mediaPlaybackRequiresUserAction
-                injectedJavaScriptBeforeContentLoaded={BRIDGE + spotifyPageScript(job.req)}
-                onMessage={(e) => {
-                  try {
-                    const msg = JSON.parse(e.nativeEvent.data) as PageMessage
-                    if (msg.type === 'done') job.resolve(msg)
-                    else if (msg.type === 'error') job.reject(new Error(msg.message))
-                  } catch {
-                    /* not ours */
-                  }
-                }}
-                onError={() => job.reject(new Error('network'))}
-              />
+              <ListPage key={job.id} job={job} />
             )
           )}
         </View>
