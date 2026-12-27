@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { LinearGradient } from 'expo-linear-gradient'
 import { ChevronUp, Heart, ListPlus, Play, X } from 'lucide-react-native'
 import React, { memo, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, BackHandler, Dimensions, FlatList, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Animated, BackHandler, Dimensions, Image, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { hapticLight } from '../lib/haptics'
 import { newSongs } from '../lib/wave'
@@ -86,8 +86,10 @@ function FeedPage(): JSX.Element {
   const [list, setList] = useState<Track[]>([])
   const [failed, setFailed] = useState(false)
   const [hint, setHint] = useState(true)
-  const flat = useRef<FlatList<Track>>(null)
-  const at = useRef(0)
+  // the player knows which song it is, the cards only follow
+  const index = usePlayer((s) => s.index)
+  const y = useRef(new Animated.Value(0)).current
+  const page = useRef(0)
   const songs = useRef<Track[]>([])
   const seen = useRef<string[]>([])
   const busy = useRef(false)
@@ -106,7 +108,7 @@ function FeedPage(): JSX.Element {
       if (first) show(0)
       else usePlayer.setState((s) => (s.feed ? { queue: songs.current } : s))
       // a short first batch leaves nothing to swipe to
-      if (at.current >= songs.current.length - 4) setTimeout(() => void more(), 0)
+      if (usePlayer.getState().index >= songs.current.length - 4) setTimeout(() => void more(), 0)
     } catch {
       setFailed(true)
     } finally {
@@ -117,13 +119,44 @@ function FeedPage(): JSX.Element {
   const show = (i: number): void => {
     const t = songs.current[i]
     if (!t || !usePlayer.getState().feed) return
-    at.current = i
-    if (i > 0) setHint(false)
+    void usePlayer.getState().playQueue(songs.current, i, true, brightPart(t))
+  }
+
+  const settle = (): void => {
+    Animated.timing(y, { toValue: -usePlayer.getState().index * page.current, duration: 220, useNativeDriver: true }).start()
+  }
+  const ready = height > 0 && list.length > 0
+  // swiped to or reached by itself, every song goes through here
+  useEffect(() => {
+    const t = songs.current[index]
+    if (!ready || !t) return
+    settle()
+    if (index > 0) setHint(false)
     seen.current = [t.id, ...seen.current.filter((x) => x !== t.id)].slice(0, 600)
     void AsyncStorage.setItem(SEEN, JSON.stringify(seen.current)).catch(() => undefined)
-    void usePlayer.getState().playQueue(songs.current, i, true, brightPart(t))
-    if (i >= songs.current.length - 4) void more()
-  }
+    if (index >= songs.current.length - 4) void more()
+  }, [index, height, ready])
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_, g) => {
+        const i = usePlayer.getState().index
+        const edge = !songs.current[g.dy < 0 ? i + 1 : i - 1]
+        y.setValue(-i * page.current + (edge ? g.dy / 4 : g.dy))
+      },
+      onPanResponderRelease: (_, g) => {
+        const step = g.dy < -page.current * 0.18 || g.vy < -0.35 ? 1 : g.dy > page.current * 0.18 || g.vy > 0.35 ? -1 : 0
+        const to = usePlayer.getState().index + step
+        if (step && songs.current[to]) show(to)
+        else {
+          settle()
+          if (step > 0) void more()
+        }
+      },
+      onPanResponderTerminate: settle
+    })
+  ).current
 
   useEffect(() => {
     void AsyncStorage.getItem(SEEN)
@@ -142,10 +175,6 @@ function FeedPage(): JSX.Element {
     const off = usePlayer.subscribe((s) => {
       const t = s.queue[s.index]
       if (!s.feed || !t) return
-      if (s.index !== at.current && songs.current[s.index]?.id === t.id) {
-        at.current = s.index // the song ended by itself
-        flat.current?.scrollToIndex({ index: s.index, animated: true })
-      }
       if (counted !== t.id && s.playing && s.position > brightPart(t) + LISTENED) {
         counted = t.id
         useStats.getState().recordPlay(t)
@@ -159,26 +188,21 @@ function FeedPage(): JSX.Element {
   }, [])
 
   return (
-    <View style={styles.root} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}>
-      {height > 0 && list.length > 0 && (
-        <FlatList
-          ref={flat}
-          data={list}
-          keyExtractor={(t) => t.id}
-          pagingEnabled
-          showsVerticalScrollIndicator={false}
-          windowSize={3}
-          initialNumToRender={1}
-          maxToRenderPerBatch={2}
-          getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
-          scrollEventThrottle={16}
-          onScroll={(e) => {
-            const y = e.nativeEvent.contentOffset.y
-            const i = Math.round(y / height)
-            if (i !== at.current && Math.abs(y - i * height) < 3) show(i)
-          }}
-          renderItem={({ item }) => <Card track={item} height={height} top={insets.top} bottom={insets.bottom} />}
-        />
+    <View style={styles.root} onLayout={(e) => {
+        page.current = Math.round(e.nativeEvent.layout.height)
+        setHeight(page.current)
+      }}
+    >
+      {ready && (
+        <Animated.View {...pan.panHandlers} style={[StyleSheet.absoluteFill, { height: height * list.length, transform: [{ translateY: y }] }]}>
+          {list.map((t, i) =>
+            Math.abs(i - index) > 1 ? null : (
+              <View key={t.id} style={{ position: 'absolute', left: 0, right: 0, top: i * height }}>
+                <Card track={t} height={height} top={insets.top} bottom={insets.bottom} />
+              </View>
+            )
+          )}
+        </Animated.View>
       )}
       {!list.length && (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32 }}>
