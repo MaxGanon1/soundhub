@@ -28,6 +28,8 @@ export type DetailTarget =
       seedArtists?: string[]
       /** Playlist on YouTube Music to load the songs from */
       youtubeId?: string
+      /** Mix of the user's own artists for this mood */
+      moodId?: string
       badge?: string
     }
 

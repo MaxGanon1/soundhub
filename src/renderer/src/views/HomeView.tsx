@@ -23,6 +23,7 @@ import { useSpotify } from '@renderer/store/spotify'
 import { toast, useUI } from '@renderer/store/ui'
 import { fetchMixTracks } from './MixView'
 import { MoodRow } from './MoodView'
+import { mixMoods } from '@shared/moods'
 import { fetchRemotePlaylistCached } from './RemotePlaylistView'
 import { Welcome } from './shared'
 
@@ -388,6 +389,24 @@ export function HomeView(): JSX.Element {
     [ru, topArtists, artistPhotos]
   )
 
+  const moodMixes: MixCardData[] = useMemo(
+    () =>
+      mixMoods().map((m, i) => {
+        const a = topArtists[i % Math.max(1, topArtists.length)]
+        return {
+          id: `mood-${m.id}`,
+          kind: 'mood',
+          mood: m.id,
+          title: ru ? m.ru : m.en,
+          subtitle: ru ? 'Твои артисты и похожие' : 'Your artists and similar',
+          color: m.color,
+          cover: a && getArtistCover(a.name, a.cover),
+          seedArtists: []
+        }
+      }),
+    [ru, topArtists, artistPhotos]
+  )
+
   const jump = useMemo(() => {
     const seen = new Set<string>()
     const out: Collection[] = []
@@ -574,6 +593,14 @@ export function HomeView(): JSX.Element {
           <Section title={madeForYouTitle}>
             <HScroll>
               {[...dailyMixes, ...thisIsMixes.slice(0, 2)].map((mix) => (
+                <MixShelfCard key={mix.id} mix={mix} />
+              ))}
+            </HScroll>
+          </Section>
+
+          <Section title={ru ? 'Твои миксы под настроение' : 'Your mood mixes'}>
+            <HScroll>
+              {moodMixes.map((mix) => (
                 <MixShelfCard key={mix.id} mix={mix} />
               ))}
             </HScroll>

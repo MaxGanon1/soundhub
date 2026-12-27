@@ -96,3 +96,18 @@ export async function takeWave(): Promise<Track[]> {
   localStorage.removeItem(READY_KEY)
   return list
 }
+
+/** What a mood mix is built around: songs with a YouTube copy, one per artist, and every artist the user listens to. */
+export function moodSeeds(): { artists: string[]; videoIds: string[] } {
+  const lib = useLibrary.getState()
+  const known = (ids: string[]): Track[] => allowed(ids.map((id) => lib.byId[id]).filter((t): t is Track => Boolean(t)))
+  const recent = known(lib.recentTracks)
+  const liked = known(lib.likedIds)
+  const videoIds = pickSeeds(recent, liked, 60)
+    .map((t) => (t.id.startsWith('yt:') ? t.id.slice(3) : /[?&]v=([\w-]{11})/.exec(t.matchedSourceUrl ?? '')?.[1]))
+    .filter((v): v is string => Boolean(v))
+  // a single name each, the most played first
+  const count = new Map<string, number>()
+  for (const t of [...recent, ...liked]) count.set(mainArtist(t), (count.get(mainArtist(t)) ?? 0) + 1)
+  return { artists: [...count].sort((a, b) => b[1] - a[1]).map(([a]) => a).filter(Boolean), videoIds: videoIds.slice(0, 12) }
+}

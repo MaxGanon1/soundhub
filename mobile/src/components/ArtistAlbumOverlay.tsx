@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, Animated, BackHandler, Dimensions, PanRespond
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getArtistProfile, getFridayDropsMobile, getMixedArtistTracks, getOnlineAlbum } from '../lib/catalog'
 import { type ArtistTop, getArtistTop, importYouTubePlaylist } from '../lib/ytartist'
+import { moodMix } from '../lib/wave'
 import { useLibrary } from '../store/library'
 import { type DetailTarget, useCurrentTrack, usePlayer } from '../store/player'
 import { useColors, useTheme } from '../store/theme'
@@ -163,7 +164,10 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
       } else {
         // mix or station
         setLoading(true)
-        getMixedArtistTracks(active.seedArtists ?? [], 24)
+        const source: ReturnType<typeof getMixedArtistTracks> = active.moodId
+          ? moodMix(active.moodId).then((tracks) => ({ tracks, artists: [], cover: tracks[0]?.cover }))
+          : getMixedArtistTracks(active.seedArtists ?? [], 24)
+        source
           .then((res) => {
             if (!alive) return
             if (res.tracks.length) useLibrary.getState().rememberTracks(res.tracks)
@@ -329,7 +333,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
     ) : col?.collectionType === 'mix' || col?.collectionType === 'station' ? (
       <MixArtwork
         size={ART}
-        label={col.collectionType === 'mix' ? (ru ? 'Микс дня' : 'Daily mix') : ru ? 'Радио' : 'Radio'}
+        label={col.moodId ? (ru ? 'Твой микс' : 'Your mix') : col.collectionType === 'mix' ? (ru ? 'Микс дня' : 'Daily mix') : ru ? 'Радио' : 'Radio'}
         word={(col.collectionType === 'mix' && /\d+$/.exec(col.title)?.[0]) || lead || col.title}
         color={tint}
         cover={heroCover}

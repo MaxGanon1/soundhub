@@ -166,7 +166,7 @@ export interface SoundCloudAuthStatus {
   user?: SoundCloudUserProfile
 }
 
-export type MixKind = 'daily' | 'discover' | 'this-is' | 'friday'
+export type MixKind = 'daily' | 'discover' | 'this-is' | 'friday' | 'mood'
 
 export interface MixCardData {
   id: string
@@ -178,12 +178,15 @@ export interface MixCardData {
   cover?: string
   seedArtists: string[]
   seedTrackIds?: string[]
+  /** Mood id from shared/moods, for kind 'mood' */
+  mood?: string
 }
 
 export interface DiscoverMixRequest {
   kind: MixKind
   seedArtists: string[]
   seedTrackIds?: string[]
+  mood?: string
   limit?: number
   force?: boolean
   /** Interface language: picks the charts for popular new releases */

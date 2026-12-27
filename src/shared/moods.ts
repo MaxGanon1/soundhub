@@ -5,6 +5,8 @@ export interface Mood {
   en: string
   color: string
   params: string
+  /** YouTube's code for a radio of this mood around any song; not every mood has one */
+  radio?: string
 }
 export interface MoodPlaylist {
   id: string // YouTube playlist id
@@ -19,17 +21,17 @@ export interface MoodSection {
 // ponytail: the codes are YouTube's own and rarely change; if one stops working, read them from FEmusic_moods_and_genres
 const ALL: Mood[] = [
   { id: 'xmas', ru: 'Рождество', en: 'Christmas', color: '#ff5a3c', params: 'ggMPOg1uX280STVTNVQwRGZ0' },
-  { id: 'happy', ru: 'Хорошее настроение', en: 'Feel good', color: '#e8e337', params: 'ggMPOg1uXzZQbDB5eThLRTQ3' },
-  { id: 'energy', ru: 'Заряд энергии', en: 'Energize', color: '#f0a030', params: 'ggMPOg1uX2lRZUZiMnNrQnJW' },
-  { id: 'chill', ru: 'Отдых', en: 'Chill', color: '#7fd6d0', params: 'ggMPOg1uX1JOQWZFeDByc2Jm' },
-  { id: 'sad', ru: 'Грусть', en: 'Sad', color: '#5aa9ff', params: 'ggMPOg1uX3NISTh4UmtWcFgz' },
-  { id: 'workout', ru: 'Тренировка', en: 'Workout', color: '#37c871', params: 'ggMPOg1uXzIxYkNac21YZ2Z0' },
-  { id: 'party', ru: 'Вечеринка', en: 'Party', color: '#ff9ec4', params: 'ggMPOg1uX2w1aW1CRDFTSUNo' },
+  { id: 'happy', ru: 'Хорошее настроение', en: 'Feel good', color: '#e8e337', params: 'ggMPOg1uXzZQbDB5eThLRTQ3', radio: 'b' },
+  { id: 'energy', ru: 'Заряд энергии', en: 'Energize', color: '#f0a030', params: 'ggMPOg1uX2lRZUZiMnNrQnJW', radio: 'Y' },
+  { id: 'chill', ru: 'Отдых', en: 'Chill', color: '#7fd6d0', params: 'ggMPOg1uX1JOQWZFeDByc2Jm', radio: 'X' },
+  { id: 'sad', ru: 'Грусть', en: 'Sad', color: '#5aa9ff', params: 'ggMPOg1uX3NISTh4UmtWcFgz', radio: 'c' },
+  { id: 'workout', ru: 'Тренировка', en: 'Workout', color: '#37c871', params: 'ggMPOg1uXzIxYkNac21YZ2Z0', radio: 'Z' },
+  { id: 'party', ru: 'Вечеринка', en: 'Party', color: '#ff9ec4', params: 'ggMPOg1uX2w1aW1CRDFTSUNo', radio: 'e' },
   { id: 'road', ru: 'В дороге', en: 'Commute', color: '#c9b8ff', params: 'ggMPOg1uX044Z2o5WERLckpU' },
-  { id: 'love', ru: 'Романтика', en: 'Romance', color: '#ff7d7d', params: 'ggMPOg1uX1JCQnB2QXVYVEIz' },
-  { id: 'focus', ru: 'Концентрация', en: 'Focus', color: '#b7dd5b', params: 'ggMPOg1uX0NvNGNhWThMYWRh' },
+  { id: 'love', ru: 'Романтика', en: 'Romance', color: '#ff7d7d', params: 'ggMPOg1uX1JCQnB2QXVYVEIz', radio: 'd' },
+  { id: 'focus', ru: 'Концентрация', en: 'Focus', color: '#b7dd5b', params: 'ggMPOg1uX0NvNGNhWThMYWRh', radio: 'a' },
   { id: 'games', ru: 'Игры', en: 'Gaming', color: '#5fe0a0', params: 'ggMPOg1uX3NmUVV4Vzl3WGQ0' },
-  { id: 'sleep', ru: 'Сон', en: 'Sleep', color: '#9aa8ff', params: 'ggMPOg1uX1MxaFQ3Z0JMZkN4' }
+  { id: 'sleep', ru: 'Сон', en: 'Sleep', color: '#9aa8ff', params: 'ggMPOg1uX1MxaFQ3Z0JMZkN4', radio: 'f' }
 ]
 
 /** Christmas is shown only in season. */
@@ -37,6 +39,9 @@ export function moods(now = new Date()): Mood[] {
   const season = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 14)
   return ALL.filter((m) => m.id !== 'xmas' || season)
 }
+/** Moods that can have a mix of the user's own artists. */
+export const mixMoods = (): Mood[] => ALL.filter((m) => m.radio)
+export const moodRadioId = (code: string, videoId: string): string => `RDATm${code}v${videoId}`
 export const moodById = (id: string): Mood | undefined => ALL.find((m) => m.id === id)
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

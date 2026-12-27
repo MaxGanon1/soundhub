@@ -390,7 +390,7 @@ export async function searchYouTubeMusic(query: string, limit = 20): Promise<Tra
   return result
 }
 
-export async function getYouTubeMusicRadio(videoId: string, limit = 20): Promise<Track[]> {
+export async function getYouTubeMusicRadio(videoId: string, limit = 20, playlistId?: string): Promise<Track[]> {
   const id = videoId.trim()
   if (!id) return []
   const capped = Math.min(Math.max(limit, 1), 30)
@@ -400,8 +400,8 @@ export async function getYouTubeMusicRadio(videoId: string, limit = 20): Promise
     headers: { 'Content-Type': 'application/json', 'User-Agent': UA },
     body: JSON.stringify({
       context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: 'en', gl: 'US' } },
-      videoId: id,
-      playlistId: `RDAMVM${id}`,
+      ...(playlistId ? {} : { videoId: id }), // with it the song itself comes first, whatever its mood
+      playlistId: playlistId ?? `RDAMVM${id}`,
       isAudioOnly: true
     })
   })
@@ -436,7 +436,7 @@ export async function getYouTubeMusicRadio(videoId: string, limit = 20): Promise
       ?.tabRenderer?.content?.musicQueueRenderer?.content?.playlistPanelRenderer?.contents ?? []
 
   const now = Date.now()
-  const seen = new Set<string>([id])
+  const seen = new Set<string>(playlistId ? [] : [id])
   const out: Track[] = []
 
   for (const row of items) {

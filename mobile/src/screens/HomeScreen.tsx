@@ -19,6 +19,7 @@ import { TrackRow } from '../components/TrackRow'
 import { WaveOrb } from '../components/WaveOrb'
 import { getFridayDropsMobile, getMixedArtistTracks, searchArtists } from '../lib/catalog'
 import { DISPLAY } from '../lib/fonts'
+import { mixMoods } from '../lib/moods'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer, warmWave } from '../store/player'
 import { useSocial } from '../store/social'
@@ -306,6 +307,25 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
             <Text numberOfLines={2} style={[styles.caption, { color: c.muted }]}>{[a.name, ...matesOf(a.name)].join(', ')}</Text>
           </TouchableOpacity>
         ))}
+      </ScrollView>
+
+      <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Твои миксы под настроение' : 'Your mood mixes'}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
+        {mixMoods().map((m, i) => {
+          const a = topArtists[i % topArtists.length]
+          const title = ru ? m.ru : m.en
+          return (
+            <TouchableOpacity
+              key={m.id}
+              activeOpacity={0.85}
+              onPress={() =>
+                openDetail({ kind: 'collection', collectionType: 'mix', id: `mood-${m.id}`, moodId: m.id, title, subtitle: ru ? 'Твои артисты и похожие' : 'Your artists and similar', cover: getCover(a.name, a.cover), accent: m.color })
+              }
+            >
+              <MixArtwork size={124} label={ru ? 'Твой микс' : 'Your mix'} word={title} color={m.color} cover={getCover(a.name, a.cover)} />
+            </TouchableOpacity>
+          )
+        })}
       </ScrollView>
 
       <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Радио по артисту' : 'Artist radio'}</Text>

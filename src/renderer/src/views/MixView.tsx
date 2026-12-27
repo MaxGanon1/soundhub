@@ -8,7 +8,7 @@ import { fmtTotal, plural } from '@renderer/lib/format'
 import { useLocale, useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
-import { allowed } from '@renderer/store/taste'
+import { allowed, moodSeeds } from '@renderer/store/taste'
 import { toast, useUI } from '@renderer/store/ui'
 
 const mixCache = new Map<string, Track[]>()
@@ -16,10 +16,12 @@ const mixCache = new Map<string, Track[]>()
 export async function fetchMixTracks(mix: MixCardData, force = false): Promise<Track[]> {
   const cached = mixCache.get(mix.id)
   if (cached && !force) return allowed(cached)
+  const seeds = mix.kind === 'mood' ? moodSeeds() : null
   const res = await window.soundhub.discover.getMixTracks({
     kind: mix.kind,
-    seedArtists: mix.seedArtists,
-    seedTrackIds: mix.seedTrackIds,
+    mood: mix.mood,
+    seedArtists: seeds?.artists ?? mix.seedArtists,
+    seedTrackIds: seeds?.videoIds ?? mix.seedTrackIds,
     limit: 20,
     force,
     lang: useLocale.getState().lang

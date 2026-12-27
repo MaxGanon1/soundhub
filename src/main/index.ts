@@ -1,4 +1,5 @@
-import { loadMood } from '../shared/moods'
+import { pickMoodMix } from '../shared/moodMix'
+import { loadMood, moodById, moodRadioId } from '../shared/moods'
 import { loadSongList, lookupSong } from '../shared/songList'
 import {
   app,
@@ -803,6 +804,25 @@ function registerIpc(): void {
 
     if (req.kind === 'friday') {
       return buildFridayDrops(req.seedArtists, limit, Boolean(req.force), req.lang)
+    }
+
+    if (req.kind === 'mood') {
+      const code = moodById(req.mood ?? '')?.radio
+      if (!code) return []
+      const seeds = (req.seedTrackIds ?? []).slice(0, 12)
+      if (seeds.length < 6) {
+        const tops = await Promise.all(req.seedArtists.slice(0, 8 - seeds.length).map((a) => getYouTubeMusicArtistTop(a).catch(() => null)))
+        for (const top of tops) {
+          const id = top?.tracks[0]?.id
+          if (id?.startsWith('yt:')) seeds.push(id.slice(3))
+        }
+      }
+      const lists = await Promise.all(
+        [...new Set(seeds)].map((id) => getYouTubeMusicRadio(id, 30, moodRadioId(code, id)).catch(() => [] as Track[]))
+      )
+      const mix = pickMoodMix(lists, req.seedArtists)
+      if (!mix.length) throw new Error('No songs for this mood')
+      return mix
     }
 
     if (req.kind === 'this-is') {
