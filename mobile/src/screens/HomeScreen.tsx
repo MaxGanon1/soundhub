@@ -19,7 +19,7 @@ import { WaveOrb } from '../components/WaveOrb'
 import { getFridayDropsMobile, getMixedArtistTracks, searchArtists } from '../lib/catalog'
 import { DISPLAY } from '../lib/fonts'
 import { useLibrary } from '../store/library'
-import { useCurrentTrack, usePlayer } from '../store/player'
+import { useCurrentTrack, usePlayer, warmWave } from '../store/player'
 import { useSocial } from '../store/social'
 import { isBlocked, useTaste } from '../store/taste'
 import { useColors, useTheme } from '../store/theme'
@@ -408,6 +408,12 @@ function WaveBanner({ onScreen }: { onScreen: boolean }): JSX.Element {
   const [noGl, setNoGl] = useState(false)
   const effect = useTheme((s) => s.waveEffect) && !noGl
   const covered = usePlayer((s) => s.fullPlayerOpen)
+  useEffect(() => {
+    if (wave) return
+    const go = (): void => void warmWave()
+    if (useLibrary.persist.hasHydrated()) return go()
+    return useLibrary.persist.onFinishHydration(go)
+  }, [wave])
   const track = usePlayer((s) => (s.wave ? s.queue[s.index] : undefined))
 
   const press = async (): Promise<void> => {

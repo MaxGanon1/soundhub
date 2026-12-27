@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useLibrary } from '../store/library'
 import { allowed, mainArtist } from '../store/taste'
 import type { Track } from '../types'
@@ -15,7 +16,7 @@ export function relatedTo(t: Track, limit: number): Promise<Track[]> {
 }
 
 /** Next part of the endless wave: new songs around what the user plays and likes, plus a few liked ones. */
-export async function nextWave(queued: Track[]): Promise<Track[]> {
+export async function nextWave(queued: Track[], start = false): Promise<Track[]> {
   const lib = useLibrary.getState()
   const known = (ids: string[]): Track[] => allowed(ids.map((id) => lib.tracksById[id]).filter((t): t is Track => Boolean(t)))
   const liked = known(lib.likedIds)
@@ -27,4 +28,41 @@ export async function nextWave(queued: Track[]): Promise<Track[]> {
   // every sixth song is one the user already loves
   const loved = shuffle(liked.filter((t) => !skip.has(t.id)))
   return fresh.flatMap((t, i) => (i % 5 === 4 && loved.length ? [t, loved.pop() as Track] : [t]))
+}
+
+// The next wave is put together ahead of time and kept between launches, so the button starts it at once.
+const READY_KEY = 'soundhub-next-wave'
+const READY_TTL = 24 * 3600_000
+let ready: Track[] = []
+let job: Promise<Track[]> | null = null
+
+/** The wave that will play on the next press; made now if there is none yet. */
+export function prepareWave(playing: Track[] = []): Promise<Track[]> {
+  job ??= (async () => {
+    if (!ready.length) {
+      const saved = JSON.parse((await AsyncStorage.getItem(READY_KEY)) ?? 'null') as { at: number; list: Track[] } | null
+      if (saved && Date.now() - saved.at < READY_TTL) ready = saved.list
+    }
+    ready = allowed(ready)
+    if (ready.length < 5) {
+      ready = await nextWave(playing, true)
+      const { likedIds, recentIds } = useLibrary.getState()
+      // without a taste to go by it is only a stopgap: not worth keeping
+      if (likedIds.length || recentIds.length) void AsyncStorage.setItem(READY_KEY, JSON.stringify({ at: Date.now(), list: ready }))
+    }
+    return ready
+  })()
+    .catch(() => [] as Track[])
+    .finally(() => {
+      job = null
+    })
+  return job
+}
+
+/** Hands the prepared wave over and forgets it. */
+export async function takeWave(): Promise<Track[]> {
+  const list = await prepareWave()
+  ready = []
+  await AsyncStorage.removeItem(READY_KEY).catch(() => undefined)
+  return list
 }
