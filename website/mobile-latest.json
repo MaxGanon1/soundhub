@@ -1,16 +1,16 @@
 {
-  "version": "1.8.0",
+  "version": "1.8.1",
   "releaseDate": "2026-12-27",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67403138,
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.1/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 67406662,
+  "iosVersion": "1.8.0",
   "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-iOS.ipa",
   "iosSizeBytes": 8145383,
   "notes": [
-    "Новый дизайн всего приложения.",
-    "Итоги месяца и года: минуты, любимые исполнители и треки, самый музыкальный день. Телефон и ПК складываются вместе.",
-    "Пульт: видно, что играет на ПК, и можно ставить паузу, переключать треки или продолжить с того же места на телефоне.",
-    "Вход в Spotify, YouTube Music и SoundCloud: перенос любимых треков и плейлистов, до 1000 треков за раз.",
-    "Раздел «Приватность»: можно скрыть, что ты слушаешь, и свою стену.",
-    "SoundHub переехал на свой сервер. Обновись, чтобы лайки и сообщения снова были общими с ПК."
+    "Обновление только для Android. На iPhone актуальна версия 1.8.0, ставить ничего не нужно.",
+    "Плейлисты Spotify по ссылке, без входа: до 5000 треков за раз. Длинный плейлист делится на части по 1000 треков.",
+    "Вход в YouTube Music через Google больше не пишет, что браузер небезопасен.",
+    "SoundCloud: вместо белого экрана после кнопки Google появляется подсказка, как войти или перенести лайки по нику.",
+    "Списки из Spotify загружаются надёжнее, а большая медиатека не теряется после перезапуска."
   ]
 }

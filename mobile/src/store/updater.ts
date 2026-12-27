@@ -90,7 +90,8 @@ async function fetchMobileManifest(): Promise<MobileManifest | null> {
     const m = await fetchJsonWithTimeout(`${MOBILE_MANIFEST_URL}${bust}`)
     if (m?.version && typeof m.version === 'string') {
       return {
-        version: m.version,
+        // a release may be for Android only
+        version: Platform.OS === 'ios' && typeof m.iosVersion === 'string' ? m.iosVersion : m.version,
         androidUrl:
           typeof m.androidUrl === 'string'
             ? m.androidUrl

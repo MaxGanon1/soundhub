@@ -443,9 +443,10 @@ let lang = 'ru'
 let guideMode = 'sideloadly'
 let manifest = FALLBACK_MANIFEST
 const FALLBACK_MOBILE_MANIFEST = {
-  version: '1.8.0',
-  androidUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-Android.apk',
-  androidSizeBytes: 67403138,
+  version: '1.8.1',
+  iosVersion: '1.8.0',
+  androidUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.1/SoundHub-Mobile-Android.apk',
+  androidSizeBytes: 67406662,
   iosUrl: 'https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-iOS.ipa',
   iosSizeBytes: 8145383
 }
