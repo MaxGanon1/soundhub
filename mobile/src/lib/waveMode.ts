@@ -47,13 +47,20 @@ interface Sources {
 /**
  * Calm, energetic or new songs. A mood wave begins with the mood mix of the user's artists and then goes on from what has
  * been playing. New songs come from YouTube's "discover" lists; without songs from YouTube the mood mixes give the seeds.
+ * Empty when nothing leads from the user's artists to new ones: the caller then looks around their songs the usual way.
  */
 export async function tunedWave(mode: 'calm' | 'energy' | 'fresh', queued: Track[], seeds: string[], own: Track[], skip: Set<string>, from: Sources): Promise<Track[]> {
   const ids = (list: Track[]): string[] => list.map(videoId).filter((v): v is string => Boolean(v))
   const mix = (id: string): Promise<Track[]> => from.mix(id).catch(() => [])
   if (mode !== 'fresh' && !queued.length) return mix(mode === 'calm' ? 'chill' : 'energy')
   let around = [...shuffle(ids(queued.slice(-12))).slice(0, 3), ...shuffle(seeds).slice(0, 3)]
-  if (around.length < 3) around = [...around, ...shuffle(ids(await mix(mode === 'calm' ? 'chill' : 'energy'))).slice(0, 5)]
+  if (around.length < 3) {
+    const list = shuffle(await mix(mode === 'energy' ? 'energy' : 'chill'))
+    const artists = new Set(own.flatMap((t) => artistNames(t.artist)))
+    const isOwn = (t: Track): boolean => artistNames(t.artist).some((a) => artists.has(a))
+    // songs by the user's own artists lead to better finds than whatever filled the mix up
+    around = [...around, ...ids([...list.filter(isOwn), ...(mode === 'fresh' ? [] : list.filter((t) => !isOwn(t)))]).slice(0, 5)]
+  }
   const lists = await Promise.all(around.map((v) => from.radio(v, waveRadioId(mode, v)).catch(() => [] as Track[])))
   return mixLists(mode === 'fresh' ? onlyNew(lists, own) : lists, skip, 14)
 }

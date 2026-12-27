@@ -388,7 +388,7 @@ export function SettingsScreen(): JSX.Element {
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Скрыть, что я слушаю' : 'Hide what I listen to'}</Text>
                 <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-                  {ru ? 'Если выключено, текущий трек видят только друзья' : 'When off, only friends see your live track'}
+                  {ru ? 'Если выключено, друзья видят текущий трек и у вас есть общий микс из лайков обоих' : 'When off, friends see your live track and share a mix made of likes of both'}
                 </Text>
               </View>
               <Switch

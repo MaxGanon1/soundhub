@@ -1,21 +1,42 @@
 import { useEffect, useState } from 'react'
 import { ListPlus, Loader2, Pause, Play, RefreshCw, Shuffle } from 'lucide-react'
+import { blend, friendNote } from '@shared/friendMix'
 import type { MixCardData, Track } from '@shared/types'
 import { TrackList } from '@renderer/components/TrackList'
 import { MixArtwork } from '@renderer/components/MixArtwork'
 import { IconButton } from '@renderer/components/ui'
 import { fmtTotal, plural } from '@renderer/lib/format'
 import { useLocale, useT } from '@renderer/lib/i18n'
+import { loadFriendTaste, useFriendMix } from '@renderer/store/friendMix'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
 import { allowed, moodSeeds } from '@renderer/store/taste'
 import { toast, useUI } from '@renderer/store/ui'
+
+/** The shared mix with one friend, built the same way everywhere it opens from. */
+export const friendMixCard = (p: { id: string; displayName: string }, ru: boolean): MixCardData => ({
+  id: `friend-${p.id}`,
+  kind: 'friend',
+  peerId: p.id,
+  title: ru ? `Ты и ${p.displayName}` : `You and ${p.displayName}`,
+  subtitle: p.displayName,
+  color: '#ff9ec4',
+  seedArtists: []
+})
 
 const mixCache = new Map<string, Track[]>()
 
 export async function fetchMixTracks(mix: MixCardData, force = false): Promise<Track[]> {
   const cached = mixCache.get(mix.id)
   if (cached && !force) return allowed(cached)
+  if (mix.kind === 'friend') {
+    const taste = await loadFriendTaste(mix.peerId ?? '', force)
+    if (!taste) throw new Error('not a friend')
+    const { likedIds, byId } = useLibrary.getState()
+    const list = taste.tracks ? blend(likedIds.map((id) => byId[id]).filter((t): t is Track => Boolean(t)), taste) : []
+    if (list.length) mixCache.set(mix.id, list)
+    return allowed(list)
+  }
   const seeds = mix.kind === 'mood' ? moodSeeds() : null
   const res = await window.soundhub.discover.getMixTracks({
     kind: mix.kind,
@@ -37,6 +58,7 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
   const playing = usePlayer((s) => s.playing)
   const ctxId = usePlayer((s) => s.context?.id)
   const ctxKey = `mix:${mix.id}`
+  const taste = useFriendMix((s) => s.byId[mix.peerId ?? ''])
 
   const [tracks, setTracks] = useState<Track[]>(() => allowed(mixCache.get(mix.id) ?? []))
   const [loading, setLoading] = useState(!mixCache.has(mix.id))
@@ -95,6 +117,10 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
                   ? ru
                     ? 'Подборка лучших треков'
                     : 'Best Of Artist'
+                  : mix.kind === 'friend'
+                    ? ru
+                      ? 'Общий микс, песни каждый день новые'
+                      : 'Mix for two, new songs every day'
                   : ru
                     ? 'Персональный микс'
                     : 'Made For You'}
@@ -102,7 +128,7 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
             <h1 className="mt-2 line-clamp-2 text-4xl font-bold leading-tight tracking-tight text-fg">
               {mix.title}
             </h1>
-            <p className="mt-2 text-sm text-fg/80">{mix.subtitle}</p>
+            <p className="mt-2 text-sm text-fg/80">{mix.kind === 'friend' ? friendNote(taste, mix.subtitle, ru) : mix.subtitle}</p>
             {mix.kind === 'friday' && (
               <p className="mt-1 text-xs font-medium text-fg/65">
                 {ru
@@ -180,6 +206,8 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
               ? ru
                 ? 'За последние 14 дней новых релизов не найдено. Проверь после четверга 22:00 (Варшава) / 00:00 (МСК) или нажми «Обновить микс».'
                 : 'No new releases found in the last 14 days. Check again after Thu 22:00 CET / 00:00 MSK or click Refresh mix.'
+              : mix.kind === 'friend'
+                ? friendNote(taste, mix.subtitle, ru)
               : ru
                 ? 'Не удалось подобрать треки. Попробуй обновить микс.'
                 : 'No tracks found. Try refreshing.'}

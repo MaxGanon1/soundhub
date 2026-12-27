@@ -21,7 +21,8 @@ import {
   UserCheck,
   UserMinus,
   UserPlus,
-  X
+  X,
+  Blend
 } from 'lucide-react'
 import type { ChatMessage, SocialProfile } from '@shared/types'
 import { Cover } from '@renderer/components/ui'
@@ -31,7 +32,10 @@ import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useCurrentTrack, usePlayer } from '@renderer/store/player'
 import { activityToTrack, sharedPayloadToTrack, toSharedTrack, useSocial } from '@renderer/store/social'
+import { loadFriendTaste, useFriendMix } from '@renderer/store/friendMix'
 import { toast, useUI } from '@renderer/store/ui'
+import { friendNote } from '@shared/friendMix'
+import { friendMixCard } from './MixView'
 
 type SocialTab = 'chat' | 'friends' | 'profile' | 'support'
 
@@ -166,6 +170,10 @@ export function SocialView({
   // Last message per friend, for the conversation list
   const [previews, setPreviews] = useState<Record<string, ChatMessage>>({})
   const friendIds = friends.map((f) => f.profile.id).join(',')
+  const tastes = useFriendMix((s) => s.byId)
+  useEffect(() => {
+    if (tab === 'friends') for (const id of friendIds.split(',').filter(Boolean)) void loadFriendTaste(id).catch(() => undefined)
+  }, [tab, friendIds])
   const chatReady = tab === 'chat' && Boolean(status?.signedIn && status.keyUnlocked)
   useEffect(() => {
     if (!chatReady || !friendIds) return
@@ -1089,6 +1097,14 @@ export function SocialView({
                           </span>
                         )}
                       </div>
+                      <button
+                        onClick={() => useUI.getState().navigate({ name: 'mix', mix: friendMixCard(f.profile, ru) })}
+                        title={friendNote(tastes[f.profile.id], f.profile.displayName, ru)}
+                        className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface2/60 px-4 text-[13px] font-semibold text-fg transition hover:bg-surface2"
+                      >
+                        <Blend size={15} /> {ru ? 'Микс' : 'Mix'}
+                        {tastes[f.profile.id]?.match !== undefined && <span className="tabular-nums text-accent">{tastes[f.profile.id].match}%</span>}
+                      </button>
                       <button
                         onClick={() => {
                           setTab('chat')

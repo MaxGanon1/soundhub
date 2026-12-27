@@ -34,6 +34,7 @@ import type {
   SyncedLibraryPayload,
   UserBadge
 } from '../types'
+import type { FriendTaste } from './friendMix'
 import {
   decryptDirectPayload,
   decryptPrivateKeyBackup,
@@ -1404,6 +1405,14 @@ class MobileSocialService {
         .eq('track_id', track.id.slice(0, 120))
       if (error) throw new Error(error.message)
     }
+  }
+
+  async friendMix(peerId: string): Promise<FriendTaste | null> {
+    if (!this.vault?.userId) return null
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('friend_mix', { friend: peerId })
+    if (error) throw new Error(error.message)
+    return (data as FriendTaste | null) ?? null
   }
 
   /** Removes likes and returns what was removed, so that it can be put back with the same dates. */

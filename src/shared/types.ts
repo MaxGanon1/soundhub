@@ -1,3 +1,4 @@
+import type { FriendTaste } from './friendMix'
 import type { MonthStats } from './recap'
 export type SourceId = 'spotify' | 'youtube' | 'soundcloud' | 'local'
 export type SourceFilter = 'all' | SourceId
@@ -166,7 +167,7 @@ export interface SoundCloudAuthStatus {
   user?: SoundCloudUserProfile
 }
 
-export type MixKind = 'daily' | 'discover' | 'this-is' | 'friday' | 'mood' | 'radio'
+export type MixKind = 'daily' | 'discover' | 'this-is' | 'friday' | 'mood' | 'radio' | 'friend'
 
 export interface MixCardData {
   id: string
@@ -180,6 +181,8 @@ export interface MixCardData {
   seedTrackIds?: string[]
   /** Mood id from shared/moods, for kind 'mood' */
   mood?: string
+  /** For kind 'friend' */
+  peerId?: string
 }
 
 export interface DiscoverMixRequest {
@@ -902,6 +905,8 @@ export interface SoundHubApi {
     getAccountLikes(onlyIfChanged?: boolean): Promise<SharedTrackPayload[] | null>
     setAccountLike(track: SharedTrackPayload, liked: boolean): Promise<void>
     bulkUpsertAccountLikes(tracks: SharedTrackPayload[]): Promise<void>
+    /** Shared taste with one friend; null when they are not a friend */
+    friendMix(peerId: string): Promise<FriendTaste | null>
     removeAccountLikes(ids: string[]): Promise<LikeRow[]>
     restoreAccountLikes(rows: LikeRow[]): Promise<void>
     getDonatorsWall(): Promise<DonatorEntry[]>

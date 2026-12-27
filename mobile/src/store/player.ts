@@ -30,6 +30,8 @@ export type DetailTarget =
       seedArtists?: string[]
       /** Playlist on YouTube Music to load the songs from */
       youtubeId?: string
+      /** Shared mix with this friend */
+      friendId?: string
       /** Mix of the user's own artists for this mood */
       moodId?: string
       badge?: string
@@ -49,6 +51,8 @@ interface PlayerState {
   wave: boolean
   /** The queue was put together by the app (mix, radio, wave), not a playlist of the user */
   auto: boolean
+  /** The feed of new songs is open and owns the queue */
+  feed: boolean
   error: string | null
   fullPlayerOpen: boolean
   actionTrack: Track | null
@@ -59,7 +63,10 @@ interface PlayerState {
 
   /** Brings back the queue of the last launch, paused where it stopped */
   restore: () => Promise<void>
-  playQueue: (tracks: Track[], startIndex?: number, auto?: boolean) => Promise<void>
+  playQueue: (tracks: Track[], startIndex?: number, auto?: boolean, from?: number) => Promise<void>
+  openFeed: () => void
+  /** Goes back to what was playing before; with `keep` the song from the feed plays on from its start */
+  closeFeed: (keep?: boolean) => Promise<void>
   /** False when nothing was found */
   playWave: () => Promise<boolean>
   /** Changes the tuning; a playing wave goes on with new songs after the current one */
@@ -85,6 +92,8 @@ interface PlayerState {
 let loadSeq = 0
 /** The song is on screen, but nothing has been loaded yet: set after the queue was restored */
 let asleep = false
+/** What was playing before the feed opened */
+let beforeFeed: Pick<PlayerState, 'queue' | 'index' | 'position' | 'duration' | 'wave' | 'auto' | 'shuffle' | 'repeat' | 'playing'> | null = null
 let prefetchedSeq = 0
 /** Shuffle picks the next track in advance, so the buffered one is the one that plays. */
 let plannedShuffle: { from: string; index: number; id: string } | null = null
@@ -133,9 +142,9 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     if (!forceAlternate && !noPrefetch) {
       fallbackTriedForId = null
       refreshed = { id: '', at: 0 }
-      useStats.getState().recordPlay(track)
+      if (!get().feed) useStats.getState().recordPlay(track)
     }
-    useLibrary.getState().pushRecent(track)
+    if (!get().feed) useLibrary.getState().pushRecent(track)
     set({ buffering: true, playing: false, position: resumeAt, duration: track.duration || 0, error: null })
     await unloadAudio()
 
@@ -179,12 +188,12 @@ export const usePlayer = create<PlayerState>()((set, get) => {
             if (resumeAt > 0 && info.playing) {
               const at = resumeAt
               resumeAt = 0
-              void seekAudio(at)
+              void seekAudio(at).then(() => fadeTo(1, 0.4))
             }
             set({
               playing: info.playing,
               buffering: info.buffering,
-              position: info.position,
+              position: resumeAt > 0 ? resumeAt : info.position,
               duration: info.duration || get().duration
             })
             const st = get()
@@ -269,10 +278,10 @@ export const usePlayer = create<PlayerState>()((set, get) => {
           artwork: enriched.cover,
           duration: enriched.duration || undefined,
           gainDb: useTheme.getState().leveling ? resolved.gainDb : 0,
-          fadeInSec: fadeIn ? 2 : 0
+          fadeInSec: fadeIn || resumeAt > 0 ? 2 : 0
         }
       )
-      void useSocial.getState().syncActivity(true, toShared(enriched))
+      if (!get().feed) void useSocial.getState().syncActivity(true, toShared(enriched))
     } catch {
       if (seq !== loadSeq) return
       set({ buffering: false, playing: false, error: 'Поток недоступен — выбери другую версию' })
@@ -292,6 +301,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     autoplayRadio: true,
     wave: false,
     auto: false,
+    feed: false,
     error: null,
     fullPlayerOpen: false,
     actionTrack: null,
@@ -340,11 +350,37 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       set({ ...saved, duration: saved.queue[saved.index].duration || 0 })
     },
 
-    playQueue: async (tracks, startIndex = 0, auto = false) => {
+    playQueue: async (tracks, startIndex = 0, auto = false, from = 0) => {
       if (!tracks.length) return
       const idx = Math.min(Math.max(0, startIndex), tracks.length - 1)
       set({ queue: tracks.slice(), index: idx, wave: false, auto })
-      await startTrackAt(tracks[idx])
+      await startTrackAt(tracks[idx], false, false, from)
+    },
+
+    openFeed: () => {
+      const { queue, index, position, duration, wave, auto, shuffle, repeat, playing } = get()
+      beforeFeed = queue.length ? { queue, index, position, duration, wave, auto, shuffle, repeat, playing } : null
+      void setAudioPlaying(false)
+      set({ feed: true, shuffle: false, repeat: 'off', playing: false })
+    },
+
+    closeFeed: async (keep = false) => {
+      const back = beforeFeed
+      beforeFeed = null
+      const track = get().queue[get().index]
+      set({ feed: false })
+      if (keep && track) {
+        useLibrary.getState().pushRecent(track)
+        await get().seek(0)
+        if (!get().playing) await get().toggle()
+        set({ fullPlayerOpen: true })
+        return
+      }
+      loadSeq++
+      await unloadAudio()
+      asleep = true
+      set(back ? { ...back, playing: false, buffering: false } : { queue: [], index: 0, position: 0, playing: false, buffering: false })
+      if (back?.playing) await get().toggle()
     },
 
     toggle: async () => {
@@ -468,6 +504,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 let queueTimer: ReturnType<typeof setTimeout> | undefined
 let placeAt = 0
 usePlayer.subscribe((s, p) => {
+  if (s.feed) return
   if (s.queue !== p.queue || s.index !== p.index || s.shuffle !== p.shuffle || s.repeat !== p.repeat || s.wave !== p.wave) {
     clearTimeout(queueTimer)
     queueTimer = setTimeout(() => {

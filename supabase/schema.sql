@@ -2556,3 +2556,48 @@ revoke all on function public.expire_listening_activity() from public, anon, aut
 create extension if not exists pg_cron;
 select cron.schedule('expire-listening-activity', '* * * * *', 'select public.expire_listening_activity()');
 select cron.schedule('trim-cron-log', '10 4 * * *', $$delete from cron.job_run_details where end_time < now() - interval '3 days'$$);
+
+-- Shared mix with one friend. Likes stay private: only an accepted friend gets a few of them, a new part every day,
+-- and nobody who hides what they listen to takes part.
+create or replace function public.taste_artists(u uuid) returns table(artist text, n bigint)
+language sql stable security definer set search_path = '' as $$
+  select a, count(*) from (
+    select btrim(regexp_split_to_table(lower(left(track_data->>'artist', 160)), '\s*(?:,|&|×)\s*|\s+f(?:ea)?t\.?\s+')) as a
+    from public.user_liked_tracks where user_id = u
+  ) s where a <> '' group by a
+$$;
+revoke all on function public.taste_artists(uuid) from public, anon, authenticated;
+
+create or replace function public.friend_mix(friend uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  mine int; theirs int; score float8; common jsonb; tracks jsonb;
+begin
+  if me is null or friend is null or not public.are_friends(me, friend) then return null; end if;
+  if exists (select 1 from public.profiles where id in (me, friend) and not coalesce(share_activity, true)) then
+    return jsonb_build_object('hidden', true);
+  end if;
+  select count(*) into mine from public.user_liked_tracks where user_id = me;
+  select count(*) into theirs from public.user_liked_tracks where user_id = friend;
+  if least(mine, theirs) < 5 then
+    return jsonb_build_object('few', true, 'mine', mine < 5);
+  end if;
+  with a as (select * from public.taste_artists(me)), b as (select * from public.taste_artists(friend)),
+       c as (select a.artist, a.n an, b.n bn from a join b using (artist))
+  select sqrt(coalesce((select sum(ln(1 + an) * ln(1 + bn)) from c), 0)
+           / nullif(sqrt((select sum(ln(1 + n) ^ 2) from a) * (select sum(ln(1 + n) ^ 2) from b)), 0)),
+         coalesce((select jsonb_agg(artist) from (select artist from c order by least(an, bn) desc, an + bn desc, artist limit 12) t), '[]')
+    into score, common;
+  -- songs by artists both like go first, the rest changes every day
+  select coalesce(jsonb_agg(t.track_data), '[]') into tracks from (
+    select l.track_data from public.user_liked_tracks l
+    where l.user_id = friend
+    order by exists (select 1 from jsonb_array_elements_text(common) x where strpos(lower(l.track_data->>'artist'), x) > 0) desc,
+             md5(l.track_id || current_date::text || me::text)
+    limit 20) t;
+  return jsonb_build_object('match', round(coalesce(score, 0) * 100), 'common', common, 'tracks', tracks);
+end $$;
+revoke all on function public.friend_mix(uuid) from public, anon;
+grant execute on function public.friend_mix(uuid) to authenticated;
+notify pgrst, 'reload schema';

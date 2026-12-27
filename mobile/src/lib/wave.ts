@@ -1,8 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { loadFriendTaste } from '../store/friendMix'
 import { useLibrary } from '../store/library'
 import { allowed, mainArtist, useTaste } from '../store/taste'
 import type { Track } from '../types'
 import { getFridayDropsMobile, getMixedArtistTracks } from './catalog'
+import { blend } from './friendMix'
 import { getSoundCloudRelated } from './soundcloud'
 import { buildMoodMix } from './moodMix'
 import { mixLists, pickSeeds, shuffle } from './tasteCore'
@@ -114,4 +116,23 @@ export async function moodMix(moodId: string): Promise<Track[]> {
     top: (a) => getArtistTop(a).then((r) => r?.tracks[0])
   })
   return allowed(mix)
+}
+
+/** Songs the user and one friend both would like; every friend has their own. */
+export async function friendMix(friendId: string): Promise<Track[]> {
+  const taste = await loadFriendTaste(friendId)
+  const { likedIds, tracksById } = useLibrary.getState()
+  return taste?.tracks ? allowed(blend(likedIds.map((id) => tracksById[id]).filter((t): t is Track => Boolean(t)), taste)) : []
+}
+
+/** Songs for the feed: none the user has, plays often or has already swiped through. */
+export async function newSongs(shown: Track[], seen: string[]): Promise<Track[]> {
+  const lib = useLibrary.getState()
+  const own = [...lib.likedIds, ...lib.recentIds].map((id) => lib.tracksById[id]).filter((t): t is Track => Boolean(t))
+  const skip = new Set([...seen, ...shown.map((t) => t.id)])
+  const tuned = await tunedWave('fresh', shown, moodSeeds().videoIds, own, skip, { radio: (id, list) => getYouTubeMusicRadio(id, 25, list), mix: moodMix }).catch(() => [] as Track[])
+  if (tuned.length > 4) return allowed(tuned)
+  const lists = await Promise.all(pickSeeds(own, own, 5).map((t) => relatedTo(t, 15).catch(() => [] as Track[])))
+  if (!own.length) lists.push(await getFridayDropsMobile([], 30).catch(() => []))
+  return allowed(mixLists(onlyNew(lists, own), skip, 14))
 }

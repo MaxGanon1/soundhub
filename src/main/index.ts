@@ -808,7 +808,7 @@ function registerIpc(): void {
 
     if (req.kind === 'radio') {
       const id = req.seedTrackIds?.[0] ?? ''
-      if (!/^[\w-]{11}$/.test(id) || !/^RDAT[\w-]{10,20}$/.test(req.list ?? '')) return []
+      if (!/^[\w-]{11}$/.test(id) || !/^RDA[A-Z]{1,2}[\w-]{10,20}$/.test(req.list ?? '')) return []
       return getYouTubeMusicRadio(id, 25, req.list)
     }
     if (req.kind === 'mood') {
@@ -1439,6 +1439,7 @@ function registerIpc(): void {
   ipcMain.handle('social:library-push', (_e, payload) => social.pushLibrarySync(payload))
   ipcMain.handle('social:likes-get', (_e, onlyIfChanged?: boolean) => social.getAccountLikes(onlyIfChanged === true))
   ipcMain.handle('social:likes-set', (_e, track, liked: boolean) => social.setAccountLike(track, liked))
+  ipcMain.handle('social:friend-mix', (_e, peerId: string) => social.friendMix(peerId))
   ipcMain.handle('social:likes-remove', (_e, ids: string[]) => social.removeAccountLikes(ids))
   ipcMain.handle('social:likes-restore', (_e, rows) => social.restoreAccountLikes(rows))
   ipcMain.handle('social:likes-bulk', (_e, tracks) => social.bulkUpsertAccountLikes(tracks))

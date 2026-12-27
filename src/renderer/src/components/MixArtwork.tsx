@@ -11,7 +11,9 @@ export function MixArtwork({ mix, size = 'lg' }: { mix: MixCardData; size?: 'sm'
   const station = mix.id.startsWith('station-')
   const artist = mix.seedArtists[0] ?? mix.title
   const label =
-    mix.kind === 'mood'
+    mix.kind === 'friend'
+      ? ru ? 'Общий микс' : 'Mix for two'
+      : mix.kind === 'mood'
       ? ru ? 'Твой микс' : 'Your mix'
       : mix.kind === 'friday' || mix.kind === 'discover'
       ? ru ? 'Новое' : 'New'
@@ -21,7 +23,7 @@ export function MixArtwork({ mix, size = 'lg' }: { mix: MixCardData; size?: 'sm'
           ? ru ? 'Радио' : 'Radio'
           : ru ? 'Микс дня' : 'Daily mix'
   const word =
-    mix.kind === 'mood'
+    mix.kind === 'mood' || mix.kind === 'friend'
       ? mix.title
       : mix.kind === 'friday'
       ? ru ? 'Пт' : 'Fr'

@@ -161,6 +161,7 @@ const api: SoundHubApi = {
     getAccountLikes: (onlyIfChanged) => ipcRenderer.invoke('social:likes-get', onlyIfChanged),
     setAccountLike: (track, liked) => ipcRenderer.invoke('social:likes-set', track, liked),
     bulkUpsertAccountLikes: (tracks) => ipcRenderer.invoke('social:likes-bulk', tracks),
+    friendMix: (peerId) => ipcRenderer.invoke('social:friend-mix', peerId),
     removeAccountLikes: (ids) => ipcRenderer.invoke('social:likes-remove', ids),
     restoreAccountLikes: (rows) => ipcRenderer.invoke('social:likes-restore', rows),
     getDonatorsWall: () => ipcRenderer.invoke('social:donators-wall'),

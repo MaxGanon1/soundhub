@@ -7,6 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { AccountWebHost } from './src/components/AccountWebHost'
 import { ArtistAlbumOverlay } from './src/components/ArtistAlbumOverlay'
 import { DrawerAvatarButton } from './src/components/DrawerAvatarButton'
+import { Feed } from './src/components/Feed'
 import { FullPlayerModal } from './src/components/FullPlayerModal'
 import { SpotifyWebHost } from './src/components/SpotifyWebHost'
 import { LaunchIntro } from './src/components/LaunchIntro'
@@ -269,6 +270,7 @@ function Shell(): JSX.Element {
       <SpotifyWebHost />
       <AccountWebHost />
       <FullPlayerModal />
+      <Feed />
       <TrackActionSheet />
       <SnowOverlay />
       <NotificationBanner />

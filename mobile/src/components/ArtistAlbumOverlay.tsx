@@ -5,7 +5,9 @@ import { type NativeScrollEvent, type NativeSyntheticEvent, ActivityIndicator, A
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getArtistProfile, getFridayDropsMobile, getMixedArtistTracks, getOnlineAlbum } from '../lib/catalog'
 import { type ArtistTop, getArtistTop, importYouTubePlaylist } from '../lib/ytartist'
-import { moodMix } from '../lib/wave'
+import { friendNote } from '../lib/friendMix'
+import { friendMix, moodMix } from '../lib/wave'
+import { useFriendMix } from '../store/friendMix'
 import { useLibrary } from '../store/library'
 import { type DetailTarget, useCurrentTrack, usePlayer } from '../store/player'
 import { useColors, useTheme } from '../store/theme'
@@ -165,7 +167,9 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
       } else {
         // mix or station
         setLoading(true)
-        const source: ReturnType<typeof getMixedArtistTracks> = active.moodId
+        const source: ReturnType<typeof getMixedArtistTracks> = active.friendId
+          ? friendMix(active.friendId).then((tracks) => ({ tracks, artists: [], cover: tracks[0]?.cover }))
+          : active.moodId
           ? moodMix(active.moodId).then((tracks) => ({ tracks, artists: [], cover: tracks[0]?.cover }))
           : getMixedArtistTracks(active.seedArtists ?? [], 24)
         source
@@ -212,6 +216,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
 
   const listKind = active?.kind !== 'collection' ? 'other' : active.collectionType === 'liked' ? 'liked' : active.collectionType === 'playlist' ? 'playlist' : 'other'
   const list = useListTools(active?.kind === 'collection' ? active.id : '', liveCollectionTracks, listKind)
+  const taste = useFriendMix((s) => s.byId[(active?.kind === 'collection' && active.friendId) || ''])
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
   // hundreds of rows at once make opening slow: more appear while scrolling
@@ -356,8 +361,8 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
     ) : col?.collectionType === 'mix' || col?.collectionType === 'station' ? (
       <MixArtwork
         size={ART}
-        label={col.moodId ? (ru ? 'Твой микс' : 'Your mix') : col.collectionType === 'mix' ? (ru ? 'Микс дня' : 'Daily mix') : ru ? 'Радио' : 'Radio'}
-        word={(col.collectionType === 'mix' && /\d+$/.exec(col.title)?.[0]) || lead || col.title}
+        label={col.friendId ? (ru ? 'Общий микс' : 'Mix for two') : col.moodId ? (ru ? 'Твой микс' : 'Your mix') : col.collectionType === 'mix' ? (ru ? 'Микс дня' : 'Daily mix') : ru ? 'Радио' : 'Radio'}
+        word={(!col.friendId && col.collectionType === 'mix' && /\d+$/.exec(col.title)?.[0]) || lead || col.title}
         color={tint}
         cover={heroCover}
       />
@@ -463,6 +468,8 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                   <TouchableOpacity hitSlop={8} onPress={() => pushArtist(albumData?.artist || active.artist || '')}>
                     <Text style={{ color: c.fg, fontSize: 15, fontWeight: '600', marginTop: 6 }}>{albumData?.artist || active.artist || ''}</Text>
                   </TouchableOpacity>
+                ) : col?.friendId ? (
+                  <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, marginTop: 6 }}>{friendNote(taste, col.subtitle ?? '', ru)}</Text>
                 ) : colSubtitle ? (
                   <Text numberOfLines={2} style={{ color: c.muted, fontSize: 14, marginTop: 6 }}>{colSubtitle}</Text>
                 ) : null}
@@ -514,7 +521,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                 <Text style={{ color: c.muted, fontSize: 14, paddingHorizontal: 16, marginTop: 16 }}>{ru ? 'Ничего не нашлось.' : 'Nothing found.'}</Text>
               ) : shownTracks.length === 0 ? (
                 <Text style={{ color: c.muted, fontSize: 14, paddingHorizontal: 16, marginTop: 16 }}>
-                  {col?.collectionType === 'liked'
+                  {col?.friendId ? '' : col?.collectionType === 'liked'
                     ? ru ? 'Нажми на сердечко у трека, и он появится здесь.' : 'Tap the heart on a track and it will appear here.'
                     : ru ? 'Здесь пока нет треков.' : 'No tracks here yet.'}
                 </Text>

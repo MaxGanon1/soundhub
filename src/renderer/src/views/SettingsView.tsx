@@ -189,7 +189,7 @@ function PrivacyCard({ ru }: { ru: boolean }): JSX.Element {
             checked={!profile.shareActivity}
             onChange={(v) => save({ shareActivity: !v })}
             label={ru ? 'Скрыть, что я слушаю' : 'Hide what I listen to'}
-            description={ru ? 'Если выключено, текущий трек видят только друзья' : 'When off, only friends see your live track'}
+            description={ru ? 'Если выключено, друзья видят текущий трек и у вас есть общий микс из лайков обоих' : 'When off, friends see your live track and share a mix made of likes of both'}
           />
           <Toggle
             checked={Boolean(profile.hideWall)}

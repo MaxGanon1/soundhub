@@ -1,4 +1,4 @@
-import { Heart, Pause, Play, RefreshCw } from 'lucide-react-native'
+import { ChevronsUp, Heart, Pause, Play, RefreshCw } from 'lucide-react-native'
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
@@ -233,6 +233,16 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
 
       <WaveBanner onScreen={onScreen} />
       <WaveTuning />
+
+      <TouchableOpacity accessibilityRole="button" activeOpacity={0.85} onPress={() => usePlayer.getState().openFeed()} style={[styles.feed, { backgroundColor: c.surface }]}>
+        <View style={[styles.feedIcon, { backgroundColor: c.accent }]}>
+          <ChevronsUp size={22} color={c.onAccent} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.fg, fontSize: 16, fontWeight: '800' }}>{ru ? 'Лента новых песен' : 'Feed of new songs'}</Text>
+          <Text style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>{ru ? 'Листай вверх и лайкай, волна подстроится' : 'Swipe up and like, the wave will learn'}</Text>
+        </View>
+      </TouchableOpacity>
 
       {quickItems.length > 0 && <View style={styles.quickGrid}>
         {quickItems.map((it) => (
@@ -536,6 +546,8 @@ const styles = StyleSheet.create({
   orb: { height: 340, marginHorizontal: -16, marginTop: -14, marginBottom: 2, alignItems: 'center', justifyContent: 'center' },
   orbText: { width: 158, alignItems: 'center' },
   wave: { marginBottom: 16, height: 84, borderRadius: 8, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 13, paddingLeft: 14 },
+  feed: { flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: 10, padding: 12, marginBottom: 18 },
+  feedIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   wavePlay: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   waveBars: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 4, overflow: 'hidden' },
   friday: { marginTop: 16, borderRadius: 8, overflow: 'hidden', backgroundColor: '#c4122a' },

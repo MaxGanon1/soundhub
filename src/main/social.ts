@@ -1,3 +1,4 @@
+import type { FriendTaste } from '../shared/friendMix'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import { randomUUID } from 'crypto'
 import WebSocket from 'ws'
@@ -1610,6 +1611,13 @@ export class SocialService {
         .eq('track_id', track.id.slice(0, 120))
       if (error) throw new Error(error.message)
     }
+  }
+
+  async friendMix(peerId: string): Promise<FriendTaste | null> {
+    const { client } = await this.requireAuth()
+    const { data, error } = await client.rpc('friend_mix', { friend: peerId })
+    if (error) throw new Error(error.message)
+    return (data as FriendTaste | null) ?? null
   }
 
   /** Removes likes and returns what was removed, so that it can be put back with the same dates. */
