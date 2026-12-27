@@ -18,6 +18,7 @@ import { useLibrary } from '@renderer/store/library'
 import { usePlayer, warmWave, WAVE_ID } from '@renderer/store/player'
 import { useSocial } from '@renderer/store/social'
 import { isBlocked, useTaste } from '@renderer/store/taste'
+import { WAVE_MODES } from '@shared/waveMode'
 import { useTheme } from '@renderer/store/theme'
 import { useSpotify } from '@renderer/store/spotify'
 import { toast, useUI } from '@renderer/store/ui'
@@ -237,6 +238,31 @@ function WaveBanner(): JSX.Element {
         ))}
       </span>
     </button>
+  )
+}
+
+/** One tuning at a time; pressing the chosen one again brings the usual wave back. */
+function WaveTuning(): JSX.Element {
+  const { lang } = useT()
+  const mode = useTaste((s) => s.waveMode)
+  const [busy, setBusy] = useState(false)
+  return (
+    <div className="mb-2 mt-4 flex flex-wrap justify-center gap-2">
+      {WAVE_MODES.map((m) => (
+        <button
+          key={m.id}
+          aria-pressed={mode === m.id}
+          onClick={() => {
+            setBusy(true)
+            void usePlayer.getState().tuneWave(mode === m.id ? 'all' : m.id).finally(() => setBusy(false))
+          }}
+          className={cx('flex h-9 items-center gap-2 rounded-full px-4 text-sm font-semibold transition', mode === m.id ? 'bg-fg text-canvas' : 'bg-surface2/60 text-fg hover:bg-surface2')}
+        >
+          {busy && mode === m.id && <Loader2 size={14} className="animate-spin" />}
+          {lang === 'ru' ? m.ru : m.en}
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -523,6 +549,7 @@ export function HomeView(): JSX.Element {
       <h1 className="mt-5 text-3xl font-bold tracking-tight text-fg">{profileName ? `${greetText}, ${profileName}` : greetText}</h1>
 
       {filter === 'all' && <WaveBanner />}
+      {filter === 'all' && <WaveTuning />}
 
       {/* Top Spotify-style 2x4 quick access grid */}
       {quickItems.length > 0 && (

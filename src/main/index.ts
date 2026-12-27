@@ -806,6 +806,11 @@ function registerIpc(): void {
       return buildFridayDrops(req.seedArtists, limit, Boolean(req.force), req.lang)
     }
 
+    if (req.kind === 'radio') {
+      const id = req.seedTrackIds?.[0] ?? ''
+      if (!/^[\w-]{11}$/.test(id) || !/^RDAT[\w-]{10,20}$/.test(req.list ?? '')) return []
+      return getYouTubeMusicRadio(id, 25, req.list)
+    }
     if (req.kind === 'mood') {
       const mix = await buildMoodMix(req.mood ?? '', req.seedTrackIds ?? [], req.seedArtists, {
         playlist: (id) => importYouTubeMusicPlaylist(id, undefined, 100).then((p) => p.tracks),

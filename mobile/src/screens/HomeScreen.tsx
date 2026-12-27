@@ -24,6 +24,7 @@ import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer, warmWave } from '../store/player'
 import { useSocial } from '../store/social'
 import { isBlocked, useTaste } from '../store/taste'
+import { WAVE_MODES } from '../lib/waveMode'
 import { useColors, useTheme } from '../store/theme'
 import type { Track } from '../types'
 
@@ -231,6 +232,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
       </View>
 
       <WaveBanner onScreen={onScreen} />
+      <WaveTuning />
 
       {quickItems.length > 0 && <View style={styles.quickGrid}>
         {quickItems.map((it) => (
@@ -489,6 +491,25 @@ function WaveBanner({ onScreen }: { onScreen: boolean }): JSX.Element {
         ))}
       </View>
     </TouchableOpacity>
+  )
+}
+
+/** One tuning at a time; pressing the chosen one again brings the usual wave back. */
+function WaveTuning(): JSX.Element {
+  const c = useColors()
+  const ru = useTheme((s) => s.lang) === 'ru'
+  const mode = useTaste((s) => s.waveMode)
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16, marginBottom: 18, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+      {WAVE_MODES.map((m) => {
+        const on = mode === m.id
+        return (
+          <TouchableOpacity key={m.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => void usePlayer.getState().tuneWave(on ? 'all' : m.id)} style={{ height: 36, borderRadius: 18, paddingHorizontal: 15, justifyContent: 'center', backgroundColor: on ? c.fg : c.surface2 }}>
+            <Text style={{ color: on ? c.bg : c.fg, fontSize: 13, fontWeight: '700' }}>{ru ? m.ru : m.en}</Text>
+          </TouchableOpacity>
+        )
+      })}
+    </ScrollView>
   )
 }
 

@@ -18,7 +18,8 @@ import {
 import { tr } from '@renderer/lib/i18n'
 import { useAudioFx } from './audioFx'
 import { useLibrary } from './library'
-import { allowed, isBlocked, nextWave, prepareWave, takeWave, useTaste } from './taste'
+import type { WaveMode } from '@shared/waveMode'
+import { allowed, forgetWave, isBlocked, nextWave, prepareWave, takeWave, useTaste } from './taste'
 import { useStats } from './stats'
 import { toast } from './ui'
 
@@ -48,6 +49,8 @@ interface PlayerState {
   startTrackRadio: (track: Track) => Promise<void>
   /** Endless music around the user's taste; false when nothing was found */
   playWave: () => Promise<boolean>
+  /** Changes the tuning; a playing wave goes on with new songs after the current one */
+  tuneWave: (mode: WaveMode) => Promise<void>
   /** Stops recommending an artist and drops their songs from what the app queued itself */
   blockArtist: (artist: string) => void
   fetchMoreRadio: (seed?: Track) => Promise<Track[]>
@@ -358,6 +361,19 @@ export const usePlayer = create<PlayerState>()(
         get().playQueue(first, 0, { id: WAVE_ID, name: tr('wave.title') })
         setTimeout(() => void prepareWave(get().queue), 20_000) // the one after this
         return true
+      },
+
+      tuneWave: async (mode) => {
+        useTaste.setState({ waveMode: mode })
+        forgetWave()
+        if (get().context?.id !== WAVE_ID) return warmWave()
+        const more = await nextWave(get().queue.slice(0, get().index + 1)).catch(() => [])
+        const { queue, index, context } = get()
+        if (!more.length || context?.id !== WAVE_ID || useTaste.getState().waveMode !== mode) return
+        useLibrary.getState().rememberTracks(more)
+        const played = queue.slice(0, index + 1)
+        set({ queue: [...played, ...more.filter((t) => !played.some((p) => p.id === t.id))] })
+        void prepareWave(get().queue)
       },
 
       blockArtist: (artist) => {

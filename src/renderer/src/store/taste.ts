@@ -1,5 +1,6 @@
 import type { Track } from '@shared/types'
 import { artistNames, byBlocked, mixLists, pickSeeds, shuffle } from '@shared/taste'
+import { knownWave, onlyNew, tunedWave, type WaveMode } from '@shared/waveMode'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { useLibrary } from './library'
@@ -9,12 +10,14 @@ interface TasteState {
   blocked: string[]
   block: (artist: string) => void
   unblock: (artist: string) => void
+  waveMode: WaveMode
 }
 
 export const useTaste = create<TasteState>()(
   persist(
     (set) => ({
       blocked: [],
+      waveMode: 'all',
       block: (artist) => set((s) => ({ blocked: [artist, ...s.blocked.filter((x) => x.toLowerCase() !== artist.toLowerCase())] })),
       unblock: (artist) => set((s) => ({ blocked: s.blocked.filter((x) => x !== artist) }))
     }),
@@ -37,8 +40,18 @@ export async function nextWave(queued: Track[], start = false): Promise<Track[]>
   const known = (ids: string[]): Track[] => allowed(ids.map((id) => lib.byId[id]).filter((t): t is Track => Boolean(t)))
   const recent = known(lib.recentTracks)
   const liked = known(lib.likedIds)
+  const mode = useTaste.getState().waveMode
+  if (mode === 'known' && liked.length + recent.length > 5) return knownWave([...liked, ...recent], queued)
   const seeds = pickSeeds(recent, liked, 4)
   const skip = new Set([...queued.map((t) => t.id), ...lib.recentTracks.slice(0, 40)])
+  if (mode === 'calm' || mode === 'energy' || mode === 'fresh') {
+    const { artists, videoIds } = moodSeeds()
+    const tuned = await tunedWave(mode, queued, videoIds, [...liked, ...recent], skip, {
+      radio: (id, list) => window.soundhub.discover.getMixTracks({ kind: 'radio', seedArtists: [], seedTrackIds: [id], list }),
+      mix: (mood) => window.soundhub.discover.getMixTracks({ kind: 'mood', mood, seedArtists: artists, seedTrackIds: videoIds })
+    })
+    if (tuned.length > 4) return allowed(tuned)
+  }
   const lists = await Promise.all(
     seeds.map((s) => {
       // a Spotify song that already plays from YouTube has a proper radio there
@@ -51,9 +64,9 @@ export async function nextWave(queued: Track[], start = false): Promise<Track[]>
     })
   )
   if (!seeds.length) lists.push(await window.soundhub.discover.getMixTracks({ kind: 'friday', seedArtists: [], limit: 20 }).catch(() => []))
-  const fresh = mixLists(lists.map((l) => allowed(l).filter((t) => !t.duration || (t.duration > 45 && t.duration < 720))), skip, 14)
+  const fresh = mixLists((mode === 'fresh' ? onlyNew(lists, [...liked, ...recent]) : lists).map((l) => allowed(l).filter((t) => !t.duration || (t.duration > 45 && t.duration < 720))), skip, 14)
   // every sixth song is one the user already loves
-  const loved = shuffle(liked.filter((t) => !skip.has(t.id)))
+  const loved = mode === 'fresh' ? [] : shuffle(liked.filter((t) => !skip.has(t.id)))
   // SoundCloud starts in half a second, YouTube takes several: begin with the fast one while the rest gets ready
   const quick = !start ? -1 : fresh.findIndex((t) => t.source === 'soundcloud')
   if (quick > 0) fresh.unshift(...fresh.splice(quick, 1))
@@ -65,28 +78,41 @@ const READY_KEY = 'soundhub-next-wave'
 const READY_TTL = 24 * 3600_000
 let ready: Track[] = []
 let job: Promise<Track[]> | null = null
+let jobMode: WaveMode = 'all'
 
 /** The wave that will play on the next press; made now if there is none yet. */
 export function prepareWave(playing: Track[] = []): Promise<Track[]> {
-  job ??= (async () => {
+  const mode = useTaste.getState().waveMode
+  if (job && jobMode === mode) return job
+  jobMode = mode
+  const mine = (async () => {
     if (!ready.length) {
-      const saved = JSON.parse((localStorage.getItem(READY_KEY)) ?? 'null') as { at: number; list: Track[] } | null
-      if (saved && Date.now() - saved.at < READY_TTL) ready = saved.list
+      const saved = JSON.parse((localStorage.getItem(READY_KEY)) ?? 'null') as { at: number; mode?: WaveMode; list: Track[] } | null
+      if (saved && (saved.mode ?? 'all') === mode && Date.now() - saved.at < READY_TTL) ready = saved.list
     }
     ready = allowed(ready)
     if (ready.length < 5) {
-      ready = await nextWave(playing, true)
+      const made = await nextWave(playing, true)
+      if (useTaste.getState().waveMode !== mode) return made // tuned to something else meanwhile
+      ready = made
       const { likedIds, recentTracks } = useLibrary.getState()
       // without a taste to go by it is only a stopgap: not worth keeping
-      if (likedIds.length || recentTracks.length) localStorage.setItem(READY_KEY, JSON.stringify({ at: Date.now(), list: ready }))
+      if (likedIds.length || recentTracks.length) localStorage.setItem(READY_KEY, JSON.stringify({ at: Date.now(), mode, list: ready }))
     }
     return ready
   })()
     .catch(() => [] as Track[])
     .finally(() => {
-      job = null
+      if (job === mine) job = null
     })
-  return job
+  job = mine
+  return mine
+}
+
+/** The wave got another tuning: what was prepared does not fit any more. */
+export function forgetWave(): void {
+  ready = []
+  localStorage.removeItem(READY_KEY)
 }
 
 /** Hands the prepared wave over and forgets it. */

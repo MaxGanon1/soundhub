@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { fadeTo, loadAndPlayAudio, seekAudio, setAudioPlaying, setAudioRate, unloadAudio } from '../lib/audio'
 import { prefetchNext, takePrefetched } from '../lib/prefetch'
 import { loadQueue, savePlace, saveQueue } from '../lib/resume'
-import { nextWave, prepareWave, takeWave, relatedTo } from '../lib/wave'
+import type { WaveMode } from '../lib/waveMode'
+import { forgetWave, nextWave, prepareWave, takeWave, relatedTo } from '../lib/wave'
 import { resolveMobileStream } from '../lib/ytmusic'
 import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
 import { useLibrary } from './library'
@@ -61,6 +62,8 @@ interface PlayerState {
   playQueue: (tracks: Track[], startIndex?: number, auto?: boolean) => Promise<void>
   /** False when nothing was found */
   playWave: () => Promise<boolean>
+  /** Changes the tuning; a playing wave goes on with new songs after the current one */
+  tuneWave: (mode: WaveMode) => Promise<void>
   blockArtist: (artist: string) => void
   toggle: () => Promise<void>
   next: (auto?: boolean) => Promise<void>
@@ -306,6 +309,19 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       set({ wave: true })
       setTimeout(() => void prepareWave(get().queue), 20_000) // the one after this
       return true
+    },
+
+    tuneWave: async (mode) => {
+      useTaste.setState({ waveMode: mode })
+      forgetWave()
+      if (!get().wave) return warmWave()
+      const more = await nextWave(get().queue.slice(0, get().index + 1)).catch(() => [])
+      const { queue, index, wave } = get()
+      if (!more.length || !wave || useTaste.getState().waveMode !== mode) return
+      useLibrary.getState().rememberTracks(more)
+      const played = queue.slice(0, index + 1)
+      set({ queue: [...played, ...more.filter((t) => !played.some((p) => p.id === t.id))] })
+      void prepareWave(get().queue)
     },
 
     blockArtist: (artist) => {
