@@ -4,7 +4,10 @@ import { allowed, mainArtist } from '../store/taste'
 import type { Track } from '../types'
 import { getFridayDropsMobile, getMixedArtistTracks } from './catalog'
 import { getSoundCloudRelated } from './soundcloud'
+import { pickMoodMix } from './moodMix'
+import { moodById, moodRadioId } from './moods'
 import { mixLists, pickSeeds, shuffle } from './tasteCore'
+import { getArtistTop } from './ytartist'
 import { extractYouTubeVideoId, getYouTubeMusicRadio } from './ytmusic'
 
 /** Songs similar to this one. */
@@ -65,4 +68,32 @@ export async function takeWave(): Promise<Track[]> {
   ready = []
   await AsyncStorage.removeItem(READY_KEY).catch(() => undefined)
   return list
+}
+
+/** What a mood mix is built around: songs with a YouTube copy, one per artist, and every artist the user listens to. */
+export function moodSeeds(): { artists: string[]; videoIds: string[] } {
+  const lib = useLibrary.getState()
+  const known = (ids: string[]): Track[] => allowed(ids.map((id) => lib.tracksById[id]).filter((t): t is Track => Boolean(t)))
+  const recent = known(lib.recentIds)
+  const liked = known(lib.likedIds)
+  const videoIds = pickSeeds(recent, liked, 60)
+    .map((t) => (t.id.startsWith('yt:') ? t.id.slice(3) : /[?&]v=([\w-]{11})/.exec(t.matchedSourceUrl ?? '')?.[1]))
+    .filter((v): v is string => Boolean(v))
+  // a single name each, the most played first
+  const count = new Map<string, number>()
+  for (const t of [...recent, ...liked]) count.set(mainArtist(t), (count.get(mainArtist(t)) ?? 0) + 1)
+  return { artists: [...count].sort((a, b) => b[1] - a[1]).map(([a]) => a).filter(Boolean), videoIds: videoIds.slice(0, 12) }
+}
+
+/** Songs of one mood from the artists the user listens to. */
+export async function moodMix(moodId: string): Promise<Track[]> {
+  const code = moodById(moodId)?.radio
+  if (!code) return []
+  const { artists, videoIds } = moodSeeds()
+  if (videoIds.length < 6) {
+    const tops = await Promise.all(artists.slice(0, 8 - videoIds.length).map((a) => getArtistTop(a).catch(() => null)))
+    for (const top of tops) if (top?.tracks[0]?.id.startsWith('yt:')) videoIds.push(top.tracks[0].id.slice(3))
+  }
+  const lists = await Promise.all([...new Set(videoIds)].map((id) => getYouTubeMusicRadio(id, 30, moodRadioId(code, id)).catch(() => [] as Track[])))
+  return allowed(pickMoodMix(lists, artists))
 }
