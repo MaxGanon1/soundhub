@@ -90,6 +90,7 @@ function FeedPage(): JSX.Element {
   const index = usePlayer((s) => s.index)
   const y = useRef(new Animated.Value(0)).current
   const page = useRef(0)
+  const before = useRef(0) // way of the finger before the swipe was recognised; in a quick flick that is nearly all of it
   const songs = useRef<Track[]>([])
   const seen = useRef<string[]>([])
   const busy = useRef(false)
@@ -138,15 +139,20 @@ function FeedPage(): JSX.Element {
   }, [index, height, ready])
   const pan = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+      onMoveShouldSetPanResponderCapture: (_, g) => {
+        before.current = g.dy
+        return Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx)
+      },
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, g) => {
         const i = usePlayer.getState().index
-        const edge = !songs.current[g.dy < 0 ? i + 1 : i - 1]
-        y.setValue(-i * page.current + (edge ? g.dy / 4 : g.dy))
+        const dy = before.current + g.dy
+        const edge = !songs.current[dy < 0 ? i + 1 : i - 1]
+        y.setValue(-i * page.current + (edge ? dy / 4 : dy))
       },
       onPanResponderRelease: (_, g) => {
-        const step = g.dy < -page.current * 0.18 || g.vy < -0.35 ? 1 : g.dy > page.current * 0.18 || g.vy > 0.35 ? -1 : 0
+        const dy = before.current + g.dy
+        const step = dy < -page.current * 0.18 || g.vy < -0.35 ? 1 : dy > page.current * 0.18 || g.vy > 0.35 ? -1 : 0
         const to = usePlayer.getState().index + step
         if (step && songs.current[to]) show(to)
         else {
