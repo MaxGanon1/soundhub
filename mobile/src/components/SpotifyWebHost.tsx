@@ -5,6 +5,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import { spotifyPageScript, spotifyPageUrl, type PageMessage } from '../lib/spotifyPage'
 import { setSpotifySignedIn, useSpotifyWeb } from '../store/spotifyWeb'
+import { GoogleLoginHint } from './GoogleLoginHint'
 import { useColors, useTheme } from '../store/theme'
 
 const LOGIN_URL = 'https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F'
@@ -60,6 +61,7 @@ export function SpotifyWebHost(): JSX.Element {
                 <X size={24} color={c.fg} />
               </TouchableOpacity>
             </View>
+            <GoogleLoginHint service="spotify" />
             <WebView
               source={{ uri: LOGIN_URL }}
               userAgent={DESKTOP_UA}
