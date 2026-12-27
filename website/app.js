@@ -592,7 +592,7 @@ function render() {
   document.getElementById('mob-ios-btn-label').textContent = c.iosBtn
   const mobIosPill = document.getElementById('mob-ios-pill')
   if (mobIosPill) {
-    mobIosPill.textContent = `IPA • v${mobileManifest.version} • ${formatMB(mobileManifest.iosSizeBytes)} • iOS 15.1+`
+    mobIosPill.textContent = `IPA • v${mobileManifest.iosVersion || mobileManifest.version} • ${formatMB(mobileManifest.iosSizeBytes)} • iOS 15.1+`
   }
   const mobIosBtn = document.getElementById('mob-ios-btn')
   if (mobIosBtn && mobileManifest.iosUrl) {
