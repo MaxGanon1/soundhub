@@ -102,3 +102,12 @@ export async function loadMood(id: string, lang: 'ru' | 'en'): Promise<MoodSecti
   cache.set(key, { at: Date.now(), sections })
   return sections
 }
+
+/** A few playlists from every part of a mood: enough songs to find the user's own artists in. */
+export async function samplePlaylists(id: string, max = 12): Promise<string[]> {
+  const sections = await loadMood(id, 'en')
+  const out: string[] = []
+  for (let i = 0; out.length < max && sections.some((s) => s.items[i]); i++)
+    for (const s of sections) if (s.items[i] && out.length < max) out.push(s.items[i].id)
+  return out
+}
