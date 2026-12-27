@@ -7,6 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { AccountWebHost } from './src/components/AccountWebHost'
 import { ArtistAlbumOverlay } from './src/components/ArtistAlbumOverlay'
 import { DrawerAvatarButton } from './src/components/DrawerAvatarButton'
+import { Feed } from './src/components/Feed'
 import { FullPlayerModal } from './src/components/FullPlayerModal'
 import { SpotifyWebHost } from './src/components/SpotifyWebHost'
 import { LaunchIntro } from './src/components/LaunchIntro'
@@ -14,6 +15,9 @@ import { MiniPlayer } from './src/components/MiniPlayer'
 import { NotificationBanner } from './src/components/NotificationBanner'
 import { type AppScreen, type DrawerNavOpts, SideDrawer } from './src/components/SideDrawer'
 import { OtherDeviceBar } from './src/components/OtherDeviceBar'
+import { SnackBar } from './src/components/SnackBar'
+import { startWidget } from './src/lib/widget'
+import { StoryCard } from './src/components/StoryCard'
 import { SnowOverlay } from './src/components/SnowOverlay'
 import { TrackActionSheet } from './src/components/TrackActionSheet'
 import { UpdateBanner } from './src/components/UpdateBanner'
@@ -81,6 +85,7 @@ function Shell(): JSX.Element {
         useSocial.getState().requestNavAdmin('support')
       }
     })
+    void usePlayer.getState().restore().then(startWidget)
     initDevices()
     initRecap()
     void useSocial.getState().init()
@@ -226,6 +231,7 @@ function Shell(): JSX.Element {
           {tab === 'admin' && isAdmin && <AdminScreen />}
           {tab === 'settings' && <SettingsScreen />}
           <ArtistAlbumOverlay />
+          <SnackBar />
         </View>
 
         <UpdateBanner />
@@ -266,7 +272,9 @@ function Shell(): JSX.Element {
       <SpotifyWebHost />
       <AccountWebHost />
       <FullPlayerModal />
+      <Feed />
       <TrackActionSheet />
+      <StoryCard />
       <SnowOverlay />
       <NotificationBanner />
       <LaunchIntro />

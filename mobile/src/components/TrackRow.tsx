@@ -1,4 +1,4 @@
-import { MoreHorizontal } from 'lucide-react-native'
+import { Check, MoreHorizontal } from 'lucide-react-native'
 import React, { useEffect, useRef } from 'react'
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { usePlayer } from '../store/player'
@@ -6,6 +6,7 @@ import { useColors } from '../store/theme'
 import type { Track } from '../types'
 import { Cover } from './Cover'
 import { SourceIcon } from './SourceIcon'
+import { SwipeRow } from './SwipeRow'
 
 function LiveEq({ color }: { color: string }): JSX.Element {
   const b1 = useRef(new Animated.Value(0.35)).current
@@ -65,26 +66,39 @@ export function TrackRow({
   track,
   active,
   onPress,
-  onMore
+  onMore,
+  onLongPress,
+  selected
 }: {
   track: Track
   active?: boolean
   onPress: () => void
   onMore?: () => void
+  onLongPress?: () => void
+  /** Set while several songs are being picked */
+  selected?: boolean
 }): JSX.Element {
   const c = useColors()
   const playing = usePlayer((s) => s.playing)
   const dateLabel = fmtDate(track.releaseDate)
 
-  return (
+  const picking = selected !== undefined
+  const row = (
     <TouchableOpacity
       onPress={onPress}
+      onLongPress={onLongPress}
+      accessibilityState={picking ? { selected } : undefined}
       activeOpacity={0.72}
       style={[
         styles.row,
-        active && { backgroundColor: `${c.accent}1f`, marginHorizontal: -8, paddingHorizontal: 8 }
+        active && { backgroundColor: `${c.accent}1f` }
       ]}
     >
+      {picking && (
+        <View style={[styles.check, { borderColor: selected ? c.accent : c.muted, backgroundColor: selected ? c.accent : 'transparent' }]}>
+          {selected && <Check size={14} color={c.onAccent} strokeWidth={4} />}
+        </View>
+      )}
       <Cover uri={track.cover} size={48} />
       <View style={styles.meta}>
         <Text numberOfLines={1} style={[styles.title, { color: active ? c.accent : c.fg }]}>
@@ -107,13 +121,14 @@ export function TrackRow({
       ) : track.duration > 0 ? (
         <Text style={[styles.dur, { color: c.muted }]}>{fmtTime(track.duration)}</Text>
       ) : null}
-      {onMore && (
+      {onMore && !picking && (
         <TouchableOpacity onPress={onMore} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.more}>
           <MoreHorizontal size={18} color={c.muted} />
         </TouchableOpacity>
       )}
     </TouchableOpacity>
   )
+  return picking ? <View style={{ marginHorizontal: -8 }}>{row}</View> : <SwipeRow track={track}>{row}</SwipeRow>
 }
 
 const styles = StyleSheet.create({
@@ -121,9 +136,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 8,
+    paddingHorizontal: 8,
     borderRadius: 8,
     gap: 12
   },
+  check: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   meta: {
     flex: 1,
     minWidth: 0

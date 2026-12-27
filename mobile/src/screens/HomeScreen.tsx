@@ -1,4 +1,4 @@
-import { Heart, Pause, Play, RefreshCw } from 'lucide-react-native'
+import { ChevronsUp, Heart, Pause, Play, RefreshCw } from 'lucide-react-native'
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
@@ -24,6 +24,7 @@ import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer, warmWave } from '../store/player'
 import { useSocial } from '../store/social'
 import { isBlocked, useTaste } from '../store/taste'
+import { WAVE_MODES } from '../lib/waveMode'
 import { useColors, useTheme } from '../store/theme'
 import type { Track } from '../types'
 
@@ -231,6 +232,17 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
       </View>
 
       <WaveBanner onScreen={onScreen} />
+      <WaveTuning />
+
+      <TouchableOpacity accessibilityRole="button" activeOpacity={0.85} onPress={() => usePlayer.getState().openFeed()} style={[styles.feed, { backgroundColor: c.surface }]}>
+        <View style={[styles.feedIcon, { backgroundColor: c.accent }]}>
+          <ChevronsUp size={22} color={c.onAccent} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.fg, fontSize: 16, fontWeight: '800' }}>{ru ? 'Лента новых песен' : 'Feed of new songs'}</Text>
+          <Text style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>{ru ? 'Листай вверх и лайкай, волна подстроится' : 'Swipe up and like, the wave will learn'}</Text>
+        </View>
+      </TouchableOpacity>
 
       {quickItems.length > 0 && <View style={styles.quickGrid}>
         {quickItems.map((it) => (
@@ -492,6 +504,25 @@ function WaveBanner({ onScreen }: { onScreen: boolean }): JSX.Element {
   )
 }
 
+/** One tuning at a time; pressing the chosen one again brings the usual wave back. */
+function WaveTuning(): JSX.Element {
+  const c = useColors()
+  const ru = useTheme((s) => s.lang) === 'ru'
+  const mode = useTaste((s) => s.waveMode)
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16, marginBottom: 18, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+      {WAVE_MODES.map((m) => {
+        const on = mode === m.id
+        return (
+          <TouchableOpacity key={m.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => void usePlayer.getState().tuneWave(on ? 'all' : m.id)} style={{ height: 36, borderRadius: 18, paddingHorizontal: 15, justifyContent: 'center', backgroundColor: on ? c.fg : c.surface2 }}>
+            <Text style={{ color: on ? c.bg : c.fg, fontSize: 13, fontWeight: '700' }}>{ru ? m.ru : m.en}</Text>
+          </TouchableOpacity>
+        )
+      })}
+    </ScrollView>
+  )
+}
+
 function dayParts(iso: string, ru: boolean): { num: string; word: string } {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
   if (!m) return { num: '—', word: '' }
@@ -515,6 +546,8 @@ const styles = StyleSheet.create({
   orb: { height: 340, marginHorizontal: -16, marginTop: -14, marginBottom: 2, alignItems: 'center', justifyContent: 'center' },
   orbText: { width: 158, alignItems: 'center' },
   wave: { marginBottom: 16, height: 84, borderRadius: 8, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 13, paddingLeft: 14 },
+  feed: { flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: 10, padding: 12, marginBottom: 18 },
+  feedIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   wavePlay: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   waveBars: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 4, overflow: 'hidden' },
   friday: { marginTop: 16, borderRadius: 8, overflow: 'hidden', backgroundColor: '#c4122a' },

@@ -1,17 +1,20 @@
 import { LinearGradient } from 'expo-linear-gradient'
-import { ArrowLeft, Heart, MoreHorizontal, Pause, Play, Shuffle, Trash2 } from 'lucide-react-native'
+import { ArrowLeft, Heart, MoreHorizontal, Pause, Pencil, Play, Shuffle, Trash2 } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Animated, BackHandler, Dimensions, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { type NativeScrollEvent, type NativeSyntheticEvent, ActivityIndicator, Animated, BackHandler, Dimensions, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getArtistProfile, getFridayDropsMobile, getMixedArtistTracks, getOnlineAlbum } from '../lib/catalog'
 import { type ArtistTop, getArtistTop, importYouTubePlaylist } from '../lib/ytartist'
-import { moodMix } from '../lib/wave'
+import { friendNote } from '../lib/friendMix'
+import { friendMix, moodMix } from '../lib/wave'
+import { useFriendMix } from '../store/friendMix'
 import { useLibrary } from '../store/library'
 import { type DetailTarget, useCurrentTrack, usePlayer } from '../store/player'
 import { useColors, useTheme } from '../store/theme'
 import type { AlbumSummary, ArtistProfile, OnlineAlbum, Track } from '../types'
 import { albumKind, ArtistPage, HERO_H } from './ArtistPage'
 import { Cover } from './Cover'
+import { PlaylistEditor, useListTools } from './ListTools'
 import { MixArtwork } from './MixArtwork'
 import { MoodPage } from './Moods'
 import { TrackRow } from './TrackRow'
@@ -164,7 +167,9 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
       } else {
         // mix or station
         setLoading(true)
-        const source: ReturnType<typeof getMixedArtistTracks> = active.moodId
+        const source: ReturnType<typeof getMixedArtistTracks> = active.friendId
+          ? friendMix(active.friendId).then((tracks) => ({ tracks, artists: [], cover: tracks[0]?.cover }))
+          : active.moodId
           ? moodMix(active.moodId).then((tracks) => ({ tracks, artists: [], cover: tracks[0]?.cover }))
           : getMixedArtistTracks(active.seedArtists ?? [], 24)
         source
@@ -209,6 +214,31 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
     return colTracks
   }, [active, likedIds, playlists, tracksById, colTracks])
 
+  const listKind = active?.kind !== 'collection' ? 'other' : active.collectionType === 'liked' ? 'liked' : active.collectionType === 'playlist' ? 'playlist' : 'other'
+  const list = useListTools(active?.kind === 'collection' ? active.id : '', liveCollectionTracks, listKind)
+  const taste = useFriendMix((s) => s.byId[(active?.kind === 'collection' && active.friendId) || ''])
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState('')
+  // hundreds of rows at once make opening slow: more appear while scrolling
+  const [limit, setLimit] = useState(PAGE)
+  const page = useRef<ScrollView>(null)
+  const offset = useRef(0)
+  const bottom = useRef(0)
+  const [locked, setLocked] = useState(false)
+  const scroll = useRef({
+    y: () => offset.current,
+    to: (y: number) => {
+      offset.current = Math.min(y, bottom.current)
+      page.current?.scrollTo({ y: offset.current, animated: false })
+    },
+    lock: setLocked
+  }).current
+  useEffect(() => {
+    setEditing(false)
+    setLimit(PAGE)
+    offset.current = 0
+  }, [active])
+
   const likedByArtist = useMemo(() => {
     if (!active || active.kind !== 'artist') return []
     const needle = (artistData?.name || active.name).toLowerCase()
@@ -218,6 +248,10 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
   }, [active, artistData?.name, likedIds, tracksById])
 
   const handleBack = (): void => {
+    if (editing) {
+      setEditing(false)
+      return
+    }
     if (discOpen) {
       setDiscOpen(false)
       return
@@ -245,7 +279,9 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
     void usePlayer.getState().playQueue(shuffle ? [...list].sort(() => Math.random() - 0.5) : list, startIdx, active?.kind === 'collection' && active.collectionType !== 'liked' && active.collectionType !== 'playlist')
   }
 
-  const shownTracks = active?.kind === 'album' ? albumData?.tracks ?? [] : liveCollectionTracks
+  const allTracks = active?.kind === 'album' ? albumData?.tracks ?? [] : liveCollectionTracks
+  const shownTracks = active?.kind === 'album' || editing ? allTracks : list.shown
+  const plName = playlists.find((p) => p.id === (active?.kind === 'collection' ? active.id : ''))?.name
 
   const heroCover =
     active?.kind === 'artist'
@@ -260,7 +296,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
       ? artistData?.name || active.name
       : active?.kind === 'album'
         ? albumData?.name || active.title
-        : active?.title || ''
+        : plName || active?.title || ''
 
   const allAlbums = artistData?.albums ?? []
   const filteredDiscography = allAlbums.filter(
@@ -310,18 +346,10 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
     col?.collectionType === 'liked' ? '#5b3fd6' : col?.collectionType === 'friday' ? '#c4122a' : col?.accent || c.surface2
   const lead = col?.seedArtists?.[0] ?? ''
 
-  const deletePlaylist = (): void =>
-    Alert.alert(ru ? `Удалить «${active.kind === 'collection' ? active.title : ''}»?` : 'Delete this playlist?', undefined, [
-      { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
-      {
-        text: ru ? 'Удалить' : 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          usePlayer.getState().openDetail(null)
-          if (col) useLibrary.getState().deletePlaylist(col.id)
-        }
-      }
-    ])
+  const deletePlaylist = (): void => {
+    usePlayer.getState().openDetail(null)
+    if (col) useLibrary.getState().deletePlaylist(col.id) // can be undone from the message
+  }
 
   const artwork =
     col?.collectionType === 'liked' ? (
@@ -333,8 +361,8 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
     ) : col?.collectionType === 'mix' || col?.collectionType === 'station' ? (
       <MixArtwork
         size={ART}
-        label={col.moodId ? (ru ? 'Твой микс' : 'Your mix') : col.collectionType === 'mix' ? (ru ? 'Микс дня' : 'Daily mix') : ru ? 'Радио' : 'Radio'}
-        word={(col.collectionType === 'mix' && /\d+$/.exec(col.title)?.[0]) || lead || col.title}
+        label={col.friendId ? (ru ? 'Общий микс' : 'Mix for two') : col.moodId ? (ru ? 'Твой микс' : 'Your mix') : col.collectionType === 'mix' ? (ru ? 'Микс дня' : 'Daily mix') : ru ? 'Радио' : 'Radio'}
+        word={(!col.friendId && col.collectionType === 'mix' && /\d+$/.exec(col.title)?.[0]) || lead || col.title}
         color={tint}
         cover={heroCover}
       />
@@ -375,9 +403,20 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
       ) : (
         <Animated.ScrollView
           key={stack.length}
+          ref={page}
+          scrollEnabled={!locked}
+          keyboardShouldPersistTaps="handled"
           scrollEventThrottle={16}
-          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
-          contentContainerStyle={{ paddingBottom: 32 }}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+            useNativeDriver: true,
+            listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+              const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent
+              if (!locked) offset.current = contentOffset.y
+              bottom.current = Math.max(0, contentSize.height - layoutMeasurement.height)
+              if (contentOffset.y + layoutMeasurement.height > contentSize.height - 1500) setLimit((n) => (n < allTracks.length ? n + PAGE : n))
+            }
+          })}
+          contentContainerStyle={{ paddingBottom: list.bar ? 90 : 32 }}
         >
           {active.kind === 'artist' ? (
             <ArtistPage
@@ -413,11 +452,24 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
             <>
               <LinearGradient colors={[tint, c.bg]} style={{ paddingTop: topPad + 8, paddingHorizontal: 16 }}>
                 <View style={styles.artShadow}>{artwork}</View>
-                <Text style={[styles.title, { color: c.fg }]}>{active.kind === 'album' ? albumData?.name || active.title : active.title}</Text>
+                {editing && col ? (
+                  <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    onEndEditing={() => useLibrary.getState().renamePlaylist(col.id, name)}
+                    returnKeyType="done"
+                    accessibilityLabel={ru ? 'Название плейлиста' : 'Playlist name'}
+                    style={[styles.title, { color: c.fg, lineHeight: undefined, paddingVertical: 6, borderBottomWidth: 2, borderBottomColor: c.accent }]}
+                  />
+                ) : (
+                  <Text style={[styles.title, { color: c.fg }]}>{active.kind === 'album' ? albumData?.name || active.title : plName || active.title}</Text>
+                )}
                 {active.kind === 'album' ? (
                   <TouchableOpacity hitSlop={8} onPress={() => pushArtist(albumData?.artist || active.artist || '')}>
                     <Text style={{ color: c.fg, fontSize: 15, fontWeight: '600', marginTop: 6 }}>{albumData?.artist || active.artist || ''}</Text>
                   </TouchableOpacity>
+                ) : col?.friendId ? (
+                  <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, marginTop: 6 }}>{friendNote(taste, col.subtitle ?? '', ru)}</Text>
                 ) : colSubtitle ? (
                   <Text numberOfLines={2} style={{ color: c.muted, fontSize: 14, marginTop: 6 }}>{colSubtitle}</Text>
                 ) : null}
@@ -429,6 +481,19 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                     .join(' • ')}
                 </Text>
                 {col?.collectionType === 'playlist' && (
+                  <TouchableOpacity
+                    accessibilityLabel={editing ? (ru ? 'Готово' : 'Done') : ru ? 'Изменить плейлист' : 'Edit playlist'}
+                    onPress={() => {
+                      if (editing) useLibrary.getState().renamePlaylist(col.id, name)
+                      else setName(plName || active.title || '')
+                      setEditing(!editing)
+                    }}
+                    style={editing ? [styles.pill, { backgroundColor: c.accent }] : styles.icon}
+                  >
+                    {editing ? <Text style={{ color: c.onAccent, fontWeight: '800' }}>{ru ? 'Готово' : 'Done'}</Text> : <Pencil size={20} color={c.muted} />}
+                  </TouchableOpacity>
+                )}
+                {col?.collectionType === 'playlist' && !editing && (
                   <TouchableOpacity accessibilityLabel={ru ? 'Удалить плейлист' : 'Delete playlist'} onPress={deletePlaylist} style={styles.icon}>
                     <Trash2 size={21} color={c.muted} />
                   </TouchableOpacity>
@@ -446,17 +511,23 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                 </TouchableOpacity>
               </View>
 
+              {col && !editing && !loading && allTracks.length > 0 && list.tools}
+
               {loading ? (
                 <ActivityIndicator color={c.accent} size="large" style={{ marginVertical: 40 }} />
+              ) : editing && col ? (
+                <PlaylistEditor id={col.id} tracks={allTracks.slice(0, limit)} scroll={scroll} />
+              ) : allTracks.length > 0 && shownTracks.length === 0 ? (
+                <Text style={{ color: c.muted, fontSize: 14, paddingHorizontal: 16, marginTop: 16 }}>{ru ? 'Ничего не нашлось.' : 'Nothing found.'}</Text>
               ) : shownTracks.length === 0 ? (
                 <Text style={{ color: c.muted, fontSize: 14, paddingHorizontal: 16, marginTop: 16 }}>
-                  {col?.collectionType === 'liked'
+                  {col?.friendId ? '' : col?.collectionType === 'liked'
                     ? ru ? 'Нажми на сердечко у трека, и он появится здесь.' : 'Tap the heart on a track and it will appear here.'
                     : ru ? 'Здесь пока нет треков.' : 'No tracks here yet.'}
                 </Text>
               ) : (
                 <View style={{ paddingHorizontal: 16 }}>
-                  {shownTracks.map((tr, i) => {
+                  {shownTracks.slice(0, limit).map((tr, i) => {
                     const on = current?.id === tr.id
                     if (active.kind !== 'album')
                       return (
@@ -464,7 +535,9 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                           key={`${tr.id}-${i}`}
                           track={tr}
                           active={on}
-                          onPress={() => playTracks(shownTracks, i)}
+                          onPress={() => (list.picked ? list.pick(tr.id) : playTracks(shownTracks, i))}
+                          onLongPress={() => list.pick(tr.id)}
+                          selected={list.picked ? list.picked.has(tr.id) : undefined}
                           onMore={() => usePlayer.getState().setActionTrack(tr)}
                         />
                       )
@@ -495,6 +568,8 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
         </Animated.ScrollView>
       )}
 
+      {list.bar}
+
       {/* The bar with the name fades in once the big title has scrolled away. */}
       <View pointerEvents="box-none" style={[styles.bar, { height: topPad, paddingTop: insets.top }]}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, opacity: barOpacity }]} />
@@ -508,6 +583,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
   )
 }
 
+const PAGE = 60
 const ART = Math.min(224, SCREEN_W - 120)
 
 const styles = StyleSheet.create({

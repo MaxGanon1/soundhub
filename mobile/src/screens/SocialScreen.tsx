@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Headphones, KeyRound, Lock, MessageCircle, Play, Search, Send, Shield, UserPlus } from 'lucide-react-native'
+import { ArrowLeft, Blend, Check, Headphones, KeyRound, Lock, MessageCircle, Play, Search, Send, Shield, UserPlus } from 'lucide-react-native'
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
@@ -15,6 +15,7 @@ import {
 import { MobileProfileView } from '../components/MobileProfileView'
 import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from '../components/UserBadges'
 import { mobileSocial } from '../lib/social'
+import { loadFriendTaste, useFriendMix } from '../store/friendMix'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
@@ -35,6 +36,11 @@ export function SocialScreen(): JSX.Element {
   const currentTrack = useCurrentTrack()
 
   const [tab, setTab] = useState<'friends' | 'chat' | 'profile' | 'support'>('friends')
+  const tastes = useFriendMix((s) => s.byId)
+  const friendIds = friends.map((f) => f.profile.id).join(',')
+  useEffect(() => {
+    if (tab === 'friends') for (const id of friendIds.split(',').filter(Boolean)) void loadFriendTaste(id).catch(() => undefined)
+  }, [tab, friendIds])
   const [viewedProfileId, setViewedProfileId] = useState<string | null>(null)
   const [supportText, setSupportText] = useState('')
   const [sendingSupport, setSendingSupport] = useState(false)
@@ -372,6 +378,24 @@ export function SocialScreen(): JSX.Element {
                     <Play size={15} color={c.onAccent} fill={c.onAccent} />
                   </TouchableOpacity>
                 )}
+                <TouchableOpacity
+                  accessibilityLabel={ru ? `Микс с ${f.profile.displayName}` : `Mix with ${f.profile.displayName}`}
+                  onPress={() =>
+                    usePlayer.getState().openDetail({
+                      kind: 'collection',
+                      collectionType: 'mix',
+                      id: `friend-${f.profile.id}`,
+                      friendId: f.profile.id,
+                      title: ru ? `Ты и ${f.profile.displayName}` : `You and ${f.profile.displayName}`,
+                      subtitle: f.profile.displayName,
+                      accent: '#ff9ec4'
+                    })
+                  }
+                  style={[styles.smallBtn, { backgroundColor: c.surface2, width: 'auto', minWidth: 42, paddingHorizontal: 11, flexDirection: 'row', gap: 6 }]}
+                >
+                  <Blend size={16} color={c.fg} />
+                  {tastes[f.profile.id]?.match !== undefined && <Text style={{ color: c.accent, fontSize: 13, fontWeight: '800' }}>{tastes[f.profile.id].match}%</Text>}
+                </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => {
                     setTab('chat')

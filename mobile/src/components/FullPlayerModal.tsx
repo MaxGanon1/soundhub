@@ -42,6 +42,7 @@ import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
 import { LyricsView } from './LyricsView'
+import { SnackBar } from './SnackBar'
 import { SourceIcon } from './SourceIcon'
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window')
@@ -739,6 +740,7 @@ export function FullPlayerModal(): JSX.Element | null {
           </View>
         </View>
       )}
+      <SnackBar bottom={96} />
     </View>
   )
 }

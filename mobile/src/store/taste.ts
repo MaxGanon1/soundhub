@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { artistNames, byBlocked } from '../lib/tasteCore'
+import type { WaveMode } from '../lib/waveMode'
 import type { Track } from '../types'
 
 interface TasteState {
@@ -9,12 +10,14 @@ interface TasteState {
   blocked: string[]
   block: (artist: string) => void
   unblock: (artist: string) => void
+  waveMode: WaveMode
 }
 
 export const useTaste = create<TasteState>()(
   persist(
     (set) => ({
       blocked: [],
+      waveMode: 'all',
       block: (artist) => set((s) => ({ blocked: [artist, ...s.blocked.filter((x) => x.toLowerCase() !== artist.toLowerCase())] })),
       unblock: (artist) => set((s) => ({ blocked: s.blocked.filter((x) => x !== artist) }))
     }),

@@ -1,10 +1,13 @@
 import { create } from 'zustand'
 import { fadeTo, loadAndPlayAudio, seekAudio, setAudioPlaying, setAudioRate, unloadAudio } from '../lib/audio'
 import { prefetchNext, takePrefetched } from '../lib/prefetch'
-import { nextWave, prepareWave, takeWave, relatedTo } from '../lib/wave'
+import { loadQueue, savePlace, saveQueue } from '../lib/resume'
+import type { WaveMode } from '../lib/waveMode'
+import { forgetWave, nextWave, prepareWave, takeWave, relatedTo } from '../lib/wave'
 import { resolveMobileStream } from '../lib/ytmusic'
 import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
 import { useLibrary } from './library'
+import { showSnack } from './snack'
 import { useSocial } from './social'
 import { useStats } from './stats'
 import { allowed, isBlocked, useTaste } from './taste'
@@ -28,6 +31,8 @@ export type DetailTarget =
       seedArtists?: string[]
       /** Playlist on YouTube Music to load the songs from */
       youtubeId?: string
+      /** Shared mix with this friend */
+      friendId?: string
       /** Mix of the user's own artists for this mood */
       moodId?: string
       badge?: string
@@ -47,17 +52,28 @@ interface PlayerState {
   wave: boolean
   /** The queue was put together by the app (mix, radio, wave), not a playlist of the user */
   auto: boolean
+  /** The feed of new songs is open and owns the queue */
+  feed: boolean
   error: string | null
   fullPlayerOpen: boolean
   actionTrack: Track | null
+  /** Song whose story card is open */
+  storyTrack: Track | null
   detailTarget: DetailTarget | null
   sleepTimerEndsAt: number | null
   sleepAfterTrack: boolean
   playbackRate: number
 
-  playQueue: (tracks: Track[], startIndex?: number, auto?: boolean) => Promise<void>
+  /** Brings back the queue of the last launch, paused where it stopped */
+  restore: () => Promise<void>
+  playQueue: (tracks: Track[], startIndex?: number, auto?: boolean, from?: number) => Promise<void>
+  openFeed: () => void
+  /** Goes back to what was playing before; with `keep` the song from the feed plays on from its start */
+  closeFeed: (keep?: boolean) => Promise<void>
   /** False when nothing was found */
   playWave: () => Promise<boolean>
+  /** Changes the tuning; a playing wave goes on with new songs after the current one */
+  tuneWave: (mode: WaveMode) => Promise<void>
   blockArtist: (artist: string) => void
   toggle: () => Promise<void>
   next: (auto?: boolean) => Promise<void>
@@ -77,6 +93,14 @@ interface PlayerState {
 }
 
 let loadSeq = 0
+/** The song is on screen, but nothing has been loaded yet: set after the queue was restored */
+let asleep = false
+/** The song was chosen by hand; otherwise one that cannot be opened is passed over */
+let picked = true
+/** Songs in a row that could not be opened */
+let failed = 0
+/** What was playing before the feed opened */
+let beforeFeed: Pick<PlayerState, 'queue' | 'index' | 'position' | 'duration' | 'wave' | 'auto' | 'shuffle' | 'repeat' | 'playing'> | null = null
 let prefetchedSeq = 0
 /** Shuffle picks the next track in advance, so the buffered one is the one that plays. */
 let plannedShuffle: { from: string; index: number; id: string } | null = null
@@ -117,17 +141,33 @@ function nextIndex(s: PlayerState): number | null {
 }
 
 export const usePlayer = create<PlayerState>()((set, get) => {
+  /** No source has this song right now: a queue that plays by itself goes on, a chosen song stays with a message. */
+  const giveUp = (track: Track): void => {
+    const s = get()
+    const ni = nextIndex(s)
+    if (!picked && !s.feed && ni !== null && ni !== s.index && failed < 4) {
+      failed++
+      showSnack(`«${track.title}» сейчас недоступна, включаю следующую`)
+      void s.next()
+      return
+    }
+    failed = 0
+    set({ buffering: false, playing: false, error: 'Песня сейчас недоступна. Попробуй позже или выбери другую версию' })
+    void useSocial.getState().syncActivity(false, null)
+  }
+
   const startTrackAt = async (track: Track, forceAlternate = false, noPrefetch = false, resumeAt = 0): Promise<void> => {
     const seq = ++loadSeq
+    asleep = false
     let fadeIn = fadeInNext
     fadeInNext = false
     if (!forceAlternate && !noPrefetch) {
       fallbackTriedForId = null
       refreshed = { id: '', at: 0 }
-      useStats.getState().recordPlay(track)
+      if (!get().feed) useStats.getState().recordPlay(track)
     }
-    useLibrary.getState().pushRecent(track)
-    set({ buffering: true, playing: false, position: 0, duration: track.duration || 0, error: null })
+    if (!get().feed) useLibrary.getState().pushRecent(track)
+    set({ buffering: true, playing: false, position: resumeAt, duration: track.duration || 0, error: null })
     await unloadAudio()
 
     try {
@@ -163,6 +203,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         {
           onStatus: (info) => {
             if (seq !== loadSeq) return
+            if (info.playing) failed = 0
             if (fadeIn && info.playing) {
               fadeIn = false
               fadeTo(1, 2)
@@ -170,12 +211,12 @@ export const usePlayer = create<PlayerState>()((set, get) => {
             if (resumeAt > 0 && info.playing) {
               const at = resumeAt
               resumeAt = 0
-              void seekAudio(at)
+              void seekAudio(at).then(() => fadeTo(1, 0.4))
             }
             set({
               playing: info.playing,
               buffering: info.buffering,
-              position: info.position,
+              position: resumeAt > 0 ? resumeAt : info.position,
               duration: info.duration || get().duration
             })
             const st = get()
@@ -243,13 +284,13 @@ export const usePlayer = create<PlayerState>()((set, get) => {
               void startTrackAt(enriched, false, true, resumeAt || (get().position > 1 ? get().position : 0))
               return
             }
-            // Never auto-skip to next track — retry SAME track on alternate platform!
+            // First the same song from the other platform
             if (autoFallback && fallbackTriedForId !== track.id) {
               fallbackTriedForId = track.id
               void startTrackAt(enriched, true)
               return
             }
-            set({ buffering: false, playing: false, error: 'Не удалось воспроизвести — выбери другую версию' })
+            giveUp(track)
           }
         },
         {
@@ -260,14 +301,13 @@ export const usePlayer = create<PlayerState>()((set, get) => {
           artwork: enriched.cover,
           duration: enriched.duration || undefined,
           gainDb: useTheme.getState().leveling ? resolved.gainDb : 0,
-          fadeInSec: fadeIn ? 2 : 0
+          fadeInSec: fadeIn || resumeAt > 0 ? 2 : 0
         }
       )
-      void useSocial.getState().syncActivity(true, toShared(enriched))
+      if (!get().feed) void useSocial.getState().syncActivity(true, toShared(enriched))
     } catch {
       if (seq !== loadSeq) return
-      set({ buffering: false, playing: false, error: 'Поток недоступен — выбери другую версию' })
-      void useSocial.getState().syncActivity(false, null)
+      giveUp(track)
     }
   }
 
@@ -283,9 +323,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     autoplayRadio: true,
     wave: false,
     auto: false,
+    feed: false,
     error: null,
     fullPlayerOpen: false,
     actionTrack: null,
+    storyTrack: null,
     detailTarget: null,
     sleepTimerEndsAt: null,
     sleepAfterTrack: false,
@@ -302,6 +344,19 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       return true
     },
 
+    tuneWave: async (mode) => {
+      useTaste.setState({ waveMode: mode })
+      forgetWave()
+      if (!get().wave) return warmWave()
+      const more = await nextWave(get().queue.slice(0, get().index + 1)).catch(() => [])
+      const { queue, index, wave } = get()
+      if (!more.length || !wave || useTaste.getState().waveMode !== mode) return
+      useLibrary.getState().rememberTracks(more)
+      const played = queue.slice(0, index + 1)
+      set({ queue: [...played, ...more.filter((t) => !played.some((p) => p.id === t.id))] })
+      void prepareWave(get().queue)
+    },
+
     blockArtist: (artist) => {
       useTaste.getState().block(artist)
       const { queue, index, auto } = get()
@@ -311,17 +366,53 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       if (current && isBlocked(current)) void get().next()
     },
 
-    playQueue: async (tracks, startIndex = 0, auto = false) => {
+    restore: async () => {
+      const saved = await loadQueue()
+      if (!saved || get().queue.length) return // something is already playing
+      asleep = true
+      set({ ...saved, duration: saved.queue[saved.index].duration || 0 })
+    },
+
+    playQueue: async (tracks, startIndex = 0, auto = false, from = 0) => {
       if (!tracks.length) return
       const idx = Math.min(Math.max(0, startIndex), tracks.length - 1)
+      picked = !auto
+      failed = 0
       set({ queue: tracks.slice(), index: idx, wave: false, auto })
-      await startTrackAt(tracks[idx])
+      await startTrackAt(tracks[idx], false, false, from)
+    },
+
+    openFeed: () => {
+      const { queue, index, position, duration, wave, auto, shuffle, repeat, playing } = get()
+      beforeFeed = queue.length ? { queue, index, position, duration, wave, auto, shuffle, repeat, playing } : null
+      void setAudioPlaying(false)
+      set({ feed: true, shuffle: false, repeat: 'off', playing: false })
+    },
+
+    closeFeed: async (keep = false) => {
+      const back = beforeFeed
+      beforeFeed = null
+      const track = get().queue[get().index]
+      set({ feed: false })
+      if (keep && track) {
+        useLibrary.getState().pushRecent(track)
+        await get().seek(0)
+        if (!get().playing) await get().toggle()
+        set({ fullPlayerOpen: true })
+        return
+      }
+      loadSeq++
+      await unloadAudio()
+      asleep = true
+      set(back ? { ...back, playing: false, buffering: false } : { queue: [], index: 0, position: 0, playing: false, buffering: false })
+      if (back?.playing) await get().toggle()
     },
 
     toggle: async () => {
       const s = get()
       if (!s.queue[s.index]) return
       if (s.buffering) return
+      if (asleep) return startTrackAt(s.queue[s.index], false, false, s.position)
       const nextPlay = !s.playing
       await setAudioPlaying(nextPlay)
       set({ playing: nextPlay })
@@ -336,6 +427,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         set({ playing: false })
         return
       }
+      picked = false
       set({ index: nextIdx })
       await startTrackAt(s.queue[nextIdx])
     },
@@ -344,16 +436,18 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       const s = get()
       if (!s.queue.length) return
       if (s.position > 4) {
-        await seekAudio(0)
+        await get().seek(0)
         return
       }
       const prevIdx = s.index > 0 ? s.index - 1 : s.repeat === 'all' ? s.queue.length - 1 : 0
+      picked = true
       set({ index: prevIdx })
       await startTrackAt(s.queue[prevIdx])
     },
 
     seek: async (seconds) => {
       set({ position: seconds })
+      if (asleep) return
       fadeOutSeq = 0
       fadeTo(1, 0)
       await seekAudio(seconds)
@@ -431,6 +525,24 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     setActionTrack: (actionTrack) => set({ actionTrack }),
     openDetail: (detailTarget) => set({ detailTarget }),
     setNotice: (error) => set({ error })
+  }
+})
+
+let queueTimer: ReturnType<typeof setTimeout> | undefined
+let placeAt = 0
+usePlayer.subscribe((s, p) => {
+  if (s.feed) return
+  if (s.queue !== p.queue || s.index !== p.index || s.shuffle !== p.shuffle || s.repeat !== p.repeat || s.wave !== p.wave) {
+    clearTimeout(queueTimer)
+    queueTimer = setTimeout(() => {
+      const { queue, index, wave, auto, shuffle, repeat } = usePlayer.getState()
+      saveQueue({ queue, index, wave, auto, shuffle, repeat })
+    }, 800)
+  }
+  const id = s.queue[s.index]?.id
+  if (id && s.position !== p.position && (Date.now() - placeAt > 5000 || !s.playing)) {
+    placeAt = Date.now()
+    savePlace(id, s.position)
   }
 })
 

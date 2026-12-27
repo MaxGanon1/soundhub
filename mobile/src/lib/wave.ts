@@ -1,12 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { loadFriendTaste } from '../store/friendMix'
 import { useLibrary } from '../store/library'
-import { allowed, mainArtist } from '../store/taste'
+import { allowed, mainArtist, useTaste } from '../store/taste'
 import type { Track } from '../types'
 import { getFridayDropsMobile, getMixedArtistTracks } from './catalog'
+import { blend } from './friendMix'
 import { getSoundCloudRelated } from './soundcloud'
 import { buildMoodMix } from './moodMix'
 import { mixLists, pickSeeds, shuffle } from './tasteCore'
 import { getArtistTop, importYouTubePlaylist } from './ytartist'
+import { knownWave, onlyNew, tunedWave, type WaveMode } from './waveMode'
 import { extractYouTubeVideoId, getYouTubeMusicRadio } from './ytmusic'
 
 /** Songs similar to this one. */
@@ -22,13 +25,20 @@ export async function nextWave(queued: Track[], start = false): Promise<Track[]>
   const lib = useLibrary.getState()
   const known = (ids: string[]): Track[] => allowed(ids.map((id) => lib.tracksById[id]).filter((t): t is Track => Boolean(t)))
   const liked = known(lib.likedIds)
+  const own = [...liked, ...known(lib.recentIds)]
+  const mode = useTaste.getState().waveMode
+  if (mode === 'known' && own.length > 5) return knownWave(own, queued)
   const seeds = pickSeeds(known(lib.recentIds), liked, 4)
   const skip = new Set([...queued.map((t) => t.id), ...lib.recentIds.slice(0, 40)])
+  if (mode === 'calm' || mode === 'energy' || mode === 'fresh') {
+    const tuned = await tunedWave(mode, queued, moodSeeds().videoIds, own, skip, { radio: (id, list) => getYouTubeMusicRadio(id, 25, list), mix: moodMix })
+    if (tuned.length > 4) return allowed(tuned)
+  }
   const lists = await Promise.all(seeds.map((t) => relatedTo(t, 12).catch(() => [] as Track[])))
   if (!seeds.length) lists.push(await getFridayDropsMobile([], 20).catch(() => []))
-  const fresh = mixLists(lists.map((l) => allowed(l).filter((t) => !t.duration || (t.duration > 45 && t.duration < 720))), skip, 14)
+  const fresh = mixLists((mode === 'fresh' ? onlyNew(lists, own) : lists).map((l) => allowed(l).filter((t) => !t.duration || (t.duration > 45 && t.duration < 720))), skip, 14)
   // every sixth song is one the user already loves
-  const loved = shuffle(liked.filter((t) => !skip.has(t.id)))
+  const loved = mode === 'fresh' ? [] : shuffle(liked.filter((t) => !skip.has(t.id)))
   return fresh.flatMap((t, i) => (i % 5 === 4 && loved.length ? [t, loved.pop() as Track] : [t]))
 }
 
@@ -37,28 +47,41 @@ const READY_KEY = 'soundhub-next-wave'
 const READY_TTL = 24 * 3600_000
 let ready: Track[] = []
 let job: Promise<Track[]> | null = null
+let jobMode: WaveMode = 'all'
 
 /** The wave that will play on the next press; made now if there is none yet. */
 export function prepareWave(playing: Track[] = []): Promise<Track[]> {
-  job ??= (async () => {
+  const mode = useTaste.getState().waveMode
+  if (job && jobMode === mode) return job
+  jobMode = mode
+  const mine = (async () => {
     if (!ready.length) {
-      const saved = JSON.parse((await AsyncStorage.getItem(READY_KEY)) ?? 'null') as { at: number; list: Track[] } | null
-      if (saved && Date.now() - saved.at < READY_TTL) ready = saved.list
+      const saved = JSON.parse((await AsyncStorage.getItem(READY_KEY)) ?? 'null') as { at: number; mode?: WaveMode; list: Track[] } | null
+      if (saved && (saved.mode ?? 'all') === mode && Date.now() - saved.at < READY_TTL) ready = saved.list
     }
     ready = allowed(ready)
     if (ready.length < 5) {
-      ready = await nextWave(playing, true)
+      const made = await nextWave(playing, true)
+      if (useTaste.getState().waveMode !== mode) return made // tuned to something else meanwhile
+      ready = made
       const { likedIds, recentIds } = useLibrary.getState()
       // without a taste to go by it is only a stopgap: not worth keeping
-      if (likedIds.length || recentIds.length) void AsyncStorage.setItem(READY_KEY, JSON.stringify({ at: Date.now(), list: ready }))
+      if (likedIds.length || recentIds.length) void AsyncStorage.setItem(READY_KEY, JSON.stringify({ at: Date.now(), mode, list: ready }))
     }
     return ready
   })()
     .catch(() => [] as Track[])
     .finally(() => {
-      job = null
+      if (job === mine) job = null
     })
-  return job
+  job = mine
+  return mine
+}
+
+/** The wave got another tuning: what was prepared does not fit any more. */
+export function forgetWave(): void {
+  ready = []
+  void AsyncStorage.removeItem(READY_KEY).catch(() => undefined)
 }
 
 /** Hands the prepared wave over and forgets it. */
@@ -93,4 +116,23 @@ export async function moodMix(moodId: string): Promise<Track[]> {
     top: (a) => getArtistTop(a).then((r) => r?.tracks[0])
   })
   return allowed(mix)
+}
+
+/** Songs the user and one friend both would like; every friend has their own. */
+export async function friendMix(friendId: string): Promise<Track[]> {
+  const taste = await loadFriendTaste(friendId)
+  const { likedIds, tracksById } = useLibrary.getState()
+  return taste?.tracks ? allowed(blend(likedIds.map((id) => tracksById[id]).filter((t): t is Track => Boolean(t)), taste)) : []
+}
+
+/** Songs for the feed: none the user has, plays often or has already swiped through. */
+export async function newSongs(shown: Track[], seen: string[]): Promise<Track[]> {
+  const lib = useLibrary.getState()
+  const own = [...lib.likedIds, ...lib.recentIds].map((id) => lib.tracksById[id]).filter((t): t is Track => Boolean(t))
+  const skip = new Set([...seen, ...shown.map((t) => t.id)])
+  const tuned = await tunedWave('fresh', shown, moodSeeds().videoIds, own, skip, { radio: (id, list) => getYouTubeMusicRadio(id, 25, list), mix: moodMix }).catch(() => [] as Track[])
+  if (tuned.length > 4) return allowed(tuned)
+  const lists = await Promise.all(pickSeeds(own, own, 5).map((t) => relatedTo(t, 15).catch(() => [] as Track[])))
+  if (!own.length) lists.push(await getFridayDropsMobile([], 30).catch(() => []))
+  return allowed(mixLists(onlyNew(lists, own), skip, 14))
 }
