@@ -3,7 +3,7 @@ import * as FileSystem from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import { Instagram, Share2, X } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Dimensions, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Animated, BackHandler, Dimensions, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { ClipPath, Defs, G, Image as SvgImage, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg'
 import { instagramAppId, openInstagramStory } from '../lib/instagram'
@@ -62,6 +62,17 @@ function Card({ track }: { track: Track }): JSX.Element {
   const [failed, setFailed] = useState(false)
   const [igId, setIgId] = useState<string | null>(null) // set when the picture can go straight to Instagram
   const close = (): void => usePlayer.setState({ storyTrack: null })
+
+  // Not a Modal: the iPhone cannot open one while the song menu is still closing, and the whole app stops answering
+  const slide = useRef(new Animated.Value(Dimensions.get('window').height)).current
+  useEffect(() => {
+    Animated.timing(slide, { toValue: 0, duration: 240, useNativeDriver: true }).start()
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      close()
+      return true
+    })
+    return () => back.remove()
+  }, [slide])
 
   useEffect(() => {
     void instagramAppId().then(setIgId)
@@ -124,7 +135,7 @@ function Card({ track }: { track: Track }): JSX.Element {
     return rows
   })
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={close}>
+    <Animated.View accessibilityViewIsModal style={[styles.root, { transform: [{ translateY: slide }] }]}>
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 10, paddingBottom: insets.bottom + 12, paddingHorizontal: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
           <Text style={{ flex: 1, color: c.fg, fontSize: 20, fontWeight: '800' }}>{ru ? 'Карточка для сторис' : 'Story card'}</Text>
@@ -193,11 +204,12 @@ function Card({ track }: { track: Track }): JSX.Element {
           </TouchableOpacity>
         </View>
       </View>
-    </Modal>
+    </Animated.View>
   )
 }
 
 const styles = StyleSheet.create({
+  root: { ...StyleSheet.absoluteFillObject, zIndex: 210, elevation: 75, shadowColor: 'transparent' },
   line: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 9 },
   share: { flex: 1, height: 52, borderRadius: 26, marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }
 })

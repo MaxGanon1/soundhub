@@ -973,19 +973,19 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             </Card>
 
             <Card
-              title={ru ? 'Приоритет аудио для плейлистов Spotify' : 'Audio priority for Spotify playlists'}
+              title={ru ? 'Откуда играет музыка' : 'Where music plays from'}
               description={
                 ru
-                  ? 'Выбирает, откуда подбирать звук при запуске треков из импортированных плейлистов Spotify.'
-                  : 'Controls which source plays tracks imported from Spotify playlists.'
+                  ? 'Вместе: берём песню там, где она нашлась. Если выбрать один сервис, песни, которых там нет, пропускаются.'
+                  : 'Both: a song plays from wherever it is found. With one service only, songs it does not have are skipped.'
               }
             >
               <div className="flex flex-wrap gap-2">
                 {(
                   [
-                    ['auto', ru ? 'Авто (YT → SC)' : 'Auto (YT → SC)'],
-                    ['soundcloud', ru ? 'SoundCloud (быстро)' : 'SoundCloud (fast)'],
-                    ['youtube', 'YouTube Music']
+                    ['auto', ru ? 'Вместе' : 'Both'],
+                    ['soundcloud', ru ? 'Только SoundCloud' : 'SoundCloud only'],
+                    ['youtube', ru ? 'Только YouTube Music' : 'YouTube Music only']
                   ] as [MatchPreference, string][]
                 ).map(([pref, label]) => (
                   <button

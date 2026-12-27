@@ -750,7 +750,8 @@ function registerIpc(): void {
       _e,
       req: { title: string; artist: string; duration?: number; source?: 'all' | 'youtube' | 'soundcloud' }
     ): Promise<MatchCandidate[]> => {
-      const src = req.source ?? 'all'
+      const only = ytdlp.getMatchPref()
+      const src = only === 'auto' ? (req.source ?? 'all') : only
       if (src === 'youtube') {
         const fastYt = await findYouTubeMusicMatches(req.title, req.artist, req.duration, 8).catch(() => [])
         if (fastYt.length > 0) return fastYt
@@ -1151,7 +1152,8 @@ function registerIpc(): void {
     target: 'youtube' | 'soundcloud',
     title: string,
     artist: string,
-    duration?: number
+    duration?: number,
+    minScore = 0
   ): Promise<ResolvedStream> => {
     if (target === 'youtube') {
       let ytCands = await findYouTubeMusicMatches(title, artist, duration, 5).catch(() => [])
@@ -1185,7 +1187,7 @@ function registerIpc(): void {
       scCands = await ytdlp.findSoundCloudMatches(title, artist, duration, 6).catch(() => [])
     }
     let lastErr: Error | null = null
-    for (const best of scCands.slice(0, 3)) {
+    for (const best of scCands.filter((m) => m.score >= minScore).slice(0, 3)) {
       try {
         const stream = await resolveSoundCloudFast(best.sourceUrl)
         return {
@@ -1206,13 +1208,31 @@ function registerIpc(): void {
     throw lastErr ?? new Error('No working SoundCloud stream found')
   }
 
+  /** The user wants one service only. A song it does not have is skipped, a wrong song is worse than none. */
+  const resolveOnly = async (only: 'youtube' | 'soundcloud', req: StreamResolveRequest): Promise<ResolvedStream> => {
+    const matchSource = req.matchSource ?? (req.matchUrl && isYouTubeUrl(req.matchUrl) ? 'youtube' : 'soundcloud')
+    for (const url of [matchSource === only && req.matchUrl, req.source === only && req.sourceUrl]) {
+      if (!url) continue
+      try {
+        return await resolveCandidateStream(only, url)
+      } catch (err) {
+        if (!req.title) throw err
+        console.warn(`${only} link failed, looking for another copy:`, (err as Error).message)
+      }
+    }
+    return resolveAlternateSource(only, req.title ?? '', req.artist ?? '', req.duration, 60)
+  }
+
   ipcMain.handle('stream:resolve', async (_e, req: StreamResolveRequest) => {
     if (req.id.startsWith('sp:txt:') && !req.duration && !req.matchUrl && req.title) {
       const info = await lookupSong(req.artist ?? '', req.title)
       // YouTube Music has the originals; SoundCloud search by name alone often finds re-uploads
-      const stream = await resolveAlternateSource('youtube', req.title, req.artist ?? '', info.duration).catch(() =>
-        resolveRequest({ ...req, duration: info.duration })
-      )
+      const stream =
+        ytdlp.getMatchPref() !== 'auto'
+          ? await resolveRequest({ ...req, duration: info.duration })
+          : await resolveAlternateSource('youtube', req.title, req.artist ?? '', info.duration).catch(() =>
+              resolveRequest({ ...req, duration: info.duration })
+            )
       return { ...stream, duration: stream.duration ?? info.duration, cover: info.cover ?? stream.cover }
     }
     return resolveRequest(req)
@@ -1225,6 +1245,8 @@ function registerIpc(): void {
         ytdlp.dropStream(u)
       }
     }
+    const only = ytdlp.getMatchPref()
+    if (only !== 'auto') return resolveOnly(only, req)
     if (req.source === 'youtube' || req.source === 'soundcloud') {
       const activeSrc: 'youtube' | 'soundcloud' = req.matchSource ?? req.source
       const altSrc: 'youtube' | 'soundcloud' = activeSrc === 'youtube' ? 'soundcloud' : 'youtube'
@@ -1283,7 +1305,6 @@ function registerIpc(): void {
         }
       }
 
-      const pref = ytdlp.getMatchPref()
       const ytActive = ytdlp.isYouTubeAuthActive()
       let lastErr: Error | null = null
 
@@ -1337,18 +1358,13 @@ function registerIpc(): void {
         return null
       }
 
-      if (pref === 'youtube') {
-        const ytHit = await tryYouTube()
-        if (ytHit) return ytHit
-      }
-
       // Fast SoundCloud match (~180ms)
       let scCands = await soundcloud.findMatches(req.title ?? '', req.artist ?? '', req.duration, 6).catch(() => [])
       if (!scCands.length) {
         scCands = await ytdlp.findSoundCloudMatches(req.title ?? '', req.artist ?? '', req.duration, 6).catch(() => [])
       }
 
-      // In 'auto' mode: if SoundCloud has a clean studio original, start IMMEDIATELY (~300ms total)!
+      // If SoundCloud has a clean studio original, start IMMEDIATELY (~300ms total)!
       // Only fall back to slower yt-dlp YouTube resolution when SoundCloud doesn't have an exact match.
       const topSc = scCands[0]
       const scExact =
@@ -1356,12 +1372,12 @@ function registerIpc(): void {
         topSc.score >= 85 &&
         (!req.duration || req.duration <= 0 || Math.abs(topSc.duration - req.duration) <= 6)
 
-      if (pref === 'soundcloud' || scExact || !ytActive) {
+      if (scExact || !ytActive) {
         const scHit = await trySoundCloud(scCands)
         if (scHit) return scHit
       }
 
-      if (pref === 'auto' && ytActive) {
+      if (ytActive) {
         const ytHit = await tryYouTube()
         if (ytHit) return ytHit
       }

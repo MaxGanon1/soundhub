@@ -22,6 +22,7 @@ import type { WaveMode } from '@shared/waveMode'
 import { allowed, forgetWave, isBlocked, nextWave, prepareWave, takeWave, useTaste } from './taste'
 import { useStats } from './stats'
 import { toast } from './ui'
+import { useYouTube } from './youtube'
 
 export type RepeatMode = 'off' | 'all' | 'one'
 
@@ -111,10 +112,13 @@ function giveUp(t: Track, msg = ''): void {
     return
   }
   failed = 0
+  const only = useYouTube.getState().matchPref
   toast(
     isBotCheck(msg)
       ? `YouTube временно не отдаёт «${t.title}» без входа. Попробуй позже или войди в YouTube в настройках`
-      : `Не удалось запустить «${t.title}». Попробуй позже или выбери другую версию (ПКМ → Выбрать аудио)`,
+      : only !== 'auto'
+        ? `«${t.title}» не нашлась в ${only === 'youtube' ? 'YouTube Music' : 'SoundCloud'}. В настройках можно включить оба источника`
+        : `Не удалось запустить «${t.title}». Попробуй позже или выбери другую версию (ПКМ → Выбрать аудио)`,
     'error'
   )
 }
@@ -824,7 +828,7 @@ export function initPlayer(): void {
       return
     }
     // First the same song from the other platform
-    if (fallbackAttemptedKey !== t.id) {
+    if (useYouTube.getState().matchPref === 'auto' && fallbackAttemptedKey !== t.id) {
       fallbackAttemptedKey = t.id
       const activeSrc = t.matchedSource ?? (t.source === 'youtube' ? 'youtube' : 'soundcloud')
       const altLabel = activeSrc === 'youtube' ? 'SoundCloud' : 'YouTube Music'

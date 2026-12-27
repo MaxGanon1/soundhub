@@ -1,5 +1,7 @@
 import { allowed } from '../store/taste'
 import type { AlbumSummary, ArtistProfile, ArtistSummary, OnlineAlbum, Track } from '../types'
+import { artistNames, mixLists, shuffle } from './tasteCore'
+import { pickArtists, rankSimilar, type SimilarArtist } from './similar'
 import { findSoundCloudMatches, getRecentSoundCloudUploads } from './soundcloud'
 import { searchYouTubeMusic } from './ytmusic'
 import { useTheme } from '../store/theme'
@@ -78,6 +80,35 @@ async function dzJson(url: string): Promise<any> {
   if (data?.error?.code !== 4) return data
   await new Promise((resolve) => setTimeout(resolve, 2000))
   return fetch(url).then((r) => r.json())
+}
+
+const relatedCache = new Map<string, SimilarArtist[]>()
+
+async function relatedArtists(name: string): Promise<SimilarArtist[]> {
+  const known = relatedCache.get(name)
+  if (known) return known
+  const found = await dzJson(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=5`)
+  // only the very same name: a similar one leads to another country's music
+  const pick = (found?.data as DzArtist[] | undefined)?.find((a) => a.name.trim().toLowerCase() === name.trim().toLowerCase())
+  const rel = pick ? await dzJson(`https://api.deezer.com/artist/${pick.id}/related?limit=20`) : null
+  if (pick && !rel?.data) return []
+  const list = ((rel?.data ?? []) as DzArtist[]).map((a) => ({ id: String(a.id), name: a.name }))
+  relatedCache.set(name, list)
+  return list
+}
+
+/** Songs of artists new to the user: the ones that listeners of the user's artists play too. */
+export async function similarSongs(byPlays: string[], skip: Set<string>, limit = 14): Promise<Track[]> {
+  const related = await Promise.all(pickArtists(byPlays).map((a) => relatedArtists(a).catch(() => [])))
+  const own = new Set(byPlays.map((a) => a.toLowerCase()))
+  const near = rankSimilar(related, own).slice(0, 24)
+  const lists = await Promise.all(
+    shuffle(near).slice(0, 10).map(async (a) => {
+      const top = await dzJson(`https://api.deezer.com/artist/${a.id}/top?limit=10`).catch(() => null)
+      return shuffle(allowed(((top?.data ?? []) as DzTrack[]).map((t) => mapDzTrack(t, undefined, undefined, a.name))).filter((t) => !skip.has(t.id) && !own.has(artistNames(t.artist)[0]))).slice(0, 2)
+    })
+  )
+  return mixLists(lists, skip, limit)
 }
 
 export async function getArtistProfile(name: string): Promise<ArtistProfile> {

@@ -3,7 +3,7 @@ import { loadFriendTaste } from '../store/friendMix'
 import { useLibrary } from '../store/library'
 import { allowed, mainArtist, useTaste } from '../store/taste'
 import type { Track } from '../types'
-import { getFridayDropsMobile, getMixedArtistTracks } from './catalog'
+import { getFridayDropsMobile, getMixedArtistTracks, similarSongs } from './catalog'
 import { blend } from './friendMix'
 import { getSoundCloudRelated } from './soundcloud'
 import { buildMoodMix } from './moodMix'
@@ -30,6 +30,10 @@ export async function nextWave(queued: Track[], start = false): Promise<Track[]>
   if (mode === 'known' && own.length > 5) return knownWave(own, queued)
   const seeds = pickSeeds(known(lib.recentIds), liked, 4)
   const skip = new Set([...queued.map((t) => t.id), ...lib.recentIds.slice(0, 40)])
+  if (mode === 'fresh') {
+    const similar = await similarSongs(moodSeeds().artists, skip).catch(() => [] as Track[])
+    if (similar.length > 4) return similar
+  }
   if (mode === 'calm' || mode === 'energy' || mode === 'fresh') {
     const tuned = await tunedWave(mode, queued, moodSeeds().videoIds, own, skip, { radio: (id, list) => getYouTubeMusicRadio(id, 25, list), mix: moodMix })
     if (tuned.length > 4) return allowed(tuned)
@@ -130,6 +134,8 @@ export async function newSongs(shown: Track[], seen: string[]): Promise<Track[]>
   const lib = useLibrary.getState()
   const own = [...lib.likedIds, ...lib.recentIds].map((id) => lib.tracksById[id]).filter((t): t is Track => Boolean(t))
   const skip = new Set([...seen, ...shown.map((t) => t.id)])
+  const similar = await similarSongs(moodSeeds().artists, skip).catch(() => [] as Track[])
+  if (similar.length > 4) return similar
   const tuned = await tunedWave('fresh', shown, moodSeeds().videoIds, own, skip, { radio: (id, list) => getYouTubeMusicRadio(id, 25, list), mix: moodMix }).catch(() => [] as Track[])
   if (tuned.length > 4) return allowed(tuned)
   const lists = await Promise.all(pickSeeds(own, own, 5).map((t) => relatedTo(t, 15).catch(() => [] as Track[])))

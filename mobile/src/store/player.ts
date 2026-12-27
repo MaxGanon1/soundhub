@@ -152,7 +152,12 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       return
     }
     failed = 0
-    set({ buffering: false, playing: false, error: 'Песня сейчас недоступна. Попробуй позже или выбери другую версию' })
+    const only = useTheme.getState().preferredSource
+    const error =
+      only === 'auto'
+        ? 'Песня сейчас недоступна. Попробуй позже или выбери другую версию'
+        : `Этой песни нет в ${only === 'youtube' ? 'YT Music' : 'SoundCloud'}. В настройках можно включить оба источника`
+    set({ buffering: false, playing: false, error })
     void useSocial.getState().syncActivity(false, null)
   }
 
@@ -285,7 +290,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
               return
             }
             // First the same song from the other platform
-            if (autoFallback && fallbackTriedForId !== track.id) {
+            if (autoFallback && preferredSource === 'auto' && fallbackTriedForId !== track.id) {
               fallbackTriedForId = track.id
               void startTrackAt(enriched, true)
               return

@@ -22,7 +22,6 @@ import {
 import React, { useEffect, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Modal,
   ScrollView,
@@ -33,6 +32,9 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { DialogHost } from './DialogHost'
+import { appAlert } from '../store/dialog'
+import { showSnack } from '../store/snack'
 import { resolveGiftImageSource } from '../lib/giftAssets'
 import { mobileSocial } from '../lib/social'
 import { useLibrary } from '../store/library'
@@ -58,7 +60,7 @@ const ACCENTS = ['#a855f7', '#1ed760', '#22d3ee', '#ff7a1a', '#f472b6', '#facc15
 async function pickAndCompressImage(mode: 'avatar' | 'banner'): Promise<string | null> {
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync()
   if (!perm.granted) {
-    Alert.alert('Доступ к фото', 'Разреши доступ к галерее, чтобы загрузить изображение.')
+    appAlert('Доступ к фото', 'Разреши доступ к галерее, чтобы загрузить изображение.')
     return null
   }
   const picked = await ImagePicker.launchImageLibraryAsync({
@@ -142,7 +144,7 @@ export function MobileProfileView({
         setDraftFavs(res.profile.favoriteArtists ?? [])
       }
     } catch (e) {
-      Alert.alert('Ошибка', (e as Error).message)
+      appAlert('Ошибка', (e as Error).message)
     } finally {
       setLoading(false)
     }
@@ -163,7 +165,7 @@ export function MobileProfileView({
       )
       setData((prev) => (prev ? { ...prev, profile: prof } : prev))
     } catch (e) {
-      Alert.alert('Ошибка', (e as Error).message)
+      appAlert('Ошибка', (e as Error).message)
     } finally {
       setSaving(false)
     }
@@ -183,7 +185,7 @@ export function MobileProfileView({
       setData((prev) => (prev ? { ...prev, profile: prof } : prev))
       setEditing(false)
     } catch (e) {
-      Alert.alert('Ошибка', (e as Error).message)
+      appAlert('Ошибка', (e as Error).message)
     } finally {
       setSaving(false)
     }
@@ -215,7 +217,7 @@ export function MobileProfileView({
       setData((prev) => (prev ? { ...prev, comments: [created, ...prev.comments] } : prev))
       setCommentText('')
     } catch (e) {
-      Alert.alert('Ошибка', (e as Error).message)
+      appAlert('Ошибка', (e as Error).message)
     } finally {
       setPosting(false)
     }
@@ -226,7 +228,7 @@ export function MobileProfileView({
       await mobileSocial.deleteProfileComment(cm.id)
       setData((prev) => (prev ? { ...prev, comments: prev.comments.filter((x) => x.id !== cm.id) } : prev))
     } catch (e) {
-      Alert.alert('Ошибка', (e as Error).message)
+      appAlert('Ошибка', (e as Error).message)
     }
   }
 
@@ -350,7 +352,7 @@ export function MobileProfileView({
                       onPress={async () => {
                         await mobileSocial.sendFriendRequest(profile.id).catch(() => undefined)
                         void useSocial.getState().refreshFriends()
-                        Alert.alert('Готово', 'Заявка отправлена!')
+                        showSnack(ru ? 'Заявка отправлена' : 'Request sent')
                       }}
                       style={[styles.actionBtn, { backgroundColor: c.surface2 }]}
                     >
@@ -378,7 +380,7 @@ export function MobileProfileView({
             <TouchableOpacity
               onPress={async () => {
                 await Clipboard.setStringAsync(`@${profile.username}`)
-                Alert.alert('Скопировано', `@${profile.username}`)
+                showSnack(ru ? `Скопировано: @${profile.username}` : `Copied: @${profile.username}`)
               }}
             >
               <Text style={{ color: c.muted, fontSize: 13 }}>@{profile.username}</Text>
@@ -388,7 +390,7 @@ export function MobileProfileView({
                 key={alias}
                 onPress={async () => {
                   await Clipboard.setStringAsync(`@${alias}`)
-                  Alert.alert('Скопировано', `@${alias}`)
+                  showSnack(ru ? `Скопировано: @${alias}` : `Copied: @${alias}`)
                 }}
                 style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 99, backgroundColor: c.surface2 }}
               >
@@ -557,7 +559,7 @@ export function MobileProfileView({
                           )
                           setData((prev) => (prev ? { ...prev, profile: { ...prev.profile, extraUsernames: next } } : prev))
                         } catch (e) {
-                          Alert.alert('Ошибка', (e as Error).message)
+                          appAlert('Ошибка', (e as Error).message)
                         } finally {
                           setSavingAliases(false)
                         }
@@ -588,7 +590,7 @@ export function MobileProfileView({
                         setData((prev) => (prev ? { ...prev, profile: { ...prev.profile, extraUsernames: next } } : prev))
                         setMyAliasDraft('')
                       } catch (e) {
-                        Alert.alert('Ошибка', (e as Error).message)
+                        appAlert('Ошибка', (e as Error).message)
                       } finally {
                         setSavingAliases(false)
                       }
@@ -893,7 +895,7 @@ export function MobileProfileView({
                           )
                           setSelectedGift((prev) => (prev ? { ...prev, isEquipped: !equipped } : prev))
                         } catch (e) {
-                          Alert.alert('Ошибка', (e as Error).message)
+                          appAlert('Ошибка', (e as Error).message)
                         } finally {
                           setEquippingId(null)
                         }
@@ -923,6 +925,7 @@ export function MobileProfileView({
             )
           })()}
         </View>
+        <DialogHost />
       </Modal>
     </ScrollView>
   )

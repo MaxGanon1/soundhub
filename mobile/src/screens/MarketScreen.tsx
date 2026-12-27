@@ -15,7 +15,6 @@ import {
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Modal,
   ScrollView,
@@ -25,6 +24,8 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { DialogHost } from '../components/DialogHost'
+import { appAlert } from '../store/dialog'
 import { BadgeList, EquippedGiftBadge, FramedAvatar } from '../components/UserBadges'
 import { resolveGiftImageSource } from '../lib/giftAssets'
 import { mobileSocial } from '../lib/social'
@@ -120,7 +121,7 @@ export function MarketScreen(): JSX.Element {
         setOrders(myOrders)
       }
     } catch (e) {
-      Alert.alert('Ошибка', (e as Error).message)
+      appAlert('Ошибка', (e as Error).message)
     } finally {
       setLoading(false)
     }
@@ -149,7 +150,7 @@ export function MarketScreen(): JSX.Element {
 
   const openPurchase = (item: MarketItem, asGift = false): void => {
     if (!status?.signedIn) {
-      Alert.alert(
+      appAlert(
         'SoundHub Social',
         ru ? 'Сначала войди в аккаунт во вкладке «Друзья», чтобы копить и тратить поинты.' : 'Sign in first in Friends tab.',
         [
@@ -168,11 +169,11 @@ export function MarketScreen(): JSX.Element {
     if (!modalItem) return
     const { item, asGift } = modalItem
     if (item.kind === 'gift' && asGift && !recipientId) {
-      Alert.alert('Выбери друга', 'Укажи получателя подарка')
+      appAlert('Выбери друга', 'Укажи получателя подарка')
       return
     }
     if ((item.kind === 'tg_bear' || item.kind === 'tg_nft' || item.kind === 'custom_badge') && noteInput.trim().length < 2) {
-      Alert.alert(
+      appAlert(
         'Заполни поле',
         item.kind === 'custom_badge' ? 'Опиши, какой бейдж ты хочешь' : 'Укажи свой @username в Telegram'
       )
@@ -196,7 +197,7 @@ export function MarketScreen(): JSX.Element {
           }
         })
       }
-      Alert.alert(
+      appAlert(
         'Готово!',
         res.status === 'pending'
           ? `Заказ «${item.title}» создан! Скоро выдадим.`
@@ -209,7 +210,7 @@ export function MarketScreen(): JSX.Element {
       setModalItem(null)
       void loadAll()
     } catch (e) {
-      Alert.alert('Ошибка', (e as Error).message)
+      appAlert('Ошибка', (e as Error).message)
     } finally {
       setBuying(false)
     }
@@ -616,6 +617,7 @@ export function MarketScreen(): JSX.Element {
             )}
           </View>
         </View>
+        <DialogHost />
       </Modal>
     </View>
   )

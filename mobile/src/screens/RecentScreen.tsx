@@ -1,6 +1,7 @@
 import { Clock, Play, Trash2 } from 'lucide-react-native'
 import React, { useMemo } from 'react'
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { appAlert } from '../store/dialog'
 import { TrackRow } from '../components/TrackRow'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
@@ -74,7 +75,7 @@ export function RecentScreen(): JSX.Element {
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() =>
-                Alert.alert(
+                appAlert(
                   ru ? 'Очистить историю?' : 'Clear recents?',
                   ru ? 'Удалить историю прослушиваний?' : 'Remove all recently played tracks?',
                   [

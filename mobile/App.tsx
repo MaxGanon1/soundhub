@@ -7,6 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { AccountWebHost } from './src/components/AccountWebHost'
 import { ArtistAlbumOverlay } from './src/components/ArtistAlbumOverlay'
 import { DrawerAvatarButton } from './src/components/DrawerAvatarButton'
+import { DialogHost } from './src/components/DialogHost'
 import { Feed } from './src/components/Feed'
 import { FullPlayerModal } from './src/components/FullPlayerModal'
 import { SpotifyWebHost } from './src/components/SpotifyWebHost'
@@ -17,6 +18,7 @@ import { type AppScreen, type DrawerNavOpts, SideDrawer } from './src/components
 import { OtherDeviceBar } from './src/components/OtherDeviceBar'
 import { SnackBar } from './src/components/SnackBar'
 import { startWidget } from './src/lib/widget'
+import { ShareTrackSheet } from './src/components/ShareTrackSheet'
 import { StoryCard } from './src/components/StoryCard'
 import { SnowOverlay } from './src/components/SnowOverlay'
 import { TrackActionSheet } from './src/components/TrackActionSheet'
@@ -275,8 +277,10 @@ function Shell(): JSX.Element {
       <Feed />
       <TrackActionSheet />
       <StoryCard />
+      <ShareTrackSheet />
       <SnowOverlay />
       <NotificationBanner />
+      <DialogHost />
       <LaunchIntro />
     </View>
   )
