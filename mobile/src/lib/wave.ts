@@ -133,6 +133,7 @@ export async function newSongs(shown: Track[], seen: string[]): Promise<Track[]>
   const tuned = await tunedWave('fresh', shown, moodSeeds().videoIds, own, skip, { radio: (id, list) => getYouTubeMusicRadio(id, 25, list), mix: moodMix }).catch(() => [] as Track[])
   if (tuned.length > 4) return allowed(tuned)
   const lists = await Promise.all(pickSeeds(own, own, 5).map((t) => relatedTo(t, 15).catch(() => [] as Track[])))
-  if (!own.length) lists.push(await getFridayDropsMobile([], 30).catch(() => []))
-  return allowed(mixLists(onlyNew(lists, own), skip, 14))
+  const found = allowed(mixLists(onlyNew(lists, own), skip, 14))
+  if (found.length > 4) return found
+  return allowed(mixLists(onlyNew([found, await getFridayDropsMobile([], 30).catch(() => [])], own), skip, 14))
 }

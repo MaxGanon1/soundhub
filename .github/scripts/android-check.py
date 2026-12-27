@@ -46,10 +46,10 @@ def scroll_to(pat, up=12, wait=1):
     return False
 sh('am force-stop com.soundhub.mobile'); sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(10); shot('restart')
 if scroll_to('Feed of new songs|Лента новых песен'):
-    tap('Feed of new songs|Лента новых песен'); print('FEED', bool(find('^(Full song|Целиком)$', 25)), flush=True); time.sleep(8); shot('feed')
-    sh('input swipe 540 1800 540 500 200'); time.sleep(6); shot('feed2'); print('feed state', state(), flush=True)
+    tap('Feed of new songs|Лента новых песен'); print('FEED', bool(find('^(Full song|Целиком)$', 25)), flush=True); time.sleep(8); shot('feed'); names = lambda: [x[0] for x in nodes() if x[0]][:6]; print('feed first', names(), flush=True)
+    sh('input swipe 540 1700 540 500 250'); time.sleep(6); shot('feed2'); print('feed second', names(), flush=True); print('feed state', state(), flush=True)
     if tap('^(More|Другие действия)$', 5) and tap('Story card|Карточка для сторис', 5):
-        time.sleep(7); shot('story'); tap('^(Share|Поделиться)$', 5); time.sleep(6); shot('share'); print('SHARE', re.findall(r'(?:mCurrentFocus|topResumedActivity)[^\n]*', sh('dumpsys window; dumpsys activity activities'))[:2], flush=True)
+        time.sleep(7); [sh(f'input tap 400 {y}') for y in (1600, 1700, 1800, 1900)]; time.sleep(2); shot('story'); tap('^(Share|Поделиться)$', 5); time.sleep(6); shot('share'); print('SHARE', re.findall(r'(?:mCurrentFocus|topResumedActivity)[^\n]*', sh('dumpsys window; dumpsys activity activities'))[:2], flush=True)
 sh('am force-stop com.soundhub.mobile'); sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(10)
 tap('^(My wave|Моя волна)$'); time.sleep(12); shot('playing')
 sh('input tap 85 200'); time.sleep(2); shot('drawer')
@@ -59,7 +59,7 @@ if tap('^(Settings|Настройки)$', 5) and scroll_to('Home screen widget|�
     print('before', state()); tap('^(Play or pause|Слушать или пауза)$', 5); time.sleep(3); print('after pause', state()); shot('paused')
     tap('^(Next|Дальше)$', 5); time.sleep(8); print('after next', state()); shot('next')
     sh('am kill com.soundhub.mobile'); sh('run-as com.soundhub.mobile true'); adb('shell', 'su 0 kill -9 $(pidof com.soundhub.mobile)'); time.sleep(3); shot('killed'); print('killed', not sh('pidof com.soundhub.mobile').strip())
-    tap('^(Play or pause|Слушать или пауза)$', 5); time.sleep(20); print('AFTER COLD PLAY', state(), flush=True); shot('cold')
+    tap('^(Play or pause|Слушать или пауза)$', 5); time.sleep(20); print('AFTER COLD PLAY', state(), [x[0] for x in nodes() if x[0]][-8:], flush=True); shot('cold')
 sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(5)
 alive = bool(sh('pidof com.soundhub.mobile').strip()); print('ALIVE', alive, flush=True)
 print('crashes', re.findall(r'FATAL EXCEPTION[^\n]*', adb('logcat', '-d').decode(errors='replace')), flush=True)

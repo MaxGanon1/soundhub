@@ -528,16 +528,13 @@ export const usePlayer = create<PlayerState>()((set, get) => {
   }
 })
 
-let queueTimer: ReturnType<typeof setTimeout> | undefined
 let placeAt = 0
 usePlayer.subscribe((s, p) => {
   if (s.feed) return
   if (s.queue !== p.queue || s.index !== p.index || s.shuffle !== p.shuffle || s.repeat !== p.repeat || s.wave !== p.wave) {
-    clearTimeout(queueTimer)
-    queueTimer = setTimeout(() => {
-      const { queue, index, wave, auto, shuffle, repeat } = usePlayer.getState()
-      saveQueue({ queue, index, wave, auto, shuffle, repeat })
-    }, 800)
+    // at once: Android stops timers while the app is in the background
+    const { queue, index, wave, auto, shuffle, repeat } = s
+    saveQueue({ queue, index, wave, auto, shuffle, repeat })
   }
   const id = s.queue[s.index]?.id
   if (id && s.position !== p.position && (Date.now() - placeAt > 5000 || !s.playing)) {
