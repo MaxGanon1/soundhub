@@ -1,0 +1,5 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": { "modules": ["StoryShareModule"] },
+  "android": { "modules": ["com.soundhub.story.StoryShareModule"] }
+}

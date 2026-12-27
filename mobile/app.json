@@ -17,6 +17,7 @@
       "bundleIdentifier": "com.soundhub.mobile",
       "infoPlist": {
         "UIBackgroundModes": ["audio"],
+        "LSApplicationQueriesSchemes": ["instagram-stories"],
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         }
