@@ -16,6 +16,8 @@ import { NotificationBanner } from './src/components/NotificationBanner'
 import { type AppScreen, type DrawerNavOpts, SideDrawer } from './src/components/SideDrawer'
 import { OtherDeviceBar } from './src/components/OtherDeviceBar'
 import { SnackBar } from './src/components/SnackBar'
+import { startWidget } from './src/lib/widget'
+import { StoryCard } from './src/components/StoryCard'
 import { SnowOverlay } from './src/components/SnowOverlay'
 import { TrackActionSheet } from './src/components/TrackActionSheet'
 import { UpdateBanner } from './src/components/UpdateBanner'
@@ -83,7 +85,7 @@ function Shell(): JSX.Element {
         useSocial.getState().requestNavAdmin('support')
       }
     })
-    void usePlayer.getState().restore()
+    void usePlayer.getState().restore().then(startWidget)
     initDevices()
     initRecap()
     void useSocial.getState().init()
@@ -272,6 +274,7 @@ function Shell(): JSX.Element {
       <FullPlayerModal />
       <Feed />
       <TrackActionSheet />
+      <StoryCard />
       <SnowOverlay />
       <NotificationBanner />
       <LaunchIntro />

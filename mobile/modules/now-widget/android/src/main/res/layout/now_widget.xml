@@ -1,0 +1,17 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/now_widget_bg"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:padding="8dp">
+  <ImageView android:id="@+id/cover" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/now_widget_art" android:contentDescription="@null" android:scaleType="centerCrop" />
+  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_weight="1" android:orientation="vertical">
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="SoundHub" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+    <TextView android:id="@+id/artist" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="@string/now_widget_empty" android:textColor="#B3FFFFFF" android:textSize="13sp" />
+  </LinearLayout>
+  <ImageButton android:id="@+id/prev" android:layout_width="42dp" android:layout_height="48dp" android:background="@android:color/transparent" android:contentDescription="@string/now_widget_prev" android:scaleType="center" android:src="@drawable/now_widget_prev" />
+  <ImageButton android:id="@+id/toggle" android:layout_width="42dp" android:layout_height="48dp" android:background="@android:color/transparent" android:contentDescription="@string/now_widget_play" android:scaleType="center" android:src="@drawable/now_widget_play" />
+  <ImageButton android:id="@+id/next" android:layout_width="42dp" android:layout_height="48dp" android:background="@android:color/transparent" android:contentDescription="@string/now_widget_next" android:scaleType="center" android:src="@drawable/now_widget_next" />
+</LinearLayout>

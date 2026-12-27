@@ -12,6 +12,7 @@ import { PlayerBar } from './components/PlayerBar'
 import { QueuePanel } from './components/QueuePanel'
 import { SaveTrackPopover } from './components/SaveTrackPopover'
 import { ShareTrackModal } from './components/ShareTrackModal'
+import { StoryCard } from './components/StoryCard'
 import { Sidebar } from './components/Sidebar'
 import { SnowOverlay } from './components/SnowOverlay'
 import { SoundFxPanel } from './components/SoundFxPanel'
@@ -355,6 +356,7 @@ export default function App(): JSX.Element {
       <SpotifyPlaylistsModal />
       <MatchPickerModal />
       <ShareTrackModal />
+      <StoryCard />
       <SoundFxPanel />
       <SaveTrackPopover />
       <ContextMenu />

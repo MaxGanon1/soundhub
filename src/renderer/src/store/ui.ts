@@ -105,6 +105,8 @@ interface UIState {
   fullscreenOpen: boolean
   toasts: Toast[]
   menu: MenuState | null
+  /** Song whose story card is open */
+  storyTrack: Track | null
   savePopover: SavePopoverState | null
   navigate: (v: View) => void
   back: () => void
@@ -159,6 +161,7 @@ export const useUI = create<UIState>()((set, get) => ({
   fullscreenOpen: false,
   toasts: [],
   menu: null,
+  storyTrack: null,
   savePopover: null,
   navigate: (v) => {
     const { history, cursor } = get()

@@ -92,9 +92,36 @@ let radioPromise: Promise<Track[]> | null = null
 let radioTriedForIndex = -1
 let crossfadeTriggeredForIndex = -1
 let fadeInOnNextPlay = false
+/** The song was chosen by hand; otherwise one that cannot be opened is passed over */
+let picked = true
+/** Songs in a row that could not be opened */
+let failed = 0
+/** YouTube asked to prove this is not a bot: nothing is loaded ahead from it until then */
+let calmUntil = 0
+const isBotCheck = (msg: string): boolean => /requires sign-in|not a bot/i.test(msg)
+
+/** No source has this song right now: a queue that plays by itself goes on, a chosen song stays with a message. */
+function giveUp(t: Track, msg = ''): void {
+  const s = usePlayer.getState()
+  if (isBotCheck(msg)) calmUntil = Date.now() + 10 * 60_000
+  if (!picked && failed < 4 && s.repeat !== 'one' && s.index < s.queue.length - 1) {
+    failed++
+    toast(`«${t.title}» сейчас недоступна, включаю следующую`, 'info')
+    s.next()
+    return
+  }
+  failed = 0
+  toast(
+    isBotCheck(msg)
+      ? `YouTube временно не отдаёт «${t.title}» без входа. Попробуй позже или войди в YouTube в настройках`
+      : `Не удалось запустить «${t.title}». Попробуй позже или выбери другую версию (ПКМ → Выбрать аудио)`,
+    'error'
+  )
+}
 
 function prefetchTrack(track: Track | undefined): Promise<void> {
   if (!track || (track.source !== 'soundcloud' && track.source !== 'spotify' && track.source !== 'youtube')) return Promise.resolve()
+  if (track.source === 'youtube' && Date.now() < calmUntil) return Promise.resolve()
   if (Date.now() - (prefetchedAt.get(track.id) ?? 0) < PREFETCH_TTL) return Promise.resolve()
   if (prefetchedAt.size > 300) prefetchedAt.clear()
   prefetchedAt.set(track.id, Date.now())
@@ -125,7 +152,8 @@ function prefetchTrack(track: Track | undefined): Promise<void> {
         })
       }
     })
-    .catch(() => {
+    .catch((err: Error) => {
+      if (isBotCheck(err.message)) calmUntil = Date.now() + 10 * 60_000
       prefetchedAt.delete(track.id)
     })
 }
@@ -294,7 +322,7 @@ async function load(autoplay: boolean, opts?: { tryAlternate?: boolean; fresh?: 
       if (/yt-dlp is not installed/i.test(msg)) {
         toast('Download yt-dlp in Settings to stream YouTube & SoundCloud', 'error')
       } else {
-        toast(`Не удалось запустить «${t.title}» — попробуй выбрать другую версию`, 'error')
+        giveUp(t, msg)
       }
     }
     return
@@ -323,6 +351,8 @@ export const usePlayer = create<PlayerState>()(
       playQueue: (tracks, start = 0, context = null) => {
         if (!tracks.length) return
         radioTriedForIndex = -1
+        picked = context?.id !== WAVE_ID && !context?.id?.startsWith('mix:')
+        failed = 0
         const s = Math.min(Math.max(0, start), tracks.length - 1)
         if (get().shuffle) {
           set({
@@ -478,6 +508,7 @@ export const usePlayer = create<PlayerState>()(
       next: (auto = false) => {
         const { queue, index, repeat, autoplayRadio } = get()
         if (!queue.length) return
+        picked = false
         if (index < queue.length - 1) {
           set({ index: index + 1 })
           void load(true)
@@ -512,6 +543,7 @@ export const usePlayer = create<PlayerState>()(
           if (hasAudioSource()) audio.currentTime = 0
           return
         }
+        picked = true
         set({ index: index - 1 })
         void load(true)
       },
@@ -595,6 +627,7 @@ export const usePlayer = create<PlayerState>()(
         }),
       jump: (i) => {
         if (i < 0 || i >= get().queue.length) return
+        picked = true
         set({ index: i })
         void load(true)
       },
@@ -687,6 +720,7 @@ export function initPlayer(): void {
   })
   audio.addEventListener('waiting', () => usePlayer.setState({ buffering: true }))
   audio.addEventListener('playing', () => {
+    failed = 0
     usePlayer.setState({ buffering: false })
     scheduleUpcomingPrefetch()
     if (fadeInOnNextPlay) {
@@ -789,7 +823,7 @@ export function initPlayer(): void {
       void load(true, { fresh: true })
       return
     }
-    // Never auto-skip to the next track — retry the SAME track on the alternate platform instead!
+    // First the same song from the other platform
     if (fallbackAttemptedKey !== t.id) {
       fallbackAttemptedKey = t.id
       const activeSrc = t.matchedSource ?? (t.source === 'youtube' ? 'youtube' : 'soundcloud')
@@ -798,7 +832,7 @@ export function initPlayer(): void {
       void load(true, { tryAlternate: true })
       return
     }
-    toast(`Не удалось воспроизвести «${t.title}» — выбери другую версию (ПКМ → Выбрать аудио)`, 'error')
+    giveUp(t)
   })
 
   const saveResume = (): void => {

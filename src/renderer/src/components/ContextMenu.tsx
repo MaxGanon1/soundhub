@@ -14,7 +14,7 @@ import {
   Radio,
   Send,
   SlidersHorizontal,
-  User
+  User, Image as ImageIcon
 } from 'lucide-react'
 import { albumKey } from '@renderer/lib/collections'
 import { cx } from '@renderer/lib/format'
@@ -136,6 +136,9 @@ export function ContextMenu(): JSX.Element | null {
           {ru ? 'Отправить другу в чат' : 'Send to friend'}
         </Item>
       )}
+      <Item icon={<ImageIcon size={16} />} onClick={done(() => useUI.setState({ storyTrack: tr }))}>
+        {ru ? 'Карточка для сторис' : 'Story card'}
+      </Item>
       <Item icon={<ListStart size={16} />} onClick={done(() => { usePlayer.getState().playNext([tr]); toast(t('toast.playNext')) })}>
         {t('menu.playNext')}
       </Item>

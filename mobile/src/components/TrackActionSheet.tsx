@@ -1,4 +1,4 @@
-import { Ban, Check, Disc3, Heart, ListPlus, ListStart, Music2, Plus, Repeat, Send, User, X } from 'lucide-react-native'
+import { Image as ImageIcon, Ban, Check, Disc3, Heart, ListPlus, ListStart, Music2, Plus, Repeat, Send, User, X } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Image, Modal, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -234,6 +234,17 @@ export function TrackActionSheet(): JSX.Element | null {
                       </Text>
                     </TouchableOpacity>
                   )}
+                  <TouchableOpacity
+                    style={styles.item}
+                    onPress={() => {
+                      close()
+                      // iOS shows one sheet at a time: the menu has to be gone first
+                      setTimeout(() => usePlayer.setState({ storyTrack: track }), 350)
+                    }}
+                  >
+                    <ImageIcon size={19} color={c.fg} />
+                    <Text style={[styles.itemText, { color: c.fg }]}>{ru ? 'Карточка для сторис' : 'Story card'}</Text>
+                  </TouchableOpacity>
                   {mainArtist(track) ? (
                     <TouchableOpacity
                       style={styles.item}

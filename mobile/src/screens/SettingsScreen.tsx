@@ -32,6 +32,8 @@ import { pickCustomNotifySound, playMobileNotifySound } from '../lib/notifySound
 import { mobileSocial } from '../lib/social'
 import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
+import { showSnack } from '../store/snack'
+import { pinWidget } from '../lib/widget'
 import { useSocial } from '../store/social'
 import { useTaste } from '../store/taste'
 import { ACCENT_COLORS, THEME_PRESETS, useColors, useTheme } from '../store/theme'
@@ -613,6 +615,15 @@ export function SettingsScreen(): JSX.Element {
             onValueChange={(v) => useTheme.getState().setWaveEffect(v)}
           />
         </View>
+        {pinWidget && (
+          <TouchableOpacity accessibilityRole="button" style={styles.rowBetween} onPress={() => !pinWidget?.() && showSnack(ru ? 'Добавь виджет сам: долгое нажатие на рабочий стол, «Виджеты», SoundHub' : 'Add it by hand: hold the home screen, Widgets, SoundHub')}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Виджет на рабочий стол' : 'Home screen widget'}</Text>
+              <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{ru ? 'Песня и кнопки, не открывая приложение' : 'The song and buttons without opening the app'}</Text>
+            </View>
+            <Text style={{ color: c.accent, fontSize: 14, fontWeight: '700' }}>{ru ? 'Добавить' : 'Add'}</Text>
+          </TouchableOpacity>
+        )}
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
             {ru ? 'Новогодний снег и гирлянда ❄️' : 'New Year snow & lights ❄️'}
