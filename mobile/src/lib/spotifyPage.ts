@@ -1,7 +1,7 @@
 /**
  * Script for Spotify's own web page: it waits for the page to request a list, repeats that request with the next
  * offsets and hands the rows over through `window.shPost(json)`. Playlists work without sign-in.
- * The same file is used by desktop (src/main) and mobile (mobile/src/lib): keep both copies identical.
+ * Desktop has its own copy (src/main/spotifyPage.ts). This one also takes a higher limit and reports progress.
  */
 export const SPOTIFY_MAX = 1000
 
@@ -25,6 +25,7 @@ export type SpotifyRequest = { kind: 'playlist'; id: string } | { kind: 'liked' 
 
 export type PageMessage =
   | { type: 'done'; name?: string; cover?: string; total: number; tracks: PageTrack[]; playlists: PagePlaylist[] }
+  | { type: 'progress'; loaded: number; total: number }
   | { type: 'error'; message: string }
 
 export function spotifyPageUrl(r: SpotifyRequest): string {
@@ -32,14 +33,14 @@ export function spotifyPageUrl(r: SpotifyRequest): string {
   return r.kind === 'liked' ? 'https://open.spotify.com/collection/tracks' : 'https://open.spotify.com/'
 }
 
-export function spotifyPageScript(r: SpotifyRequest): string {
+export function spotifyPageScript(r: SpotifyRequest, max = SPOTIFY_MAX): string {
   // Liked Songs arrive as a playlist on some accounts and as a library list on others
   const ops = r.kind === 'playlist' ? ['fetchPlaylist'] : r.kind === 'liked' ? ['fetchLibraryTracks', 'fetchPlaylist'] : ['libraryV3']
   const uri = r.kind === 'playlist' ? `spotify:playlist:${r.id}` : ''
   return `(function () {
   if (window.top !== window || window.__shSpotify || location.hostname !== 'open.spotify.com') return
   window.__shSpotify = true
-  var OPS = ${JSON.stringify(ops)}, URI = ${JSON.stringify(uri)}, MAX = ${SPOTIFY_MAX}
+  var OPS = ${JSON.stringify(ops)}, URI = ${JSON.stringify(uri)}, MAX = ${max}
   var realFetch = window.fetch, started = false
   function post(m) { window.shPost(JSON.stringify(m)) }
   function text(s) { return String(s || '').replace(/\\s+/g, ' ').trim() }
@@ -64,6 +65,14 @@ export function spotifyPageScript(r: SpotifyRequest): string {
     var img = ((d.images || {}).items || [])[0] || {}
     return { id: id[1], name: text(d.name), cover: image(img.sources), owner: text((((d.ownerV2 || {}).data) || {}).name) || undefined }
   }
+  // A long list is dozens of requests: one refused part is asked for again before giving up
+  async function ask(url, options) {
+    for (var i = 0; ; i++) {
+      var res = await realFetch.call(window, url, options).catch(function () { return { status: 0 } })
+      if (res.ok || i === 3 || (res.status > 0 && res.status < 500 && res.status !== 429)) return res
+      await new Promise(function (r) { setTimeout(r, 2000 * (i + 1)) })
+    }
+  }
   async function run(OP, url, headers, body) {
     var STEP = OP === 'fetchPlaylist' ? 100 : 50
     try {
@@ -72,8 +81,8 @@ export function spotifyPageScript(r: SpotifyRequest): string {
       for (var offset = 0; offset < Math.min(total, MAX); offset += STEP) {
         q.variables.offset = offset
         q.variables.limit = STEP
-        var res = await realFetch.call(window, url, { method: 'POST', headers: headers, body: JSON.stringify(q) })
-        if (res.status === 429 && offset > 0) break
+        var res = await ask(url, { method: 'POST', headers: headers, body: JSON.stringify(q) })
+        if (!res.ok && offset > 0) break
         if (!res.ok) throw new Error('HTTP ' + res.status)
         var data = (await res.json()).data || {}, me = data.me || {}, pl = data.playlistV2
         var page = pl ? pl.content : OP === 'libraryV3' ? me.libraryV3 : (me.library || {}).tracks
@@ -85,6 +94,7 @@ export function spotifyPageScript(r: SpotifyRequest): string {
           if (x) (OP === 'libraryV3' ? playlists : tracks).push(x)
         })
         if (!page.items.length) break
+        post({ type: 'progress', loaded: Math.min(offset + STEP, total), total: total })
       }
       post({ type: 'done', name: info.name, cover: info.cover, total: total, tracks: tracks.slice(0, MAX), playlists: playlists })
     } catch (e) {

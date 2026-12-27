@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
-import { spotifyPageScript, spotifyPageUrl, type PageMessage } from '../lib/spotifyPage'
+import { SPOTIFY_MAX, spotifyPageScript, spotifyPageUrl, type PageMessage } from '../lib/spotifyPage'
 import { setSpotifySignedIn, useSpotifyWeb, type SpotifyJob } from '../store/spotifyWeb'
 import { GoogleLoginHint } from './GoogleLoginHint'
 import { useColors, useTheme } from '../store/theme'
@@ -22,9 +22,9 @@ const BRIDGE = 'window.shPost = function (s) { window.ReactNativeWebView.postMes
  * Android injects it at a random moment, so there the page is downloaded first and opened with the script in its head.
  */
 function ListPage({ job }: { job: SpotifyJob }): JSX.Element | null {
-  const url = spotifyPageUrl(job.req)
-  const script = BRIDGE + spotifyPageScript(job.req)
   const android = Platform.OS === 'android'
+  const url = spotifyPageUrl(job.req)
+  const script = BRIDGE + spotifyPageScript(job.req, android ? 5000 : SPOTIFY_MAX)
   const [html, setHtml] = useState<string | null>(null)
   useEffect(() => {
     if (!android) return
@@ -49,6 +49,7 @@ function ListPage({ job }: { job: SpotifyJob }): JSX.Element | null {
         try {
           const msg = JSON.parse(e.nativeEvent.data) as PageMessage
           if (msg.type === 'done') job.resolve(msg)
+          else if (msg.type === 'progress') job.progress(msg.loaded, msg.total)
           else if (msg.type === 'error') job.reject(new Error(msg.message))
         } catch {
           /* not ours */

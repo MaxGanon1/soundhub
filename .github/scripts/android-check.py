@@ -26,9 +26,12 @@ print('webview', re.findall(r'Current WebView package[^\n]*', sh('dumpsys webvie
 tap(r'^(Library|Медиатека)$', 40); tap('import|импорт'); shot('panel')
 tap('SoundCloud username|ник в SoundCloud'); sh("input text 'https://open.spotify.com/playlist/5S8SJdl1BDc0ugpkEvFsIL'"); sh('input keyevent 111'); time.sleep(1)
 tap(r'^(Import|Перенести)$'); t = time.time()
-r = find(r'^(Imported|Could not|Готово|Не получилось)', 80); shot('spotify')
+r = find(r'^(Imported|Could not|Готово|Не получилось)', 180); shot('spotify')
 print('SPOTIFY RESULT after %.0fs:' % (time.time() - t), r and (r[0] or r[1]), flush=True)
 for tab in ('YouTube Music', 'SoundCloud', 'Spotify'):
     sh('input swipe 500 1500 500 900'); tap(f'^{tab}$'); tap(f'^(Sign in to|Войти в) {tab}$'); time.sleep(9); shot('login-' + tab.split()[0]); 
     if tab == 'SoundCloud' and tap('Continue with Google|Google', 10): time.sleep(4); shot('sc-google'); tap('^(OK|Понятно)$', 5)
     tap('^(Close|Закрыть)$', 6)
+sh('am force-stop com.soundhub.mobile'); sh('monkey -p com.soundhub.mobile -c android.intent.category.LAUNCHER 1'); time.sleep(12)
+tap(r'^(Library|Медиатека)$', 40); time.sleep(3); shot('after-restart')
+print('AFTER RESTART:', [x[0] for x in nodes() if re.search('part|часть|tracks|трек', x[0])], flush=True)

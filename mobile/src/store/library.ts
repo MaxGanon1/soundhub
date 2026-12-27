@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { Platform } from 'react-native'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { bigStorage } from '../lib/bigStorage'
 import { mobileSocial } from '../lib/social'
 import type { Playlist, Track } from '../types'
 
@@ -111,7 +113,7 @@ export const useLibrary = create<LibraryState>()(
       clearRecentSearches: () => set({ recentSearches: [] }),
 
       createPlaylist: (name, trackIds = [], cover) => {
-        const id = `pl-${Date.now()}`
+        const id = `pl-${Date.now()}${Math.random().toString(36).slice(2, 6)}`
         const now = Date.now()
         set((s) => ({
           playlists: [
@@ -155,6 +157,6 @@ export const useLibrary = create<LibraryState>()(
       deletePlaylist: (playlistId) =>
         set((s) => ({ playlists: s.playlists.filter((p) => p.id !== playlistId) }))
     }),
-    { name: 'soundhub-mobile-library', storage: createJSONStorage(() => AsyncStorage) }
+    { name: 'soundhub-mobile-library', storage: createJSONStorage(() => (Platform.OS === 'android' ? bigStorage : AsyncStorage)) }
   )
 )
