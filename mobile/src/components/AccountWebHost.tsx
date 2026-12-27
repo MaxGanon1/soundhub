@@ -4,6 +4,7 @@ import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import { saveSoundCloudToken, setYouTubeSignedIn, useAccounts, ytPageMessage, ytPageReady, type WebService } from '../store/accounts'
+import { GoogleLoginHint } from './GoogleLoginHint'
 import { useColors, useTheme } from '../store/theme'
 
 const LOGIN_URL: Record<WebService, string> = {
@@ -22,6 +23,8 @@ const UA =
   Platform.OS === 'ios'
     ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
     : 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36'
+// Android: Google turns away a web view that calls itself Chrome, so its pages get the real name
+const uaFor = (service: WebService): string | undefined => (service === 'youtube' && Platform.OS === 'android' ? undefined : UA)
 
 const SC_WATCH = `(function () {
   if (window.shWatch) return; window.shWatch = 1;
@@ -55,13 +58,13 @@ export function AccountWebHost(): JSX.Element {
       {(signingOut || ytPage) && (
         <View pointerEvents="none" style={styles.hidden}>
           {signingOut && (
-            <WebView key={signingOut} source={{ uri: LOGOUT_URL[signingOut] }} userAgent={UA} onLoadEnd={() => setTimeout(() => useAccounts.setState({ signingOut: null }), 2500)} />
+            <WebView key={signingOut} source={{ uri: LOGOUT_URL[signingOut] }} userAgent={uaFor(signingOut)} onLoadEnd={() => setTimeout(() => useAccounts.setState({ signingOut: null }), 2500)} />
           )}
           {ytPage && !signingOut && (
             <WebView
               ref={page}
               source={{ uri: YT_PAGE }}
-              userAgent={UA}
+              userAgent={uaFor('youtube')}
               onLoadEnd={() => ytPageReady((js) => page.current?.injectJavaScript(js))}
               onMessage={(e) => isFrom(e.nativeEvent.url, /^https:\/\/music\.youtube\.com\//) && ytPageMessage(e.nativeEvent.data)}
             />
@@ -77,10 +80,11 @@ export function AccountWebHost(): JSX.Element {
                 <X size={24} color={c.fg} />
               </TouchableOpacity>
             </View>
+            {login && <GoogleLoginHint service={login} />}
             {login && (
               <WebView
                 source={{ uri: LOGIN_URL[login] }}
-                userAgent={UA}
+                userAgent={uaFor(login)}
                 setSupportMultipleWindows={false}
                 injectedJavaScript={login === 'soundcloud' ? SC_WATCH : YT_WATCH}
                 onMessage={(e) => {
