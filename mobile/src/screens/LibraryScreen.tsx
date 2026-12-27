@@ -5,9 +5,10 @@ import { tracksWord } from '../components/ArtistAlbumOverlay'
 import { Cover } from '../components/Cover'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { ServiceImport } from '../components/ServiceImport'
-import { fetchSpotifyCovers, importFromLink, type ImportResult } from '../lib/importer'
+import { fetchSpotifyCovers, importFromLink, MAX_IMPORT_TRACKS, type ImportResult } from '../lib/importer'
 import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
+import { useSpotifyWeb } from '../store/spotifyWeb'
 import { useColors, useTheme } from '../store/theme'
 
 export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {}): JSX.Element {
@@ -23,6 +24,7 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
   const [linkInput, setLinkInput] = useState('')
   const [importing, setImporting] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const progress = useSpotifyWeb((s) => s.progress)
 
   const likedCount = likedIds.filter((id) => tracksById[id]).length
 
@@ -35,10 +37,18 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
       const res = await (load ? load() : importFromLink(val))
       if (!res.tracks.length) throw new Error('empty')
       useLibrary.getState().rememberTracks(res.tracks)
-      useLibrary.getState().createPlaylist(res.name, res.tracks.map((t) => t.id), res.cover)
+      // Sync carries up to MAX_IMPORT_TRACKS per playlist, so a longer one becomes several. New playlists go on top: last part first
+      const parts = Math.ceil(res.tracks.length / MAX_IMPORT_TRACKS)
+      for (let i = parts - 1; i >= 0; i--) {
+        const ids = res.tracks.slice(i * MAX_IMPORT_TRACKS, (i + 1) * MAX_IMPORT_TRACKS).map((t) => t.id)
+        const name = parts === 1 ? res.name : `${res.name} (${ru ? 'часть' : 'part'} ${i + 1})`
+        useLibrary.getState().createPlaylist(name, ids, res.cover)
+      }
       const done = ru ? `Готово: «${res.name}», ${tracksWord(res.tracks.length, ru)}` : `Imported "${res.name}" (${res.tracks.length})`
       const cut = ru ? '. Spotify отдаёт только первые 100 треков' : '. Spotify only shares the first 100 tracks'
-      setMsg(res.truncated ? done + cut : done)
+      const split = parts === 1 ? '' : ru ? `. Плейлистов: ${parts}, до ${MAX_IMPORT_TRACKS} треков в каждом` : `, split into ${parts} playlists`
+      const rest = (res.total ?? 0) > res.tracks.length + 100 ? (ru ? `. Всего в Spotify: ${res.total}` : `. Spotify has ${res.total} in total`) : ''
+      setMsg(res.truncated ? done + cut : done + split + rest)
       if (!load) setLinkInput('')
       void fetchSpotifyCovers(res.tracks).then((withCovers) => useLibrary.getState().rememberTracks(withCovers))
     } catch (e) {
@@ -145,7 +155,7 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
             </TouchableOpacity>
           </View>
           <Text style={{ color: msg ? c.fg : c.muted, fontSize: 13, lineHeight: 18, marginTop: 10 }}>
-            {msg ?? (ru ? 'Spotify, YouTube Music и SoundCloud. По нику SoundCloud перенесутся лайки.' : 'Spotify, YouTube Music and SoundCloud. A SoundCloud username imports likes.')}
+            {progress ? (ru ? `Загружено ${progress.loaded} из ${progress.total}` : `Loaded ${progress.loaded} of ${progress.total}`) : msg ?? (ru ? 'Spotify, YouTube Music и SoundCloud. По нику SoundCloud перенесутся лайки.' : 'Spotify, YouTube Music and SoundCloud. A SoundCloud username imports likes.')}
           </Text>
           <ServiceImport busy={importing} run={runService} onImport={(service, load) => handleImport(load, service)} />
         </View>

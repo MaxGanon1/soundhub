@@ -15,6 +15,8 @@ export interface ImportResult {
   tracks: Track[]
   /** The service only shows the first part of the playlist without sign-in. */
   truncated?: boolean
+  /** How many tracks the list has in the service, when it says so. */
+  total?: number
 }
 
 const https = (url?: string): string | undefined => (url?.startsWith('https://') ? url : undefined)
@@ -48,7 +50,7 @@ const fromPage = (t: PageTrack): Track => ({
 
 export async function importSpotifyPlaylist(id: string): Promise<ImportResult> {
   const res = await loadSpotifyList({ kind: 'playlist', id })
-  return { name: res.name || 'Spotify', cover: res.cover ?? res.tracks[0]?.cover, tracks: res.tracks.map(fromPage) }
+  return { name: res.name || 'Spotify', cover: res.cover ?? res.tracks[0]?.cover, tracks: res.tracks.map(fromPage), total: res.total }
 }
 
 export async function importSpotifyLiked(name: string): Promise<ImportResult> {
