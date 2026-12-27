@@ -1,4 +1,4 @@
-import { Check, Disc3, Heart, ListPlus, ListStart, Music2, Plus, Repeat, Send, User, X } from 'lucide-react-native'
+import { Ban, Check, Disc3, Heart, ListPlus, ListStart, Music2, Plus, Repeat, Send, User, X } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Image, Modal, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -8,6 +8,7 @@ import { findYouTubeMatches } from '../lib/ytmusic'
 import { useLibrary } from '../store/library'
 import { usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
+import { mainArtist } from '../store/taste'
 import { useColors, useTheme } from '../store/theme'
 import type { MatchCandidate } from '../types'
 
@@ -233,6 +234,22 @@ export function TrackActionSheet(): JSX.Element | null {
                       </Text>
                     </TouchableOpacity>
                   )}
+                  {mainArtist(track) ? (
+                    <TouchableOpacity
+                      style={styles.item}
+                      onPress={() => {
+                        const name = mainArtist(track)
+                        const text = ru ? `${name} больше не попадёт в рекомендации` : `${name} will not be recommended`
+                        usePlayer.getState().blockArtist(name)
+                        usePlayer.getState().setNotice(text)
+                        setTimeout(() => usePlayer.getState().error === text && usePlayer.getState().setNotice(null), 3000)
+                        close()
+                      }}
+                    >
+                      <Ban size={19} color={c.fg} />
+                      <Text style={[styles.itemText, { color: c.fg }]}>{ru ? 'Не советовать артиста' : "Don't recommend artist"}</Text>
+                    </TouchableOpacity>
+                  ) : null}
                   {playlists.map((pl) => {
                     const inPl = pl.trackIds.includes(track.id)
                     return (

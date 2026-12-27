@@ -10,6 +10,9 @@ let hls: Hls | null = null
 
 // ─── Lazy Web Audio DSP Graph (10-band EQ + Bass Boost + Convolver Reverb + Fade + Limiter) ─
 interface AudioGraph {
+  level: GainNode
+  loudMeter: AnalyserNode
+  peakMeter: AnalyserNode
   ctx: AudioContext
   source: MediaElementAudioSourceNode
   eqNodes: BiquadFilterNode[]
@@ -24,6 +27,89 @@ interface AudioGraph {
 let graph: AudioGraph | null = null
 let baseVolumeGain = 1
 let pendingFx: AudioFxSnapshot | null = null
+let limiterOn = false
+
+// ─── Same loudness for every song ─
+const TARGET_LUFS = -14
+const TYPICAL_LUFS = -9.5 // what most songs measure; used until the song itself is measured
+const LOUD_KEY = 'soundhub-loudness'
+const TICK_MS = 400
+let leveling = false
+let measured: Record<string, [number, number]> = {}
+try {
+  measured = JSON.parse(localStorage.getItem(LOUD_KEY) ?? '{}') as Record<string, [number, number]>
+} catch {
+  /* start over */
+}
+let levelKey = ''
+let blocks: number[] = []
+let peak = 0
+
+function levelDb(lufs: number, pk: number): number {
+  const db = Math.max(-14, Math.min(6, TARGET_LUFS - lufs))
+  return db > 0 ? Math.max(0, Math.min(db, pk > 0 ? -20 * Math.log10(pk) - 0.5 : 0)) : db // louder only while it cannot clip
+}
+
+function setLevelDb(db: number, tau: number): void {
+  if (!graph) return
+  const g = graph.level.gain
+  const now = graph.ctx.currentTime
+  g.cancelScheduledValues(now)
+  if (tau) g.setTargetAtTime(Math.pow(10, db / 20), now, tau)
+  else g.setValueAtTime(Math.pow(10, db / 20), now)
+}
+
+/** Loudness of the whole song so far; silence and quiet breaks do not count (as in EBU R128). */
+export function gatedLoudness(energies: number[]): number {
+  const lufs = (e: number): number => -0.691 + 3 + 10 * Math.log10(e) // +3: the meter sees both channels as one
+  const mean = (a: number[]): number => a.reduce((x, y) => x + y, 0) / a.length
+  const heard = energies.filter((e) => e > 0 && lufs(e) > -60)
+  if (!heard.length) return -Infinity
+  const gate = lufs(mean(heard)) - 10
+  return lufs(mean(heard.filter((e) => lufs(e) > gate)))
+}
+
+/** Call before a new song starts. */
+export function setLevelTrack(key: string): void {
+  levelKey = key
+  blocks = []
+  peak = 0
+  const known = measured[key]
+  setLevelDb(leveling ? (known ? levelDb(known[0], known[1]) : TARGET_LUFS - TYPICAL_LUFS) : 0, 0)
+}
+
+export function setLeveling(on: boolean): void {
+  if (leveling === on) return
+  leveling = on
+  if (on) ensureAudioGraph()
+  const known = measured[levelKey]
+  setLevelDb(on ? (known ? levelDb(known[0], known[1]) : TARGET_LUFS - TYPICAL_LUFS) : 0, 0.3)
+}
+
+const meterBuf = new Float32Array(32768)
+setInterval(() => {
+  // the element's own volume is applied before the meters, so it is divided out; too quiet to measure below 5%
+  if (!leveling || !graph || !levelKey || measured[levelKey] || audio.paused || audio.muted || audio.volume < 0.05) return
+  if (graph.ctx.state !== 'running') return
+  const vol = audio.volume
+  graph.loudMeter.getFloatTimeDomainData(meterBuf)
+  let sum = 0
+  for (let i = 0; i < meterBuf.length; i++) sum += meterBuf[i] * meterBuf[i]
+  blocks.push(sum / meterBuf.length / (vol * vol))
+  graph.peakMeter.getFloatTimeDomainData(meterBuf)
+  for (let i = 0; i < meterBuf.length; i++) peak = Math.max(peak, Math.abs(meterBuf[i]) / vol)
+  if (blocks.length < 6) return
+  const lufs = gatedLoudness(blocks)
+  if (!Number.isFinite(lufs)) return
+  const db = levelDb(lufs, peak)
+  setLevelDb(blocks.length < 60 ? Math.min(db, 0) : db, 1.5) // a quiet intro is not turned up before the drop
+  if (blocks.length >= 150) {
+    measured[levelKey] = [Number(lufs.toFixed(1)), Number(peak.toFixed(2))]
+    const keys = Object.keys(measured)
+    if (keys.length > 2000) for (const k of keys.slice(0, 500)) delete measured[k]
+    localStorage.setItem(LOUD_KEY, JSON.stringify(measured))
+  }
+}, TICK_MS)
 
 function createReverbImpulse(ctx: AudioContext, durationSec = 2.2, decay = 2.8): AudioBuffer {
   const rate = ctx.sampleRate
@@ -87,7 +173,26 @@ function ensureAudioGraph(): AudioGraph | null {
     limiter.release.value = 0.12
 
     // Chain: source -> EQ[0..9] -> bass -> (dry + convolver->wet) -> fadeGain -> limiter -> out
-    let prev: AudioNode = source
+    // Evens out loudness between songs. The meters listen before the gain, through the ear's curve (K-weighting).
+    const level = ctx.createGain()
+    const shelf = ctx.createBiquadFilter()
+    shelf.type = 'highshelf'
+    shelf.frequency.value = 1500
+    shelf.gain.value = 4
+    const lowCut = ctx.createBiquadFilter()
+    lowCut.type = 'highpass'
+    lowCut.frequency.value = 38
+    lowCut.Q.value = -6 // in dB here: higher values would boost the bass instead
+    const loudMeter = ctx.createAnalyser()
+    const peakMeter = ctx.createAnalyser()
+    loudMeter.fftSize = peakMeter.fftSize = 32768
+    source.connect(peakMeter)
+    source.connect(shelf)
+    shelf.connect(lowCut)
+    lowCut.connect(loudMeter)
+    source.connect(level)
+
+    let prev: AudioNode = level
     for (const node of eqNodes) {
       prev.connect(node)
       prev = node
@@ -98,10 +203,10 @@ function ensureAudioGraph(): AudioGraph | null {
     convolver.connect(wetGain)
     dryGain.connect(fadeGain)
     wetGain.connect(fadeGain)
-    fadeGain.connect(limiter)
+    fadeGain.connect(ctx.destination) // applyAudioFx puts the limiter in between while effects are on
     limiter.connect(ctx.destination)
 
-    graph = { ctx, source, eqNodes, bassNode, dryGain, wetGain, convolver, fadeGain, limiter }
+    graph = { level, loudMeter, peakMeter, ctx, source, eqNodes, bassNode, dryGain, wetGain, convolver, fadeGain, limiter }
     return graph
   } catch (err) {
     console.warn('[audio-fx] Web Audio init failed:', err)
@@ -139,8 +244,14 @@ export function applyAudioFx(fx: AudioFxSnapshot): void {
   }
 
   // Only attach Web Audio graph if already created OR user enabled non-flat DSP
-  const g = graph ?? (isFxNonDefault(fx) ? ensureAudioGraph() : null)
+  const g = graph ?? (isFxNonDefault(fx) || leveling ? ensureAudioGraph() : null)
   if (!g) return
+  const limited = isFxNonDefault(fx)
+  if (limited !== limiterOn) {
+    limiterOn = limited
+    g.fadeGain.disconnect()
+    g.fadeGain.connect(limited ? g.limiter : g.ctx.destination)
+  }
   if (g.ctx.state === 'suspended' && !audio.paused) {
     g.ctx.resume().catch(() => undefined)
   }

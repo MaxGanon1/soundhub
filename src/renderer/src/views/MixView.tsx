@@ -8,13 +8,14 @@ import { fmtTotal, plural } from '@renderer/lib/format'
 import { useLocale, useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
+import { allowed } from '@renderer/store/taste'
 import { toast, useUI } from '@renderer/store/ui'
 
 const mixCache = new Map<string, Track[]>()
 
 export async function fetchMixTracks(mix: MixCardData, force = false): Promise<Track[]> {
   const cached = mixCache.get(mix.id)
-  if (cached && !force) return cached
+  if (cached && !force) return allowed(cached)
   const res = await window.soundhub.discover.getMixTracks({
     kind: mix.kind,
     seedArtists: mix.seedArtists,
@@ -24,7 +25,7 @@ export async function fetchMixTracks(mix: MixCardData, force = false): Promise<T
     lang: useLocale.getState().lang
   })
   mixCache.set(mix.id, res)
-  return res
+  return allowed(res)
 }
 
 export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
@@ -35,13 +36,13 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
   const ctxId = usePlayer((s) => s.context?.id)
   const ctxKey = `mix:${mix.id}`
 
-  const [tracks, setTracks] = useState<Track[]>(() => mixCache.get(mix.id) ?? [])
+  const [tracks, setTracks] = useState<Track[]>(() => allowed(mixCache.get(mix.id) ?? []))
   const [loading, setLoading] = useState(!mixCache.has(mix.id))
   const [error, setError] = useState<string | null>(null)
 
   const load = (force = false): void => {
     if (!force && mixCache.has(mix.id)) {
-      setTracks(mixCache.get(mix.id) ?? [])
+      setTracks(allowed(mixCache.get(mix.id) ?? []))
       setLoading(false)
       return
     }

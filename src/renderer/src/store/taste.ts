@@ -1,0 +1,61 @@
+import type { Track } from '@shared/types'
+import { artistNames, byBlocked, mixLists, pickSeeds, shuffle } from '@shared/taste'
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { useLibrary } from './library'
+
+interface TasteState {
+  /** Artists the user asked not to recommend. Search, likes and own playlists are not affected. */
+  blocked: string[]
+  block: (artist: string) => void
+  unblock: (artist: string) => void
+}
+
+export const useTaste = create<TasteState>()(
+  persist(
+    (set) => ({
+      blocked: [],
+      block: (artist) => set((s) => ({ blocked: [artist, ...s.blocked.filter((x) => x.toLowerCase() !== artist.toLowerCase())] })),
+      unblock: (artist) => set((s) => ({ blocked: s.blocked.filter((x) => x !== artist) }))
+    }),
+    { name: 'soundhub-taste' }
+  )
+)
+
+export const isBlocked = (tr: Pick<Track, 'artist'>): boolean => byBlocked(tr.artist, useTaste.getState().blocked)
+export const allowed = (list: Track[]): Track[] => list.filter((t) => !isBlocked(t))
+
+/** The name to block for a song: its first artist, spelled as in the song. */
+export function mainArtist(tr: Track): string {
+  const first = artistNames(tr.artist)[0] ?? ''
+  return tr.artist.slice(0, first.length).toLowerCase() === first ? tr.artist.slice(0, first.length) : first
+}
+
+/** Next part of the endless wave: new songs around what the user plays and likes, plus a few liked ones. */
+export async function nextWave(queued: Track[]): Promise<Track[]> {
+  const lib = useLibrary.getState()
+  const known = (ids: string[]): Track[] => allowed(ids.map((id) => lib.byId[id]).filter((t): t is Track => Boolean(t)))
+  const recent = known(lib.recentTracks)
+  const liked = known(lib.likedIds)
+  const seeds = pickSeeds(recent, liked, 4)
+  const skip = new Set([...queued.map((t) => t.id), ...lib.recentTracks.slice(0, 40)])
+  const lists = await Promise.all(
+    seeds.map((s) => {
+      // a Spotify song that already plays from YouTube has a proper radio there
+      const vid = s.source === 'spotify' ? /[?&]v=([\w-]{11})/.exec(s.matchedSourceUrl ?? '')?.[1] : undefined
+      const t: Track = vid ? { ...s, id: `yt:${vid}`, source: 'youtube' } : s
+      return (t.source === 'youtube' || t.source === 'soundcloud'
+        ? window.soundhub.catalog.getRadio({ track: t, excludeIds: [...skip], limit: 12 })
+        : window.soundhub.discover.getMixTracks({ kind: 'discover', seedArtists: [mainArtist(t)], limit: 12 })
+      ).catch(() => [] as Track[])
+    })
+  )
+  if (!seeds.length) lists.push(await window.soundhub.discover.getMixTracks({ kind: 'friday', seedArtists: [], limit: 20 }).catch(() => []))
+  const fresh = mixLists(lists.map((l) => allowed(l).filter((t) => !t.duration || (t.duration > 45 && t.duration < 720))), skip, 14)
+  // every sixth song is one the user already loves
+  const loved = shuffle(liked.filter((t) => !skip.has(t.id)))
+  // SoundCloud starts in half a second, YouTube takes several: begin with the fast one while the rest gets ready
+  const quick = queued.length ? -1 : fresh.findIndex((t) => t.source === 'soundcloud')
+  if (quick > 0) fresh.unshift(...fresh.splice(quick, 1))
+  return fresh.flatMap((t, i) => (i % 5 === 4 && loved.length ? [t, loved.pop() as Track] : [t]))
+}

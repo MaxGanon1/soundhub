@@ -28,6 +28,7 @@ export function SoundFxPanel(): JSX.Element | null {
   const speed = useAudioFx((s) => s.speed)
   const preservesPitch = useAudioFx((s) => s.preservesPitch)
   const crossfadeSec = useAudioFx((s) => s.crossfadeSec)
+  const leveling = useAudioFx((s) => s.leveling)
   const sleepTimerEndAt = useAudioFx((s) => s.sleepTimerEndAt)
   const sleepAfterTrack = useAudioFx((s) => s.sleepAfterTrack)
   const {
@@ -40,6 +41,7 @@ export function SoundFxPanel(): JSX.Element | null {
     setSpeed,
     setPreservesPitch,
     setCrossfadeSec,
+    setLeveling,
     resetAll,
     setSleepMinutes,
     setSleepAfterTrack,
@@ -106,6 +108,16 @@ export function SoundFxPanel(): JSX.Element | null {
             </div>
           </div>
           <Toggle checked={enabled} onChange={setEnabled} label="" />
+        </div>
+
+        <div className="flex items-center justify-between rounded-xl bg-surface2/45 px-3 py-2">
+          <div>
+            <div className="text-xs font-bold text-fg">{ru ? 'Одинаковая громкость' : 'Same loudness'}</div>
+            <div className="text-[11px] text-muted">
+              {ru ? 'Громкие песни тише, тихие погромче' : 'Loud songs quieter, quiet ones louder'}
+            </div>
+          </div>
+          <Toggle checked={leveling} onChange={setLeveling} label="" />
         </div>
 
         {/* Vibe Presets */}

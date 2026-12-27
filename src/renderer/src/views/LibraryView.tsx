@@ -236,6 +236,9 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
                   {ru ? 'Подключить' : 'Connect'}
                 </button>
               </ConnectRow>
+              <button onClick={() => openLibraryImport('list')} className={ROW_BTN}>
+                {ru ? 'Перенести из Telegram или VK' : 'Import from Telegram or VK'}
+              </button>
               <ConnectRow source="spotify" name="Spotify" hint={ru ? 'Импорт по ссылке' : 'Import by link'}>
                 {spSignedIn && (
                   <button onClick={() => openMyPlaylists(true)} className={ROW_BTN}>

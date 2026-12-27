@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Ban,
   ChevronRight,
   Disc3,
   ExternalLink,
@@ -20,6 +21,7 @@ import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
+import { mainArtist } from '@renderer/store/taste'
 import { useSocial } from '@renderer/store/social'
 import { useSpotify } from '@renderer/store/spotify'
 import { toast, useUI } from '@renderer/store/ui'
@@ -101,7 +103,7 @@ export function ContextMenu(): JSX.Element | null {
   const tr = menu.track
   const liked = likedIds.includes(tr.id)
   const x = Math.min(menu.x, window.innerWidth - W - 8)
-  const y = Math.min(menu.y, window.innerHeight - 360)
+  const y = Math.min(menu.y, window.innerHeight - 400)
   const subLeft = x + W * 2 + 8 > window.innerWidth
   const subUp = y + 290 > window.innerHeight
   const done = (fn: () => void) => () => {
@@ -212,6 +214,17 @@ export function ContextMenu(): JSX.Element | null {
       >
         {t('menu.goArtist')}
       </Item>
+      {tr.source !== 'local' && mainArtist(tr) && (
+        <Item
+          icon={<Ban size={16} />}
+          onClick={done(() => {
+            usePlayer.getState().blockArtist(mainArtist(tr))
+            toast(ru ? `${mainArtist(tr)} больше не попадёт в рекомендации. Вернуть можно в настройках` : `${mainArtist(tr)} will not be recommended. Undo in settings`)
+          })}
+        >
+          {ru ? 'Не советовать артиста' : "Don't recommend artist"}
+        </Item>
+      )}
       {tr.source !== 'local' && (
         <Item icon={<SlidersHorizontal size={16} />} onClick={done(() => useSpotify.getState().openMatchPicker(tr))}>
           {t('menu.chooseMatch')}

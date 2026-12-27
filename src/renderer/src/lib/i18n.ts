@@ -167,6 +167,7 @@ const EN = {
 
   // Context Menu
   'menu.playNext': 'Play next',
+  'wave.title': 'My wave',
   'menu.startRadio': 'Start Track Radio',
   'menu.addQueue': 'Add to queue',
   'menu.addPlaylist': 'Add to playlist',
@@ -430,6 +431,7 @@ const RU: Record<keyof typeof EN, string> = {
 
   // Context Menu
   'menu.playNext': 'Включить следующим',
+  'wave.title': 'Моя волна',
   'menu.startRadio': 'Включить радио по треку',
   'menu.addQueue': 'Добавить в очередь',
   'menu.addPlaylist': 'Добавить в плейлист',

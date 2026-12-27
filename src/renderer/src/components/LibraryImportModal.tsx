@@ -42,6 +42,7 @@ export function LibraryImportModal(): JSX.Element | null {
   const [scError, setScError] = useState<string | null>(null)
 
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [listText, setListText] = useState('')
 
   const loadYt = useCallback(async () => {
     setYtLoading(true)
@@ -213,6 +214,29 @@ export function LibraryImportModal(): JSX.Element | null {
     }
   }
 
+  const handleList = async (): Promise<void> => {
+    if (!listText.trim()) return
+    setBusyId('list')
+    try {
+      const res = await window.soundhub.catalog.loadSongList(listText)
+      if (!res.tracks.length) {
+        toast(
+          ru
+            ? 'Песен не нашлось. Канал должен быть открытым, а в списке каждая строка вида «Артист - Песня»'
+            : 'No songs found. The channel must be public; in a list each line is "Artist - Song"',
+          'info'
+        )
+        return
+      }
+      saveAsPlaylist(res.name || (ru ? 'Мой список' : 'My list'), res.tracks)
+      setListText('')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const activeScUser = scProfile ?? scAuth.user
   const visibleYtPlaylists = ytPlaylists.filter((p) => !p.isLiked)
 
@@ -233,12 +257,13 @@ export function LibraryImportModal(): JSX.Element | null {
             </h2>
             <p className="mt-0.5 text-xs text-muted">
               {ru
-                ? 'Забирайте свои лайкнутые треки и плейлисты из YouTube Music и SoundCloud.'
-                : 'Bring your liked tracks and playlists from YouTube Music and SoundCloud.'}
+                ? 'Из YouTube Music, SoundCloud, Telegram или готовым списком.'
+                : 'From YouTube Music, SoundCloud, Telegram or a plain list.'}
             </p>
           </div>
           <div className="flex items-center gap-1">
             <button
+              hidden={tab === 'list'}
               onClick={() => (tab === 'youtube' ? void loadYt() : void loadScMine())}
               disabled={busyId !== null || ytLoading || scLoading || (tab === 'youtube' ? !ytReady : !scAuth.signedIn)}
               className="grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-surface2/60 hover:text-fg disabled:opacity-35"
@@ -259,7 +284,7 @@ export function LibraryImportModal(): JSX.Element | null {
 
         {/* Tabs */}
         <div className="mt-4 flex gap-2">
-          {(['youtube', 'soundcloud'] as const).map((id) => (
+          {(['youtube', 'soundcloud', 'list'] as const).map((id) => (
             <button
               key={id}
               onClick={() => setTab(id)}
@@ -268,15 +293,39 @@ export function LibraryImportModal(): JSX.Element | null {
                 tab === id ? 'accent-btn neon-glow' : 'bg-surface2/60 text-fg/80 hover:bg-surface2'
               )}
             >
-              <SourceIcon source={id} size={15} />
-              {id === 'youtube' ? 'YouTube Music' : 'SoundCloud'}
+              {id === 'list' ? <ListPlus size={15} /> : <SourceIcon source={id} size={15} />}
+              {id === 'youtube' ? 'YouTube Music' : id === 'soundcloud' ? 'SoundCloud' : ru ? 'Telegram и VK' : 'Telegram and VK'}
             </button>
           ))}
         </div>
 
         {/* Body */}
         <div className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden">
-          {tab === 'youtube' ? (
+          {tab === 'list' ? (
+            <>
+              <p className="text-sm leading-relaxed text-fg/80">
+                {ru
+                  ? 'Telegram: вставь ссылку на открытый канал с песнями. VK и всё остальное: вставь список, по одной песне в строке, «Артист - Песня».'
+                  : 'Telegram: paste a link to a public channel with songs. VK and anything else: paste a list, one song per line, "Artist - Song".'}
+              </p>
+              <textarea
+                value={listText}
+                onChange={(e) => setListText(e.target.value)}
+                aria-label={ru ? 'Ссылка или список песен' : 'Link or song list'}
+                placeholder={'t.me/channel\n\nMiyagi - Captain\nImagine Dragons - Believer'}
+                spellCheck={false}
+                className="field mt-3 h-52 w-full resize-none rounded-2xl p-4 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent/50"
+              />
+              <button
+                onClick={() => void handleList()}
+                disabled={!listText.trim() || Boolean(busyId)}
+                className="accent-btn mt-3 flex h-10 items-center gap-2 self-start rounded-full px-5 text-sm font-bold disabled:opacity-45"
+              >
+                {busyId === 'list' ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                {ru ? 'Перенести' : 'Import'}
+              </button>
+            </>
+          ) : tab === 'youtube' ? (
             <>
               {/* URL quick import */}
               <form

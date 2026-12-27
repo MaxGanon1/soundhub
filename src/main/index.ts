@@ -1,3 +1,4 @@
+import { loadSongList, lookupSong } from '../shared/songList'
 import {
   app,
   BrowserWindow,
@@ -854,6 +855,7 @@ function registerIpc(): void {
     }
     return out.slice(0, limit)
   })
+  ipcMain.handle('catalog:song-list', (_e, text: string) => loadSongList(String(text ?? '').slice(0, 400_000), 1000))
   ipcMain.handle('catalog:radio', async (_e, req: RadioRequest): Promise<Track[]> => {
     const limit = Math.min(Math.max(req.limit ?? 12, 3), 25)
     const excludedIds = new Set<string>(req.excludeIds ?? [])
@@ -1127,59 +1129,25 @@ function registerIpc(): void {
     return { tracks, artists, albums, errors }
   })
 
-  ipcMain.handle('stream:resolve', async (_e, req: StreamResolveRequest) => {
-    if (req.fresh) {
-      for (const u of [req.sourceUrl, req.matchUrl]) {
-        if (!u) continue
-        soundcloud.dropStream(u)
-        ytdlp.dropStream(u)
-      }
-    }
-    const resolveAlternateSource = async (
-      target: 'youtube' | 'soundcloud',
-      title: string,
-      artist: string,
-      duration?: number
-    ): Promise<ResolvedStream> => {
-      if (target === 'youtube') {
-        let ytCands = await findYouTubeMusicMatches(title, artist, duration, 5).catch(() => [])
-        if (!ytCands.length) {
-          ytCands = await ytdlp.findYouTubeMatches(title, artist, duration, 5).catch(() => [])
-        }
-        let lastErr: Error | null = null
-        for (const best of ytCands.slice(0, 2)) {
-          try {
-            const stream = await ytdlp.resolveYouTubeStream(best.sourceUrl)
-            return {
-              ...stream,
-              matchedTrack: {
-                source: 'youtube' as const,
-                sourceUrl: best.sourceUrl,
-                title: best.title,
-                artist: best.artist,
-                duration: best.duration,
-                cover: best.cover
-              }
-            }
-          } catch (err) {
-            lastErr = err as Error
-          }
-        }
-        throw lastErr ?? new Error('No working YouTube Music stream found')
-      }
-
-      let scCands = await soundcloud.findMatches(title, artist, duration, 6).catch(() => [])
-      if (!scCands.length) {
-        scCands = await ytdlp.findSoundCloudMatches(title, artist, duration, 6).catch(() => [])
+  const resolveAlternateSource = async (
+    target: 'youtube' | 'soundcloud',
+    title: string,
+    artist: string,
+    duration?: number
+  ): Promise<ResolvedStream> => {
+    if (target === 'youtube') {
+      let ytCands = await findYouTubeMusicMatches(title, artist, duration, 5).catch(() => [])
+      if (!ytCands.length) {
+        ytCands = await ytdlp.findYouTubeMatches(title, artist, duration, 5).catch(() => [])
       }
       let lastErr: Error | null = null
-      for (const best of scCands.slice(0, 3)) {
+      for (const best of ytCands.slice(0, 2)) {
         try {
-          const stream = await resolveSoundCloudFast(best.sourceUrl)
+          const stream = await ytdlp.resolveYouTubeStream(best.sourceUrl)
           return {
             ...stream,
             matchedTrack: {
-              source: 'soundcloud' as const,
+              source: 'youtube' as const,
               sourceUrl: best.sourceUrl,
               title: best.title,
               artist: best.artist,
@@ -1191,9 +1159,54 @@ function registerIpc(): void {
           lastErr = err as Error
         }
       }
-      throw lastErr ?? new Error('No working SoundCloud stream found')
+      throw lastErr ?? new Error('No working YouTube Music stream found')
     }
 
+    let scCands = await soundcloud.findMatches(title, artist, duration, 6).catch(() => [])
+    if (!scCands.length) {
+      scCands = await ytdlp.findSoundCloudMatches(title, artist, duration, 6).catch(() => [])
+    }
+    let lastErr: Error | null = null
+    for (const best of scCands.slice(0, 3)) {
+      try {
+        const stream = await resolveSoundCloudFast(best.sourceUrl)
+        return {
+          ...stream,
+          matchedTrack: {
+            source: 'soundcloud' as const,
+            sourceUrl: best.sourceUrl,
+            title: best.title,
+            artist: best.artist,
+            duration: best.duration,
+            cover: best.cover
+          }
+        }
+      } catch (err) {
+        lastErr = err as Error
+      }
+    }
+    throw lastErr ?? new Error('No working SoundCloud stream found')
+  }
+
+  ipcMain.handle('stream:resolve', async (_e, req: StreamResolveRequest) => {
+    if (req.id.startsWith('sp:txt:') && !req.duration && !req.matchUrl && req.title) {
+      const info = await lookupSong(req.artist ?? '', req.title)
+      // YouTube Music has the originals; SoundCloud search by name alone often finds re-uploads
+      const stream = await resolveAlternateSource('youtube', req.title, req.artist ?? '', info.duration).catch(() =>
+        resolveRequest({ ...req, duration: info.duration })
+      )
+      return { ...stream, duration: stream.duration ?? info.duration, cover: info.cover ?? stream.cover }
+    }
+    return resolveRequest(req)
+  })
+  const resolveRequest = async (req: StreamResolveRequest): Promise<ResolvedStream> => {
+    if (req.fresh) {
+      for (const u of [req.sourceUrl, req.matchUrl]) {
+        if (!u) continue
+        soundcloud.dropStream(u)
+        ytdlp.dropStream(u)
+      }
+    }
     if (req.source === 'youtube' || req.source === 'soundcloud') {
       const activeSrc: 'youtube' | 'soundcloud' = req.matchSource ?? req.source
       const altSrc: 'youtube' | 'soundcloud' = activeSrc === 'youtube' ? 'soundcloud' : 'youtube'
@@ -1237,7 +1250,7 @@ function registerIpc(): void {
     }
     if (req.source === 'spotify') {
       const coverPromise =
-        req.id.startsWith('sp:') && !req.id.startsWith('sp:dz:') && !req.id.startsWith('sp:it:')
+        req.id.startsWith('sp:') && !req.id.startsWith('sp:dz:') && !req.id.startsWith('sp:it:') && !req.id.startsWith('sp:txt:')
           ? spotify.fetchTrackCover(req.id.slice(3))
           : Promise.resolve(undefined)
 
@@ -1341,7 +1354,7 @@ function registerIpc(): void {
       throw lastErr ?? new Error('No matching audio found for this track')
     }
     throw new Error(`Unsupported stream source: ${String(req.source)}`)
-  })
+  }
 
   // ─── Social & E2EE Chat IPC ──────────────────────────────────────────────────
   ipcMain.handle('social:status', () => social.getStatus())

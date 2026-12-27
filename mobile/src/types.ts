@@ -86,6 +86,8 @@ export interface MatchCandidate {
 
 export interface ResolvedStream {
   url: string
+  /** How much quieter to play it, in dB (0 or less), so songs sound equally loud */
+  gainDb?: number
   isHls?: boolean
   headers?: Record<string, string>
   duration?: number

@@ -76,7 +76,8 @@ const api: SoundHubApi = {
     getArtist: (req) => ipcRenderer.invoke('catalog:artist', req),
     getArtistTop: (name) => ipcRenderer.invoke('catalog:artist-top', name),
     getAlbum: (albumId) => ipcRenderer.invoke('catalog:album', albumId),
-    getRadio: (req) => ipcRenderer.invoke('catalog:radio', req)
+    getRadio: (req) => ipcRenderer.invoke('catalog:radio', req),
+    loadSongList: (text) => ipcRenderer.invoke('catalog:song-list', text)
   },
   discover: {
     getMixTracks: (req) => ipcRenderer.invoke('discover:mix', req),

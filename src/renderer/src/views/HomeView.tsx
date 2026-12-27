@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Heart, Link2, ListMusic, Play, Search } from 'lucide-react'
+import { Heart, Link2, ListMusic, Loader2, Pause, Play, Search } from 'lucide-react'
 import type { MixCardData, Track } from '@shared/types'
 import { CollectionCard } from '@renderer/components/CollectionCard'
 import { MixArtwork } from '@renderer/components/MixArtwork'
@@ -14,10 +14,11 @@ import { useT } from '@renderer/lib/i18n'
 import { SOURCES } from '@renderer/lib/sources'
 import { useImporter } from '@renderer/store/importer'
 import { useLibrary } from '@renderer/store/library'
-import { usePlayer } from '@renderer/store/player'
+import { usePlayer, WAVE_ID } from '@renderer/store/player'
 import { useSocial } from '@renderer/store/social'
+import { isBlocked, useTaste } from '@renderer/store/taste'
 import { useSpotify } from '@renderer/store/spotify'
-import { useUI } from '@renderer/store/ui'
+import { toast, useUI } from '@renderer/store/ui'
 import { fetchMixTracks } from './MixView'
 import { fetchRemotePlaylistCached } from './RemotePlaylistView'
 import { Welcome } from './shared'
@@ -170,6 +171,47 @@ function FridayBanner({ mix, names }: { mix: MixCardData; names: string[] }): JS
   )
 }
 
+// Heights of the bars, the same every time: this is a drawing, not a real spectrum
+const WAVE_BARS = Array.from({ length: 72 }, (_, i) => 18 + Math.round(64 * Math.abs(Math.sin(i * 0.55) * Math.cos(i * 0.17 + 0.6))))
+
+/** One button for endless music around the user's taste. */
+function WaveBanner(): JSX.Element {
+  const { t, lang } = useT()
+  const ru = lang === 'ru'
+  const active = usePlayer((s) => s.context?.id === WAVE_ID)
+  const playing = usePlayer((s) => s.playing && s.context?.id === WAVE_ID)
+  const [busy, setBusy] = useState(false)
+
+  const press = async (): Promise<void> => {
+    if (busy) return
+    if (active) return usePlayer.getState().toggle()
+    setBusy(true)
+    const ok = await usePlayer.getState().playWave().catch(() => false)
+    setBusy(false)
+    if (!ok) toast(ru ? 'Не получилось собрать волну. Проверь интернет и попробуй ещё раз' : 'Could not start the wave. Check your connection and try again', 'error')
+  }
+
+  return (
+    <button
+      onClick={() => void press()}
+      className="group mt-4 flex h-[104px] w-full items-center gap-6 overflow-hidden rounded-2xl bg-surface2/45 px-7 text-left transition hover:bg-surface2/70"
+    >
+      <span className="accent-btn grid h-14 w-14 shrink-0 place-items-center rounded-full">
+        {busy ? <Loader2 size={22} className="animate-spin" /> : playing ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" className="ml-0.5" />}
+      </span>
+      <span className="shrink-0">
+        <span className="block text-2xl font-bold tracking-tight text-fg">{t('wave.title')}</span>
+        <span className="mt-1 block text-[15px] text-muted">{ru ? 'Музыка под твой вкус без остановки' : 'Endless music around your taste'}</span>
+      </span>
+      <span aria-hidden className="flex h-full min-w-0 flex-1 items-center justify-end gap-[5px] overflow-hidden">
+        {WAVE_BARS.map((h, i) => (
+          <span key={i} className={cx('w-[4px] shrink-0 rounded-full transition-colors duration-500', playing ? 'bg-accent' : 'bg-fg/15 group-hover:bg-fg/25')} style={{ height: h }} />
+        ))}
+      </span>
+    </button>
+  )
+}
+
 export function HomeView(): JSX.Element {
   const { t, lang } = useT()
   const ru = lang === 'ru'
@@ -184,6 +226,7 @@ export function HomeView(): JSX.Element {
   const recentCols = useLibrary((s) => s.recentCollections)
   const ownPlaylists = useLibrary((s) => s.playlists)
   const syncedPlaylists = useImporter((s) => s.syncedPlaylists)
+  const blocked = useTaste((s) => s.blocked)
   const profileName = useSocial((s) => s.status?.profile?.displayName)
   const { albums, playlists, get } = useCollections()
 
@@ -194,7 +237,7 @@ export function HomeView(): JSX.Element {
   const { topArtists, seedTrackIds } = useMemo(() => {
     const counts = new Map<string, { name: string; count: number; cover?: string }>()
     const addTrack = (tr: Track | undefined, weight: number): void => {
-      if (!tr?.artist) return
+      if (!tr?.artist || isBlocked(tr)) return
       const primary = primaryArtist(tr)
       if (!primary) return
       const key = primary.toLowerCase()
@@ -217,7 +260,7 @@ export function HomeView(): JSX.Element {
 
     const seeds = [...recentIds, ...likedIds].filter((id) => id.startsWith('yt:') || id.startsWith('sc:')).slice(0, 10)
     return { topArtists: sorted.length >= MIN_TASTE_ARTISTS ? sorted : [], seedTrackIds: seeds }
-  }, [recentIds, likedIds, byId, ownPlaylists, tracks])
+  }, [recentIds, likedIds, byId, ownPlaylists, tracks, blocked])
 
   // Fetch REAL artist photos in background so Mixes, Stations, THIS IS & Circles look like Spotify
   const [artistPhotos, setArtistPhotos] = useState<Record<string, string>>(() => {
@@ -465,6 +508,8 @@ export function HomeView(): JSX.Element {
           ))}
         </div>
       )}
+
+      {filter === 'all' && <WaveBanner />}
 
       <RecapBanner />
 

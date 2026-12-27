@@ -10,12 +10,15 @@ import {
   resetFadeGain,
   resumeAudioContext,
   setAudioSource,
+  setLevelTrack,
+  setLeveling,
   setBaseAudioVolume,
   setFadeGainImmediate
 } from '@renderer/lib/audio'
 import { tr } from '@renderer/lib/i18n'
 import { useAudioFx } from './audioFx'
 import { useLibrary } from './library'
+import { allowed, isBlocked, nextWave, useTaste } from './taste'
 import { useStats } from './stats'
 import { toast } from './ui'
 
@@ -43,6 +46,10 @@ interface PlayerState {
 
   playQueue: (tracks: Track[], start?: number, context?: PlayContext | null) => void
   startTrackRadio: (track: Track) => Promise<void>
+  /** Endless music around the user's taste; false when nothing was found */
+  playWave: () => Promise<boolean>
+  /** Stops recommending an artist and drops their songs from what the app queued itself */
+  blockArtist: (artist: string) => void
   fetchMoreRadio: (seed?: Track) => Promise<Track[]>
   toggleAutoplayRadio: () => void
   applyMatch: (track: Track, candidate: MatchCandidate) => void
@@ -64,6 +71,7 @@ interface PlayerState {
   clearQueue: () => void
 }
 
+export const WAVE_ID = 'wave'
 const RESUME_KEY = 'soundhub-resume'
 let resumePosition = Number(localStorage.getItem(RESUME_KEY) ?? 0) || 0
 let pendingSeek: number | null = null
@@ -208,6 +216,7 @@ async function load(autoplay: boolean, opts?: { tryAlternate?: boolean; fresh?: 
     }
     resumePosition = 0
     usePlayer.setState({ duration: t.duration || 0, buffering: true })
+    setLevelTrack(t.id)
     setAudioSource(t.url, false, autoplay)
     return
   }
@@ -268,6 +277,7 @@ async function load(autoplay: boolean, opts?: { tryAlternate?: boolean; fresh?: 
         duration: enriched.duration || s.duration
       }))
 
+      setLevelTrack(`${t.id}|${enriched.matchedSourceUrl ?? ''}`)
       setAudioSource(res.url, Boolean(res.isHls), autoplay)
     } catch (err) {
       if (seq !== currentLoadSeq) return
@@ -335,6 +345,25 @@ export const usePlayer = create<PlayerState>()(
         await get().fetchMoreRadio(track)
       },
 
+      playWave: async () => {
+        const first = await nextWave([])
+        if (!first.length) return false
+        useLibrary.getState().rememberTracks(first)
+        set({ shuffle: false, autoplayRadio: true })
+        get().playQueue(first, 0, { id: WAVE_ID, name: tr('wave.title') })
+        return true
+      },
+
+      blockArtist: (artist) => {
+        useTaste.getState().block(artist)
+        const { queue, index, context } = get()
+        // own playlists stay as they are; only automatic queues are cleaned
+        if (context?.id !== WAVE_ID && !context?.id?.startsWith('mix:') && context?.id) return
+        const current = queue[index]
+        set({ queue: [...queue.slice(0, index + 1), ...queue.slice(index + 1).filter((t) => !isBlocked(t))] })
+        if (current && isBlocked(current)) get().next()
+      },
+
       fetchMoreRadio: (seed) => {
         if (radioPromise) return radioPromise
         const { queue, index } = get()
@@ -347,7 +376,7 @@ export const usePlayer = create<PlayerState>()(
         const stored = useLibrary.getState().remoteTracks[target.id]
 
         set({ radioLoading: true })
-        radioPromise = window.soundhub.catalog
+        radioPromise = (get().context?.id === WAVE_ID ? nextWave(queue) : window.soundhub.catalog
           .getRadio({
             track: {
               id: target.id,
@@ -361,7 +390,7 @@ export const usePlayer = create<PlayerState>()(
             excludeIds,
             excludeKeys,
             limit: 12
-          })
+          }).then(allowed))
           .then((added) => {
             if (added.length > 0) {
               useLibrary.getState().rememberTracks(added)
@@ -601,8 +630,10 @@ export function initPlayer(): void {
   if (initialized) return
   initialized = true
   applyVolume()
+  setLeveling(useAudioFx.getState().leveling)
   applyAudioFx(useAudioFx.getState())
   useAudioFx.subscribe((fx, prev) => {
+    if (fx.leveling !== prev.leveling) setLeveling(fx.leveling)
     if (
       fx.enabled !== prev.enabled ||
       fx.bands !== prev.bands ||

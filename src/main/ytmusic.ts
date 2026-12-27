@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import fs from 'fs'
 import type { ArtistTopTracks, MatchCandidate, RemotePlaylistImport, RemotePlaylistSummary, Track } from '../shared/types'
+import { isOtherVersion } from '../shared/songList'
 import { toImageProxyUrl } from './protocol'
 
 const UA =
@@ -235,6 +236,7 @@ function scoreTrack(
     else if (diff <= 20) score += 10
     else if (diff > 45) score -= 25
   }
+  if (isOtherVersion(targetTitle, cand.title)) score -= 30
   return Math.max(0, Math.min(100, score))
 }
 

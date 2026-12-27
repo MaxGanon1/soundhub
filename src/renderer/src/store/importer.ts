@@ -4,7 +4,7 @@ import type { RemotePlaylistSummary, SoundCloudAuthStatus, SoundCloudUserProfile
 import { toast } from './ui'
 import { isYouTubeReady, useYouTube } from './youtube'
 
-export type ImportTab = 'youtube' | 'soundcloud'
+export type ImportTab = 'youtube' | 'soundcloud' | 'list'
 
 interface ImporterState {
   open: boolean

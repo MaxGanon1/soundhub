@@ -137,11 +137,10 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
             <TextInput
               value={linkInput}
               onChangeText={setLinkInput}
-              onSubmitEditing={() => void handleImport()}
-              returnKeyType="done"
+              multiline
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder={ru ? 'Ссылка или ник в SoundCloud' : 'Link or SoundCloud username'}
+              placeholder={ru ? 'Ссылка, ник или список песен' : 'Link, username or song list'}
               placeholderTextColor={c.muted}
               style={[styles.input, { backgroundColor: c.surface2, color: c.fg }]}
             />
@@ -155,7 +154,7 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
             </TouchableOpacity>
           </View>
           <Text style={{ color: msg ? c.fg : c.muted, fontSize: 13, lineHeight: 18, marginTop: 10 }}>
-            {progress ? (ru ? `Загружено ${progress.loaded} из ${progress.total}` : `Loaded ${progress.loaded} of ${progress.total}`) : msg ?? (ru ? 'Spotify, YouTube Music и SoundCloud. По нику SoundCloud перенесутся лайки.' : 'Spotify, YouTube Music and SoundCloud. A SoundCloud username imports likes.')}
+            {progress ? (ru ? `Загружено ${progress.loaded} из ${progress.total}` : `Loaded ${progress.loaded} of ${progress.total}`) : msg ?? (ru ? 'Ссылка на Spotify, YouTube Music, SoundCloud или открытый канал Telegram. По нику SoundCloud перенесутся лайки. Из VK вставь список: по песне в строке, «Артист - Песня».' : 'A Spotify, YouTube Music, SoundCloud or public Telegram channel link. A SoundCloud username imports likes. From VK, paste a list: one "Artist - Song" per line.')}
           </Text>
           <ServiceImport busy={importing} run={runService} onImport={(service, load) => handleImport(load, service)} />
         </View>

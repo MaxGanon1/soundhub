@@ -817,6 +817,8 @@ export interface SoundHubApi {
     getArtistTop(name: string): Promise<ArtistTopTracks>
     getAlbum(albumId: string): Promise<OnlineAlbum>
     getRadio(req: RadioRequest): Promise<Track[]>
+    /** Songs from a pasted list or a public Telegram channel */
+    loadSongList(text: string): Promise<{ name: string; tracks: Track[] }>
   }
   discover: {
     getMixTracks(req: DiscoverMixRequest): Promise<Track[]>

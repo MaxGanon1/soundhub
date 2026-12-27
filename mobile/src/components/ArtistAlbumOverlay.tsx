@@ -225,7 +225,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
 
   const playTracks = (list: Track[], startIdx = 0, shuffle = false): void => {
     if (!list.length) return
-    void usePlayer.getState().playQueue(shuffle ? [...list].sort(() => Math.random() - 0.5) : list, startIdx)
+    void usePlayer.getState().playQueue(shuffle ? [...list].sort(() => Math.random() - 0.5) : list, startIdx, active?.kind === 'collection' && active.collectionType !== 'liked' && active.collectionType !== 'playlist')
   }
 
   const shownTracks = active?.kind === 'album' ? albumData?.tracks ?? [] : liveCollectionTracks

@@ -46,6 +46,7 @@ import type {
 } from '@shared/types'
 import { SourceIcon } from '@renderer/components/SourceIcon'
 import { Cover, Toggle } from '@renderer/components/ui'
+import { useTaste } from '@renderer/store/taste'
 import { BadgeList, FramedAvatar } from '@renderer/components/UserBadges'
 import { cx, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -476,6 +477,8 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             />
 
             <PrivacyCard ru={ru} />
+
+            <BlockedArtists ru={ru} />
 
             <Card title={t('set.system')} description={t('set.systemDesc')}>
               <div className="-mx-3 space-y-1">
@@ -1655,5 +1658,30 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
         SoundHub {appVersion} • YouTube Music + SoundCloud + Spotify Playlists + Local PC
       </p>
     </div>
+  )
+}
+
+/** Artists hidden with "Don't recommend artist"; absent while the list is empty. */
+function BlockedArtists({ ru }: { ru: boolean }): JSX.Element | null {
+  const blocked = useTaste((s) => s.blocked)
+  if (!blocked.length) return null
+  return (
+    <Card
+      title={ru ? 'Артисты, которых не советовать' : 'Artists not recommended'}
+      description={ru ? 'Их нет в волне, миксах и радио. В поиске и твоих плейлистах они остаются. Нажми, чтобы вернуть.' : 'Kept out of the wave, mixes and radio. Search and your playlists still have them. Click to restore.'}
+    >
+      <div className="flex flex-wrap gap-2">
+        {blocked.map((name) => (
+          <button
+            key={name}
+            onClick={() => useTaste.getState().unblock(name)}
+            aria-label={ru ? `Вернуть: ${name}` : `Restore ${name}`}
+            className="flex h-9 items-center gap-2 rounded-full bg-surface2/70 px-4 text-sm font-semibold text-fg transition hover:bg-surface2"
+          >
+            {name} <span className="text-muted">×</span>
+          </button>
+        ))}
+      </div>
+    </Card>
   )
 }

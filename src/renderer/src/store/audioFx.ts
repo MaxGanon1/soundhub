@@ -101,6 +101,8 @@ export interface AudioFxSnapshot {
 interface AudioFxState extends AudioFxSnapshot {
   preset: AudioFxPresetId
   crossfadeSec: number
+  /** Same loudness for every song */
+  leveling: boolean
   panelOpen: boolean
   sleepTimerEndAt: number | null
   sleepAfterTrack: boolean
@@ -113,6 +115,7 @@ interface AudioFxState extends AudioFxSnapshot {
   setSpeed: (speed: number) => void
   setPreservesPitch: (v: boolean) => void
   setCrossfadeSec: (sec: number) => void
+  setLeveling: (on: boolean) => void
   resetAll: () => void
   togglePanel: (open?: boolean) => void
   setSleepMinutes: (min: number | null) => void
@@ -133,6 +136,7 @@ export const useAudioFx = create<AudioFxState>()(
       speed: 1,
       preservesPitch: true,
       crossfadeSec: 0,
+      leveling: true,
       panelOpen: false,
       sleepTimerEndAt: null,
       sleepAfterTrack: false,
@@ -161,6 +165,7 @@ export const useAudioFx = create<AudioFxState>()(
       setSpeed: (speed) => set({ enabled: true, preset: 'custom', speed: clamp(Number(speed.toFixed(2)), 0.65, 1.4) }),
       setPreservesPitch: (preservesPitch) => set({ enabled: true, preset: 'custom', preservesPitch }),
       setCrossfadeSec: (sec) => set({ crossfadeSec: Math.round(clamp(sec, 0, 12)) }),
+      setLeveling: (leveling) => set({ leveling }),
       resetAll: () =>
         set({
           enabled: false,
@@ -194,7 +199,8 @@ export const useAudioFx = create<AudioFxState>()(
         reverb: s.reverb,
         speed: s.speed,
         preservesPitch: s.preservesPitch,
-        crossfadeSec: s.crossfadeSec
+        crossfadeSec: s.crossfadeSec,
+        leveling: s.leveling
       })
     }
   )
