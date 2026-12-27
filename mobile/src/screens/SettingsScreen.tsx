@@ -97,6 +97,7 @@ export function SettingsScreen(): JSX.Element {
   const autoFallback = useTheme((s) => s.autoFallback)
   const launchEffects = useTheme((s) => s.launchEffects)
   const snowEffect = useTheme((s) => s.snowEffect)
+  const waveEffect = useTheme((s) => s.waveEffect)
   const friendNotifications = useTheme((s) => s.friendNotifications)
   const notificationSound = useTheme((s) => s.notificationSound)
   const customSoundUri = useTheme((s) => s.customSoundUri)
@@ -599,6 +600,17 @@ export function SettingsScreen(): JSX.Element {
             value={ambientGradient}
             trackColor={{ true: c.accent }}
             onValueChange={(v) => useTheme.getState().setAmbientGradient(v)}
+          />
+        </View>
+        <View style={styles.rowBetween}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Живая «Моя волна»' : 'Living My wave'}</Text>
+            <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{ru ? 'Пульсирующий шар на главной. Выключи, если телефон тормозит' : 'Pulsing orb on Home. Turn off if the phone is slow'}</Text>
+          </View>
+          <Switch
+            value={waveEffect}
+            trackColor={{ true: c.accent }}
+            onValueChange={(v) => useTheme.getState().setWaveEffect(v)}
           />
         </View>
         <View style={styles.rowBetween}>

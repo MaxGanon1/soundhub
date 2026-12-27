@@ -15,6 +15,7 @@ import { MIX_COLORS, MixArtwork } from '../components/MixArtwork'
 import { RecapBanner } from '../components/RecapStory'
 import { RadioDial } from '../components/RadioDial'
 import { TrackRow } from '../components/TrackRow'
+import { WaveOrb } from '../components/WaveOrb'
 import { getFridayDropsMobile, getMixedArtistTracks, searchArtists } from '../lib/catalog'
 import { DISPLAY } from '../lib/fonts'
 import { useLibrary } from '../store/library'
@@ -35,6 +36,7 @@ function primaryArtist(tr: Track | undefined): string {
 const artistPhotoCache = new Map<string, string | null>()
 
 export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {}): JSX.Element {
+  const [onScreen, setOnScreen] = useState(true) // the orb rests while scrolled away
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
   const recentIds = useLibrary((s) => s.recentIds)
@@ -219,12 +221,14 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
   }, [drops])
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad} scrollEventThrottle={200} onScroll={(e) => setOnScreen(e.nativeEvent.contentOffset.y < 360)}>
       <View style={styles.greetRow}>
         {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
         <BrandLogo color={c.accent} size={28} />
         <Text style={[styles.greet, { color: c.fg }]} numberOfLines={1}>{greet}</Text>
       </View>
+
+      <WaveBanner onScreen={onScreen} />
 
       {quickItems.length > 0 && <View style={styles.quickGrid}>
         {quickItems.map((it) => (
@@ -242,8 +246,6 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           </TouchableOpacity>
         ))}
       </View>}
-
-      <WaveBanner />
 
       <RecapBanner />
 
@@ -396,13 +398,17 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
 const WAVE_BARS = Array.from({ length: 26 }, (_, i) => 12 + Math.round(40 * Math.abs(Math.sin(i * 0.55) * Math.cos(i * 0.17 + 0.6))))
 
 /** One button for endless music around the user's taste. */
-function WaveBanner(): JSX.Element {
+function WaveBanner({ onScreen }: { onScreen: boolean }): JSX.Element {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
   const wave = usePlayer((s) => s.wave)
   const playing = usePlayer((s) => s.wave && s.playing)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [noGl, setNoGl] = useState(false)
+  const effect = useTheme((s) => s.waveEffect) && !noGl
+  const covered = usePlayer((s) => s.fullPlayerOpen)
+  const track = usePlayer((s) => (s.wave ? s.queue[s.index] : undefined))
 
   const press = async (): Promise<void> => {
     if (busy) return
@@ -413,6 +419,23 @@ function WaveBanner(): JSX.Element {
     setBusy(false)
     setFailed(!ok)
   }
+
+  const problem = ru ? 'Не вышло, проверь интернет' : 'Failed, check your connection'
+  if (effect)
+    return (
+      <TouchableOpacity activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={ru ? 'Моя волна' : 'My wave'} onPress={() => void press()} style={styles.orb}>
+        <WaveOrb playing={playing} visible={onScreen && !covered} accent={c.accent} onFail={() => setNoGl(true)} />
+        <View style={styles.orbText}>
+          <View style={{ height: 42, justifyContent: 'center' }}>
+            {busy ? <ActivityIndicator color="#fff" size="large" /> : playing ? <Pause size={32} color="#fff" fill="#fff" /> : <Play size={32} color="#fff" fill="#fff" style={{ marginLeft: 3 }} />}
+          </View>
+          <Text style={{ color: '#fff', fontSize: 23, fontWeight: '900', marginTop: 4 }}>{ru ? 'Моя волна' : 'My wave'}</Text>
+          <Text numberOfLines={2} style={{ color: 'rgba(255,255,255,0.78)', fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: 'center' }}>
+            {failed ? problem : track ? `${track.artist} · ${track.title}` : ru ? 'Музыка под твой вкус' : 'Music around your taste'}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    )
 
   return (
     <TouchableOpacity activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={ru ? 'Моя волна' : 'My wave'} onPress={() => void press()} style={[styles.wave, { backgroundColor: c.surface }]}>
@@ -428,7 +451,7 @@ function WaveBanner(): JSX.Element {
       <View style={{ flexShrink: 1 }}>
         <Text style={{ color: c.fg, fontSize: 19, fontWeight: '900' }}>{ru ? 'Моя волна' : 'My wave'}</Text>
         <Text style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>
-          {failed ? (ru ? 'Не вышло, проверь интернет' : 'Failed, check your connection') : ru ? 'Музыка под твой вкус' : 'Music around your taste'}
+          {failed ? problem : ru ? 'Музыка под твой вкус' : 'Music around your taste'}
         </Text>
       </View>
       <View style={styles.waveBars}>
@@ -460,7 +483,9 @@ const styles = StyleSheet.create({
   quickGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 7 },
   quickCard: { width: '49%', height: 54, borderRadius: 6, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 10 },
   quickThumb: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
-  wave: { marginTop: 16, height: 84, borderRadius: 8, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 13, paddingLeft: 14 },
+  orb: { height: 340, marginHorizontal: -16, marginTop: -14, marginBottom: 2, alignItems: 'center', justifyContent: 'center' },
+  orbText: { width: 158, alignItems: 'center' },
+  wave: { marginBottom: 16, height: 84, borderRadius: 8, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 13, paddingLeft: 14 },
   wavePlay: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   waveBars: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 4, overflow: 'hidden' },
   friday: { marginTop: 16, borderRadius: 8, overflow: 'hidden', backgroundColor: '#c4122a' },

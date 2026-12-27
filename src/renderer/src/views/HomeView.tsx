@@ -5,6 +5,7 @@ import { CollectionCard } from '@renderer/components/CollectionCard'
 import { MixArtwork } from '@renderer/components/MixArtwork'
 import { SourceIcon } from '@renderer/components/SourceIcon'
 import { SourcePills } from '@renderer/components/SourcePills'
+import { WaveOrb } from '@renderer/components/WaveOrb'
 import { RecapBanner } from '@renderer/components/RecapStory'
 import { Cover, HScroll, Section } from '@renderer/components/ui'
 import { useCollections } from '@renderer/hooks/useCollections'
@@ -17,6 +18,7 @@ import { useLibrary } from '@renderer/store/library'
 import { usePlayer, WAVE_ID } from '@renderer/store/player'
 import { useSocial } from '@renderer/store/social'
 import { isBlocked, useTaste } from '@renderer/store/taste'
+import { useTheme } from '@renderer/store/theme'
 import { useSpotify } from '@renderer/store/spotify'
 import { toast, useUI } from '@renderer/store/ui'
 import { fetchMixTracks } from './MixView'
@@ -181,6 +183,9 @@ function WaveBanner(): JSX.Element {
   const active = usePlayer((s) => s.context?.id === WAVE_ID)
   const playing = usePlayer((s) => s.playing && s.context?.id === WAVE_ID)
   const [busy, setBusy] = useState(false)
+  const [noGl, setNoGl] = useState(false)
+  const effect = useTheme((s) => s.waveEffect) && !noGl
+  const track = usePlayer((s) => (s.context?.id === WAVE_ID ? s.queue[s.index] : undefined))
 
   const press = async (): Promise<void> => {
     if (busy) return
@@ -190,6 +195,22 @@ function WaveBanner(): JSX.Element {
     setBusy(false)
     if (!ok) toast(ru ? 'Не получилось собрать волну. Проверь интернет и попробуй ещё раз' : 'Could not start the wave. Check your connection and try again', 'error')
   }
+
+  if (effect)
+    return (
+      <button onClick={() => void press()} aria-label={t('wave.title')} className="group relative -mx-7 -my-2 flex h-[380px] items-center justify-center overflow-hidden text-white" style={{ width: 'calc(100% + 3.5rem)' }}>
+        <WaveOrb playing={playing} onFail={() => setNoGl(true)} />
+        <span className="relative flex w-[190px] flex-col items-center text-center transition-transform duration-300 group-hover:scale-105">
+          <span className="grid h-12 w-12 place-items-center">
+            {busy ? <Loader2 size={30} className="animate-spin" /> : playing ? <Pause size={34} fill="currentColor" strokeWidth={0} /> : <Play size={34} fill="currentColor" strokeWidth={0} className="ml-1" />}
+          </span>
+          <span className="mt-1 text-[26px] font-bold leading-tight tracking-tight">{t('wave.title')}</span>
+          <span className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-white/75">
+            {track ? `${track.artist} · ${track.title}` : ru ? 'Музыка под твой вкус без остановки' : 'Endless music around your taste'}
+          </span>
+        </span>
+      </button>
+    )
 
   return (
     <button
@@ -476,6 +497,8 @@ export function HomeView(): JSX.Element {
       <SourcePills />
       <h1 className="mt-5 text-3xl font-bold tracking-tight text-fg">{profileName ? `${greetText}, ${profileName}` : greetText}</h1>
 
+      {filter === 'all' && <WaveBanner />}
+
       {/* Top Spotify-style 2x4 quick access grid */}
       {quickItems.length > 0 && (
         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -508,8 +531,6 @@ export function HomeView(): JSX.Element {
           ))}
         </div>
       )}
-
-      {filter === 'all' && <WaveBanner />}
 
       <RecapBanner />
 

@@ -206,6 +206,8 @@ interface ThemeState {
   coverPulse: boolean
   snowEffect: boolean
   launchEffects: boolean
+  /** Living orb behind My wave */
+  waveEffect: boolean
   blurStrength: number
   panelOpen: boolean
   /** colors extracted from the current cover (runtime only) */
@@ -221,6 +223,7 @@ interface ThemeState {
   setCoverPulse: (v: boolean) => void
   setSnowEffect: (v: boolean) => void
   setLaunchEffects: (v: boolean) => void
+  setWaveEffect: (v: boolean) => void
   setBlurStrength: (v: number) => void
   togglePanel: (open?: boolean) => void
   setAmbient: (c: Rgb[] | null) => void
@@ -243,6 +246,7 @@ export const useTheme = create<ThemeState>()(
       coverPulse: false,
       snowEffect: false,
       launchEffects: true,
+      waveEffect: true,
       blurStrength: 90,
       panelOpen: false,
       ambient: null,
@@ -257,6 +261,7 @@ export const useTheme = create<ThemeState>()(
       setCoverPulse: (v) => set({ coverPulse: v }),
       setSnowEffect: (v) => set({ snowEffect: v }),
       setLaunchEffects: (v) => set({ launchEffects: v }),
+      setWaveEffect: (v) => set({ waveEffect: v }),
       setBlurStrength: (v) => set({ blurStrength: Math.round(Math.min(140, Math.max(20, v))) }),
       togglePanel: (open) => set({ panelOpen: open ?? !get().panelOpen }),
       setAmbient: (c) => set({ ambient: c }),
@@ -276,6 +281,7 @@ export const useTheme = create<ThemeState>()(
         coverPulse: s.coverPulse,
         snowEffect: s.snowEffect,
         launchEffects: s.launchEffects,
+        waveEffect: s.waveEffect,
         blurStrength: s.blurStrength
       })
     }

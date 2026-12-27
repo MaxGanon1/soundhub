@@ -65,6 +65,7 @@ export function ThemePanel(): JSX.Element {
   const coverPulse = useTheme((s) => s.coverPulse)
   const snowEffect = useTheme((s) => s.snowEffect)
   const launchEffects = useTheme((s) => s.launchEffects)
+  const waveEffect = useTheme((s) => s.waveEffect)
   const blurStrength = useTheme((s) => s.blurStrength)
   const ambient = useTheme((s) => s.ambient)
   const {
@@ -225,6 +226,12 @@ export function ThemePanel(): JSX.Element {
               onChange={setSnowEffect}
               label={ru ? 'Новогодний снег ❄️' : 'New Year snow ❄️'}
               description={ru ? 'Лёгкий праздничный снегопад поверх интерфейса' : 'Gentle festive snowfall overlay across the app'}
+            />
+            <Toggle
+              checked={waveEffect}
+              onChange={(v) => useTheme.getState().setWaveEffect(v)}
+              label={ru ? 'Живая «Моя волна»' : 'Living My wave'}
+              description={ru ? 'Шар на главной пульсирует под музыку. Выключи, если компьютер слабый' : 'The orb on Home pulses with the music. Turn off on a slow computer'}
             />
             <Toggle
               checked={launchEffects}

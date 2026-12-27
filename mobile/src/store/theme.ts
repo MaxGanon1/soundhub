@@ -72,6 +72,8 @@ interface ThemeState {
   autoFallback: boolean
   launchEffects: boolean
   snowEffect: boolean
+  /** Living orb behind My wave */
+  waveEffect: boolean
   friendNotifications: boolean
   notificationSound: boolean
   customSoundUri: string | null
@@ -91,6 +93,7 @@ interface ThemeState {
   setAutoFallback: (v: boolean) => void
   setLaunchEffects: (v: boolean) => void
   setSnowEffect: (v: boolean) => void
+  setWaveEffect: (v: boolean) => void
   setFriendNotifications: (v: boolean) => void
   setNotificationSound: (v: boolean) => void
   setCustomSound: (uri: string | null, name: string | null) => void
@@ -112,6 +115,7 @@ export const useTheme = create<ThemeState>()(
       autoFallback: true,
       launchEffects: true,
       snowEffect: true,
+      waveEffect: true,
       friendNotifications: true,
       notificationSound: true,
       customSoundUri: null,
@@ -129,6 +133,7 @@ export const useTheme = create<ThemeState>()(
       setAutoFallback: (autoFallback) => set({ autoFallback }),
       setLaunchEffects: (launchEffects) => set({ launchEffects }),
       setSnowEffect: (snowEffect) => set({ snowEffect }),
+      setWaveEffect: (waveEffect) => set({ waveEffect }),
       setFriendNotifications: (friendNotifications) => set({ friendNotifications }),
       setNotificationSound: (notificationSound) => set({ notificationSound }),
       setCustomSound: (customSoundUri, customSoundName) => set({ customSoundUri, customSoundName }),

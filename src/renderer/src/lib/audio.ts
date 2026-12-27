@@ -111,6 +111,23 @@ setInterval(() => {
   }
 }, TICK_MS)
 
+let bassMeter: AnalyserNode | null = null
+const bassBuf = new Uint8Array(4)
+/** How loud the bass is right now, 0..1; null when the sound does not pass through the effects. */
+export function bassLevel(): number | null {
+  if (!graph || graph.ctx.state !== 'running') return null
+  if (!bassMeter) {
+    bassMeter = graph.ctx.createAnalyser()
+    bassMeter.fftSize = 1024
+    bassMeter.smoothingTimeConstant = 0.3
+    bassMeter.minDecibels = -75
+    bassMeter.maxDecibels = -10
+    graph.source.connect(bassMeter)
+  }
+  bassMeter.getByteFrequencyData(bassBuf)
+  return (bassBuf[1] + bassBuf[2] + bassBuf[3]) / 765
+}
+
 function createReverbImpulse(ctx: AudioContext, durationSec = 2.2, decay = 2.8): AudioBuffer {
   const rate = ctx.sampleRate
   const length = Math.floor(rate * durationSec)
