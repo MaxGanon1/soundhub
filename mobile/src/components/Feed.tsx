@@ -105,6 +105,8 @@ function FeedPage(): JSX.Element {
       setList(songs.current)
       if (first) show(0)
       else usePlayer.setState((s) => (s.feed ? { queue: songs.current } : s))
+      // a short first batch leaves nothing to swipe to
+      if (at.current >= songs.current.length - 4) setTimeout(() => void more(), 0)
     } catch {
       setFailed(true)
     } finally {
