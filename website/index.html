@@ -1,319 +1,157 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SoundHub — YouTube Music, SoundCloud &amp; Local PC</title>
-  <link rel="icon" type="image/png" href="./icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261225-2" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoundHub: YouTube Music и SoundCloud в одном плеере</title>
+<meta name="description" content="Плеер для Windows, Android и iPhone: YouTube Music, SoundCloud, плейлисты Spotify и свои файлы.">
+<meta name="theme-color" content="#0d0c10">
+<link rel="icon" type="image/png" href="./icon.png">
+<link rel="stylesheet" href="./fonts/fonts.css">
+<link rel="stylesheet" href="./styles.css?v=20261227">
 </head>
 <body>
-  <div class="ambient" aria-hidden="true">
-    <div class="blob blob-1"></div>
-    <div class="blob blob-2"></div>
-    <div class="grid-overlay"></div>
-  </div>
+<header class="nav wrap">
+  <a class="brand" href="#top"><img src="./icon.png" alt="" width="36" height="36">SoundHub</a>
+  <nav>
+    <a href="#features" data-en="Features">Возможности</a>
+    <a href="#ios-guide" data-en="iPhone setup">Установка на iPhone</a>
+    <a href="#changelog" data-en="Updates">Обновления</a>
+  </nav>
+  <a class="nav-get" href="#mobile" data-en="Download">Скачать</a>
+  <button id="anim" type="button" hidden></button>
+  <button id="lang" type="button" aria-label="Switch to English">EN</button>
+</header>
 
-  <header class="nav">
-    <div class="container nav-inner">
-      <a class="brand" href="#">
-        <img src="./icon.png" alt="SoundHub" />
-        <span>SoundHub</span>
-      </a>
-      <nav class="nav-links">
-        <a href="#preview" id="nav-preview">Превью</a>
-        <a href="#mobile" id="nav-mobile">Android / iOS</a>
-        <a href="#ios-guide" id="nav-ios-guide">Гайд iPhone</a>
-        <a href="#features" id="nav-features">Возможности</a>
-        <a href="#changelog" id="nav-changelog">Обновления</a>
-      </nav>
-      <div class="nav-controls">
-        <div class="accents" id="accents"></div>
-        <button class="lang-btn" id="lang-toggle">EN</button>
+<main id="top">
+  <section class="hero wrap">
+    <h1 data-en="Tune in to any&nbsp;music">Поймай любую&nbsp;музыку</h1>
+    <div class="hero-row">
+      <p data-en="YouTube Music, SoundCloud, Spotify playlists and your own files in one player for your computer and phone.">YouTube Music, SoundCloud, плейлисты Spotify и свои файлы в одном плеере для компьютера и телефона.</p>
+      <div class="buttons" id="hero-buttons">
+        <a class="btn" data-os="win" data-dl="win" data-en="Download for Windows" href="https://github.com/MaxGanon1/soundhub/releases/download/v1.8.2/SoundHub.Setup.1.8.2.exe">Скачать для Windows</a>
+        <a class="btn" data-os="android" data-dl="android" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.1/SoundHub-Mobile-Android.apk">Android</a>
+        <a class="btn" data-os="ios" href="#ios-guide">iPhone</a>
       </div>
     </div>
-  </header>
+  </section>
 
-  <main class="container">
-    <!-- Hero -->
-    <section class="hero">
-      <div class="pill"><span class="pill-dot"></span><span id="hero-pill">Windows x64 • v1.8.2</span></div>
-      <h1 id="hero-title">Вся музыка в одном <span>чистом</span> плеере</h1>
-      <p class="hero-sub" id="hero-desc">
-        SoundHub объединяет YouTube Music, SoundCloud, плейлисты Spotify и локальные файлы на ПК с плавными 60 FPS текстами, радио и кастомными темами.
-      </p>
-      <div class="cta-row">
-        <a class="btn-primary" id="download-btn" href="https://github.com/MaxGanon1/soundhub/releases/download/v1.8.2/SoundHub.Setup.1.8.2.exe">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          <span id="download-label">Скачать для Windows (v1.8.2)</span>
-        </a>
-        <a class="btn-ghost" href="#mobile" id="hero-mobile-btn">Android &amp; iOS</a>
-        <a class="btn-ghost" href="#changelog" id="changelog-link">История обновлений</a>
+  <section class="tuner" id="tuner" aria-label="Источники музыки" data-en-label="Music sources">
+    <canvas id="scale" aria-hidden="true"></canvas>
+    <div class="scroller" id="scroller">
+      <div class="stations" role="tablist">
+        <button role="tab" id="t0" aria-controls="p0">YouTube Music</button>
+        <button role="tab" id="t1" aria-controls="p1">SoundCloud</button>
+        <button role="tab" id="t2" aria-controls="p2">Spotify</button>
+        <button role="tab" id="t3" aria-controls="p3" data-en="Your files">Свои файлы</button>
       </div>
-      <div class="meta-row">
-        <span id="meta-date">Релиз: —</span>
-        <span id="meta-size">Размер: —</span>
-        <button class="sha-btn" id="sha-btn" title="Copy SHA-256" style="display:none"></button>
+    </div>
+    <div class="needle" aria-hidden="true"></div>
+  </section>
+
+  <section class="panels" id="panels">
+    <div class="panel yt" role="tabpanel" id="p0" aria-labelledby="t0">
+      <div class="panel-text"><h2 data-en="Lyrics that move with the song">Текст песни бежит вместе с&nbsp;ней</h2>
+      <p data-en="Tracks, albums and artists from YouTube Music. Open the lyrics and sing along.">Треки, альбомы и артисты из YouTube Music. Открой текст и подпевай.</p></div>
+      <div class="phone"><video src="./media/player.mp4" poster="./media/player.webp" muted loop playsinline preload="none"></video></div>
+    </div>
+    <div class="panel sc" role="tabpanel" id="p1" aria-labelledby="t1">
+      <div class="panel-text"><h2 data-en="Remixes, mashups, slowed">Ремиксы, мэшапы, slowed</h2>
+      <p data-en="SoundCloud is where the edits live. Search it together with YouTube Music and keep everything in the same playlists.">Всё это живёт в SoundCloud. Ищи сразу и там, и в YouTube Music, а сохраняй в одни и те же плейлисты.</p></div>
+      <div class="phone"><video src="./media/search.mp4" poster="./media/search.webp" muted loop playsinline preload="none"></video></div>
+    </div>
+    <div class="panel sp" role="tabpanel" id="p2" aria-labelledby="t2">
+      <div class="panel-text"><h2 data-en="Bring your playlist with a link">Перенеси плейлист по&nbsp;ссылке</h2>
+      <p data-en="Paste a link to a public playlist. Up to 5000 tracks on Android, up to 1000 on Windows and iPhone.">Вставь ссылку на открытый плейлист. На Android до 5000 треков, на Windows и iPhone до 1000.</p></div>
+      <div class="phone"><video src="./media/import.mp4" poster="./media/import.webp" muted loop playsinline preload="none"></video></div>
+    </div>
+    <div class="panel lo" role="tabpanel" id="p3" aria-labelledby="t3">
+      <div class="panel-text"><h2 data-en="Files from your disk, right here">Музыка с диска тоже здесь</h2>
+      <p data-en="Add files from your computer and play them next to everything else.">Добавь файлы с компьютера и слушай их рядом со всем остальным.</p></div>
+      <img class="screen" src="./media/pc.webp" alt="" width="1900" height="1188" loading="lazy">
+    </div>
+  </section>
+
+  <section class="sync wrap" id="features">
+    <h2 data-en="Start on your phone, carry on at your computer">Начал на телефоне, продолжил на&nbsp;компьютере</h2>
+    <p data-en="One account, shared likes and playlists. You can pause or skip on one device from the other.">Один аккаунт, общие лайки и плейлисты. Поставить паузу или переключить трек можно с другого устройства.</p>
+    <div class="devices">
+      <img class="screen" src="./media/pc.webp" alt="SoundHub на компьютере" width="1900" height="1188" loading="lazy">
+      <div class="phone"><video src="./media/sync.mp4" poster="./media/sync.webp" muted loop playsinline preload="none"></video></div>
+    </div>
+  </section>
+
+  <section class="blocks wrap">
+    <div class="block friends">
+      <div><h2 data-en="Send tracks right in the chat">Кидай треки друзьям прямо в&nbsp;чат</h2>
+      <p data-en="And see what they are listening to now.">И смотри, что они слушают сейчас.</p></div>
+      <div class="phone"><video src="./media/friends.mp4" poster="./media/friends.webp" muted loop playsinline preload="none"></video></div>
+    </div>
+    <div class="block leader">
+      <div><h2 data-en="Listen and climb the leaderboard">Слушай и&nbsp;поднимайся в&nbsp;топ</h2>
+      <p data-en="Every 20 seconds of music gives you a point.">Каждые 20 секунд музыки дают поинт.</p></div>
+      <div class="phone"><video src="./media/leader.mp4" poster="./media/leader.webp" muted loop playsinline preload="none"></video></div>
+    </div>
+    <div class="block gifts">
+      <div><h2 data-en="Spend points on gifts">Трать поинты на подарки</h2>
+      <p data-en="Wear one next to your name or send it to a friend.">Надень возле ника или подари другу.</p></div>
+      <div class="gift-row" id="gifts">
+        <button type="button" aria-label="XVII"><img src="./media/gift_xvii.webp" alt="" loading="lazy"></button>
+        <button type="button" aria-label="EMT"><img src="./media/gift_emt.webp" alt="" loading="lazy"></button>
+        <button type="button" aria-label="Топор" data-en-label="Axe"><img src="./media/gift_axe.webp" alt="" loading="lazy"></button>
+        <button type="button" aria-label="Scam"><img src="./media/gift_scam.webp" alt="" loading="lazy"></button>
+        <button type="button" aria-label="Глаз" data-en-label="Eye"><img src="./media/gift_eye.webp" alt="" loading="lazy"></button>
+        <button type="button" aria-label="Маска" data-en-label="Mask"><img src="./media/gift_mask.webp" alt="" loading="lazy"></button>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <!-- Interactive App Preview -->
-    <section class="showcase" id="preview">
-      <div class="preset-bar" id="preset-bar">
-        <button class="preset-btn active" data-preset="glass">Ambient Glass</button>
-        <button class="preset-btn" data-preset="neon">Midnight Neon</button>
-        <button class="preset-btn" data-preset="classic">Spotify Classic</button>
-        <button class="preset-btn" data-preset="light">Frosted Light</button>
-      </div>
+  <section class="more wrap">
+    <h2 data-en="Also inside">Ещё внутри</h2>
+    <dl>
+      <div><dt data-en="Endless radio">Бесконечное радио</dt><dd data-en="The queue ends, similar music keeps playing.">Очередь кончилась, а похожая музыка играет дальше.</dd></div>
+      <div><dt data-en="New music on Fridays">Новинки по пятницам</dt><dd data-en="Fresh releases from artists you listen to.">Свежие релизы артистов, которых ты слушаешь.</dd></div>
+      <div><dt data-en="Month and year recap">Итоги месяца и года</dt><dd data-en="Minutes, favourite artists and your most musical day.">Минуты, любимые артисты и самый музыкальный день.</dd></div>
+      <div><dt data-en="Themes and colours">Темы и цвета</dt><dd data-en="Pick a look and turn off any effects you don’t need.">Выбери вид под себя и отключи лишние эффекты.</dd></div>
+    </dl>
+  </section>
 
-      <div class="app-frame" id="app-frame" data-preset="glass">
-        <div class="app-glow"></div>
-        <div class="app-topbar">
-          <div class="app-brand">
-            <img src="./icon.png" alt="" />
-            <span>SoundHub</span>
-          </div>
-          <div class="app-search" id="mock-search">Search YouTube Music &amp; SoundCloud…</div>
-          <div class="app-win-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-        </div>
+  <section class="download wrap" id="mobile">
+    <h2 data-en="Download the beta">Скачать бету</h2>
+    <p data-en="SoundHub is still in beta, but it is ready for everyday listening.">SoundHub ещё в бете, но слушать музыку уже можно.</p>
+    <ul>
+      <li><b>Windows</b><span id="v-win">1.8.2, 113 МБ</span><a class="btn" data-dl="win" data-en="Download" href="https://github.com/MaxGanon1/soundhub/releases/download/v1.8.2/SoundHub.Setup.1.8.2.exe">Скачать</a></li>
+      <li><b>Android</b><span id="v-android">1.8.1, 64 МБ</span><a class="btn" data-dl="android" data-en="Download" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.1/SoundHub-Mobile-Android.apk">Скачать</a></li>
+      <li><b>iPhone</b><span id="v-ios">1.8.0, 8 МБ</span><a class="btn" data-dl="ios" data-en="Download" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-iOS.ipa">Скачать</a></li>
+    </ul>
+    <button class="sha" id="sha" type="button" hidden></button>
+  </section>
 
-        <div class="app-body">
-          <!-- Sidebar -->
-          <div class="m-panel m-sidebar">
-            <div class="m-nav-item active"><span class="m-nav-dot"></span><span id="m-home">Главная</span></div>
-            <div class="m-nav-item"><span class="m-nav-dot"></span><span id="m-nav-search">Поиск</span></div>
-            <div class="m-nav-item"><span class="m-nav-dot"></span><span id="m-lib">Медиатека</span></div>
-            <div class="m-liked">
-              <div class="m-liked-icon">♥</div>
-              <div>
-                <div id="m-liked-title">Любимые</div>
-                <div class="m-sub">128 tracks</div>
-              </div>
-            </div>
-          </div>
+  <section class="guide wrap" id="ios-guide">
+    <h2 data-en="How to install on iPhone for free">Как бесплатно поставить на&nbsp;iPhone</h2>
+    <p data-en="SoundHub isn’t in the App Store, so it is installed from a computer. It takes a few minutes.">В App Store SoundHub нет, поэтому ставим через компьютер. Это займёт несколько минут.</p>
+    <div class="switch" id="guide-tabs">
+      <button type="button" data-guide="sideloadly" aria-pressed="true">Sideloadly</button>
+      <button type="button" data-guide="altstore" aria-pressed="false">SideStore / AltStore</button>
+    </div>
+    <ol id="steps"></ol>
+    <button class="btn" id="copy-source" type="button" hidden></button>
+    <div class="faq" id="faq"></div>
+  </section>
 
-          <!-- Center Tracks -->
-          <div class="m-panel">
-            <div class="m-pills">
-              <span class="m-pill active" id="m-all">Все</span>
-              <span class="m-pill">YouTube Music</span>
-              <span class="m-pill">SoundCloud</span>
-              <span class="m-pill" id="m-local">Локальные</span>
-            </div>
-            <div class="m-track playing">
-              <div class="m-art m-art-1"></div>
-              <div>
-                <div class="m-title">Kosandra (Slowed + Reverb)</div>
-                <div class="m-sub">Miyagi &amp; Andy Panda</div>
-              </div>
-              <span class="m-badge sc">SoundCloud</span>
-              <div class="eq"><span></span><span></span><span></span></div>
-            </div>
-            <div class="m-track">
-              <div class="m-art m-art-2"></div>
-              <div>
-                <div class="m-title">9 2 4 5</div>
-                <div class="m-sub">CMH</div>
-              </div>
-              <span class="m-badge yt">YT Music</span>
-              <span class="m-sub">1:42</span>
-            </div>
-            <div class="m-track">
-              <div class="m-art m-art-3"></div>
-              <div>
-                <div class="m-title">Idol</div>
-                <div class="m-sub">CODE80</div>
-              </div>
-              <span class="m-badge yt">YT Music</span>
-              <span class="m-sub">2:28</span>
-            </div>
-            <div class="m-track">
-              <div class="m-art m-art-4"></div>
-              <div>
-                <div class="m-title">Imported Favorites</div>
-                <div class="m-sub">Spotify Playlist</div>
-              </div>
-              <span class="m-badge sp">Spotify</span>
-              <span class="m-sub">3:11</span>
-            </div>
-          </div>
+  <section class="updates wrap" id="changelog">
+    <h2 data-en="Updates">Обновления</h2>
+    <div id="history"></div>
+    <button class="btn" id="all-updates" type="button" data-en="Show all updates">Показать все обновления</button>
+  </section>
+</main>
 
-          <!-- Now Playing + Smooth Lyrics -->
-          <div class="m-panel m-nowplaying">
-            <div class="m-np-head" id="m-np-title">Сейчас играет</div>
-            <div class="m-np-cover"></div>
-            <div class="m-title">Kosandra</div>
-            <div class="m-sub">Miyagi &amp; Andy Panda</div>
-            <div class="m-lyrics">
-              <span>Ветер унёс все тревоги прочь</span>
-              <span class="act">Ночь зажгла миллионы огней</span>
-              <span>Сквозь туман и шум мегаполиса</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="app-player">
-          <div style="display:flex;align-items:center;gap:10px;min-width:140px">
-            <div class="m-art m-art-1" style="width:32px;height:32px"></div>
-            <div>
-              <div class="m-title" style="font-size:11.5px">Kosandra</div>
-              <div class="m-sub">AAC • 160 kbps</div>
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:12px;flex:1;justify-content:center">
-            <div class="m-play-btn">❚❚</div>
-            <div class="m-prog"><div class="m-prog-fill"></div></div>
-          </div>
-          <div class="m-sub" style="font-family:ui-monospace,monospace">2:08 / 3:41</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Mobile Downloads -->
-    <section class="section" id="mobile">
-      <div class="section-head">
-        <h2 class="section-title" id="mobile-title">SoundHub на телефоне</h2>
-        <p class="section-sub" id="mobile-sub">Единый аккаунт с ПК: друзья, «Друзья слушают», E2EE-чат, тексты LRCLIB и Новинки по пятницам</p>
-      </div>
-      <div class="mobile-grid">
-        <div class="mobile-card">
-          <div class="mobile-card-head">
-            <div class="mobile-icon android-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="3"/><line x1="12" y1="17" x2="12" y2="17.01"/></svg>
-            </div>
-            <div>
-              <h3 id="mob-android-title">Android</h3>
-              <span class="mobile-pill" id="mob-android-pill">APK • v1.8.1 • 64.3 MB</span>
-            </div>
-          </div>
-          <p class="mobile-desc" id="mob-android-desc">Прямая установка APK без Google Play. Встроенное автообновление прямо внутри приложения, фоновое аудио и синхронизация с ПК.</p>
-          <div class="mobile-actions">
-            <a class="btn-primary btn-sm" id="mob-android-btn" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.1/SoundHub-Mobile-Android.apk">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-              <span id="mob-android-btn-label">Скачать APK</span>
-            </a>
-          </div>
-        </div>
-
-        <div class="mobile-card">
-          <div class="mobile-card-head">
-            <div class="mobile-icon ios-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3.2"/><line x1="10" y1="6" x2="14" y2="6"/></svg>
-            </div>
-            <div>
-              <h3 id="mob-ios-title">iPhone / iPad (iOS)</h3>
-              <span class="mobile-pill" id="mob-ios-pill">IPA • v1.8.0 • 7.8 MB • iOS 15.1+</span>
-            </div>
-          </div>
-          <p class="mobile-desc" id="mob-ios-desc">Ставится через Sideloadly (с автопродлением по Wi-Fi), AltStore или SideStore. Обновления в 1 тап через Source URL.</p>
-          <div class="mobile-actions">
-            <a class="btn-primary btn-sm" id="mob-ios-btn" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-iOS.ipa">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-              <span id="mob-ios-btn-label">Скачать IPA</span>
-            </a>
-            <button class="btn-ghost btn-sm" id="altstore-copy-btn" type="button">AltStore / SideStore URL</button>
-            <a class="btn-ghost btn-sm" href="#ios-guide" id="mob-ios-guide-btn">Как установить?</a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Free iPhone Install Guide -->
-    <section class="section" id="ios-guide">
-      <div class="section-head">
-        <h2 class="section-title" id="ios-guide-title">Как бесплатно установить на iPhone</h2>
-        <p class="section-sub" id="ios-guide-sub">Без платного сертификата разработчика — занимает 5 минут через Sideloadly или SideStore / AltStore</p>
-      </div>
-      <div class="preset-bar" id="ios-guide-tabs">
-        <button class="preset-btn active" data-guide="sideloadly" id="tab-sideloadly" type="button">Sideloadly (рекомендуем)</button>
-        <button class="preset-btn" data-guide="altstore" id="tab-altstore" type="button">SideStore / AltStore</button>
-      </div>
-      <div class="guide-steps" id="ios-guide-steps">
-        <div class="guide-step">
-          <div class="guide-num">1</div>
-          <div class="guide-step-body">
-            <h3>Скачай IPA и Sideloadly</h3>
-            <p>Скачай <a class="guide-inline-link" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.0/SoundHub-Mobile-iOS.ipa">SoundHub-Mobile-iOS.ipa</a> и бесплатную программу <a class="guide-inline-link" href="https://sideloadly.io" target="_blank" rel="noopener">Sideloadly</a>. На Windows заранее поставь <b>iTunes</b> и <b>iCloud</b> с сайта Apple (не из Microsoft Store).</p>
-          </div>
-        </div>
-        <div class="guide-step">
-          <div class="guide-num">2</div>
-          <div class="guide-step-body">
-            <h3>Подключи iPhone по кабелю</h3>
-            <p>Подключи iPhone к ПК или Mac через USB-кабель, на экране телефона нажми <b>«Доверять»</b> и введи код-пароль.</p>
-          </div>
-        </div>
-        <div class="guide-step">
-          <div class="guide-num">3</div>
-          <div class="guide-step-body">
-            <h3>Установи через Sideloadly</h3>
-            <p>Перетащи скачанный <code>.ipa</code> в Sideloadly, введи Apple ID и нажми <b>Start</b> (при необходимости подтверди 2FA-код). Отметь галочку <b>Wi-Fi</b> — тогда программа будет сама продлевать приложение каждые 7 дней по домашней сети.</p>
-          </div>
-        </div>
-        <div class="guide-step">
-          <div class="guide-num">4</div>
-          <div class="guide-step-body">
-            <h3>Доверься сертификату</h3>
-            <p>На iPhone открой: <i>Настройки → Основные → VPN и управление устройством</i> → выбери свой Apple ID → нажми <b>«Доверять»</b>.</p>
-          </div>
-        </div>
-        <div class="guide-step">
-          <div class="guide-num">5</div>
-          <div class="guide-step-body">
-            <h3>Включи режим разработчика</h3>
-            <p>Для iOS 16+: <i>Настройки → Конфиденциальность и безопасность → Режим разработчика</i> → включи тумблер и перезагрузи iPhone, если попросит система.</p>
-          </div>
-        </div>
-        <div class="guide-step">
-          <div class="guide-num">6</div>
-          <div class="guide-step-body">
-            <h3>Войди в свой аккаунт</h3>
-            <p>Запусти SoundHub, открой вкладку <b>«Друзья»</b> и войди в тот же аккаунт SoundHub Social, что и на ПК — лайкнутые треки и плейлисты подтянутся автоматически.</p>
-          </div>
-        </div>
-      </div>
-      <div class="guide-faq" id="ios-guide-faq">
-        <div class="guide-faq-title">Частые вопросы и ошибки</div>
-        <div class="guide-faq-grid">
-          <div class="guide-faq-item">
-            <h4>Ошибка Sideloadly -22410</h4>
-            <p>Выключи VPN на ПК, в Sideloadly открой <i>Advanced Options → Anisette Option</i>, переключи <b>Local ↔ Remote</b> и попробуй снова.</p>
-          </div>
-          <div class="guide-faq-item">
-            <h4>Не открывается через 7 дней</h4>
-            <p>Бесплатный Apple ID подписывает приложения на 7 дней. Держи ПК и iPhone в одном Wi-Fi с галочкой Wi-Fi в Sideloadly (или просто нажми Start ещё раз) — данные и лайки сохранятся.</p>
-          </div>
-          <div class="guide-faq-item">
-            <h4>Безопасно ли вводить Apple ID?</h4>
-            <p>Данные уходят напрямую на серверы Apple только для выпуска личного бесплатного сертификата. При желании можно использовать отдельный запасной Apple ID.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Features -->
-    <section class="section" id="features">
-      <div class="section-head">
-        <h2 class="section-title" id="features-title">Возможности SoundHub</h2>
-        <p class="section-sub" id="features-sub">Всё необходимое для комфортного прослушивания на Windows</p>
-      </div>
-      <div class="grid" id="features-grid"></div>
-    </section>
-
-    <!-- Changelog -->
-    <section class="section" id="changelog">
-      <div class="section-head">
-        <h2 class="section-title" id="changelog-title">Актуальные обновления</h2>
-        <p class="section-sub" id="changelog-sub">История релизов подгружается автоматически из latest.json</p>
-      </div>
-      <div class="timeline" id="changelog-list"></div>
-    </section>
-  </main>
-
-  <footer class="footer container">
-    <span id="footer-text">SoundHub • Windows x64 • Автообновление через latest.json</span>
-  </footer>
-
-  <script src="./app.js?v=20261225-8"></script>
+<footer class="wrap">
+  <a class="brand" href="#top"><img src="./icon.png" alt="" width="36" height="36">SoundHub</a>
+  <a href="https://t.me/soundhubtg" target="_blank" rel="noopener" data-en="Telegram channel">Канал в Telegram</a>
+  <a href="https://t.me/vyshelnabalkon" target="_blank" rel="noopener" data-en="Message the author">Написать автору</a>
+</footer>
+<script src="./guide.js?v=20261227"></script>
+<script src="./app.js?v=20261227"></script>
 </body>
 </html>
