@@ -1,11 +1,12 @@
 import * as Clipboard from 'expo-clipboard'
 import * as FileSystem from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
-import { Share2, X } from 'lucide-react-native'
+import { Instagram, Share2, X } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Dimensions, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Dimensions, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { ClipPath, Defs, G, Image as SvgImage, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg'
+import { instagramAppId, openInstagramStory } from '../lib/instagram'
 import { fetchLyrics } from '../lib/lyrics'
 import { MAX_LINES, clock, storyLines, type StoryLine } from '../lib/storyLines'
 import { usePlayer } from '../store/player'
@@ -59,9 +60,11 @@ function Card({ track }: { track: Track }): JSX.Element {
   const [cover, setCover] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [igId, setIgId] = useState<string | null>(null) // set when the picture can go straight to Instagram
   const close = (): void => usePlayer.setState({ storyTrack: null })
 
   useEffect(() => {
+    void instagramAppId().then(setIgId)
     void fetchLyrics(track.artist, track.title, track.duration)
       .then((r) => setLines(storyLines(r)))
       .catch(() => setLines([]))
@@ -74,7 +77,7 @@ function Card({ track }: { track: Track }): JSX.Element {
         .catch(() => setCover(track.cover))
   }, [track])
 
-  const share = async (): Promise<void> => {
+  const share = async (toInstagram = false): Promise<void> => {
     if (busy || !svg.current) return
     setBusy(true)
     setFailed(false)
@@ -86,7 +89,14 @@ function Card({ track }: { track: Track }): JSX.Element {
       const file = `${FileSystem.cacheDirectory ?? ''}soundhub-story.png`
       await FileSystem.writeAsStringAsync(file, base64.replace(/^data:[^,]*,|\s/g, ''), { encoding: 'base64' })
       // stories add music from their own library: the name is ready to paste into its search
-      await Clipboard.setStringAsync(`${track.artist} ${track.title}`).catch(() => undefined)
+      const name = `${track.artist} ${track.title}`
+      if (toInstagram && igId) {
+        // on the iPhone the picture itself travels through the clipboard, so the name cannot
+        if (Platform.OS === 'android') await Clipboard.setStringAsync(name).catch(() => undefined)
+        await openInstagramStory(file, igId)
+        return
+      }
+      await Clipboard.setStringAsync(name).catch(() => undefined)
       await Sharing.shareAsync(file, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: 'SoundHub' })
     } catch {
       setFailed(true)
@@ -167,13 +177,21 @@ function Card({ track }: { track: Track }): JSX.Element {
           })}
         </ScrollView>
         <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18, marginTop: 8 }}>
-          {ru ? `Название песни скопируется. В сторис нажми «Музыка», вставь его${start ? ` и начни с ${start}` : ''}` : `The song name will be copied. In the story tap Music, paste it${start ? ` and start from ${start}` : ''}`}
+          {igId && Platform.OS === 'ios' ? (ru ? `В сторис нажми «Музыка» и найди эту песню${start ? `, начни с ${start}` : ''}` : `In the story tap Music and find this song${start ? `, start from ${start}` : ''}`) : ru ? `Название песни скопируется. В сторис нажми «Музыка», вставь его${start ? ` и начни с ${start}` : ''}` : `The song name will be copied. In the story tap Music, paste it${start ? ` and start from ${start}` : ''}`}
         </Text>
         {failed && <Text style={{ color: '#ff7a7a', fontSize: 13, textAlign: 'center', marginTop: 8 }}>{ru ? 'Не получилось сделать картинку, попробуй ещё раз' : 'Could not make the picture, try again'}</Text>}
-        <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void share()} style={[styles.share, { backgroundColor: c.accent }]}>
-          {busy ? <ActivityIndicator color={c.onAccent} /> : <Share2 size={19} color={c.onAccent} />}
-          <Text style={{ color: c.onAccent, fontSize: 16, fontWeight: '800' }}>{ru ? 'Поделиться' : 'Share'}</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {igId && (
+            <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void share(true)} style={[styles.share, { backgroundColor: c.accent }]}>
+              {busy ? <ActivityIndicator color={c.onAccent} /> : <Instagram size={19} color={c.onAccent} />}
+              <Text style={{ color: c.onAccent, fontSize: 16, fontWeight: '800' }}>Instagram</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void share()} style={[styles.share, { backgroundColor: igId ? c.surface2 : c.accent }]}>
+            {busy && !igId ? <ActivityIndicator color={c.onAccent} /> : <Share2 size={19} color={igId ? c.fg : c.onAccent} />}
+            <Text style={{ color: igId ? c.fg : c.onAccent, fontSize: 16, fontWeight: '800' }}>{ru ? 'Поделиться' : 'Share'}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </Modal>
   )
@@ -181,5 +199,5 @@ function Card({ track }: { track: Track }): JSX.Element {
 
 const styles = StyleSheet.create({
   line: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 9 },
-  share: { height: 52, borderRadius: 26, marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }
+  share: { flex: 1, height: 52, borderRadius: 26, marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }
 })
