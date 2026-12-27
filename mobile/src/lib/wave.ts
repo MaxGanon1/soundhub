@@ -4,10 +4,10 @@ import { allowed, mainArtist } from '../store/taste'
 import type { Track } from '../types'
 import { getFridayDropsMobile, getMixedArtistTracks } from './catalog'
 import { getSoundCloudRelated } from './soundcloud'
-import { pickMoodMix } from './moodMix'
-import { moodById, moodRadioId } from './moods'
+import { ownSongs, pickMoodMix } from './moodMix'
+import { moodById, moodRadioId, samplePlaylists } from './moods'
 import { mixLists, pickSeeds, shuffle } from './tasteCore'
-import { getArtistTop } from './ytartist'
+import { getArtistTop, importYouTubePlaylist } from './ytartist'
 import { extractYouTubeVideoId, getYouTubeMusicRadio } from './ytmusic'
 
 /** Songs similar to this one. */
@@ -90,10 +90,16 @@ export async function moodMix(moodId: string): Promise<Track[]> {
   const code = moodById(moodId)?.radio
   if (!code) return []
   const { artists, videoIds } = moodSeeds()
-  if (videoIds.length < 6) {
-    const tops = await Promise.all(artists.slice(0, 8 - videoIds.length).map((a) => getArtistTop(a).catch(() => null)))
+  videoIds.splice(8)
+  const ready = await samplePlaylists(moodId)
+    .then((ids) => Promise.all(ids.map((id) => importYouTubePlaylist(`VL${id}`, 100).then((p) => p.tracks).catch(() => [] as Track[]))))
+    .catch(() => [] as Track[][])
+  const mine = ownSongs(ready, artists)
+  for (const t of mine) if (videoIds.length < 12) videoIds.push(t.id.slice(3))
+  if (videoIds.length < 4) {
+    const tops = await Promise.all(artists.slice(0, 6).map((a) => Promise.race([getArtistTop(a).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))])))
     for (const top of tops) if (top?.tracks[0]?.id.startsWith('yt:')) videoIds.push(top.tracks[0].id.slice(3))
   }
   const lists = await Promise.all([...new Set(videoIds)].map((id) => getYouTubeMusicRadio(id, 30, moodRadioId(code, id)).catch(() => [] as Track[])))
-  return allowed(pickMoodMix(lists, artists))
+  return allowed(pickMoodMix([mine, ...(lists.some((l) => l.length) ? lists : ready)], artists))
 }

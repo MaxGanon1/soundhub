@@ -48,3 +48,20 @@ export function pickMoodMix(lists: Track[][], ownArtists: string[]): Track[] {
   }
   return out
 }
+
+/** Songs of the user's artists found in ready playlists, a different artist each time first. */
+export function ownSongs(lists: Track[][], ownArtists: string[]): Track[] {
+  const own = new Set(ownArtists.flatMap((a) => artistNames(a)))
+  const byArtist = new Map<string, Track[]>()
+  const seen = new Set<string>()
+  for (const t of lists.flat()) {
+    const a = artistNames(t.artist).find((x) => own.has(x))
+    if (!a || seen.has(key(t))) continue
+    seen.add(key(t))
+    byArtist.set(a, [...(byArtist.get(a) ?? []), t])
+  }
+  const rows = [...byArtist.values()]
+  const out: Track[] = []
+  for (let i = 0; rows.some((r) => r[i]); i++) for (const r of rows) if (r[i]) out.push(r[i])
+  return out
+}

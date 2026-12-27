@@ -1,5 +1,5 @@
-import { pickMoodMix } from '../shared/moodMix'
-import { loadMood, moodById, moodRadioId } from '../shared/moods'
+import { ownSongs, pickMoodMix } from '../shared/moodMix'
+import { loadMood, moodById, moodRadioId, samplePlaylists } from '../shared/moods'
 import { loadSongList, lookupSong } from '../shared/songList'
 import {
   app,
@@ -809,9 +809,14 @@ function registerIpc(): void {
     if (req.kind === 'mood') {
       const code = moodById(req.mood ?? '')?.radio
       if (!code) return []
-      const seeds = (req.seedTrackIds ?? []).slice(0, 12)
-      if (seeds.length < 6) {
-        const tops = await Promise.all(req.seedArtists.slice(0, 8 - seeds.length).map((a) => getYouTubeMusicArtistTop(a).catch(() => null)))
+      const seeds = (req.seedTrackIds ?? []).slice(0, 8)
+      const ready = await samplePlaylists(req.mood ?? '')
+        .then((ids) => Promise.all(ids.map((id) => importYouTubeMusicPlaylist(id, undefined, 100).then((p) => p.tracks).catch(() => [] as Track[]))))
+        .catch(() => [] as Track[][])
+      const mine = ownSongs(ready, req.seedArtists)
+      for (const t of mine) if (seeds.length < 12) seeds.push(t.id.slice(3))
+      if (seeds.length < 4) {
+        const tops = await Promise.all(req.seedArtists.slice(0, 6).map((a) => Promise.race([getYouTubeMusicArtistTop(a).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))])))
         for (const top of tops) {
           const id = top?.tracks[0]?.id
           if (id?.startsWith('yt:')) seeds.push(id.slice(3))
@@ -820,7 +825,7 @@ function registerIpc(): void {
       const lists = await Promise.all(
         [...new Set(seeds)].map((id) => getYouTubeMusicRadio(id, 30, moodRadioId(code, id)).catch(() => [] as Track[]))
       )
-      const mix = pickMoodMix(lists, req.seedArtists)
+      const mix = pickMoodMix([mine, ...(lists.some((l) => l.length) ? lists : ready)], req.seedArtists)
       if (!mix.length) throw new Error('No songs for this mood')
       return mix
     }

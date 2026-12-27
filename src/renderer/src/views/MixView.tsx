@@ -52,8 +52,8 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
     setError(null)
     fetchMixTracks(mix, force)
       .then(setTracks)
-      .catch((e: Error) => {
-        setError(e.message)
+      .catch(() => {
+        setError(ru ? 'Не получилось собрать микс. Проверь интернет или нажми «Обновить микс» чуть позже' : 'Could not build the mix. Check your connection or press Refresh a bit later')
       })
       .finally(() => setLoading(false))
   }
