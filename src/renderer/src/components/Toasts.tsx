@@ -7,10 +7,10 @@ export function Toasts(): JSX.Element {
   return (
     <div className="pointer-events-none fixed bottom-[112px] left-1/2 z-[70] flex -translate-x-1/2 flex-col items-center gap-2">
       {toasts.map((t) => (
-        <button
+        <div
           key={t.id}
           onClick={() => dismiss(t.id)}
-          className="panel-strong pointer-events-auto flex animate-fade-in items-center gap-2.5 px-4 py-2.5 text-sm font-medium shadow-2xl shadow-black/50"
+          className="panel-strong pointer-events-auto flex animate-fade-in cursor-default items-center gap-2.5 px-4 py-2.5 text-sm font-medium shadow-2xl shadow-black/50"
           style={{ borderRadius: 9999 }}
         >
           {t.kind === 'error' ? (
@@ -21,7 +21,12 @@ export function Toasts(): JSX.Element {
             <Info size={16} className="text-muted" />
           )}
           {t.message}
-        </button>
+          {t.action && (
+            <button onClick={t.action.run} className="-my-1 -mr-2 ml-1 rounded-full bg-accent/15 px-3.5 py-1.5 font-bold text-accent transition hover:bg-accent/25">
+              {t.action.label}
+            </button>
+          )}
+        </div>
       ))}
     </div>
   )

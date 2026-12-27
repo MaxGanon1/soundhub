@@ -1,6 +1,7 @@
 import { type MouseEvent, useState } from 'react'
-import { GripVertical, Heart, MoreHorizontal, Pause, Play } from 'lucide-react'
+import { Check, GripVertical, Heart, MoreHorizontal, Pause, Play } from 'lucide-react'
 import type { Track } from '@shared/types'
+import type { Selection } from './ListTools'
 import { ArtistLinks } from './ArtistLinks'
 import { Cover, Eq, SourceBadge } from './ui'
 import { SourceIcon } from './SourceIcon'
@@ -22,9 +23,14 @@ interface ListProps {
   showPlays?: boolean
   /** Show only the first rows; playback still continues through the whole list. */
   limit?: number
+  /** Row of every song in the full list, when only a part or another order is shown */
+  rows?: number[]
+  selection?: Selection | null
+  /** The order can be changed by dragging */
+  sortable?: boolean
 }
 
-export function TrackList({ tracks, context = null, showAlbum = true, showHeader = false, playlistId, times, showPlays = false, limit }: ListProps): JSX.Element {
+export function TrackList({ tracks, context = null, showAlbum = true, showHeader = false, playlistId, times, showPlays = false, limit, rows, selection = null, sortable = true }: ListProps): JSX.Element {
   const { t } = useT()
   const current = useCurrentTrack()
   const playing = usePlayer((s) => s.playing)
@@ -34,7 +40,7 @@ export function TrackList({ tracks, context = null, showAlbum = true, showHeader
   const reorderPlaylist = useLibrary((s) => s.reorderPlaylist)
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [dragOver, setDragOver] = useState<number | null>(null)
-  const canReorder = Boolean(playlistId && playlistId !== 'liked')
+  const canReorder = Boolean(sortable && playlistId && playlistId !== 'liked')
   const cols = times
     ? '44px minmax(0,1fr) 20px 32px 52px 32px'
     : showPlays
@@ -63,7 +69,8 @@ export function TrackList({ tracks, context = null, showAlbum = true, showHeader
         <TrackRow
           key={`${tr.id}-${i}`}
           track={tr}
-          index={i}
+          index={rows?.[i] ?? i}
+          selection={selection}
           time={times?.[i]}
           showPlays={showPlays}
           cols={cols}
@@ -102,6 +109,7 @@ export function TrackList({ tracks, context = null, showAlbum = true, showHeader
 interface RowProps {
   track: Track
   index: number
+  selection: Selection | null
   time?: string
   showPlays: boolean
   cols: string
@@ -138,6 +146,7 @@ function fmtReleaseDate(iso: string, lang: 'ru' | 'en'): string {
 function TrackRow({
   track: tr,
   index,
+  selection,
   time,
   showPlays,
   cols,
@@ -172,13 +181,20 @@ function TrackRow({
       onDragOver={onDragOver}
       onDrop={onDrop}
       onDragEnd={onDragEnd}
-      onDoubleClick={onPlay}
+      onClickCapture={(e) => {
+        if (!selection) return
+        e.preventDefault()
+        e.stopPropagation()
+        selection.toggle(index, e.shiftKey)
+      }}
+      onDoubleClick={selection ? undefined : onPlay}
       onMouseEnter={() => warmOnHover(tr)}
       onMouseLeave={() => warmOnHover(null)}
       onContextMenu={menu}
       className={cx(
         'group grid items-center gap-3 rounded-xl px-3 py-1.5 transition-colors',
-        active ? 'is-active bg-accent/[0.12]' : 'hover:bg-surface2/50',
+        selection && 'cursor-pointer select-none',
+        selection?.has(index) ? 'bg-accent/[0.18]' : active ? 'is-active bg-accent/[0.12]' : 'hover:bg-surface2/50',
         isDragOver && 'border-t-2 border-accent'
       )}
       style={{ gridTemplateColumns: cols, contentVisibility: 'auto', containIntrinsicSize: 'auto 56px' }}
@@ -190,6 +206,12 @@ function TrackRow({
             className="pointer-events-none absolute -left-2.5 hidden cursor-grab text-muted/70 group-hover:block"
           />
         )}
+        {selection ? (
+          <span className={cx('grid h-5 w-5 place-items-center rounded-full border-2', selection.has(index) ? 'border-accent bg-accent text-black' : 'border-fg/35')}>
+            {selection.has(index) && <Check size={12} strokeWidth={4} />}
+          </span>
+        ) : (
+          <>
         <span className="group-hover:hidden">{active ? <Eq paused={!playing} /> : time ?? index + 1}</span>
         <button
           onClick={active ? toggle : onPlay}
@@ -198,6 +220,8 @@ function TrackRow({
         >
           {active && playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
         </button>
+          </>
+        )}
       </div>
 
       <div className="flex min-w-0 items-center gap-3">

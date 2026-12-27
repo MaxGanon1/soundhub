@@ -99,7 +99,7 @@ export function SaveTrackPopover(): JSX.Element | null {
         <button
           onClick={() => {
             const now = toggleLike(tr)
-            toast(now ? (ru ? 'Добавлено в Любимые треки' : 'Added to Liked Songs') : ru ? 'Удалено из Любимых' : 'Removed from Liked')
+            if (now) toast(ru ? 'Добавлено в Любимые треки' : 'Added to Liked Songs')
           }}
           className={cx(
             'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition',

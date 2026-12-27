@@ -382,6 +382,13 @@ export interface FriendsOverview {
   blocked: SocialProfile[]
 }
 
+/** A like as the account stores it */
+export interface LikeRow {
+  track_id: string
+  track_data: SharedTrackPayload
+  liked_at: string
+}
+
 export interface SharedTrackPayload {
   id: string
   source: 'youtube' | 'soundcloud' | 'spotify'

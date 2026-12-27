@@ -623,6 +623,13 @@ export interface FriendsOverview {
   blocked: SocialProfile[]
 }
 
+/** A like as the account stores it */
+export interface LikeRow {
+  track_id: string
+  track_data: SharedTrackPayload
+  liked_at: string
+}
+
 export interface SharedTrackPayload {
   id: string
   source: 'youtube' | 'soundcloud' | 'spotify'
@@ -893,6 +900,8 @@ export interface SoundHubApi {
     getAccountLikes(onlyIfChanged?: boolean): Promise<SharedTrackPayload[] | null>
     setAccountLike(track: SharedTrackPayload, liked: boolean): Promise<void>
     bulkUpsertAccountLikes(tracks: SharedTrackPayload[]): Promise<void>
+    removeAccountLikes(ids: string[]): Promise<LikeRow[]>
+    restoreAccountLikes(rows: LikeRow[]): Promise<void>
     getDonatorsWall(): Promise<DonatorEntry[]>
     getSupportMessages(userId?: string): Promise<SupportMessage[]>
     sendSupportMessage(body: string, targetUserId?: string): Promise<SupportMessage>

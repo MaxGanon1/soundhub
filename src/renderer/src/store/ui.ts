@@ -24,6 +24,7 @@ export interface Toast {
   id: number
   message: string
   kind: 'info' | 'error' | 'success'
+  action?: { label: string; run: () => void }
 }
 
 export interface MenuState {
@@ -123,7 +124,7 @@ interface UIState {
   closeMenu: () => void
   openSavePopover: (p: SavePopoverState) => void
   closeSavePopover: () => void
-  pushToast: (message: string, kind?: Toast['kind']) => void
+  pushToast: (message: string, kind?: Toast['kind'], action?: Toast['action']) => void
   dismissToast: (id: number) => void
 }
 
@@ -207,16 +208,16 @@ export const useUI = create<UIState>()((set, get) => ({
   closeMenu: () => set({ menu: null }),
   openSavePopover: (p) => set({ savePopover: p, menu: null }),
   closeSavePopover: () => set({ savePopover: null }),
-  pushToast: (message, kind = 'info') => {
+  pushToast: (message, kind = 'info', action) => {
     const id = ++toastSeq
-    set((s) => ({ toasts: [...s.toasts, { id, message, kind }].slice(-4) }))
-    setTimeout(() => get().dismissToast(id), 3800)
+    set((s) => ({ toasts: [...s.toasts, { id, message, kind, action }].slice(-4) }))
+    setTimeout(() => get().dismissToast(id), action ? 7000 : 3800)
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
 }))
 
 export const useView = (): View => useUI((s) => s.history[s.cursor])
 
-export function toast(message: string, kind?: Toast['kind']): void {
-  useUI.getState().pushToast(message, kind)
+export function toast(message: string, kind?: Toast['kind'], action?: Toast['action']): void {
+  useUI.getState().pushToast(message, kind, action)
 }

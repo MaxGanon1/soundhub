@@ -1434,6 +1434,8 @@ function registerIpc(): void {
   ipcMain.handle('social:library-push', (_e, payload) => social.pushLibrarySync(payload))
   ipcMain.handle('social:likes-get', (_e, onlyIfChanged?: boolean) => social.getAccountLikes(onlyIfChanged === true))
   ipcMain.handle('social:likes-set', (_e, track, liked: boolean) => social.setAccountLike(track, liked))
+  ipcMain.handle('social:likes-remove', (_e, ids: string[]) => social.removeAccountLikes(ids))
+  ipcMain.handle('social:likes-restore', (_e, rows) => social.restoreAccountLikes(rows))
   ipcMain.handle('social:likes-bulk', (_e, tracks) => social.bulkUpsertAccountLikes(tracks))
   ipcMain.handle('social:donators-wall', () => social.getDonatorsWall())
   ipcMain.handle('social:support-messages', (_e, userId?: string) => social.getSupportMessages(userId))

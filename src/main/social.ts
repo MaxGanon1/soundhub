@@ -23,6 +23,7 @@ import type {
   ProfileComment,
   ProfileGift,
   ProfilePageData,
+  LikeRow,
   SharedTrackPayload,
   SocialEvent,
   SocialProfile,
@@ -1609,6 +1610,30 @@ export class SocialService {
         .eq('track_id', track.id.slice(0, 120))
       if (error) throw new Error(error.message)
     }
+  }
+
+  /** Removes likes and returns what was removed, so that it can be put back with the same dates. */
+  async removeAccountLikes(ids: string[]): Promise<LikeRow[]> {
+    const { client, userId } = await this.requireAuth()
+    const removed: LikeRow[] = []
+    for (let i = 0; i < ids.length; i += 50) {
+      const { data, error } = await client
+        .from('user_liked_tracks')
+        .delete()
+        .eq('user_id', userId)
+        .in('track_id', ids.slice(i, i + 50).map((id) => id.slice(0, 120)))
+        .select('track_id, track_data, liked_at')
+      if (error) throw new Error(error.message)
+      removed.push(...((data ?? []) as LikeRow[]))
+    }
+    return removed
+  }
+
+  async restoreAccountLikes(rows: LikeRow[]): Promise<void> {
+    if (!rows.length) return
+    const { client, userId } = await this.requireAuth()
+    const { error } = await client.from('user_liked_tracks').upsert(rows.map((r) => ({ user_id: userId, track_id: r.track_id, track_data: r.track_data, liked_at: r.liked_at })))
+    if (error) throw new Error(error.message)
   }
 
   async bulkUpsertAccountLikes(tracks: SharedTrackPayload[]): Promise<void> {

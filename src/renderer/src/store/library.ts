@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { LibraryFolder, LibrarySnapshot, Playlist, ScanProgress, Track } from '@shared/types'
+import { moveItem, putBack } from '@shared/trackTools'
+import { tr } from '@renderer/lib/i18n'
 import { toast } from './ui'
 
 interface LibraryState {
@@ -29,11 +31,14 @@ interface LibraryState {
   renamePlaylist: (id: string, name: string) => void
   deletePlaylist: (id: string) => void
   addToPlaylist: (id: string, trackIds: string[]) => void
-  removeFromPlaylist: (id: string, index: number) => void
+  /** Removes the rows with these numbers; can be undone from the message */
+  removeFromPlaylist: (id: string, rows: number[]) => void
   toggleTrackInPlaylist: (id: string, track: Track) => boolean
   reorderPlaylist: (id: string, fromIndex: number, toIndex: number) => void
   togglePin: (id: string) => void
   toggleLike: (track: Track) => boolean
+  /** Removes likes; can be undone from the message */
+  unlike: (ids: string[]) => void
   addLikedTracks: (tracks: Track[]) => number
   isLiked: (id: string) => boolean
   pushRecentTrack: (id: string) => void
@@ -53,6 +58,11 @@ function mergeById(localTracks: Track[], remoteTracks: Record<string, Track>): R
   const map: Record<string, Track> = { ...remoteTracks }
   for (const t of localTracks) map[t.id] = t
   return map
+}
+
+/** Songs whose data is gone are not shown, so a row on screen is not always the same number in the playlist. */
+function visibleRows(ids: string[], byId: Record<string, Track>): number[] {
+  return ids.flatMap((id, i) => (byId[id] ? [i] : []))
 }
 
 function isValidSource(source: string): boolean {
@@ -207,24 +217,44 @@ export const useLibrary = create<LibraryState>()(
         set((s) => ({
           playlists: s.playlists.map((p) => (p.id === id ? { ...p, name: name.trim() || p.name, updatedAt: Date.now() } : p))
         })),
-      deletePlaylist: (id) =>
+      deletePlaylist: (id) => {
+        const { playlists, pinned } = get()
+        const at = playlists.findIndex((p) => p.id === id)
+        if (at < 0) return
+        const gone = playlists[at]
         set((s) => ({
           playlists: s.playlists.filter((p) => p.id !== id),
           pinned: s.pinned.filter((x) => x !== id),
           recentCollections: s.recentCollections.filter((x) => x !== id)
-        })),
+        }))
+        toast(tr('toast.playlistDeleted'), 'info', {
+          label: tr('toast.undo'),
+          run: () =>
+            set((s) => {
+              if (s.playlists.some((p) => p.id === id)) return {}
+              const next = s.playlists.slice()
+              next.splice(at, 0, gone)
+              return { playlists: next, pinned: pinned.includes(id) ? putBack(pinned, s.pinned, [id]) : s.pinned }
+            })
+        })
+      },
       addToPlaylist: (id, trackIds) =>
         set((s) => ({
           playlists: s.playlists.map((p) =>
             p.id === id ? { ...p, trackIds: [...p.trackIds, ...trackIds], updatedAt: Date.now() } : p
           )
         })),
-      removeFromPlaylist: (id, index) =>
-        set((s) => ({
-          playlists: s.playlists.map((p) =>
-            p.id === id ? { ...p, trackIds: p.trackIds.filter((_, i) => i !== index), updatedAt: Date.now() } : p
-          )
-        })),
+      removeFromPlaylist: (id, rows) => {
+        const before = get().playlists.find((p) => p.id === id)?.trackIds
+        if (!before || !rows.length) return
+        const put = (trackIds: string[]): void => {
+          set((s) => ({ playlists: s.playlists.map((p) => (p.id === id ? { ...p, trackIds, updatedAt: Date.now() } : p)) }))
+        }
+        const shown = visibleRows(before, get().byId)
+        const drop = new Set(rows.map((r) => shown[r]))
+        put(before.filter((_, i) => !drop.has(i)))
+        toast(rows.length > 1 ? tr('toast.removedMany', { n: rows.length }) : tr('toast.removedFromPlaylist'), 'info', { label: tr('toast.undo'), run: () => put(before) })
+      },
       toggleTrackInPlaylist: (id, track) => {
         if (track.source !== 'local') get().rememberTrack(track)
         let added = false
@@ -246,34 +276,37 @@ export const useLibrary = create<LibraryState>()(
         set((s) => ({
           playlists: s.playlists.map((p) => {
             if (p.id !== id) return p
-            if (
-              fromIndex === toIndex ||
-              fromIndex < 0 ||
-              toIndex < 0 ||
-              fromIndex >= p.trackIds.length ||
-              toIndex >= p.trackIds.length
-            ) {
-              return p
-            }
-            const next = p.trackIds.slice()
-            const [moved] = next.splice(fromIndex, 1)
-            next.splice(toIndex, 0, moved)
-            return { ...p, trackIds: next, updatedAt: Date.now() }
+            const shown = visibleRows(p.trackIds, s.byId)
+            const from = shown[fromIndex]
+            const to = shown[toIndex]
+            if (from === to || from === undefined || to === undefined) return p
+            return { ...p, trackIds: moveItem(p.trackIds, from, to), updatedAt: Date.now() }
           })
         })),
       togglePin: (id) =>
         set((s) => ({ pinned: s.pinned.includes(id) ? s.pinned.filter((x) => x !== id) : [...s.pinned, id] })),
+      unlike: (ids) => {
+        const before = get().likedIds
+        const gone = ids.filter((id) => before.includes(id))
+        if (!gone.length) return
+        set({ likedIds: before.filter((id) => !gone.includes(id)) })
+        // songs from the computer are not in the account; without an account nothing is there
+        const remote = window.soundhub.social.removeAccountLikes(gone.filter((id) => get().byId[id]?.source !== 'local')).catch(() => [])
+        toast(gone.length > 1 ? tr('toast.removedMany', { n: gone.length }) : tr('toast.unliked'), 'info', {
+          label: tr('toast.undo'),
+          run: () => {
+            set((s) => ({ likedIds: putBack(before, s.likedIds, gone) }))
+            void remote.then((rows) => window.soundhub.social.restoreAccountLikes(rows)).catch(() => undefined)
+          }
+        })
+      },
       toggleLike: (track) => {
         if (track.source !== 'local') get().rememberTrack(track)
-        let nowLiked = false
-        set((s) => {
-          if (s.likedIds.includes(track.id)) {
-            nowLiked = false
-            return { likedIds: s.likedIds.filter((x) => x !== track.id) }
-          }
-          nowLiked = true
-          return { likedIds: [track.id, ...s.likedIds] }
-        })
+        if (get().likedIds.includes(track.id)) {
+          get().unlike([track.id])
+          return false
+        }
+        set((s) => ({ likedIds: [track.id, ...s.likedIds] }))
         if (track.source === 'youtube' || track.source === 'soundcloud' || track.source === 'spotify') {
           void window.soundhub.social
             .setAccountLike(
@@ -286,11 +319,11 @@ export const useLibrary = create<LibraryState>()(
                 sourceUrl: track.sourceUrl,
                 duration: Math.max(0, Math.round(track.duration || 0))
               },
-              nowLiked
+              true
             )
             .catch(() => undefined)
         }
-        return nowLiked
+        return true
       },
       addLikedTracks: (tracks) => {
         if (!tracks.length) return 0

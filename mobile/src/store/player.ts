@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { fadeTo, loadAndPlayAudio, seekAudio, setAudioPlaying, setAudioRate, unloadAudio } from '../lib/audio'
 import { prefetchNext, takePrefetched } from '../lib/prefetch'
+import { loadQueue, savePlace, saveQueue } from '../lib/resume'
 import { nextWave, prepareWave, takeWave, relatedTo } from '../lib/wave'
 import { resolveMobileStream } from '../lib/ytmusic'
 import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
@@ -55,6 +56,8 @@ interface PlayerState {
   sleepAfterTrack: boolean
   playbackRate: number
 
+  /** Brings back the queue of the last launch, paused where it stopped */
+  restore: () => Promise<void>
   playQueue: (tracks: Track[], startIndex?: number, auto?: boolean) => Promise<void>
   /** False when nothing was found */
   playWave: () => Promise<boolean>
@@ -77,6 +80,8 @@ interface PlayerState {
 }
 
 let loadSeq = 0
+/** The song is on screen, but nothing has been loaded yet: set after the queue was restored */
+let asleep = false
 let prefetchedSeq = 0
 /** Shuffle picks the next track in advance, so the buffered one is the one that plays. */
 let plannedShuffle: { from: string; index: number; id: string } | null = null
@@ -119,6 +124,7 @@ function nextIndex(s: PlayerState): number | null {
 export const usePlayer = create<PlayerState>()((set, get) => {
   const startTrackAt = async (track: Track, forceAlternate = false, noPrefetch = false, resumeAt = 0): Promise<void> => {
     const seq = ++loadSeq
+    asleep = false
     let fadeIn = fadeInNext
     fadeInNext = false
     if (!forceAlternate && !noPrefetch) {
@@ -127,7 +133,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       useStats.getState().recordPlay(track)
     }
     useLibrary.getState().pushRecent(track)
-    set({ buffering: true, playing: false, position: 0, duration: track.duration || 0, error: null })
+    set({ buffering: true, playing: false, position: resumeAt, duration: track.duration || 0, error: null })
     await unloadAudio()
 
     try {
@@ -311,6 +317,13 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       if (current && isBlocked(current)) void get().next()
     },
 
+    restore: async () => {
+      const saved = await loadQueue()
+      if (!saved || get().queue.length) return // something is already playing
+      asleep = true
+      set({ ...saved, duration: saved.queue[saved.index].duration || 0 })
+    },
+
     playQueue: async (tracks, startIndex = 0, auto = false) => {
       if (!tracks.length) return
       const idx = Math.min(Math.max(0, startIndex), tracks.length - 1)
@@ -322,6 +335,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       const s = get()
       if (!s.queue[s.index]) return
       if (s.buffering) return
+      if (asleep) return startTrackAt(s.queue[s.index], false, false, s.position)
       const nextPlay = !s.playing
       await setAudioPlaying(nextPlay)
       set({ playing: nextPlay })
@@ -344,7 +358,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       const s = get()
       if (!s.queue.length) return
       if (s.position > 4) {
-        await seekAudio(0)
+        await get().seek(0)
         return
       }
       const prevIdx = s.index > 0 ? s.index - 1 : s.repeat === 'all' ? s.queue.length - 1 : 0
@@ -354,6 +368,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     seek: async (seconds) => {
       set({ position: seconds })
+      if (asleep) return
       fadeOutSeq = 0
       fadeTo(1, 0)
       await seekAudio(seconds)
@@ -431,6 +446,23 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     setActionTrack: (actionTrack) => set({ actionTrack }),
     openDetail: (detailTarget) => set({ detailTarget }),
     setNotice: (error) => set({ error })
+  }
+})
+
+let queueTimer: ReturnType<typeof setTimeout> | undefined
+let placeAt = 0
+usePlayer.subscribe((s, p) => {
+  if (s.queue !== p.queue || s.index !== p.index || s.shuffle !== p.shuffle || s.repeat !== p.repeat || s.wave !== p.wave) {
+    clearTimeout(queueTimer)
+    queueTimer = setTimeout(() => {
+      const { queue, index, wave, auto, shuffle, repeat } = usePlayer.getState()
+      saveQueue({ queue, index, wave, auto, shuffle, repeat })
+    }, 800)
+  }
+  const id = s.queue[s.index]?.id
+  if (id && s.position !== p.position && (Date.now() - placeAt > 5000 || !s.playing)) {
+    placeAt = Date.now()
+    savePlace(id, s.position)
   }
 })
 

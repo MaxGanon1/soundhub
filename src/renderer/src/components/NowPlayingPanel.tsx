@@ -81,7 +81,7 @@ export function NowPlayingPanel(): JSX.Element | null {
             <button
               onClick={() => {
                 const now = toggleLike(track)
-                toast(now ? t('toast.liked') : t('toast.unliked'))
+                if (now) toast(t('toast.liked'))
               }}
               title={liked ? t('player.unlike') : t('player.like')}
               className={cx(

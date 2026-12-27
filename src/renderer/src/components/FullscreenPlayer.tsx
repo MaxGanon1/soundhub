@@ -141,7 +141,7 @@ export function FullscreenPlayer(): JSX.Element | null {
             <button
               onClick={() => {
                 const now = toggleLike(track)
-                toast(now ? t('toast.liked') : t('toast.unliked'))
+                if (now) toast(t('toast.liked'))
               }}
               className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-white transition hover:bg-white/10"
               title={liked ? t('player.unlike') : t('player.like')}

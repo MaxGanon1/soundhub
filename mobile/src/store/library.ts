@@ -4,7 +4,14 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { bigStorage } from '../lib/bigStorage'
 import { mobileSocial } from '../lib/social'
+import { moveItem, putBack } from '../lib/trackTools'
 import type { Playlist, Track } from '../types'
+import { showSnack } from './snack'
+import { useTheme } from './theme'
+
+const ru = (): boolean => useTheme.getState().lang === 'ru'
+const undo = (run: () => void): { label: string; run: () => void } => ({ label: ru() ? 'Вернуть' : 'Undo', run })
+const removedText = (n: number, one: string, oneEn: string): string => (n > 1 ? (ru() ? `Удалено песен: ${n}` : `Songs removed: ${n}`) : ru() ? one : oneEn)
 
 interface LibraryState {
   tracksById: Record<string, Track>
@@ -23,6 +30,13 @@ interface LibraryState {
   addToPlaylist: (playlistId: string, track: Track) => void
   toggleTrackInPlaylist: (playlistId: string, track: Track) => boolean
   deletePlaylist: (playlistId: string) => void
+  /** Removes likes; can be undone from the message */
+  unlike: (ids: string[]) => void
+  addManyToPlaylist: (playlistId: string, tracks: Track[]) => number
+  removeFromPlaylist: (playlistId: string, ids: string[]) => void
+  /** Puts the song `from` in the place of the song `to` */
+  reorderPlaylist: (playlistId: string, from: string, to: string) => void
+  renamePlaylist: (playlistId: string, name: string) => void
 }
 
 export const useLibrary = create<LibraryState>()(
@@ -53,8 +67,10 @@ export const useLibrary = create<LibraryState>()(
         }),
 
       toggleLike: (track) => {
-        const has = get().likedIds.includes(track.id)
-        const nowLiked = !has
+        if (get().likedIds.includes(track.id)) {
+          get().unlike([track.id])
+          return false
+        }
         set((s) => {
           const prev = s.tracksById[track.id]
           const merged = prev
@@ -62,7 +78,7 @@ export const useLibrary = create<LibraryState>()(
             : track
           return {
             tracksById: { ...s.tracksById, [track.id]: merged },
-            likedIds: has ? s.likedIds.filter((id) => id !== track.id) : [track.id, ...s.likedIds]
+            likedIds: [track.id, ...s.likedIds]
           }
         })
         void mobileSocial
@@ -76,10 +92,25 @@ export const useLibrary = create<LibraryState>()(
               sourceUrl: track.sourceUrl,
               duration: Math.round(track.duration || 0)
             },
-            nowLiked
+            true
           )
           .catch(() => undefined)
-        return nowLiked
+        return true
+      },
+
+      unlike: (ids) => {
+        const before = get().likedIds
+        const gone = ids.filter((id) => before.includes(id))
+        if (!gone.length) return
+        set({ likedIds: before.filter((id) => !gone.includes(id)) })
+        const remote = mobileSocial.removeAccountLikes(gone).catch(() => [])
+        showSnack(
+          removedText(gone.length, 'Убрано из любимых', 'Removed from Liked'),
+          undo(() => {
+            set((s) => ({ likedIds: putBack(before, s.likedIds, gone) }))
+            void remote.then((rows) => mobileSocial.restoreAccountLikes(rows)).catch(() => undefined)
+          })
+        )
       },
 
       pushRecent: (track) =>
@@ -154,8 +185,59 @@ export const useLibrary = create<LibraryState>()(
         return !has
       },
 
-      deletePlaylist: (playlistId) =>
+      addManyToPlaylist: (playlistId, tracks) => {
+        const has = new Set(get().playlists.find((p) => p.id === playlistId)?.trackIds)
+        const fresh = tracks.filter((t, i) => !has.has(t.id) && tracks.findIndex((x) => x.id === t.id) === i)
+        get().rememberTracks(fresh)
+        set((s) => ({
+          playlists: s.playlists.map((p) =>
+            p.id === playlistId ? { ...p, trackIds: [...p.trackIds, ...fresh.map((t) => t.id)], cover: p.cover ?? fresh[0]?.cover, updatedAt: Date.now() } : p
+          )
+        }))
+        return fresh.length
+      },
+
+      removeFromPlaylist: (playlistId, ids) => {
+        const before = get().playlists.find((p) => p.id === playlistId)?.trackIds
+        if (!before || !ids.length) return
+        const put = (trackIds: string[]): void => {
+          set((s) => ({ playlists: s.playlists.map((p) => (p.id === playlistId ? { ...p, trackIds, updatedAt: Date.now() } : p)) }))
+        }
+        put(before.filter((id) => !ids.includes(id)))
+        showSnack(removedText(ids.length, 'Убрано из плейлиста', 'Removed from the playlist'), undo(() => put(before)))
+      },
+
+      reorderPlaylist: (playlistId, from, to) =>
+        set((s) => ({
+          playlists: s.playlists.map((p) => {
+            const a = p.trackIds.indexOf(from)
+            const b = p.trackIds.indexOf(to)
+            return p.id === playlistId && a >= 0 && b >= 0 && a !== b ? { ...p, trackIds: moveItem(p.trackIds, a, b), updatedAt: Date.now() } : p
+          })
+        })),
+
+      renamePlaylist: (playlistId, name) =>
+        set((s) => ({
+          playlists: s.playlists.map((p) => (p.id === playlistId && name.trim() ? { ...p, name: name.trim(), updatedAt: Date.now() } : p))
+        })),
+
+      deletePlaylist: (playlistId) => {
+        const at = get().playlists.findIndex((p) => p.id === playlistId)
+        const gone = get().playlists[at]
+        if (!gone) return
         set((s) => ({ playlists: s.playlists.filter((p) => p.id !== playlistId) }))
+        showSnack(
+          ru() ? `Плейлист «${gone.name}» удалён` : `Playlist ${gone.name} deleted`,
+          undo(() =>
+            set((s) => {
+              if (s.playlists.some((p) => p.id === playlistId)) return {}
+              const next = s.playlists.slice()
+              next.splice(at, 0, gone)
+              return { playlists: next }
+            })
+          )
+        )
+      }
     }),
     { name: 'soundhub-mobile-library', storage: createJSONStorage(() => (Platform.OS === 'android' ? bigStorage : AsyncStorage)) }
   )

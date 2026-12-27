@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check, Heart, Layers, Pause, Pencil, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react'
+import type { Track } from '@shared/types'
 import { playCollection } from '@renderer/components/CollectionCard'
+import { useListTools } from '@renderer/components/ListTools'
 import { SourceIcon } from '@renderer/components/SourceIcon'
 import { TrackList } from '@renderer/components/TrackList'
 import { Cover, IconButton } from '@renderer/components/ui'
@@ -11,6 +13,8 @@ import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
 import { toast, useUI } from '@renderer/store/ui'
+
+const NONE: Track[] = []
 
 export function CollectionView({ id }: { id: string }): JSX.Element {
   const { t } = useT()
@@ -25,6 +29,7 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
   const [tint, setTint] = useState<Rgb | null>(null)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
+  const list = useListTools(id, c?.tracks ?? NONE, isLikedCol ? 'liked' : c?.kind === 'playlist' ? 'playlist' : 'other')
 
   useEffect(() => {
     let alive = true
@@ -145,7 +150,7 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
 
       <div className="flex items-center gap-5 px-6 py-4">
         <button
-          onClick={() => (isCtx ? usePlayer.getState().toggle() : playCollection({ ...c, name: displayTitle }))}
+          onClick={() => (isCtx ? usePlayer.getState().toggle() : playCollection({ ...c, tracks: list.shown, name: displayTitle }))}
           disabled={!c.tracks.length}
           className="accent-btn grid h-14 w-14 place-items-center rounded-full shadow-xl shadow-black/30 disabled:opacity-40"
           aria-label={live ? t('player.pause') : t('player.play')}
@@ -158,7 +163,7 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
           className="h-10 w-10"
           onClick={() => {
             usePlayer.setState({ shuffle: true })
-            playCollection({ ...c, name: displayTitle }, Math.floor(Math.random() * c.tracks.length))
+            playCollection({ ...c, tracks: list.shown, name: displayTitle }, Math.floor(Math.random() * list.shown.length))
           }}
         >
           <Shuffle size={22} />
@@ -192,11 +197,8 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
               title={t('col.delete')}
               className="h-10 w-10 hover:!text-red-400"
               onClick={() => {
-                if (window.confirm(t('col.confirmDelete', { name: c.name }))) {
-                  deletePlaylist(c.id)
-                  navigate({ name: 'library', tab: 'playlists' })
-                  toast(t('toast.playlistDeleted'))
-                }
+                deletePlaylist(c.id) // can be undone from the message
+                navigate({ name: 'library', tab: 'playlists' })
               }}
             >
               <Trash2 size={20} />
@@ -205,10 +207,15 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
         )}
       </div>
 
+      {c.tracks.length > 0 && list.tools}
+
       <div className="px-4">
         {c.tracks.length ? (
           <TrackList
-            tracks={c.tracks}
+            tracks={list.shown}
+            rows={list.rows}
+            selection={list.selection}
+            sortable={list.plain}
             context={{ id: c.id, name: displayTitle }}
             playlistId={c.kind === 'playlist' && !isLikedCol ? c.id : undefined}
             showAlbum={c.kind !== 'album'}

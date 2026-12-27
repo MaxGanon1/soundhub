@@ -123,7 +123,7 @@ export function ContextMenu(): JSX.Element | null {
         icon={<Heart size={16} fill={liked ? 'currentColor' : 'none'} className={liked ? 'text-accent' : ''} />}
         onClick={done(() => {
           const now = useLibrary.getState().toggleLike(tr)
-          toast(now ? t('toast.liked') : t('toast.unliked'))
+          if (now) toast(t('toast.liked'))
         })}
       >
         {liked ? t('menu.unlike') : t('menu.like')}
@@ -192,7 +192,7 @@ export function ContextMenu(): JSX.Element | null {
       {menu.playlistId != null && menu.playlistId !== 'liked' && menu.index != null && (
         <Item
           icon={<Minus size={16} />}
-          onClick={done(() => useLibrary.getState().removeFromPlaylist(menu.playlistId as string, menu.index as number))}
+          onClick={done(() => useLibrary.getState().removeFromPlaylist(menu.playlistId as string, [menu.index as number]))}
         >
           {t('menu.removePlaylist')}
         </Item>
