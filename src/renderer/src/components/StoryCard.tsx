@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Download, X } from 'lucide-react'
 import type { Track } from '@shared/types'
+import { MAX_LINES, clock, storyLines, type StoryLine } from '@shared/storyLines'
 import { contrastOn, extractPalette, rgbCss, type Rgb } from '@renderer/lib/colors'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -30,7 +31,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, max: n
   })
 }
 
-function draw(ctx: CanvasRenderingContext2D, track: Track, img: HTMLImageElement | null, color: Rgb, line: string): void {
+function draw(ctx: CanvasRenderingContext2D, track: Track, img: HTMLImageElement | null, color: Rgb, quote: string[]): void {
   ctx.fillStyle = '#101014'
   ctx.fillRect(0, 0, W, H)
   if (img) {
@@ -64,8 +65,9 @@ function draw(ctx: CanvasRenderingContext2D, track: Track, img: HTMLImageElement
   ctx.fillText('SoundHub', 214, 196)
   ctx.textBaseline = 'alphabetic'
 
-  const size = line ? 760 : 880
-  const x = line ? 100 : (W - size) / 2
+  const many = quote.length > 1
+  const size = many ? 600 : quote.length ? 760 : 880
+  const x = quote.length ? 100 : (W - size) / 2
   const y = 320
   ctx.save()
   ctx.shadowColor = 'rgba(0,0,0,0.5)'
@@ -96,21 +98,22 @@ function draw(ctx: CanvasRenderingContext2D, track: Track, img: HTMLImageElement
   ctx.fillStyle = 'rgba(255,255,255,0.75)'
   ctx.font = '500 46px Onest'
   ctx.fillText(wrap(ctx, track.artist, 880, 1)[0] ?? '', 100, at)
-  if (line) {
-    at += 130
-    ctx.fillStyle = '#fff'
-    ctx.font = '600 54px Onest'
-    for (const l of wrap(ctx, line, 880, 4)) {
+  at += many ? 110 : 130
+  ctx.fillStyle = '#fff'
+  ctx.font = `600 ${many ? 48 : 54}px Onest`
+  for (const line of quote) {
+    for (const l of wrap(ctx, line, 880, many ? 2 : 4)) {
       ctx.fillText(l, 100, at)
-      at += 72
+      at += many ? 62 : 72
     }
+    at += 14
   }
   ctx.fillStyle = 'rgba(255,255,255,0.6)'
   ctx.font = '500 36px Onest'
   ctx.fillText('soundhubapp.com', 100, H - 120)
 }
 
-/** Picture of a song for stories: cover, title and, if wanted, one line of the lyrics. */
+/** Picture of a song for stories: cover, title and, if wanted, up to three lines of the lyrics. */
 export function StoryCard(): JSX.Element | null {
   const track = useUI((s) => s.storyTrack)
   return track ? <Card key={track.id} track={track} /> : null
@@ -120,14 +123,18 @@ function Card({ track }: { track: Track }): JSX.Element {
   const { lang } = useT()
   const ru = lang === 'ru'
   const ref = useRef<HTMLCanvasElement>(null)
-  const [lines, setLines] = useState<string[] | null>(null)
-  const [line, setLine] = useState('')
+  const [lines, setLines] = useState<StoryLine[] | null>(null)
+  const [picked, setPicked] = useState<string[]>([])
+  const chosen = (lines ?? []).filter((l) => picked.includes(l.text)) // in the order of the song
+  const full = picked.length >= MAX_LINES
+  const pick = (l: string): void => setPicked((p) => (p.includes(l) ? p.filter((x) => x !== l) : p.length < MAX_LINES ? [...p, l] : p))
+  const start = clock(chosen[0]?.time)
   const close = (): void => useUI.setState({ storyTrack: null })
 
   useEffect(() => {
     void window.soundhub.lyrics
       .get({ artist: track.artist, title: track.title, album: track.album, duration: track.duration })
-      .then((r) => setLines([...new Set((r.lines.length ? r.lines.map((l) => l.text) : (r.plain ?? '').split('\n')).map((l) => l.trim()).filter((l) => l.length > 3))]))
+      .then((r) => setLines(storyLines(r)))
       .catch(() => setLines([]))
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') close()
@@ -140,7 +147,7 @@ function Card({ track }: { track: Track }): JSX.Element {
     let alive = true
     const paint = (img: HTMLImageElement | null, color: Rgb): void => {
       const ctx = ref.current?.getContext('2d')
-      if (alive && ctx) draw(ctx, track, img, color, line)
+      if (alive && ctx) draw(ctx, track, img, color, chosen.map((l) => l.text))
     }
     void (async () => {
       const color = track.cover ? (await extractPalette(track.cover).catch(() => null))?.[0] : null
@@ -159,7 +166,7 @@ function Card({ track }: { track: Track }): JSX.Element {
     return () => {
       alive = false
     }
-  }, [track, line])
+  }, [track, picked])
 
   const picture = (): Promise<Blob> => new Promise((resolve, reject) => ref.current?.toBlob((b) => (b ? resolve(b) : reject(new Error('empty'))), 'image/png'))
   const failed = (): void => toast(ru ? 'Не получилось сделать картинку' : 'Could not make the picture', 'error')
@@ -188,15 +195,19 @@ function Card({ track }: { track: Track }): JSX.Element {
             </button>
           </div>
           <p className="mt-2 text-sm text-muted">
-            {lines === null ? (ru ? 'Ищем текст песни…' : 'Looking for the lyrics…') : lines.length ? (ru ? 'Можно добавить строчку из песни' : 'Add a line of the song if you like') : ru ? 'Текста этой песни не нашлось' : 'No lyrics for this song'}
+            {lines === null ? (ru ? 'Ищем текст песни…' : 'Looking for the lyrics…') : lines.length ? (ru ? `Можно добавить до ${MAX_LINES} строчек: ${picked.length} из ${MAX_LINES}` : `Add up to ${MAX_LINES} lines: ${picked.length} of ${MAX_LINES}`) : ru ? 'Текста этой песни не нашлось' : 'No lyrics for this song'}
           </p>
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
-            {lines?.map((l) => (
-              <button key={l} onClick={() => setLine(line === l ? '' : l)} className={cx('block w-full rounded-lg px-3 py-2 text-left text-[15px] transition', line === l ? 'bg-accent/20 font-semibold text-fg' : 'text-fg/75 hover:bg-surface2/70')}>
-                {l}
-              </button>
-            ))}
+            {lines?.map(({ text: l }) => {
+              const on = picked.includes(l)
+              return (
+                <button key={l} aria-pressed={on} disabled={full && !on} onClick={() => pick(l)} className={cx('block w-full rounded-lg px-3 py-2 text-left text-[15px] transition', on ? 'bg-accent/20 font-semibold text-fg' : 'text-fg/75 enabled:hover:bg-surface2/70 disabled:opacity-40')}>
+                  {l}
+                </button>
+              )
+            })}
           </div>
+          {start && <p className="mt-3 text-sm text-muted">{ru ? `В сторис добавь эту песню с ${start}, там начинается первая строчка` : `Add the song to the story from ${start}, where the first line starts`}</p>}
           <div className="mt-4 flex gap-2">
             <button onClick={() => void save().catch(failed)} className="accent-btn flex h-11 flex-1 items-center justify-center gap-2 rounded-full text-sm font-bold">
               <Download size={16} /> {ru ? 'Сохранить' : 'Save'}

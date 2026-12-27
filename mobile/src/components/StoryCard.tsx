@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard'
 import * as FileSystem from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import { Share2, X } from 'lucide-react-native'
@@ -6,6 +7,7 @@ import { ActivityIndicator, Dimensions, Modal, ScrollView, StyleSheet, Text, Tou
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { ClipPath, Defs, G, Image as SvgImage, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg'
 import { fetchLyrics } from '../lib/lyrics'
+import { MAX_LINES, clock, storyLines, type StoryLine } from '../lib/storyLines'
 import { usePlayer } from '../store/player'
 import { contrastOn, useColors, useTheme } from '../store/theme'
 import type { Track } from '../types'
@@ -37,7 +39,7 @@ const tiny = (url: string): string =>
 
 type SvgRef = Svg & { toDataURL: (cb: (base64: string) => void, options?: { width: number; height: number }) => void }
 
-/** Picture of a song for stories: cover, title and, if wanted, one line of the lyrics. */
+/** Picture of a song for stories: cover, title and, if wanted, up to three lines of the lyrics. */
 export function StoryCard(): JSX.Element | null {
   const track = usePlayer((s) => s.storyTrack)
   return track ? <Card key={track.id} track={track} /> : null
@@ -48,8 +50,12 @@ function Card({ track }: { track: Track }): JSX.Element {
   const ru = useTheme((s) => s.lang) === 'ru'
   const insets = useSafeAreaInsets()
   const svg = useRef<SvgRef>(null)
-  const [lines, setLines] = useState<string[] | null>(null)
-  const [line, setLine] = useState('')
+  const [lines, setLines] = useState<StoryLine[] | null>(null)
+  const [picked, setPicked] = useState<string[]>([])
+  const chosen = (lines ?? []).filter((l) => picked.includes(l.text)) // in the order of the song
+  const full = picked.length >= MAX_LINES
+  const pick = (l: string): void => setPicked((p) => (p.includes(l) ? p.filter((x) => x !== l) : p.length < MAX_LINES ? [...p, l] : p))
+  const start = clock(chosen[0]?.time)
   const [cover, setCover] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -57,7 +63,7 @@ function Card({ track }: { track: Track }): JSX.Element {
 
   useEffect(() => {
     void fetchLyrics(track.artist, track.title, track.duration)
-      .then((r) => setLines([...new Set((r.lines.length ? r.lines.map((l) => l.text) : (r.plain ?? '').split('\n')).map((l) => l.trim()).filter((l) => l.length > 3))]))
+      .then((r) => setLines(storyLines(r)))
       .catch(() => setLines([]))
     // a file from the phone is always there when the picture is taken, a link may still be loading
     const path = `${FileSystem.cacheDirectory ?? ''}story-cover.jpg`
@@ -79,6 +85,8 @@ function Card({ track }: { track: Track }): JSX.Element {
       ])
       const file = `${FileSystem.cacheDirectory ?? ''}soundhub-story.png`
       await FileSystem.writeAsStringAsync(file, base64.replace(/^data:[^,]*,|\s/g, ''), { encoding: 'base64' })
+      // stories add music from their own library: the name is ready to paste into its search
+      await Clipboard.setStringAsync(`${track.artist} ${track.title}`).catch(() => undefined)
       await Sharing.shareAsync(file, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: 'SoundHub' })
     } catch {
       setFailed(true)
@@ -88,12 +96,23 @@ function Card({ track }: { track: Track }): JSX.Element {
   }
 
   const shown = Math.min(Dimensions.get('window').width * 0.56, 260)
-  const size = line ? 760 : 880
+  const many = chosen.length > 1
+  const size = many ? 600 : chosen.length ? 760 : 880
+  const font = many ? 48 : 54
   const top = 320
   const title = wrapText(track.title, 72, 2)
-  const quote = line ? wrapText(line, 54, 4) : []
   const titleY = top + size + 110
   const artistY = titleY + title.length * 84
+  let at = artistY + (many ? 110 : 130)
+  const quote = chosen.flatMap((line) => {
+    const rows = wrapText(line.text, font, many ? 2 : 4).map((text) => {
+      const row = { text, y: at }
+      at += many ? 62 : 72
+      return row
+    })
+    at += 14
+    return rows
+  })
   return (
     <Modal visible transparent animationType="slide" onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 10, paddingBottom: insets.bottom + 12, paddingHorizontal: 16 }}>
@@ -129,21 +148,27 @@ function Card({ track }: { track: Track }): JSX.Element {
             ))}
             <SvgText x={100} y={artistY} fill="#fff" fillOpacity={0.75} fontFamily="Onest_500" fontSize={46}>{wrapText(track.artist, 46, 1)[0]}</SvgText>
             {quote.map((l, i) => (
-              <SvgText key={i} x={100} y={artistY + 130 + i * 72} fill="#fff" fontFamily="Onest_600" fontSize={54}>{l}</SvgText>
+              <SvgText key={i} x={100} y={l.y} fill="#fff" fontFamily="Onest_600" fontSize={font}>{l.text}</SvgText>
             ))}
             <SvgText x={100} y={H - 110} fill="#fff" fillOpacity={0.6} fontFamily="Onest_500" fontSize={36}>soundhubapp.com</SvgText>
           </Svg>
         </View>
         <Text style={{ color: c.muted, fontSize: 13, marginTop: 14, marginBottom: 6 }}>
-          {lines === null ? (ru ? 'Ищем текст песни…' : 'Looking for the lyrics…') : lines.length ? (ru ? 'Можно добавить строчку из песни:' : 'Add a line of the song if you like:') : ru ? 'Текста этой песни не нашлось' : 'No lyrics for this song'}
+          {lines === null ? (ru ? 'Ищем текст песни…' : 'Looking for the lyrics…') : lines.length ? (ru ? `Можно добавить до ${MAX_LINES} строчек: ${picked.length} из ${MAX_LINES}` : `Add up to ${MAX_LINES} lines: ${picked.length} of ${MAX_LINES}`) : ru ? 'Текста этой песни не нашлось' : 'No lyrics for this song'}
         </Text>
         <ScrollView style={{ flex: 1 }}>
-          {lines?.map((l) => (
-            <TouchableOpacity key={l} accessibilityState={{ selected: line === l }} onPress={() => setLine(line === l ? '' : l)} style={[styles.line, line === l && { backgroundColor: `${c.accent}2e` }]}>
-              <Text style={{ color: line === l ? c.fg : c.muted, fontSize: 15, fontWeight: line === l ? '700' : '500' }}>{l}</Text>
-            </TouchableOpacity>
-          ))}
+          {lines?.map(({ text: l }) => {
+            const on = picked.includes(l)
+            return (
+              <TouchableOpacity key={l} accessibilityRole="button" accessibilityState={{ selected: on }} disabled={full && !on} onPress={() => pick(l)} style={[styles.line, on && { backgroundColor: `${c.accent}2e` }, full && !on && { opacity: 0.4 }]}>
+                <Text style={{ color: on ? c.fg : c.muted, fontSize: 15, fontWeight: on ? '700' : '500' }}>{l}</Text>
+              </TouchableOpacity>
+            )
+          })}
         </ScrollView>
+        <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18, marginTop: 8 }}>
+          {ru ? `Название песни скопируется. В сторис нажми «Музыка», вставь его${start ? ` и начни с ${start}` : ''}` : `The song name will be copied. In the story tap Music, paste it${start ? ` and start from ${start}` : ''}`}
+        </Text>
         {failed && <Text style={{ color: '#ff7a7a', fontSize: 13, textAlign: 'center', marginTop: 8 }}>{ru ? 'Не получилось сделать картинку, попробуй ещё раз' : 'Could not make the picture, try again'}</Text>}
         <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void share()} style={[styles.share, { backgroundColor: c.accent }]}>
           {busy ? <ActivityIndicator color={c.onAccent} /> : <Share2 size={19} color={c.onAccent} />}
