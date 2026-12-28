@@ -1,16 +1,15 @@
 {
-  "version": "1.8.4",
+  "version": "1.8.5",
   "releaseDate": "2026-12-28",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.4/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67533551,
-  "androidSha256": "dde3f81d09916f57fadea8a4307719111af11a4519efb31d3e7f59969b846aeb",
-  "iosVersion": "1.8.4",
-  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.4/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 8302822,
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.5/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 67578247,
+  "androidSha256": "88d8a7cf0ff7fe57e8772ac7da70d20b266b8abbb67d5c7d5f97108d1f4f3644",
+  "iosVersion": "1.8.5",
+  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.5/SoundHub-Mobile-iOS.ipa",
+  "iosSizeBytes": 8353916,
   "notes": [
-    "Офлайн-режим на Android и iPhone: скачивай треки, альбомы, плейлисты и «Любимые» прямо на телефон вместе с обложками и текстами песен.",
-    "Новый раздел «Скачанное» в медиатеке и боковом меню, быстрый тумблер «Офлайн-режим» и плашка статуса над мини-плеером.",
-    "Выбор качества загрузки (Эконом 128 kbps или Высокое) и автоскачивание новых любимых треков в настройках.",
-    "В офлайн-режиме онлайн-запросы блокируются, недоступные треки приглушаются, а лайки сохраняются и синхронизируются при выходе в сеть."
+    "Исправлена ошибка загрузки HTTP 403 в офлайн-режиме при скачивании треков с YouTube (загрузка теперь идёт чанками по 256 КБ + резервный YouTube-клиент и HLS).",
+    "Добавлена поддержка офлайн-скачивания HLS-треков SoundCloud и автоматическое переключение YouTube ↔ SoundCloud при ошибке.",
+    "В очереди «Скачанное» появилась кнопка «Повторить ошибки» для повторной загрузки всех неудавшихся треков одним нажатием."
   ]
 }

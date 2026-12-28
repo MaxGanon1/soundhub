@@ -994,6 +994,7 @@ function registerIpc(): void {
   ipcMain.handle('offline:download-tracks', (_e, tracks: Track[]) => offline.downloadTracks(Array.isArray(tracks) ? tracks : []))
   ipcMain.handle('offline:remove-track', (_e, id: string) => offline.removeTrack(String(id)))
   ipcMain.handle('offline:remove-tracks', (_e, ids: string[]) => offline.removeTracks(Array.isArray(ids) ? ids.map(String) : []))
+  ipcMain.handle('offline:retry-failed', () => offline.retryFailed())
   ipcMain.handle('offline:cancel-all', () => offline.cancelAll())
   ipcMain.handle('offline:clear-all', () => offline.clearAll())
   ipcMain.handle('offline:set-settings', (_e, patch: Partial<OfflineSettings>) => offline.setSettings(patch ?? {}))
@@ -1899,9 +1900,28 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
       }
       throw new Error('Не удалось найти аудиоисточник для скачивания')
     }
+    const resolveOfflineAltSource = async (
+      track: Track,
+      failedSource: 'soundcloud' | 'youtube'
+    ): Promise<{ source: 'soundcloud' | 'youtube'; sourceUrl: string; cover?: string } | null> => {
+      if (ytdlp.getMatchPref() !== 'auto') return null
+      const duration = track.duration || undefined
+      const cover = track.cover
+      if (failedSource === 'youtube') {
+        let scCands = await soundcloud.findMatches(track.title, track.artist, duration, 6).catch(() => [])
+        if (!scCands.length) scCands = await ytdlp.findSoundCloudMatches(track.title, track.artist, duration, 6).catch(() => [])
+        const top = scCands[0]
+        return top ? { source: 'soundcloud', sourceUrl: top.sourceUrl, cover: cover ?? top.cover } : null
+      }
+      let ytCands = await findYouTubeMusicMatches(track.title, track.artist, duration, 5).catch(() => [])
+      if (!ytCands.length) ytCands = await ytdlp.findYouTubeMatches(track.title, track.artist, duration, 5).catch(() => [])
+      const top = ytCands[0]
+      return top ? { source: 'youtube', sourceUrl: top.sourceUrl, cover: cover ?? top.cover } : null
+    }
     offline = new OfflineService({
       ytdlp,
       resolveSource: resolveOfflineSource,
+      resolveAlternateSource: resolveOfflineAltSource,
       fetchLyrics: (req) => lyrics.get(req),
       onUpdated: (snapshot) => {
         mainWindow?.webContents.send('offline:updated', snapshot)

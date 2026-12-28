@@ -173,10 +173,21 @@ export function DownloadsScreen(): JSX.Element {
       {/* Queue Section */}
       {queue.length > 0 && (
         <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-          <View style={[styles.rowBetween, { marginBottom: 10 }]}>
-            <Text style={{ color: c.fg, fontSize: 16, fontWeight: '800' }}>
+          <View style={[styles.rowBetween, { marginBottom: 10, gap: 8 }]}>
+            <Text style={{ color: c.fg, fontSize: 16, fontWeight: '800', flex: 1 }}>
               {ru ? 'Очередь загрузки' : 'Download queue'} ({queue.length})
             </Text>
+            {queue.some((j) => j.status === 'error') && (
+              <TouchableOpacity
+                onPress={() => void useOffline.getState().retryFailed()}
+                style={[styles.cancelAllBtn, { backgroundColor: `${c.accent}22` }]}
+              >
+                <RotateCcw size={13} color={c.accent} />
+                <Text style={{ color: c.accent, fontSize: 12, fontWeight: '700' }}>
+                  {ru ? 'Повторить ошибки' : 'Retry failed'}
+                </Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               onPress={() => void useOffline.getState().cancelAll()}
               style={[styles.cancelAllBtn, { backgroundColor: c.surface2 }]}

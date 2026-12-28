@@ -79,6 +79,10 @@ function isInsideDir(filePath: string, dirPath: string): boolean {
 export interface OfflineDeps {
   ytdlp: YtDlpService
   resolveSource: (track: Track) => Promise<{ source: 'soundcloud' | 'youtube'; sourceUrl: string; cover?: string }>
+  resolveAlternateSource?: (
+    track: Track,
+    failedSource: 'soundcloud' | 'youtube'
+  ) => Promise<{ source: 'soundcloud' | 'youtube'; sourceUrl: string; cover?: string } | null>
   fetchLyrics: (req: { artist: string; title: string; album?: string; duration?: number }) => Promise<LyricsResult>
   onUpdated?: (snapshot: OfflineSnapshot) => void
 }
@@ -324,6 +328,23 @@ export class OfflineService {
     delete this.entries[id]
   }
 
+  retryFailed(): OfflineSnapshot {
+    let changed = false
+    for (const job of this.queue) {
+      if (job.status === 'error' && this.pendingTracks.has(job.id)) {
+        job.status = 'queued'
+        job.error = undefined
+        job.queuedAt = Date.now()
+        changed = true
+      }
+    }
+    if (changed) {
+      this.emitSoon()
+      this.pump()
+    }
+    return this.getSnapshot()
+  }
+
   cancelAll(): OfflineSnapshot {
     for (const ac of this.activeControllers.values()) ac.abort()
     this.activeControllers.clear()
@@ -404,17 +425,35 @@ export class OfflineService {
     const quality = this.settings.quality
 
     try {
-      const resolved = await this.deps.resolveSource(track)
+      let resolved = await this.deps.resolveSource(track)
       if (ac.signal.aborted || this.disposed) return
 
-      const dl = await this.deps.ytdlp.downloadForOffline(
-        resolved.source,
-        resolved.sourceUrl,
-        this.audioDir,
-        stem,
-        quality,
-        ac.signal
-      )
+      let dl: Awaited<ReturnType<YtDlpService['downloadForOffline']>>
+      try {
+        dl = await this.deps.ytdlp.downloadForOffline(
+          resolved.source,
+          resolved.sourceUrl,
+          this.audioDir,
+          stem,
+          quality,
+          ac.signal
+        )
+      } catch (primaryErr) {
+        if (ac.signal.aborted || (primaryErr as Error).name === 'AbortError' || this.disposed) throw primaryErr
+        const alt = this.deps.resolveAlternateSource
+          ? await this.deps.resolveAlternateSource(track, resolved.source).catch(() => null)
+          : null
+        if (!alt || ac.signal.aborted || this.disposed) throw primaryErr
+        resolved = alt
+        dl = await this.deps.ytdlp.downloadForOffline(
+          alt.source,
+          alt.sourceUrl,
+          this.audioDir,
+          stem,
+          quality,
+          ac.signal
+        )
+      }
       if (ac.signal.aborted || this.disposed) {
         try {
           fs.rmSync(dl.filePath, { force: true })

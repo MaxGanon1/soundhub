@@ -211,6 +211,7 @@ const api: SoundHubApi = {
     downloadTracks: (tracks) => ipcRenderer.invoke('offline:download-tracks', tracks),
     removeTrack: (id) => ipcRenderer.invoke('offline:remove-track', id),
     removeTracks: (ids) => ipcRenderer.invoke('offline:remove-tracks', ids),
+    retryFailed: () => ipcRenderer.invoke('offline:retry-failed'),
     cancelAll: () => ipcRenderer.invoke('offline:cancel-all'),
     clearAll: () => ipcRenderer.invoke('offline:clear-all'),
     setSettings: (patch) => ipcRenderer.invoke('offline:set-settings', patch),
