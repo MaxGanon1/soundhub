@@ -1,4 +1,4 @@
-name: Build SoundHub for Mac (Apple silicon)
+name: Build SoundHub for Mac
 
 # Builds the dmg, opens the app from it on a real Mac and walks through the screens.
 on:
@@ -11,7 +11,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Intel machine on purpose: Apple silicon ones are often all taken, and it can build for both
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +27,7 @@ jobs:
           curl -fsSL -o build/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos
           chmod +x build/bin/yt-dlp
       - run: npm run dist:mac -- --publish never
-      - run: codesign --verify --deep --strict --verbose=2 dist/mac-arm64/SoundHub.app
+      - run: codesign --verify --deep --strict --verbose=2 dist/mac-arm64/SoundHub.app && file dist/mac-arm64/SoundHub.app/Contents/MacOS/SoundHub
       - uses: actions/upload-artifact@v4
         with:
           name: soundhub-mac
@@ -38,7 +39,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, xcode-27]
+        include:
+          - { os: macos-26-intel, arch: x64 }
+          - { os: macos-26, arch: arm64 }
+          - { os: xcode-27, arch: arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -52,7 +56,7 @@ jobs:
       - name: Install from the dmg like a user
         run: |
           sw_vers
-          hdiutil attach SoundHub-*.dmg -mountpoint /tmp/dmg -nobrowse
+          hdiutil attach SoundHub-*-${{ matrix.arch }}.dmg -mountpoint /tmp/dmg -nobrowse
           ls -la /tmp/dmg
           ditto /tmp/dmg/SoundHub.app /Applications/SoundHub.app
           hdiutil detach /tmp/dmg
