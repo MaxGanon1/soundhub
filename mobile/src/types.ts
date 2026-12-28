@@ -92,6 +92,8 @@ export interface ResolvedStream {
   headers?: Record<string, string>
   duration?: number
   cover?: string
+  contentLength?: number
+  hlsUrl?: string
   matchedTrack?: {
     source: 'soundcloud' | 'youtube'
     sourceUrl: string

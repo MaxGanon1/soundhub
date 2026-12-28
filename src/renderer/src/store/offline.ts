@@ -45,6 +45,7 @@ interface OfflineState {
   downloadTracks: (tracks: Track[]) => Promise<void>
   removeTrack: (id: string) => Promise<void>
   removeTracks: (ids: string[]) => Promise<void>
+  retryFailed: () => Promise<void>
   cancelAll: () => Promise<void>
   clearAll: () => Promise<void>
   setSettings: (patch: Partial<OfflineSettings>) => Promise<void>
@@ -166,6 +167,16 @@ export const useOffline = create<OfflineState>()((set, get) => ({
       get().applySnapshot(snap)
     } catch (e) {
       toast((e as Error).message || 'Не удалось удалить файлы', 'error')
+    }
+  },
+
+  retryFailed: async () => {
+    try {
+      const snap = await window.soundhub.offline.retryFailed()
+      get().applySnapshot(snap)
+      toast('Повторяем загрузку неудавшихся треков…', 'info')
+    } catch {
+      /* ignore */
     }
   },
 

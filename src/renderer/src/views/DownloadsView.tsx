@@ -23,6 +23,7 @@ export function DownloadsView(): JSX.Element {
   const totalBytes = useOffline((s) => s.totalBytes)
   const networkOnline = useOffline((s) => s.networkOnline)
   const setSettings = useOffline((s) => s.setSettings)
+  const retryFailed = useOffline((s) => s.retryFailed)
   const cancelAll = useOffline((s) => s.cancelAll)
   const clearAll = useOffline((s) => s.clearAll)
   const removeTrack = useOffline((s) => s.removeTrack)
@@ -166,13 +167,24 @@ export function DownloadsView(): JSX.Element {
             <h2 className="text-base font-bold text-fg">
               {ru ? 'Очередь загрузки' : 'Download queue'} ({activeJobs.length + errorJobs.length})
             </h2>
-            <button
-              onClick={() => void cancelAll()}
-              className="flex h-8 items-center gap-1.5 rounded-full bg-surface2/70 px-3.5 text-xs font-semibold text-fg/80 transition hover:bg-surface2"
-            >
-              <X size={13} />
-              {ru ? 'Отменить все' : 'Cancel all'}
-            </button>
+            <div className="flex items-center gap-2">
+              {errorJobs.length > 0 && (
+                <button
+                  onClick={() => void retryFailed()}
+                  className="flex h-8 items-center gap-1.5 rounded-full bg-accent/20 px-3.5 text-xs font-semibold text-accent transition hover:bg-accent/30"
+                >
+                  <RotateCcw size={13} />
+                  {ru ? 'Повторить ошибки' : 'Retry failed'}
+                </button>
+              )}
+              <button
+                onClick={() => void cancelAll()}
+                className="flex h-8 items-center gap-1.5 rounded-full bg-surface2/70 px-3.5 text-xs font-semibold text-fg/80 transition hover:bg-surface2"
+              >
+                <X size={13} />
+                {ru ? 'Отменить все' : 'Cancel all'}
+              </button>
+            </div>
           </div>
           <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
             {queue.map((job) => (

@@ -1019,6 +1019,7 @@ export interface SoundHubApi {
     downloadTracks(tracks: Track[]): Promise<OfflineSnapshot>
     removeTrack(id: string): Promise<OfflineSnapshot>
     removeTracks(ids: string[]): Promise<OfflineSnapshot>
+    retryFailed(): Promise<OfflineSnapshot>
     cancelAll(): Promise<OfflineSnapshot>
     clearAll(): Promise<OfflineSnapshot>
     setSettings(patch: Partial<OfflineSettings>): Promise<OfflineSnapshot>
