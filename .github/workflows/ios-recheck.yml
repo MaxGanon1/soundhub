@@ -1,0 +1,45 @@
+name: iPhone recheck of a finished build
+on:
+  push:
+    branches: [mobile-redesign-test]
+    paths: ['.github/workflows/ios-recheck.yml', '.github/scripts/ios-*.yaml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        flow: [story, dialog]
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: soundhub-ios-simulator
+          run-id: 52189060364
+          github-token: ${{ github.token }}
+      - run: |
+          unzip -q sim.zip
+          U=$(xcrun simctl list devices available | grep -m1 'iPhone 16 (' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          xcrun simctl install "$U" SoundHub.app
+          curl -fsSL https://get.maestro.mobile.dev | bash >/dev/null
+          mkdir -p shots && cd shots
+          # what is on the screen and what the app is busy with, all the way through
+          (while true; do T=$(date +%H%M%S); xcrun simctl io "$U" screenshot live-$T.png >/dev/null 2>&1; P=$(pgrep -x SoundHub | head -1); [ -n "$P" ] && { echo "$T $(ps -o %cpu=,rss= -p $P)" >> cpu.txt; sample $P 2 -mayDie -file sample-$T.txt >/dev/null 2>&1; }; sleep 12; done) &
+          (sleep 1080; pkill -f maestro) &
+          MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=240000 ~/.maestro/bin/maestro test ../.github/scripts/ios-${{ matrix.flow }}.yaml --test-output-dir "$PWD/out" || R=1
+          exit ${R:-0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.flow }}
+          path: shots
+          include-hidden-files: true

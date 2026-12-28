@@ -1,0 +1,16 @@
+appId: com.soundhub.mobile
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil: { visible: ".*(My wave|Моя волна).*", timeout: 60000 }
+- takeScreenshot: 01-start
+- tapOn: { point: "9%,10%" }
+- tapOn: ".*(Market|Маркет).*"
+- waitForAnimationToEnd: { timeout: 6000 }
+- takeScreenshot: 08-market
+- tapOn: { text: "Buy|Себе|Купить", index: 0 }
+- extendedWaitUntil: { visible: "Cancel|Отмена", timeout: 10000 }
+- takeScreenshot: 09-dialog
+- tapOn: "Cancel|Отмена"
+- assertNotVisible: "Cancel|Отмена"
