@@ -7,9 +7,10 @@ export function useGlobalShortcuts(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const el = e.target as HTMLElement | null
+      const ctrl = e.ctrlKey || e.metaKey
       const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
 
-      if ((e.ctrlKey && e.key.toLowerCase() === 'f') || (!typing && e.key === '/')) {
+      if ((ctrl && e.key.toLowerCase() === 'f') || (!typing && e.key === '/')) {
         e.preventDefault()
         document.getElementById('global-search')?.focus()
         return
@@ -28,17 +29,17 @@ export function useGlobalShortcuts(): void {
         e.preventDefault()
         if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur()
         p.toggle()
-      } else if (e.ctrlKey && e.key === 'ArrowRight') p.next()
-      else if (e.ctrlKey && e.key === 'ArrowLeft') p.prev()
-      else if (e.ctrlKey && e.key === 'ArrowUp') {
+      } else if (ctrl && e.key === 'ArrowRight') p.next()
+      else if (ctrl && e.key === 'ArrowLeft') p.prev()
+      else if (ctrl && e.key === 'ArrowUp') {
         e.preventDefault()
         p.setVolume(p.volume + 0.05)
-      } else if (e.ctrlKey && e.key === 'ArrowDown') {
+      } else if (ctrl && e.key === 'ArrowDown') {
         e.preventDefault()
         p.setVolume(p.volume - 0.05)
       } else if (e.altKey && e.key === 'ArrowLeft') useUI.getState().back()
       else if (e.altKey && e.key === 'ArrowRight') useUI.getState().forward()
-      else if (e.key.toLowerCase() === 'm' && !e.ctrlKey) p.toggleMute()
+      else if (e.key.toLowerCase() === 'm' && !ctrl) p.toggleMute()
     }
     const onMouse = (e: MouseEvent): void => {
       if (e.button === 3) useUI.getState().back()

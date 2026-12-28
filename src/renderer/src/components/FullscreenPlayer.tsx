@@ -21,7 +21,7 @@ import { Cover, IconButton, Slider } from './ui'
 import { LyricsView } from './LyricsView'
 import { useAudioTime } from '@renderer/hooks/useAudioTime'
 import { rgbCss, type Rgb } from '@renderer/lib/colors'
-import { cx, fmtTime } from '@renderer/lib/format'
+import { cx, fmtTime, isMac } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { SOURCES } from '@renderer/lib/sources'
 import { useLibrary } from '@renderer/store/library'
@@ -86,8 +86,8 @@ export function FullscreenPlayer(): JSX.Element | null {
     >
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/0 via-black/10 to-black/55" />
 
-      {/* Header shares the row with the native window buttons (right 140px) */}
-      <div className="drag relative z-10 flex h-16 shrink-0 items-center justify-between gap-4 pl-[4.5vw] pr-[160px]">
+      {/* Header shares the row with the native window buttons (right 140px, on a Mac left 80px) */}
+      <div className={cx('drag relative z-10 flex h-16 shrink-0 items-center justify-between gap-4', isMac ? 'pl-[88px] pr-[4.5vw]' : 'pl-[4.5vw] pr-[160px]')}>
         <div className="min-w-0 truncate text-[15px] font-semibold text-white/80">{context?.name ?? t('player.nowPlaying')}</div>
         <div className="no-drag flex shrink-0 items-center gap-1">
           <button

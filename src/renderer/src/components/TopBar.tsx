@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, Paintbrush, Search, Users, X } from 'lucide-react'
 import { Logo } from './Logo'
 import { IconButton } from './ui'
-import { cx } from '@renderer/lib/format'
+import { cx, isMac } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useSocial } from '@renderer/store/social'
 import { useTheme } from '@renderer/store/theme'
@@ -38,8 +38,8 @@ export function TopBar(): JSX.Element {
             : t('search.ph.all')
 
   return (
-    <header className="drag relative z-30 flex h-12 shrink-0 items-center gap-3 pl-4 pr-[150px]">
-      <div className="flex w-[216px] shrink-0 items-center gap-2">
+    <header className={cx('drag relative z-30 flex h-12 shrink-0 items-center gap-3', isMac ? 'pl-[88px] pr-4' : 'pl-4 pr-[150px]')}>
+      <div className={cx('flex shrink-0 items-center gap-2', isMac ? 'w-[144px]' : 'w-[216px]')}>
         <Logo size={28} />
         <span className="text-[15px] font-bold tracking-tight">SoundHub</span>
       </div>

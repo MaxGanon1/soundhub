@@ -118,6 +118,8 @@ function getReleaseUrl(): string {
 function childEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, PYTHONIOENCODING: 'utf-8' }
   const extra: string[] = []
+  // yt-dlp runs our own helper as Node there, see ytJsArgs
+  if (process.platform === 'darwin') env.ELECTRON_RUN_AS_NODE = '1'
   if (process.platform === 'win32') {
     const nodeDir = 'C:\\Program Files\\nodejs'
     if (fs.existsSync(nodeDir)) extra.push(nodeDir)
@@ -402,6 +404,10 @@ export class YtDlpService {
   }
 
   private ytJsArgs(): string[] {
+    // Few Macs have Node installed; Electron's helper can act as one
+    if (process.platform === 'darwin') {
+      return ['--js-runtimes', `node:${(process as { helperExecPath?: string }).helperExecPath ?? process.execPath}`, '--remote-components', 'ejs:github']
+    }
     if (this.hasNodeRuntime()) {
       return ['--js-runtimes', 'node', '--remote-components', 'ejs:github']
     }

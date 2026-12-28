@@ -48,7 +48,7 @@ import { SourceIcon } from '@renderer/components/SourceIcon'
 import { Cover, Toggle } from '@renderer/components/ui'
 import { useTaste } from '@renderer/store/taste'
 import { BadgeList, FramedAvatar } from '@renderer/components/UserBadges'
-import { cx, plural } from '@renderer/lib/format'
+import { cx, isMac, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { playNotificationSound, validateAndEncodeCustomSound } from '@renderer/lib/notifySound'
 import { useImporter } from '@renderer/store/importer'
@@ -62,7 +62,7 @@ import { useYtDlp } from '@renderer/store/ytdlp'
 import { ScanStatus } from './shared'
 
 const SITE_URL = 'https://soundhubapp.com/'
-const DEFAULT_UPDATE_URL = 'https://maxganon1.github.io/soundhub/latest.json'
+const DEFAULT_UPDATE_URL = `https://maxganon1.github.io/soundhub/${isMac ? 'mac-latest' : 'latest'}.json`
 
 type SettingsTab = 'general' | 'accounts' | 'library' | 'updates' | 'donate'
 type CryptoNetwork = 'gram' | 'usdt_trc20' | 'solana'
@@ -363,7 +363,8 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
     if (!res.ok) {
       toast(res.error || (ru ? 'Не удалось скачать обновление' : 'Failed to download update'), 'error')
     } else {
-      toast(ru ? 'Запускаем установщик обновления…' : 'Launching update installer…', 'success')
+      setUpdateProgress(null)
+      toast(isMac ? (ru ? 'Загрузка открылась в браузере' : 'Download opened in the browser') : ru ? 'Запускаем установщик обновления…' : 'Launching update installer…', 'success')
     }
   }
 
@@ -407,13 +408,14 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
     { id: 'donate', label: ru ? 'Донат' : 'Donate', icon: <Heart size={15} /> }
   ]
 
+  const ctrl = isMac ? '⌘' : 'Ctrl'
   const SHORTCUTS: [string, string][] = [
     ['Space', t('sc.playPause')],
-    ['Ctrl + → / ←', t('sc.nextPrev')],
-    ['Ctrl + ↑ / ↓', t('sc.volume')],
+    [`${ctrl} + → / ←`, t('sc.nextPrev')],
+    [`${ctrl} + ↑ / ↓`, t('sc.volume')],
     ['M', t('sc.mute')],
-    ['Ctrl + F  or  /', t('sc.search')],
-    ['Alt + ← / →', t('sc.history')],
+    [`${ctrl} + F  or  /`, t('sc.search')],
+    [`${isMac ? '⌥' : 'Alt'} + ← / →`, t('sc.history')],
     ['Media keys', t('sc.media')]
   ]
 
@@ -488,12 +490,12 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   label={t('set.tray')}
                   description={t('set.trayDesc')}
                 />
-                <Toggle
+                {!isMac && <Toggle
                   checked={behavior.globalHotkeys}
                   onChange={(v) => void updateBehavior({ globalHotkeys: v })}
                   label={t('set.hotkeys')}
                   description={t('set.hotkeysDesc')}
-                />
+                />}
               </div>
             </Card>
 
@@ -509,7 +511,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 <Toggle
                   checked={behavior.desktopNotifications !== false}
                   onChange={(v) => void updateBehavior({ desktopNotifications: v })}
-                  label={ru ? 'Уведомления на ПК (Windows)' : 'Desktop notifications'}
+                  label={ru ? (isMac ? 'Уведомления на Mac' : 'Уведомления на ПК (Windows)') : 'Desktop notifications'}
                   description={
                     ru
                       ? 'Показывать системное уведомление при новом ЛС или ответе поддержки'
@@ -1138,8 +1140,8 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                       </div>
                       <p className="mt-1 text-xs text-muted">
                         {ru
-                          ? 'Windows x64 • YouTube Music, SoundCloud, плейлисты Spotify и локальные файлы'
-                          : 'Windows x64 • YouTube Music, SoundCloud, Spotify playlists & local files'}
+                          ? `${isMac ? 'macOS' : 'Windows x64'} • YouTube Music, SoundCloud, плейлисты Spotify и локальные файлы`
+                          : `${isMac ? 'macOS' : 'Windows x64'} • YouTube Music, SoundCloud, Spotify playlists & local files`}
                       </p>
                     </div>
                   </div>
@@ -1181,7 +1183,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold disabled:opacity-50"
                       >
                         {updateBusy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                        {ru ? 'Скачать и установить' : 'Download & Install'}
+                        {isMac ? (ru ? 'Скачать' : 'Download') : ru ? 'Скачать и установить' : 'Download & Install'}
                       </button>
                     </div>
                     {updateResult.manifest.notes && updateResult.manifest.notes.length > 0 && (
@@ -1223,13 +1225,13 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-bold text-emerald-300">
                         {ru
-                          ? `Версия v${autoUpdateState.version} уже скачана и готова`
-                          : `Version v${autoUpdateState.version} is downloaded and ready`}
+                          ? isMac ? `Вышла версия v${autoUpdateState.version}` : `Версия v${autoUpdateState.version} уже скачана и готова`
+                          : isMac ? `Version v${autoUpdateState.version} is out` : `Version v${autoUpdateState.version} is downloaded and ready`}
                       </div>
                       <p className="mt-0.5 text-xs text-fg/80">
                         {ru
-                          ? 'Обновится тихо без мастера установки при перезапуске или автоматически при закрытии приложения.'
-                          : 'Installs silently with no wizard on restart or automatically when you close SoundHub.'}
+                          ? isMac ? 'Скачай файл и перетащи SoundHub в «Программы» с заменой.' : 'Обновится тихо без мастера установки при перезапуске или автоматически при закрытии приложения.'
+                          : isMac ? 'Download it and drag SoundHub into Applications, replacing the old one.' : 'Installs silently with no wizard on restart or automatically when you close SoundHub.'}
                       </p>
                     </div>
                     <button
@@ -1237,7 +1239,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                       className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold"
                     >
                       <RefreshCw size={14} />
-                      {ru ? 'Перезапустить' : 'Restart now'}
+                      {isMac ? (ru ? 'Скачать' : 'Download') : ru ? 'Перезапустить' : 'Restart now'}
                     </button>
                   </div>
                 )}
@@ -1305,7 +1307,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         : 'Silently check for new releases when SoundHub starts'
                     }
                   />
-                  <Toggle
+                  {!isMac && <Toggle
                     checked={behavior.autoInstallUpdates}
                     onChange={(v) => void updateBehavior({ autoInstallUpdates: v })}
                     label={ru ? 'Автозагрузка и тихая установка (как в Spotify)' : 'Auto-download & silent install (Spotify-style)'}
@@ -1314,7 +1316,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         ? 'Сам скачивает обновления в фоне и тихо ставит их при закрытии или по кнопке «Перезапустить»'
                         : 'Automatically downloads updates in background and installs silently on exit or restart'
                     }
-                  />
+                  />}
                 </div>
 
                 <div className="mt-2 border-t border-fg/10 pt-3">

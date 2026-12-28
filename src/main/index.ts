@@ -77,6 +77,7 @@ import type {
 } from '../shared/types'
 
 const TITLEBAR_HEIGHT = 48
+const IS_MAC = process.platform === 'darwin'
 
 // --- Smoke-test mode (used to verify that the app builds & renders) -------------------------
 const SMOKE = process.env.SOUNDHUB_SMOKE === '1'
@@ -97,7 +98,7 @@ let catalog: CatalogService
 let lyrics: LyricsService
 let social: SocialService
 let discordRpc: DiscordRpcService
-const DEFAULT_UPDATE_URL = 'https://maxganon1.github.io/soundhub/latest.json'
+const DEFAULT_UPDATE_URL = `https://maxganon1.github.io/soundhub/${IS_MAC ? 'mac-latest' : 'latest'}.json`
 const DEFAULT_DISCORD_CLIENT_ID = '1585918381075333293'
 
 let appSettings: AppBehaviorSettings = {
@@ -133,6 +134,11 @@ async function runBackgroundAutoUpdate(): Promise<void> {
     }
     if (!res.updateAvailable || !res.manifest) {
       setAutoUpdateState({ phase: 'idle' })
+      return
+    }
+    if (IS_MAC) {
+      // The app is not signed by Apple, so it cannot replace itself: the button opens the download
+      setAutoUpdateState({ phase: 'ready', version: res.latestVersion, manifest: res.manifest })
       return
     }
     if (!appSettings.autoInstallUpdates) {
@@ -184,7 +190,8 @@ function showMainWindow(): void {
 
 function setupTray(): void {
   if (SMOKE || tray) return
-  tray = new Tray(createTrayIcon())
+  // The Mac menu bar is 22pt high: show the 32px picture as 16pt
+  tray = new Tray(IS_MAC ? nativeImage.createFromBuffer(createTrayIcon().toPNG(), { scaleFactor: 2 }) : createTrayIcon())
   tray.setToolTip('SoundHub')
   const menu = Menu.buildFromTemplate([
     { label: 'Show SoundHub', click: showMainWindow },
@@ -202,6 +209,7 @@ function setupTray(): void {
     }
   ])
   tray.setContextMenu(menu)
+  if (IS_MAC) return // a click there opens the menu
   tray.on('click', () => {
     if (!mainWindow) return
     if (mainWindow.isVisible() && mainWindow.isFocused()) mainWindow.hide()
@@ -211,7 +219,8 @@ function setupTray(): void {
 
 function syncGlobalHotkeys(): void {
   globalShortcut.unregisterAll()
-  if (SMOKE || !appSettings.globalHotkeys) return
+  // On a Mac the media keys already reach the player through the system's Now Playing
+  if (SMOKE || IS_MAC || !appSettings.globalHotkeys) return
   const map: [string, MediaKeyAction][] = [
     ['MediaPlayPause', 'toggle'],
     ['MediaNextTrack', 'next'],
@@ -543,7 +552,9 @@ function createWindow(): void {
     title: 'SoundHub',
     icon: createTrayIcon(),
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#00000000', symbolColor: '#e8e8e8', height: TITLEBAR_HEIGHT },
+    ...(IS_MAC
+      ? { trafficLightPosition: { x: 18, y: 17 } }
+      : { titleBarOverlay: { color: '#00000000', symbolColor: '#e8e8e8', height: TITLEBAR_HEIGHT } }),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
@@ -1022,7 +1033,11 @@ function registerIpc(): void {
     return res
   })
   ipcMain.handle('updater:state', () => autoUpdateState)
-  ipcMain.handle('updater:install-now', () => {
+  ipcMain.handle('updater:install-now', async () => {
+    if (IS_MAC && autoUpdateState.manifest) {
+      await shell.openExternal(autoUpdateState.manifest.downloadUrl)
+      return { ok: true }
+    }
     if (autoUpdateState.phase !== 'ready' || !autoUpdateState.filePath) {
       return { ok: false, error: 'No update ready to install' }
     }
@@ -1038,6 +1053,11 @@ function registerIpc(): void {
     return res
   })
   ipcMain.handle('updater:download-install', async (_e, manifest: UpdateManifest) => {
+    if (IS_MAC) {
+      if (!/^https:\/\//i.test(manifest.downloadUrl)) return { ok: false, error: 'Invalid download URL' }
+      await shell.openExternal(manifest.downloadUrl)
+      return { ok: true }
+    }
     const res = await downloadAndInstallUpdate(manifest, (p) => {
       mainWindow?.webContents.send('updater:progress', p)
     })

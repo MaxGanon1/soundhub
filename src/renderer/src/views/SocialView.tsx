@@ -28,7 +28,7 @@ import type { ChatMessage, SocialProfile } from '@shared/types'
 import { Cover } from '@renderer/components/ui'
 import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from '@renderer/components/UserBadges'
 import { UserProfileView } from '@renderer/components/UserProfileView'
-import { cx } from '@renderer/lib/format'
+import { cx, isMac } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useCurrentTrack, usePlayer } from '@renderer/store/player'
 import { activityToTrack, sharedPayloadToTrack, toSharedTrack, useSocial } from '@renderer/store/social'
@@ -375,7 +375,7 @@ export function SocialView({
             <div>
               <h1 className="text-2xl font-black tracking-tight text-fg">SoundHub Social</h1>
               <p className="text-xs text-muted">
-                {ru ? 'Сквозное шифрование • Windows DPAPI • Supabase Free' : 'End-to-End Encrypted • Windows DPAPI • Supabase Free'}
+                {`${ru ? 'Сквозное шифрование' : 'End-to-End Encrypted'} • ${isMac ? 'macOS Keychain' : 'Windows DPAPI'} • Supabase Free`}
               </p>
             </div>
           </div>
@@ -508,8 +508,8 @@ export function SocialView({
 
           <p className="mt-4 text-[11px] leading-relaxed text-muted">
             {ru
-              ? 'Ключи шифрования создаются прямо на твоём ПК и хранятся в защищённом хранилище Windows (DPAPI). Даже администратор сервера не сможет прочитать переписки.'
-              : 'Encryption keys are generated locally and protected by Windows DPAPI. Even the server admin cannot read your messages.'}
+              ? `Ключи шифрования создаются прямо на твоём ${isMac ? 'Mac и хранятся в Связке ключей' : 'ПК и хранятся в защищённом хранилище Windows (DPAPI)'}. Даже администратор сервера не сможет прочитать переписки.`
+              : `Encryption keys are generated locally and protected by ${isMac ? 'the macOS Keychain' : 'Windows DPAPI'}. Even the server admin cannot read your messages.`}
           </p>
         </div>
       </div>

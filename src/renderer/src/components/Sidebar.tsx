@@ -5,7 +5,7 @@ import { ResizeHandle } from './ResizeHandle'
 import { Cover } from './ui'
 import { SourceIcon } from './SourceIcon'
 import { useCollections } from '@renderer/hooks/useCollections'
-import { cx, plural } from '@renderer/lib/format'
+import { cx, isMac, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
@@ -271,7 +271,7 @@ export function Sidebar(): JSX.Element {
               {ru ? `v${updateState.version} готова` : `v${updateState.version} ready`}
             </div>
             <div className="truncate text-[10px] text-fg/75">
-              {ru ? 'Нажми для перезапуска' : 'Click to restart'}
+              {isMac ? (ru ? 'Нажми, чтобы скачать' : 'Click to download') : ru ? 'Нажми для перезапуска' : 'Click to restart'}
             </div>
           </div>
         </button>

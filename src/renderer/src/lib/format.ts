@@ -1,5 +1,7 @@
 import { useLocale } from './i18n'
 
+export const isMac = navigator.userAgent.includes('Macintosh')
+
 export function cx(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(' ')
 }
