@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient'
-import { ArrowLeft, Heart, MoreHorizontal, Pause, Pencil, Play, Shuffle, Trash2 } from 'lucide-react-native'
+import { ArrowDownCircle, ArrowLeft, Heart, MoreHorizontal, Pause, Pencil, Play, Shuffle, Trash2 } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { type NativeScrollEvent, type NativeSyntheticEvent, ActivityIndicator, Animated, BackHandler, Dimensions, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -8,8 +8,11 @@ import { type ArtistTop, getArtistTop, importYouTubePlaylist } from '../lib/ytar
 import { friendNote } from '../lib/friendMix'
 import { friendMix, moodMix } from '../lib/wave'
 import { useFriendMix } from '../store/friendMix'
+import { appAlert } from '../store/dialog'
 import { useLibrary } from '../store/library'
+import { useOffline } from '../store/offline'
 import { type DetailTarget, useCurrentTrack, usePlayer } from '../store/player'
+import { showSnack } from '../store/snack'
 import { useColors, useTheme } from '../store/theme'
 import type { AlbumSummary, ArtistProfile, OnlineAlbum, Track } from '../types'
 import { albumKind, ArtistPage, HERO_H } from './ArtistPage'
@@ -51,6 +54,8 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
   const likedIds = useLibrary((s) => s.likedIds)
   const playlists = useLibrary((s) => s.playlists)
   const tracksById = useLibrary((s) => s.tracksById)
+  const offlineEntries = useOffline((s) => s.entries)
+  const offlineQueue = useOffline((s) => s.queue)
 
   const [stack, setStack] = useState<DetailTarget[]>([])
   const [artistData, setArtistData] = useState<ArtistProfile | null>(null)
@@ -498,6 +503,46 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                     <Trash2 size={21} color={c.muted} />
                   </TouchableOpacity>
                 )}
+                {shownTracks.length > 0 && !editing && (() => {
+                  const downloadedInCol = shownTracks.filter((tr) => Boolean(offlineEntries[tr.id])).length
+                  const activeInCol = shownTracks.some((tr) =>
+                    offlineQueue.some((j) => j.id === tr.id && (j.status === 'queued' || j.status === 'downloading'))
+                  )
+                  const allDownloaded = downloadedInCol === shownTracks.length
+                  return (
+                    <TouchableOpacity
+                      accessibilityLabel={ru ? 'Скачать офлайн' : 'Download offline'}
+                      onPress={() => {
+                        if (allDownloaded) {
+                          appAlert(
+                            ru ? 'Удалить из скачанного?' : 'Remove from downloads?',
+                            ru ? 'Удалить скачанные файлы этого списка с устройства?' : 'Remove downloaded files for this list from this device?',
+                            [
+                              { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
+                              {
+                                text: ru ? 'Удалить' : 'Remove',
+                                style: 'destructive',
+                                onPress: () => {
+                                  void useOffline.getState().removeTracks(shownTracks.map((tr) => tr.id))
+                                  showSnack(ru ? 'Удалено из скачанного' : 'Removed from downloads')
+                                }
+                              }
+                            ]
+                          )
+                        } else {
+                          void useOffline.getState().downloadTracks(shownTracks.filter((tr) => !offlineEntries[tr.id]))
+                        }
+                      }}
+                      style={styles.icon}
+                    >
+                      {activeInCol ? (
+                        <ActivityIndicator size="small" color={c.accent} />
+                      ) : (
+                        <ArrowDownCircle size={22} color={allDownloaded ? c.accent : c.muted} />
+                      )}
+                    </TouchableOpacity>
+                  )
+                })()}
                 <TouchableOpacity accessibilityLabel={ru ? 'Перемешать' : 'Shuffle'} disabled={!shownTracks.length} onPress={() => playTracks(shownTracks, 0, true)} style={styles.icon}>
                   <Shuffle size={24} color={c.fg} />
                 </TouchableOpacity>

@@ -371,6 +371,50 @@ export interface UpdateDownloadProgress {
 
 export type MediaKeyAction = 'toggle' | 'next' | 'prev' | 'stop'
 
+// ─── Offline Mode ────────────────────────────────────────────────────────────
+
+export type OfflineQuality = 'economy' | 'high'
+
+export interface OfflineSettings {
+  offlineMode: boolean
+  quality: OfflineQuality
+  autoDownloadLikes: boolean
+}
+
+export interface OfflineEntry {
+  id: string
+  track: Track
+  audioPath: string
+  coverPath?: string
+  coverUrl?: string
+  lyricsPath?: string
+  sizeBytes: number
+  quality: OfflineQuality
+  format?: string
+  codec?: string
+  bitrate?: number
+  sampleRate?: number
+  duration?: number
+  downloadedAt: number
+}
+
+export interface OfflineJob {
+  id: string
+  title: string
+  artist: string
+  cover?: string
+  status: 'queued' | 'downloading' | 'error'
+  error?: string
+  queuedAt: number
+}
+
+export interface OfflineSnapshot {
+  entries: OfflineEntry[]
+  queue: OfflineJob[]
+  settings: OfflineSettings
+  totalBytes: number
+}
+
 // ─── Social & E2EE Chat (v1.3.0) ──────────────────────────────────────────────
 
 export type UserBadge = 'owner' | 'vip' | 'mod' | 'boss' | 'rich'
@@ -969,6 +1013,16 @@ export interface SoundHubApi {
   }
   stream: {
     resolve(req: StreamResolveRequest): Promise<ResolvedStream>
+  }
+  offline: {
+    getSnapshot(): Promise<OfflineSnapshot>
+    downloadTracks(tracks: Track[]): Promise<OfflineSnapshot>
+    removeTrack(id: string): Promise<OfflineSnapshot>
+    removeTracks(ids: string[]): Promise<OfflineSnapshot>
+    cancelAll(): Promise<OfflineSnapshot>
+    clearAll(): Promise<OfflineSnapshot>
+    setSettings(patch: Partial<OfflineSettings>): Promise<OfflineSnapshot>
+    onUpdated(cb: (snapshot: OfflineSnapshot) => void): () => void
   }
   window: {
     setTitleBarOverlay(o: TitleBarOverlayOptions): Promise<void>

@@ -5,6 +5,7 @@ import type {
   MediaKeyAction,
   MiniPlayerAction,
   MiniPlayerState,
+  OfflineSnapshot,
   ScanProgress,
   SocialEvent,
   SoundHubApi,
@@ -204,6 +205,22 @@ const api: SoundHubApi = {
   },
   stream: {
     resolve: (req) => ipcRenderer.invoke('stream:resolve', req)
+  },
+  offline: {
+    getSnapshot: () => ipcRenderer.invoke('offline:get-snapshot'),
+    downloadTracks: (tracks) => ipcRenderer.invoke('offline:download-tracks', tracks),
+    removeTrack: (id) => ipcRenderer.invoke('offline:remove-track', id),
+    removeTracks: (ids) => ipcRenderer.invoke('offline:remove-tracks', ids),
+    cancelAll: () => ipcRenderer.invoke('offline:cancel-all'),
+    clearAll: () => ipcRenderer.invoke('offline:clear-all'),
+    setSettings: (patch) => ipcRenderer.invoke('offline:set-settings', patch),
+    onUpdated: (cb) => {
+      const handler = (_e: IpcRendererEvent, snap: OfflineSnapshot): void => cb(snap)
+      ipcRenderer.on('offline:updated', handler)
+      return () => {
+        ipcRenderer.removeListener('offline:updated', handler)
+      }
+    }
   },
   window: {
     setTitleBarOverlay: (o) => ipcRenderer.invoke('window:set-titlebar', o)

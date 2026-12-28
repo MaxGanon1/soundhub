@@ -212,7 +212,10 @@ export function extractYouTubeVideoId(idOrUrl: string): string | null {
  * Resolves YouTube audio directly on mobile via Innertube IOS client (no yt-dlp needed).
  * Verifies Range GET returns 200/206; if blocked with 403, caller falls back to SoundCloud.
  */
-export async function resolveYouTubeDirect(videoId: string): Promise<ResolvedStream | null> {
+export async function resolveYouTubeDirect(
+  videoId: string,
+  quality: 'economy' | 'high' = 'high'
+): Promise<ResolvedStream | null> {
   try {
     const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
       method: 'POST',
@@ -241,8 +244,17 @@ export async function resolveYouTubeDirect(videoId: string): Promise<ResolvedStr
     const fmts: any[] = (data?.streamingData?.adaptiveFormats ?? []).filter(
       (f: any) => typeof f.mimeType === 'string' && f.mimeType.startsWith('audio/') && typeof f.url === 'string'
     )
-    const byQuality = fmts.sort((a: any, b: any) => (b.bitrate ?? 0) - (a.bitrate ?? 0))
-    const best = byQuality.find((f: any) => f.mimeType.includes('mp4')) ?? byQuality[0]
+    const byQuality = [...fmts].sort((a: any, b: any) => (b.bitrate ?? 0) - (a.bitrate ?? 0))
+    const mp4Fmts = byQuality.filter((f: any) => f.mimeType.includes('mp4'))
+    let best: any
+    if (quality === 'economy') {
+      best =
+        mp4Fmts.find((f: any) => (f.bitrate ?? 0) > 0 && (f.bitrate ?? 0) <= 140_000) ??
+        mp4Fmts[mp4Fmts.length - 1] ??
+        byQuality[byQuality.length - 1]
+    } else {
+      best = mp4Fmts[0] ?? byQuality[0]
+    }
     if (!best?.url) return null
 
     const probe = await fetch(best.url, { headers: { 'User-Agent': IOS_YT_UA, Range: 'bytes=0-1023' } }).catch(() => null)
@@ -285,18 +297,22 @@ export async function findYouTubeMatches(title: string, artist: string, targetDu
 export async function resolveMobileStream(
   track: Track,
   forceAlternate = false,
-  preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto'
+  preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto',
+  quality: 'economy' | 'high' = 'high'
 ): Promise<ResolvedStream> {
-  if (!track.id.startsWith('sp:txt:') || track.duration || track.matchedSourceUrl) return resolveTrack(track, forceAlternate, preferredSource)
+  if (!track.id.startsWith('sp:txt:') || track.duration || track.matchedSourceUrl) {
+    return resolveTrack(track, forceAlternate, preferredSource, quality)
+  }
   const info = await lookupSong(track.artist, track.title)
-  const stream = await resolveTrack({ ...track, duration: info.duration ?? 0 }, forceAlternate, preferredSource)
+  const stream = await resolveTrack({ ...track, duration: info.duration ?? 0 }, forceAlternate, preferredSource, quality)
   return { ...stream, cover: info.cover ?? stream.cover }
 }
 
 async function resolveTrack(
   track: Track,
   forceAlternate = false,
-  preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto'
+  preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto',
+  quality: 'economy' | 'high' = 'high'
 ): Promise<ResolvedStream> {
   const activeSrc =
     track.matchedSource ??
@@ -306,7 +322,7 @@ async function resolveTrack(
   const tryYt = async (urlOrId: string, asMatch?: MatchCandidate): Promise<ResolvedStream | null> => {
     const vid = extractYouTubeVideoId(urlOrId)
     if (!vid) return null
-    const st = await resolveYouTubeDirect(vid)
+    const st = await resolveYouTubeDirect(vid, quality)
     if (!st) return null
     return asMatch
       ? {

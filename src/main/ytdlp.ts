@@ -872,6 +872,89 @@ export class YtDlpService {
     }
   }
 
+  /** Downloads a track directly into the offline folder with the chosen quality preset. */
+  async downloadForOffline(
+    source: 'soundcloud' | 'youtube',
+    sourceUrl: string,
+    destDir: string,
+    fileStem: string,
+    quality: 'economy' | 'high',
+    signal?: AbortSignal
+  ): Promise<{
+    filePath: string
+    duration?: number
+    format?: string
+    codec?: string
+    bitrate?: number
+    sampleRate?: number
+  }> {
+    if (!isSourceUrl(source, sourceUrl)) throw new Error(`Not a ${source} link`)
+    fs.mkdirSync(destDir, { recursive: true })
+
+    // Remove any stale partial or previous files for this stem
+    try {
+      for (const f of fs.readdirSync(destDir)) {
+        if (f.startsWith(`${fileStem}.`)) fs.rmSync(path.join(destDir, f), { force: true })
+      }
+    } catch {
+      /* ignore */
+    }
+
+    const formatSel =
+      quality === 'economy'
+        ? 'bestaudio[abr<=128]/bestaudio[ext=m4a]/bestaudio'
+        : 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio'
+    const extra = source === 'youtube' ? [...this.ytAuthArgs(), ...this.ytJsArgs()] : []
+    const template = path.join(destDir, `${fileStem}.%(ext)s`)
+
+    const stdout = await this.runYtDlp(
+      [
+        ...extra,
+        '-f',
+        formatSel,
+        '--no-playlist',
+        '--no-warnings',
+        '-o',
+        template,
+        '--print',
+        'after_move:%(filepath)s\t%(duration)s\t%(ext)s\t%(acodec)s\t%(abr)s\t%(asr)s',
+        '--',
+        sourceUrl
+      ],
+      120_000,
+      signal
+    )
+
+    const line = stdout
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .pop()
+    const [printedPath, durStr, extStr, acodecStr, abrStr, asrStr] = (line ?? '').split('\t')
+
+    let filePath = printedPath && fs.existsSync(printedPath) ? printedPath : ''
+    if (!filePath) {
+      const produced = fs.readdirSync(destDir).find((f) => isFinishedFile(f, fileStem))
+      if (!produced) throw new Error('Failed to download offline audio file')
+      filePath = path.join(destDir, produced)
+    }
+
+    const actualExt = (extStr && extStr !== 'NA' ? extStr : path.extname(filePath).slice(1)).toLowerCase()
+    const durNum = Number(durStr)
+    const abrNum = Number(abrStr)
+    const asrNum = Number(asrStr)
+    const codec = acodecStr && acodecStr !== 'NA' && acodecStr !== 'none' ? acodecStr : undefined
+
+    return {
+      filePath,
+      duration: Number.isFinite(durNum) && durNum > 0 ? durNum : undefined,
+      format: actualExt ? actualExt.toUpperCase() : undefined,
+      codec,
+      bitrate: Number.isFinite(abrNum) && abrNum > 0 ? Math.round(abrNum) : undefined,
+      sampleRate: Number.isFinite(asrNum) && asrNum > 0 ? asrNum : undefined
+    }
+  }
+
   private async downloadToCache(source: 'soundcloud' | 'youtube', sourceUrl: string, hash: string): Promise<string> {
     fs.mkdirSync(this.cacheDir, { recursive: true })
     const existing = fs.readdirSync(this.cacheDir).find((f) => isFinishedFile(f, hash))

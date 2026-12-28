@@ -120,6 +120,39 @@ export interface SyncedLibraryPayload {
 
 export type PreferredAudioSource = 'auto' | 'soundcloud' | 'youtube'
 
+// ─── Offline Mode ────────────────────────────────────────────────────────────
+
+export type OfflineQuality = 'economy' | 'high'
+
+export interface OfflineSettings {
+  offlineMode: boolean
+  quality: OfflineQuality
+  autoDownloadLikes: boolean
+}
+
+export interface OfflineEntry {
+  id: string
+  track: Track
+  audioUri: string
+  coverUri?: string
+  lyricsUri?: string
+  sizeBytes: number
+  quality: OfflineQuality
+  gainDb?: number
+  duration?: number
+  downloadedAt: number
+}
+
+export interface OfflineJob {
+  id: string
+  title: string
+  artist: string
+  cover?: string
+  status: 'queued' | 'downloading' | 'error'
+  error?: string
+  queuedAt: number
+}
+
 export type ThemePresetId = 'ambient-glass' | 'midnight-neon' | 'spotify-classic' | 'frosted-light'
 
 export type UserBadge = 'owner' | 'vip' | 'mod' | 'boss' | 'rich'

@@ -23,6 +23,7 @@ import { DiscordRpcService } from './discordRpc'
 import { runE2eeSelfTest } from './e2ee'
 import { Library } from './library'
 import { LyricsService } from './lyrics'
+import { OfflineService } from './offline'
 import { handleMediaProtocol, registerMediaScheme } from './protocol'
 import { SocialService } from './social'
 import { SoundCloudService } from './soundcloud'
@@ -60,6 +61,7 @@ import type {
   MediaKeyAction,
   MiniPlayerAction,
   MiniPlayerState,
+  OfflineSettings,
   OnlineSearchRequest,
   OnlineSearchResponse,
   RadioRequest,
@@ -96,6 +98,7 @@ let soundcloud: SoundCloudService
 let spotify: SpotifyService
 let catalog: CatalogService
 let lyrics: LyricsService
+let offline: OfflineService
 let social: SocialService
 let discordRpc: DiscordRpcService
 const DEFAULT_UPDATE_URL = 'https://maxganon1.github.io/soundhub/latest.json'
@@ -969,9 +972,20 @@ function registerIpc(): void {
     }
     return pool.slice(0, limit)
   })
-  ipcMain.handle('lyrics:get', (_e, req: { artist: string; title: string; album?: string; duration?: number }) =>
-    lyrics.get(req)
-  )
+  ipcMain.handle('lyrics:get', (_e, req: { artist: string; title: string; album?: string; duration?: number }) => {
+    const local = offline.getLocalLyrics(req)
+    if (local) return local
+    if (offline.isOfflineMode()) return { synced: false, lines: [], plain: null, source: 'none' as const }
+    return lyrics.get(req)
+  })
+
+  ipcMain.handle('offline:get-snapshot', () => offline.getSnapshot())
+  ipcMain.handle('offline:download-tracks', (_e, tracks: Track[]) => offline.downloadTracks(Array.isArray(tracks) ? tracks : []))
+  ipcMain.handle('offline:remove-track', (_e, id: string) => offline.removeTrack(String(id)))
+  ipcMain.handle('offline:remove-tracks', (_e, ids: string[]) => offline.removeTracks(Array.isArray(ids) ? ids.map(String) : []))
+  ipcMain.handle('offline:cancel-all', () => offline.cancelAll())
+  ipcMain.handle('offline:clear-all', () => offline.clearAll())
+  ipcMain.handle('offline:set-settings', (_e, patch: Partial<OfflineSettings>) => offline.setSettings(patch ?? {}))
 
   ipcMain.handle('app:get-settings', () => appSettings)
   ipcMain.handle('app:set-settings', (_e, patch: Partial<AppBehaviorSettings>) => {
@@ -1254,6 +1268,12 @@ function registerIpc(): void {
   }
 
   ipcMain.handle('stream:resolve', async (_e, req: StreamResolveRequest) => {
+    const local = offline.getLocalStream(req.id)
+    if (local && !req.fresh && !req.tryAlternate) return local
+    if (offline.isOfflineMode()) {
+      if (local) return local
+      throw new Error('Офлайн-режим: трек не скачан на устройство')
+    }
     if (req.id.startsWith('sp:txt:') && !req.duration && !req.matchUrl && req.title) {
       const info = await lookupSong(req.artist ?? '', req.title)
       // YouTube Music has the originals; SoundCloud search by name alone often finds re-uploads
@@ -1769,6 +1789,7 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
       miniWindow = null
     }
     discordRpc?.dispose()
+    offline?.dispose()
     void social?.dispose()
   })
   app.on('will-quit', () => {
@@ -1810,6 +1831,62 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
     spotify = new SpotifyService()
     catalog = new CatalogService()
     lyrics = new LyricsService()
+    const resolveOfflineSource = async (
+      track: Track
+    ): Promise<{ source: 'soundcloud' | 'youtube'; sourceUrl: string; cover?: string }> => {
+      const only = ytdlp.getMatchPref()
+      if (track.matchedSource && track.matchedSourceUrl && (only === 'auto' || only === track.matchedSource)) {
+        return { source: track.matchedSource, sourceUrl: track.matchedSourceUrl, cover: track.cover }
+      }
+      if ((track.source === 'soundcloud' || track.source === 'youtube') && track.sourceUrl && (only === 'auto' || only === track.source)) {
+        return { source: track.source, sourceUrl: track.sourceUrl, cover: track.cover }
+      }
+      let duration = track.duration || undefined
+      let cover = track.cover
+      if (track.id.startsWith('sp:txt:') && !duration && track.title) {
+        const info = await lookupSong(track.artist ?? '', track.title).catch(() => ({ duration: undefined, cover: undefined }))
+        duration = info.duration ?? duration
+        cover = info.cover ?? cover
+      }
+      const tryYt = async (): Promise<{ source: 'soundcloud' | 'youtube'; sourceUrl: string; cover?: string } | null> => {
+        let ytCands = await findYouTubeMusicMatches(track.title, track.artist, duration, 5).catch(() => [])
+        if (!ytCands.length) ytCands = await ytdlp.findYouTubeMatches(track.title, track.artist, duration, 5).catch(() => [])
+        const top = ytCands[0]
+        return top ? { source: 'youtube', sourceUrl: top.sourceUrl, cover: cover ?? top.cover } : null
+      }
+      const trySc = async (): Promise<{ source: 'soundcloud' | 'youtube'; sourceUrl: string; cover?: string } | null> => {
+        let scCands = await soundcloud.findMatches(track.title, track.artist, duration, 6).catch(() => [])
+        if (!scCands.length) scCands = await ytdlp.findSoundCloudMatches(track.title, track.artist, duration, 6).catch(() => [])
+        const top = scCands[0]
+        return top ? { source: 'soundcloud', sourceUrl: top.sourceUrl, cover: cover ?? top.cover } : null
+      }
+      if (only === 'youtube') {
+        const hit = await tryYt()
+        if (hit) return hit
+        throw new Error('Не найден подходящий трек в YouTube Music')
+      }
+      if (only === 'soundcloud') {
+        const hit = await trySc()
+        if (hit) return hit
+        throw new Error('Не найден подходящий трек в SoundCloud')
+      }
+      if (track.source === 'youtube') {
+        const hit = (await tryYt()) ?? (await trySc())
+        if (hit) return hit
+      } else {
+        const hit = (await trySc()) ?? (await tryYt())
+        if (hit) return hit
+      }
+      throw new Error('Не удалось найти аудиоисточник для скачивания')
+    }
+    offline = new OfflineService({
+      ytdlp,
+      resolveSource: resolveOfflineSource,
+      fetchLyrics: (req) => lyrics.get(req),
+      onUpdated: (snapshot) => {
+        mainWindow?.webContents.send('offline:updated', snapshot)
+      }
+    })
     social = new SocialService()
     discordRpc = new DiscordRpcService()
     if (!SMOKE) discordRpc.configure(Boolean(appSettings.discordRpc), appSettings.discordClientId ?? '')
@@ -1820,7 +1897,7 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
     if (!SMOKE) setTimeout(() => void runBackgroundAutoUpdate(), 3000)
     soundcloud.ensureClientId().catch(() => undefined)
     ytdlp.warmUp().catch(() => undefined)
-    handleMediaProtocol((p) => library.isAllowed(p) || ytdlp.isCacheFile(p))
+    handleMediaProtocol((p) => library.isAllowed(p) || ytdlp.isCacheFile(p) || offline.isOfflineFile(p))
     registerIpc()
     createWindow()
     setupTray()

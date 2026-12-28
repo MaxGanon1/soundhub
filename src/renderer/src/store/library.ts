@@ -4,6 +4,7 @@ import type { LibraryFolder, LibrarySnapshot, Playlist, ScanProgress, Track } fr
 import { moveItem, putBack } from '@shared/trackTools'
 import { tr } from '@renderer/lib/i18n'
 import { safeStorage } from '@renderer/lib/safeStorage'
+import { useOffline } from './offline'
 import { toast } from './ui'
 
 interface LibraryState {
@@ -323,7 +324,14 @@ export const useLibrary = create<LibraryState>()(
         if (!gone.length) return
         set({ likedIds: before.filter((id) => !gone.includes(id)) })
         // songs from the computer are not in the account; without an account nothing is there
-        const remote = window.soundhub.social.removeAccountLikes(gone.filter((id) => get().byId[id]?.source !== 'local')).catch(() => [])
+        const remoteIds = gone.filter((id) => get().byId[id]?.source !== 'local')
+        const off = useOffline.getState()
+        const remote = off.isEffectiveOffline()
+          ? (remoteIds.forEach((id) => off.queuePendingLike(id, false)), Promise.resolve([]))
+          : window.soundhub.social.removeAccountLikes(remoteIds).catch(() => {
+              remoteIds.forEach((id) => off.queuePendingLike(id, false))
+              return []
+            })
         toast(gone.length > 1 ? tr('toast.removedMany', { n: gone.length }) : tr('toast.unliked'), 'info', {
           label: tr('toast.undo'),
           run: () => {
@@ -339,21 +347,27 @@ export const useLibrary = create<LibraryState>()(
           return false
         }
         set((s) => ({ likedIds: [track.id, ...s.likedIds] }))
+        const off = useOffline.getState()
         if (track.source === 'youtube' || track.source === 'soundcloud' || track.source === 'spotify') {
-          void window.soundhub.social
-            .setAccountLike(
-              {
-                id: track.id,
-                source: track.source,
-                title: track.title,
-                artist: track.artist,
-                cover: track.cover,
-                sourceUrl: track.sourceUrl,
-                duration: Math.max(0, Math.round(track.duration || 0))
-              },
-              true
-            )
-            .catch(() => undefined)
+          const payload = {
+            id: track.id,
+            source: track.source,
+            title: track.title,
+            artist: track.artist,
+            cover: track.cover,
+            sourceUrl: track.sourceUrl,
+            duration: Math.max(0, Math.round(track.duration || 0))
+          }
+          if (off.isEffectiveOffline()) {
+            off.queuePendingLike(track.id, true, payload)
+          } else {
+            void window.soundhub.social.setAccountLike(payload, true).catch(() => {
+              off.queuePendingLike(track.id, true, payload)
+            })
+          }
+          if (off.settings.autoDownloadLikes && !off.isEffectiveOffline() && !off.isDownloaded(track.id)) {
+            void off.downloadTracks([track])
+          }
         }
         return true
       },

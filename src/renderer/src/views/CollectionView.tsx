@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Heart, Layers, Pause, Pencil, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowDownCircle, Check, Heart, Layers, Loader2, Pause, Pencil, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react'
 import type { Track } from '@shared/types'
 import { playCollection } from '@renderer/components/CollectionCard'
 import { useListTools } from '@renderer/components/ListTools'
@@ -11,16 +11,23 @@ import { extractPalette, rgbCss, type Rgb } from '@renderer/lib/colors'
 import { cx, fmtTotal, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
+import { useOffline } from '@renderer/store/offline'
 import { usePlayer } from '@renderer/store/player'
 import { toast, useUI } from '@renderer/store/ui'
 
 const NONE: Track[] = []
 
 export function CollectionView({ id }: { id: string }): JSX.Element {
-  const { t } = useT()
+  const { t, lang } = useT()
+  const ru = lang === 'ru'
   const { get } = useCollections()
   const c = get(id)
   const isLikedCol = id === 'liked'
+  const offlineEntries = useOffline((s) => s.entries)
+  const offlineQueue = useOffline((s) => s.queue)
+  const downloadTracks = useOffline((s) => s.downloadTracks)
+  const removeTracks = useOffline((s) => s.removeTracks)
+  const effectiveOffline = useOffline((s) => s.settings.offlineMode || !s.networkOnline)
   const pinned = useLibrary((s) => s.pinned.includes(id))
   const { togglePin, renamePlaylist, deletePlaylist } = useLibrary.getState()
   const isCtx = usePlayer((s) => s.context?.id === id)
@@ -42,7 +49,7 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
 
   // Auto-backfill missing covers for online tracks in this collection
   useEffect(() => {
-    if (!c?.tracks?.length) return
+    if (!c?.tracks?.length || effectiveOffline) return
     const missing = c.tracks.filter((tr) => tr.source !== 'local' && !tr.cover).slice(0, 24)
     if (!missing.length) return
     let alive = true
@@ -85,6 +92,13 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
   const color = isLikedCol ? 'rgba(139, 92, 246, 0.45)' : tint ? rgbCss(tint, 0.6) : 'rgb(var(--accent) / 0.25)'
   const displayTitle = isLikedCol ? t('nav.liked') : c.name
   const kindLabel = c.kind === 'album' ? t('col.album') : c.kind === 'artist' ? t('col.artist') : t('col.playlist')
+  const onlineTracks = c.tracks.filter((tr) => tr.source !== 'local')
+  const canDownloadCol = (isLikedCol || c.kind === 'playlist') && onlineTracks.length > 0
+  const downloadedInCol = onlineTracks.filter((tr) => Boolean(offlineEntries[tr.id])).length
+  const activeInCol = onlineTracks.filter((tr) =>
+    offlineQueue.some((j) => j.id === tr.id && (j.status === 'queued' || j.status === 'downloading'))
+  ).length
+  const allDownloaded = onlineTracks.length > 0 && downloadedInCol === onlineTracks.length
 
   const save = (): void => {
     renamePlaylist(c.id, name)
@@ -168,6 +182,54 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
         >
           <Shuffle size={22} />
         </IconButton>
+        {canDownloadCol && (
+          <button
+            onClick={() => {
+              if (allDownloaded) {
+                void removeTracks(onlineTracks.map((tr) => tr.id))
+                toast(ru ? 'Удалено из скачанного' : 'Removed from downloads', 'info')
+              } else {
+                void downloadTracks(onlineTracks.filter((tr) => !offlineEntries[tr.id]))
+              }
+            }}
+            title={
+              allDownloaded
+                ? ru
+                  ? 'Удалить скачанные треки из этого списка'
+                  : 'Remove downloaded tracks from this list'
+                : ru
+                  ? 'Скачать для офлайн-режима'
+                  : 'Download for offline listening'
+            }
+            className={cx(
+              'flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold transition',
+              allDownloaded
+                ? 'bg-accent/20 text-accent ring-1 ring-accent/40 hover:bg-accent/30'
+                : activeInCol > 0
+                  ? 'bg-surface2/70 text-accent'
+                  : 'bg-surface2/60 text-fg/90 hover:bg-surface2'
+            )}
+          >
+            {activeInCol > 0 ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <ArrowDownCircle size={16} fill={allDownloaded ? 'currentColor' : 'none'} className={allDownloaded ? 'text-accent' : ''} />
+            )}
+            <span>
+              {activeInCol > 0
+                ? `${downloadedInCol}/${onlineTracks.length}`
+                : allDownloaded
+                  ? ru
+                    ? 'Скачано'
+                    : 'Downloaded'
+                  : downloadedInCol > 0
+                    ? `${ru ? 'Скачать' : 'Download'} (${downloadedInCol}/${onlineTracks.length})`
+                    : ru
+                      ? 'Скачать'
+                      : 'Download'}
+            </span>
+          </button>
+        )}
         {!isLikedCol && (
           <IconButton
             title={pinned ? t('col.unpin') : t('col.pin')}

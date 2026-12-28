@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  ArrowDownCircle,
   Ban,
   ChevronRight,
   Disc3,
@@ -14,12 +15,14 @@ import {
   Radio,
   Send,
   SlidersHorizontal,
+  Trash2,
   User, Image as ImageIcon
 } from 'lucide-react'
 import { albumKey } from '@renderer/lib/collections'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
+import { useOffline } from '@renderer/store/offline'
 import { usePlayer } from '@renderer/store/player'
 import { mainArtist } from '@renderer/store/taste'
 import { useSocial } from '@renderer/store/social'
@@ -50,6 +53,7 @@ export function ContextMenu(): JSX.Element | null {
   const navigate = useUI((s) => s.navigate)
   const playlists = useLibrary((s) => s.playlists)
   const likedIds = useLibrary((s) => s.likedIds)
+  const offlineEntries = useOffline((s) => s.entries)
   const [sub, setSub] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const closeSubTimerRef = useRef<number | null>(null)
@@ -227,6 +231,17 @@ export function ContextMenu(): JSX.Element | null {
         >
           {ru ? 'Не советовать артиста' : "Don't recommend artist"}
         </Item>
+      )}
+      {tr.source !== 'local' && (
+        offlineEntries[tr.id] ? (
+          <Item icon={<Trash2 size={16} />} onClick={done(() => void useOffline.getState().removeTrack(tr.id))}>
+            {ru ? 'Удалить из скачанного' : 'Remove from downloads'}
+          </Item>
+        ) : (
+          <Item icon={<ArrowDownCircle size={16} />} onClick={done(() => void useOffline.getState().downloadTracks([tr]))}>
+            {ru ? 'Скачать офлайн' : 'Download offline'}
+          </Item>
+        )
       )}
       {tr.source !== 'local' && (
         <Item icon={<SlidersHorizontal size={16} />} onClick={done(() => useSpotify.getState().openMatchPicker(tr))}>

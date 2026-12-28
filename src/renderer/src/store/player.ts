@@ -19,6 +19,7 @@ import { tr } from '@renderer/lib/i18n'
 import { flushStores, safeSetItem, safeStorage } from '@renderer/lib/safeStorage'
 import { useAudioFx } from './audioFx'
 import { useLibrary } from './library'
+import { useOffline } from './offline'
 import type { WaveMode } from '@shared/waveMode'
 import { allowed, forgetWave, isBlocked, nextWave, prepareWave, takeWave, useTaste } from './taste'
 import { useStats } from './stats'
@@ -141,6 +142,8 @@ function giveUp(t: Track, msg = ''): void {
 
 function prefetchTrack(track: Track | undefined): Promise<void> {
   if (!track || (track.source !== 'soundcloud' && track.source !== 'spotify' && track.source !== 'youtube')) return Promise.resolve()
+  const off = useOffline.getState()
+  if (off.isEffectiveOffline() || off.isDownloaded(track.id)) return Promise.resolve()
   if (track.source === 'youtube' && Date.now() < calmUntil) return Promise.resolve()
   if (Date.now() - (prefetchedAt.get(track.id) ?? 0) < PREFETCH_TTL) return Promise.resolve()
   if (prefetchedAt.size > 300) prefetchedAt.clear()
@@ -279,7 +282,16 @@ async function load(autoplay: boolean, opts?: { tryAlternate?: boolean; fresh?: 
   }
 
   if (t.source === 'soundcloud' || t.source === 'spotify' || t.source === 'youtube') {
-    if ((t.source === 'soundcloud' || t.source === 'youtube') && !t.sourceUrl && !t.title) {
+    const off = useOffline.getState()
+    const offlineEntry = off.getEntry(t.id)
+    if (!offlineEntry && off.isEffectiveOffline()) {
+      clearAudioSource()
+      resumePosition = 0
+      usePlayer.setState({ duration: t.duration || 0, buffering: false, playing: false })
+      toast(`Офлайн-режим: «${t.title}» не скачан`, 'info')
+      return
+    }
+    if (!offlineEntry && (t.source === 'soundcloud' || t.source === 'youtube') && !t.sourceUrl && !t.title) {
       toast(`"${t.title}" has no stream URL`, 'error')
       return
     }
@@ -313,7 +325,7 @@ async function load(autoplay: boolean, opts?: { tryAlternate?: boolean; fresh?: 
         bitrate: res.bitrate ?? t.bitrate,
         sampleRate: res.sampleRate ?? t.sampleRate,
         format: res.format ?? t.format,
-        cover: res.cover ?? t.cover,
+        cover: offlineEntry?.coverUrl ?? res.cover ?? t.cover,
         streamQuality: quality ?? t.streamQuality,
         matchedSource: res.matchedTrack?.source ?? matchSource ?? t.matchedSource,
         matchedSourceUrl: res.matchedTrack?.sourceUrl ?? matchUrl ?? t.matchedSourceUrl,
@@ -340,7 +352,9 @@ async function load(autoplay: boolean, opts?: { tryAlternate?: boolean; fresh?: 
       if (seq !== currentLoadSeq) return
       const msg = (err as Error).message || 'Failed to resolve stream'
       usePlayer.setState({ buffering: false, playing: false })
-      if (/yt-dlp is not installed/i.test(msg)) {
+      if (/Офлайн-режим/i.test(msg)) {
+        toast(msg, 'info')
+      } else if (/yt-dlp is not installed/i.test(msg)) {
         toast('Download yt-dlp in Settings to stream YouTube & SoundCloud', 'error')
       } else {
         giveUp(t, msg)
@@ -885,6 +899,10 @@ export function initPlayer(): void {
     if (!hasAudioSource() || !t) return
     if (t.source === 'local') {
       toast(`Can't play "${t.title}" — file missing or unsupported`, 'error')
+      return
+    }
+    if (useOffline.getState().isEffectiveOffline()) {
+      toast(`Офлайн-режим: не удалось открыть «${t.title}»`, 'error')
       return
     }
     // The link may simply have expired (long pause, long set): get a new one and continue from the same second.

@@ -27,6 +27,7 @@ import { useGlobalShortcuts } from './hooks/useGlobalShortcuts'
 import { initDevices } from './store/devices'
 import { initRecap } from './store/recap'
 import { useLibrary } from './store/library'
+import { useOffline } from './store/offline'
 import { useImporter } from './store/importer'
 import { initPlayer, usePlayer } from './store/player'
 import { useSocial } from './store/social'
@@ -38,6 +39,7 @@ import { useYtDlp } from './store/ytdlp'
 import { AdminView } from './views/AdminView'
 import { ArtistView } from './views/ArtistView'
 import { CollectionView } from './views/CollectionView'
+import { DownloadsView } from './views/DownloadsView'
 import { HomeView } from './views/HomeView'
 import { LibraryView } from './views/LibraryView'
 import { MarketView } from './views/MarketView'
@@ -74,6 +76,7 @@ function ViewRouter(): JSX.Element {
       {view.name === 'social' && <SocialView initialTab={view.tab} initialPeerId={view.peerId} />}
       {view.name === 'market' && <MarketView initialTab={view.tab} />}
       {view.name === 'recent' && <RecentView />}
+      {view.name === 'downloads' && <DownloadsView />}
       {view.name === 'stats' && <StatsView />}
       {view.name === 'settings' && <SettingsView initialTab={view.tab} />}
       {view.name === 'admin' && <AdminView initialTab={view.tab} />}
@@ -86,6 +89,7 @@ export default function App(): JSX.Element {
 
   useEffect(() => {
     initPlayer()
+    const offOfflineInit = useOffline.getState().init()
     const lib = useLibrary.getState()
     lib.load().catch((e) => console.error('library load failed', e))
     useYtDlp.getState().check().catch(() => undefined)
@@ -163,6 +167,7 @@ export default function App(): JSX.Element {
     })
     // Bilateral library sync: pull+merge likes & playlists from mobile every 30s and on window focus
     const onFocusSync = (): void => {
+      if (useOffline.getState().isEffectiveOffline()) return
       if (useSocial.getState().status?.signedIn) {
         void useSocial.getState().syncAccountLikes(false)
         void useSocial.getState().syncLibrary()
@@ -183,6 +188,7 @@ export default function App(): JSX.Element {
     const pointsTimer = window.setInterval(() => {
       const soc = useSocial.getState()
       const pl = usePlayer.getState()
+      if (useOffline.getState().isEffectiveOffline()) return
       if (!soc.status?.signedIn || !soc.status.enabled) return
       if (!pl.playing || pl.muted || pl.volume <= 0 || !hasAudioSource()) return
       void window.soundhub.social
@@ -317,6 +323,7 @@ export default function App(): JSX.Element {
       unsubMiniPlayer()
       unsubMiniLib()
       offMiniAction()
+      offOfflineInit()
       window.clearInterval(miniTimer)
       window.clearInterval(pointsTimer)
       window.clearInterval(pullSyncTimer)
