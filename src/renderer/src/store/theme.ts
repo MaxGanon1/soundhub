@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { safeStorage } from '@renderer/lib/safeStorage'
 import type { Rgb } from '@renderer/lib/colors'
 
 export type PresetId = 'soundhub' | 'classic' | 'glass' | 'neon' | 'minimal' | 'light'
@@ -269,6 +270,7 @@ export const useTheme = create<ThemeState>()(
     }),
     {
       name: 'soundhub-theme-v4',
+      storage: safeStorage(),
       partialize: (s) => ({
         preset: s.preset,
         accent: s.accent,

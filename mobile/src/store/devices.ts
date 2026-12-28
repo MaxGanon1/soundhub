@@ -6,7 +6,8 @@ import { mobileSocial } from '../lib/social'
 import type { DeviceCommand, PlaybackDevice, Track } from '../types'
 import { usePlayer } from './player'
 
-const HEARTBEAT_MS = 60_000
+/** The report repeats this often while music plays; the playback service keeps the time. */
+export const HEARTBEAT_MS = 60_000
 /** A device that stopped reporting (closed, no network) is not shown as playing. */
 const STALE_MS = 150_000
 const PAUSED_VISIBLE_MS = 10 * 60_000
@@ -79,7 +80,7 @@ function runCommand(command: DeviceCommand): void {
   const p = usePlayer.getState()
   if (command === 'next') void p.next()
   else if (command === 'prev') void p.prev().then(publish)
-  else if (p.playing !== (command === 'play')) void p.toggle()
+  else if ((p.playing || p.buffering) !== (command === 'play')) void p.toggle()
   else publish() // already in that state: just answer
 }
 
@@ -91,7 +92,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-function publish(): void {
+export function publish(): void {
   const s = usePlayer.getState()
   if (!s.queue[s.index]) return
   void mobileSocial
@@ -151,9 +152,6 @@ export function initDevices(): void {
     if (timer) clearTimeout(timer)
     timer = setTimeout(publish, 500)
   })
-  setInterval(() => {
-    if (usePlayer.getState().playing) publish()
-  }, HEARTBEAT_MS)
   AppState.addEventListener('change', (st) => {
     if (st === 'active') void refresh()
   })

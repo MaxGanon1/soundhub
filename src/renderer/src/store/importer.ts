@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { safeStorage } from '@renderer/lib/safeStorage'
 import type { RemotePlaylistSummary, SoundCloudAuthStatus, SoundCloudUserProfile } from '@shared/types'
 import { toast } from './ui'
 import { isYouTubeReady, useYouTube } from './youtube'
@@ -118,6 +119,7 @@ export const useImporter = create<ImporterState>()(
     }),
     {
       name: 'soundhub-importer',
+      storage: safeStorage(),
       partialize: (s) => ({ scSavedProfile: s.scSavedProfile })
     }
   )

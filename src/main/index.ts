@@ -17,6 +17,7 @@ import {
 } from 'electron'
 import fs from 'fs'
 import path from 'path'
+import { pathToFileURL } from 'url'
 import { CatalogService, type FreshReleaseItem } from './catalog'
 import { DiscordRpcService } from './discordRpc'
 import { runE2eeSelfTest } from './e2ee'
@@ -34,7 +35,7 @@ import {
   downloadUpdateFile,
   launchSilentInstaller
 } from './updater'
-import { isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
+import { isSourceUrl, isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
 import {
   findYouTubeMusicMatches,
   getYouTubeMusicNewReleases,
@@ -399,6 +400,7 @@ async function openSoundCloudSignInWindow(): Promise<SoundCloudAuthStatus> {
 }
 
 async function resolveSoundCloudFast(url: string): Promise<ResolvedStream> {
+  if (!isSourceUrl('soundcloud', url)) throw new Error('Not a soundcloud link')
   try {
     return await soundcloud.resolveStream(url)
   } catch {
@@ -532,6 +534,29 @@ async function buildFridayDrops(seedArtists: string[], limit = 20, force = false
   return finalList
 }
 
+/** The windows show the app itself and nothing else: a dropped file or a link must not replace it. */
+function lockNavigation(win: BrowserWindow): void {
+  const own = new URL(
+    !app.isPackaged && process.env.ELECTRON_RENDERER_URL
+      ? process.env.ELECTRON_RENDERER_URL
+      : pathToFileURL(path.join(__dirname, '../renderer/index.html')).href
+  )
+  const guard = (e: Electron.Event, url: string): void => {
+    try {
+      const u = new URL(url)
+      const same =
+        u.protocol === own.protocol &&
+        u.host === own.host &&
+        (u.protocol !== 'file:' || decodeURIComponent(u.pathname).toLowerCase() === decodeURIComponent(own.pathname).toLowerCase())
+      if (!same) e.preventDefault()
+    } catch {
+      e.preventDefault()
+    }
+  }
+  win.webContents.on('will-navigate', guard)
+  win.webContents.on('will-redirect', guard)
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -568,6 +593,7 @@ function createWindow(): void {
   mainWindow.on('closed', () => {
     mainWindow = null
   })
+  lockNavigation(mainWindow)
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
@@ -615,6 +641,7 @@ function openMiniWindow(): BrowserWindow {
     }
   })
   miniWindow.setAlwaysOnTop(true, 'floating')
+  lockNavigation(miniWindow)
   miniWindow.webContents.once('did-finish-load', () => {
     if (latestMiniState && miniWindow && !miniWindow.isDestroyed()) {
       miniWindow.webContents.send('mini:state', latestMiniState)
@@ -971,7 +998,10 @@ function registerIpc(): void {
         typeof patch.autoCheckUpdates === 'boolean' ? patch.autoCheckUpdates : appSettings.autoCheckUpdates,
       autoInstallUpdates:
         typeof patch.autoInstallUpdates === 'boolean' ? patch.autoInstallUpdates : appSettings.autoInstallUpdates,
-      updateUrl: typeof patch.updateUrl === 'string' ? patch.updateUrl.trim() : appSettings.updateUrl,
+      updateUrl:
+        typeof patch.updateUrl === 'string' && /^(https:\/\/.*)?$/i.test(patch.updateUrl.trim())
+          ? patch.updateUrl.trim()
+          : appSettings.updateUrl,
       desktopNotifications:
         typeof patch.desktopNotifications === 'boolean'
           ? patch.desktopNotifications
@@ -1398,6 +1428,10 @@ function registerIpc(): void {
     (_e, req: { email: string; password: string; username: string; displayName: string }) => social.signUp(req)
   )
   ipcMain.handle('social:sign-in', (_e, req: { email: string; password: string }) => social.signIn(req))
+  ipcMain.handle('social:reset-request', (_e, email: string) => social.requestPasswordReset(String(email)))
+  ipcMain.handle('social:reset-confirm', (_e, req: { email: string; code: string; password: string }) =>
+    social.confirmPasswordReset({ email: String(req?.email), code: String(req?.code), password: String(req?.password) })
+  )
   ipcMain.handle('social:unlock-recovery', (_e, code: string) => social.unlockWithRecoveryCode(code))
   ipcMain.handle('social:sign-out', () => social.signOut())
   ipcMain.handle(
@@ -1751,7 +1785,7 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
       autoInstallUpdates:
         typeof loadedSettings.autoInstallUpdates === 'boolean' ? loadedSettings.autoInstallUpdates : true,
       updateUrl:
-        typeof loadedSettings.updateUrl === 'string' && loadedSettings.updateUrl.trim()
+        typeof loadedSettings.updateUrl === 'string' && /^https:\/\//i.test(loadedSettings.updateUrl.trim())
           ? loadedSettings.updateUrl.trim()
           : DEFAULT_UPDATE_URL,
       desktopNotifications:

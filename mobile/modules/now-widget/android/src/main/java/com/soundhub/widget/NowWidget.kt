@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Shader
 import android.widget.RemoteViews
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -41,6 +42,7 @@ class NowWidget : AppWidgetProvider() {
   companion object {
     private const val PREFIX = "com.soundhub.widget."
     private const val SIDE = 192
+    private const val MAX_BYTES = 2 * 1024 * 1024
     private val worker = Executors.newSingleThreadExecutor()
 
     fun prefs(context: Context) = context.getSharedPreferences("now_widget", Context.MODE_PRIVATE)
@@ -66,7 +68,18 @@ class NowWidget : AppWidgetProvider() {
       val c = URL(link).openConnection() as HttpURLConnection
       c.connectTimeout = 8000
       c.readTimeout = 8000
-      val bytes = c.inputStream.use { it.readBytes() }
+      // the link comes from outside: a picture is never this big, anything more is not read
+      val bytes = c.inputStream.use { input ->
+        val kept = ByteArrayOutputStream()
+        val part = ByteArray(16 * 1024)
+        var n = input.read(part)
+        while (n >= 0) {
+          if (kept.size() + n > MAX_BYTES) throw IllegalStateException("cover is too big")
+          kept.write(part, 0, n)
+          n = input.read(part)
+        }
+        kept.toByteArray()
+      }
       val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
       BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
       val options = BitmapFactory.Options().apply { inSampleSize = maxOf(1, minOf(bounds.outWidth, bounds.outHeight) / SIDE) }
@@ -78,7 +91,7 @@ class NowWidget : AppWidgetProvider() {
       Canvas(out).drawRoundRect(0f, 0f, SIDE.toFloat(), SIDE.toFloat(), 48f, 48f, paint)
       coverFile(context).outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
       true
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
       false
     }
 

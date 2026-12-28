@@ -155,12 +155,9 @@ export default function App(): JSX.Element {
     let syncLibTimer: ReturnType<typeof setTimeout> | null = null
     const unsubLibSync = useLibrary.subscribe((state, prev) => {
       if (state.likedIds !== prev.likedIds || state.playlists !== prev.playlists) {
-        const removed =
-          prev.likedIds.some((id) => !state.likedIds.includes(id)) ||
-          prev.playlists.some((p) => !state.playlists.some((np) => np.id === p.id))
         if (syncLibTimer) clearTimeout(syncLibTimer)
         syncLibTimer = setTimeout(() => {
-          void useSocial.getState().syncLibrary(removed)
+          void useSocial.getState().syncLibrary()
         }, 1800)
       }
     })
@@ -168,7 +165,7 @@ export default function App(): JSX.Element {
     const onFocusSync = (): void => {
       if (useSocial.getState().status?.signedIn) {
         void useSocial.getState().syncAccountLikes(false)
-        void useSocial.getState().syncLibrary(false)
+        void useSocial.getState().syncLibrary()
       }
     }
     window.addEventListener('focus', onFocusSync)

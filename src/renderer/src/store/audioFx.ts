@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { safeStorage } from '@renderer/lib/safeStorage'
 
 export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const
 
@@ -191,6 +192,7 @@ export const useAudioFx = create<AudioFxState>()(
     }),
     {
       name: 'soundhub-audio-fx',
+      storage: safeStorage(),
       partialize: (s) => ({
         enabled: s.enabled,
         preset: s.preset,

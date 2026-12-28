@@ -16,6 +16,7 @@ import {
   setFadeGainImmediate
 } from '@renderer/lib/audio'
 import { tr } from '@renderer/lib/i18n'
+import { flushStores, safeSetItem, safeStorage } from '@renderer/lib/safeStorage'
 import { useAudioFx } from './audioFx'
 import { useLibrary } from './library'
 import type { WaveMode } from '@shared/waveMode'
@@ -78,7 +79,8 @@ interface PlayerState {
 export const WAVE_ID = 'wave'
 const RESUME_KEY = 'soundhub-resume'
 let resumePosition = Number(localStorage.getItem(RESUME_KEY) ?? 0) || 0
-let pendingSeek: number | null = null
+/** Where a song should start; only for that song */
+let pendingSeek: { id: string; pos: number } | null = null
 let fallbackAttemptedKey: string | null = null
 let currentLoadSeq = 0
 // A new link for the same song is tried once before switching platforms; again after a minute, for long sets.
@@ -90,6 +92,19 @@ let hoverTimer: ReturnType<typeof setTimeout> | null = null
 let hoverBusy = false
 let prefetchTimer: ReturnType<typeof setTimeout> | null = null
 let radioPromise: Promise<Track[]> | null = null
+/** Grows each time another queue is started: what was asked for the previous one is then ignored */
+let queueEpoch = 0
+/** A press of "next" at the end of the queue that waits for the radio; one at a time */
+let advancing: Promise<void> | null = null
+const QUEUE_SAVED = 500
+
+/** Another queue starts: nothing asked for the previous one may touch it. */
+function newQueue(): void {
+  queueEpoch++
+  radioPromise = null
+  advancing = null
+  radioTriedForIndex = -1
+}
 let radioTriedForIndex = -1
 let crossfadeTriggeredForIndex = -1
 let fadeInOnNextPlay = false
@@ -104,6 +119,7 @@ const isBotCheck = (msg: string): boolean => /requires sign-in|not a bot/i.test(
 /** No source has this song right now: a queue that plays by itself goes on, a chosen song stays with a message. */
 function giveUp(t: Track, msg = ''): void {
   const s = usePlayer.getState()
+  pendingSeek = null
   if (isBotCheck(msg)) calmUntil = Date.now() + 10 * 60_000
   if (!picked && failed < 4 && s.repeat !== 'one' && s.index < s.queue.length - 1) {
     failed++
@@ -217,8 +233,8 @@ function shuffled<T>(arr: T[]): T[] {
 
 /** Starts a queue from a given second (used when playback moves here from another device). */
 export function resumeQueueAt(tracks: Track[], position: number): void {
-  pendingSeek = position > 3 ? position : null
   usePlayer.getState().playQueue(tracks, 0)
+  pendingSeek = position > 3 && tracks[0] ? { id: tracks[0].id, pos: position } : null
 }
 
 function applyVolume(): void {
@@ -238,6 +254,7 @@ async function load(autoplay: boolean, opts?: { tryAlternate?: boolean; fresh?: 
   const seq = ++currentLoadSeq
   const { queue, index } = usePlayer.getState()
   const t = queue[index]
+  if (pendingSeek && pendingSeek.id !== t?.id) pendingSeek = null
   if (!t) return
 
   if (!opts?.tryAlternate && !opts?.fresh) {
@@ -354,7 +371,7 @@ export const usePlayer = create<PlayerState>()(
 
       playQueue: (tracks, start = 0, context = null) => {
         if (!tracks.length) return
-        radioTriedForIndex = -1
+        newQueue()
         picked = context?.id !== WAVE_ID && !context?.id?.startsWith('mix:')
         failed = 0
         const s = Math.min(Math.max(0, start), tracks.length - 1)
@@ -363,18 +380,20 @@ export const usePlayer = create<PlayerState>()(
             original: tracks.slice(),
             queue: [tracks[s], ...shuffled(tracks.filter((_, i) => i !== s))],
             index: 0,
-            context
+            context,
+            radioLoading: false
           })
         } else {
-          set({ queue: tracks.slice(), original: null, index: s, context })
+          set({ queue: tracks.slice(), original: null, index: s, context, radioLoading: false })
         }
         if (context?.id) useLibrary.getState().pushRecentCollection(context.id)
         void load(true)
       },
 
       startTrackRadio: async (track) => {
-        radioTriedForIndex = -1
+        newQueue()
         set({
+          radioLoading: false,
           queue: [track],
           original: null,
           index: 0,
@@ -432,7 +451,8 @@ export const usePlayer = create<PlayerState>()(
         const stored = useLibrary.getState().remoteTracks[target.id]
 
         set({ radioLoading: true })
-        radioPromise = (get().context?.id === WAVE_ID ? nextWave(queue) : window.soundhub.catalog
+        const epoch = queueEpoch
+        const mine: Promise<Track[]> = (get().context?.id === WAVE_ID ? nextWave(queue) : window.soundhub.catalog
           .getRadio({
             track: {
               id: target.id,
@@ -448,6 +468,7 @@ export const usePlayer = create<PlayerState>()(
             limit: 12
           }).then(allowed))
           .then((added) => {
+            if (epoch !== queueEpoch) return [] // another queue plays now: these songs were for the previous one
             if (added.length > 0) {
               useLibrary.getState().rememberTracks(added)
               set((s) => ({
@@ -460,10 +481,12 @@ export const usePlayer = create<PlayerState>()(
           })
           .catch(() => [] as Track[])
           .finally(() => {
+            if (radioPromise !== mine) return
             radioPromise = null
             set({ radioLoading: false })
           })
-        return radioPromise
+        radioPromise = mine
+        return mine
       },
 
       toggleAutoplayRadio: () => {
@@ -495,7 +518,7 @@ export const usePlayer = create<PlayerState>()(
       toggle: () => {
         if (!hasAudioSource()) {
           if (get().queue[get().index]) {
-            pendingSeek = resumePosition > 0 ? resumePosition : null
+            pendingSeek = resumePosition > 0 ? { id: get().queue[get().index].id, pos: resumePosition } : null
             void load(true)
           }
           return
@@ -520,10 +543,13 @@ export const usePlayer = create<PlayerState>()(
           set({ index: 0 })
           void load(true)
         } else if (autoplayRadio) {
+          if (advancing) return // already waiting for the radio: a second press must not skip its first song
           const seed = queue[index]
-          void get()
+          const epoch = queueEpoch
+          const mine: Promise<void> = get()
             .fetchMoreRadio(seed)
             .then((added) => {
+              if (epoch !== queueEpoch) return
               if (added.length > 0) {
                 const cur = get()
                 if (cur.index < cur.queue.length - 1) {
@@ -535,6 +561,10 @@ export const usePlayer = create<PlayerState>()(
                 audio.currentTime = 0
               }
             })
+            .finally(() => {
+              if (advancing === mine) advancing = null
+            })
+          advancing = mine
         } else if (auto) {
           audio.pause()
           audio.currentTime = 0
@@ -602,7 +632,13 @@ export const usePlayer = create<PlayerState>()(
         set((s) => {
           if (i === s.index || i < 0 || i >= s.queue.length) return {}
           const q = s.queue.filter((_, k) => k !== i)
-          return { queue: q, index: i < s.index ? s.index - 1 : s.index }
+          // also from the order kept for turning shuffle off, or the song would come back
+          const at = s.original ? s.original.findIndex((t) => t.id === s.queue[i].id) : -1
+          return {
+            queue: q,
+            index: i < s.index ? s.index - 1 : s.index,
+            original: s.original && at >= 0 ? s.original.filter((_, k) => k !== at) : s.original
+          }
         }),
       moveInQueue: (fromIndex, toIndex) =>
         set((s) => {
@@ -644,20 +680,41 @@ export const usePlayer = create<PlayerState>()(
     }),
     {
       name: 'soundhub-player',
-      partialize: (s) => ({
-        volume: s.volume,
-        muted: s.muted,
-        shuffle: s.shuffle,
-        repeat: s.repeat,
-        autoplayRadio: s.autoplayRadio,
-        queue: s.queue.slice(0, 500),
-        index: Math.min(s.index, 499),
-        context: s.context
-      }),
+      storage: safeStorage(),
+      partialize: (s) => {
+        // a long queue is saved as the part around the current song, so the same song is current after a restart
+        const from = Math.max(0, Math.min(s.index - QUEUE_SAVED / 2, s.queue.length - QUEUE_SAVED))
+        const whole = s.queue.length <= QUEUE_SAVED
+        return {
+          volume: s.volume,
+          muted: s.muted,
+          // ponytail: the order before shuffle is kept only for queues saved whole; a cut one comes back unshuffled
+          shuffle: s.shuffle && (whole || !s.original),
+          order: whole && s.original?.length === s.queue.length ? s.original.map((t) => t.id) : null,
+          repeat: s.repeat,
+          autoplayRadio: s.autoplayRadio,
+          queue: s.queue.slice(from, from + QUEUE_SAVED),
+          index: s.index - from,
+          context: s.context
+        }
+      },
+      merge: (saved, current) => {
+        const { order, ...rest } = (saved ?? {}) as Partial<PlayerState> & { order?: string[] | null }
+        // the order before shuffle comes back as the same songs, found by id
+        const pool = (rest.queue ?? []).slice()
+        const original: Track[] = []
+        for (const id of order ?? []) {
+          const at = pool.findIndex((t) => t.id === id)
+          if (at >= 0) original.push(...pool.splice(at, 1))
+        }
+        const ok = Boolean(order) && pool.length === 0
+        return { ...current, ...rest, original: ok ? original : null, shuffle: Boolean(rest.shuffle) && (ok || !order) }
+      },
       onRehydrateStorage: () => (state) => {
         if (!state) return
         const valid = (t: Track): boolean =>
           t.source === 'local' || t.source === 'soundcloud' || t.source === 'spotify' || t.source === 'youtube'
+        if (state.queue.some((t) => !valid(t))) state.original = null
         state.queue = state.queue.filter(valid)
         if (state.index >= state.queue.length) state.index = Math.max(0, state.queue.length - 1)
         if (typeof state.autoplayRadio !== 'boolean') state.autoplayRadio = true
@@ -665,6 +722,15 @@ export const usePlayer = create<PlayerState>()(
     }
   )
 )
+
+/** Stops and empties the player: on sign-out the queue belongs to the account that left. */
+export function resetPlayer(): void {
+  newQueue()
+  pendingSeek = null
+  resumePosition = 0
+  clearAudioSource()
+  usePlayer.setState({ queue: [], index: 0, original: null, context: null, playing: false, buffering: false, duration: 0, radioLoading: false })
+}
 
 export const useCurrentTrack = (): Track | null => usePlayer((s) => s.queue[s.index] ?? null)
 
@@ -721,6 +787,7 @@ export function initPlayer(): void {
   audio.addEventListener('pause', () => {
     usePlayer.setState({ playing: false })
     resetFadeGain()
+    flushStores()
   })
   audio.addEventListener('waiting', () => usePlayer.setState({ buffering: true }))
   audio.addEventListener('playing', () => {
@@ -744,8 +811,8 @@ export function initPlayer(): void {
   audio.addEventListener('loadedmetadata', () => {
     crossfadeTriggeredForIndex = -1
     if (Number.isFinite(audio.duration)) usePlayer.setState({ duration: audio.duration })
-    if (pendingSeek != null) {
-      audio.currentTime = Math.min(pendingSeek, audio.duration || pendingSeek)
+    if (pendingSeek) {
+      if (pendingSeek.id === st().queue[st().index]?.id) audio.currentTime = Math.min(pendingSeek.pos, audio.duration || pendingSeek.pos)
       pendingSeek = null
     }
     if (refreshed.pos != null && refreshed.id === st().queue[st().index]?.id) audio.currentTime = refreshed.pos
@@ -840,7 +907,7 @@ export function initPlayer(): void {
   })
 
   const saveResume = (): void => {
-    if (hasAudioSource()) localStorage.setItem(RESUME_KEY, String(audio.currentTime || 0))
+    if (hasAudioSource()) safeSetItem(RESUME_KEY, String(audio.currentTime || 0))
   }
   setInterval(saveResume, 5000)
   // Sleep timer checker (1s interval)

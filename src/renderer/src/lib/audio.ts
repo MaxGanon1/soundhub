@@ -1,4 +1,5 @@
 import Hls from 'hls.js'
+import { safeSetItem } from './safeStorage'
 import { EQ_BANDS, type AudioFxSnapshot } from '@renderer/store/audioFx'
 
 /** Single shared audio element for the whole app. */
@@ -107,7 +108,7 @@ setInterval(() => {
     measured[levelKey] = [Number(lufs.toFixed(1)), Number(peak.toFixed(2))]
     const keys = Object.keys(measured)
     if (keys.length > 2000) for (const k of keys.slice(0, 500)) delete measured[k]
-    localStorage.setItem(LOUD_KEY, JSON.stringify(measured))
+    safeSetItem(LOUD_KEY, JSON.stringify(measured))
   }
 }, TICK_MS)
 

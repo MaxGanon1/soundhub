@@ -3,6 +3,7 @@ import { artistNames, byBlocked, mixLists, pickSeeds, shuffle } from '@shared/ta
 import { knownWave, onlyNew, tunedWave, type WaveMode } from '@shared/waveMode'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { safeSetItem, safeStorage } from '@renderer/lib/safeStorage'
 import { useLibrary } from './library'
 
 interface TasteState {
@@ -21,7 +22,7 @@ export const useTaste = create<TasteState>()(
       block: (artist) => set((s) => ({ blocked: [artist, ...s.blocked.filter((x) => x.toLowerCase() !== artist.toLowerCase())] })),
       unblock: (artist) => set((s) => ({ blocked: s.blocked.filter((x) => x !== artist) }))
     }),
-    { name: 'soundhub-taste' }
+    { name: 'soundhub-taste', storage: safeStorage() }
   )
 )
 
@@ -97,7 +98,7 @@ export function prepareWave(playing: Track[] = []): Promise<Track[]> {
       ready = made
       const { likedIds, recentTracks } = useLibrary.getState()
       // without a taste to go by it is only a stopgap: not worth keeping
-      if (likedIds.length || recentTracks.length) localStorage.setItem(READY_KEY, JSON.stringify({ at: Date.now(), mode, list: ready }))
+      if (likedIds.length || recentTracks.length) safeSetItem(READY_KEY, JSON.stringify({ at: Date.now(), mode, list: ready }))
     }
     return ready
   })()

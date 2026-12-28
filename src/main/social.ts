@@ -314,6 +314,8 @@ function translateAuthError(msg?: string): string {
     return 'Этот email уже зарегистрирован — перейди во вкладку «Вход»'
   }
   if (m.includes('email not confirmed')) return 'Email не подтверждён'
+  if (m.includes('token has expired') || m.includes('otp')) return 'Неверный или просроченный код'
+  if (m.includes('different from the old password')) return 'Новый пароль должен отличаться от старого'
   if (m.includes('rate limit') || m.includes('too many requests')) {
     return 'Слишком много попыток — подожди минуту'
   }
@@ -464,6 +466,14 @@ export class SocialService {
       if (error && error.status && error.status < 500) {
         ;({ data, error } = await this.client.auth.refreshSession({ refresh_token: this.vault.refreshToken }))
       }
+      // No answer from the server is not a refusal: the saved sign-in stays and is tried again a minute later.
+      const rejected = Boolean(error?.status && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429)
+      if (!rejected && (error || !data.session || !data.user)) {
+        setTimeout(() => {
+          this.initPromise = null
+        }, 60_000)
+        return
+      }
       if (error || !data.session || !data.user) {
         clearVault()
         this.vault = null
@@ -520,12 +530,14 @@ export class SocialService {
     return { client, userId: this.vault.userId }
   }
 
-  private async loadMyProfile(): Promise<SocialProfile | null> {
+  /** With `strict`, a failed request throws instead of looking like "no profile yet". */
+  private async loadMyProfile(strict = false): Promise<SocialProfile | null> {
     if (!this.client || !this.vault?.userId) return null
     const [profRes, adminRes] = await Promise.all([
       this.client.from('profiles').select('*').eq('id', this.vault.userId).maybeSingle(),
       this.client.from('app_admins').select('role').eq('user_id', this.vault.userId).maybeSingle()
     ])
+    if (strict && profRes.error) throw new Error(profRes.error.message)
     this.isAdminFlag = Boolean(adminRes.data)
     if (profRes.data) {
       const row = profRes.data as ProfileRow
@@ -536,14 +548,15 @@ export class SocialService {
     return null
   }
 
-  private async fetchProfilesByIds(ids: string[]): Promise<Map<string, ProfileRow>> {
+  /** `fresh` skips the cache: a peer's key can change while the app is open. */
+  private async fetchProfilesByIds(ids: string[], fresh = false): Promise<Map<string, ProfileRow>> {
     const unique = [...new Set(ids.filter(Boolean))]
     const out = new Map<string, ProfileRow>()
     const missing: string[] = []
     for (const id of unique) {
       const hit = this.profileCache.get(id)
       if (hit) out.set(id, hit)
-      else missing.push(id)
+      if (!hit || fresh) missing.push(id)
     }
     if (missing.length > 0 && this.client) {
       const { data } = await this.client.from('profiles').select('*').in('id', missing)
@@ -555,7 +568,8 @@ export class SocialService {
     return out
   }
 
-  private async decryptMessageRow(row: MessageRow): Promise<ChatMessage> {
+  /** With `retry`, a message that does not open is tried once more with the peer's key taken from the server. */
+  private async decryptMessageRow(row: MessageRow, retry = true): Promise<ChatMessage> {
     const myId = this.vault?.userId
     const myPriv = this.vault?.privateKeyJwk
     const peerId = row.sender_id === myId ? row.recipient_id : row.sender_id
@@ -570,14 +584,17 @@ export class SocialService {
     }
 
     let peerPubJwk: JsonWebKey | undefined
+    let cached = false
     if (row.sender_id === myId) {
       const profiles = await this.fetchProfilesByIds([peerId])
       peerPubJwk = profiles.get(peerId)?.public_key_jwk
+      cached = true
     } else {
       peerPubJwk = row.sender_pub_jwk
       if (!peerPubJwk?.x) {
         const profiles = await this.fetchProfilesByIds([row.sender_id])
         peerPubJwk = profiles.get(row.sender_id)?.public_key_jwk
+        cached = true
       }
     }
 
@@ -591,7 +608,13 @@ export class SocialService {
       }
     }
 
-    const payload = await decryptDirectPayload(myPriv, peerPubJwk, row.ciphertext, row.iv)
+    let payload = await decryptDirectPayload(myPriv, peerPubJwk, row.ciphertext, row.iv)
+    if (!payload && cached && retry) {
+      const fresh = (await this.fetchProfilesByIds([peerId], true)).get(peerId)?.public_key_jwk
+      if (fresh?.x && fresh.x !== peerPubJwk.x) {
+        payload = await decryptDirectPayload(myPriv, fresh, row.ciphertext, row.iv)
+      }
+    }
     return {
       id: row.id,
       senderId: row.sender_id,
@@ -837,6 +860,8 @@ export class SocialService {
     return { status, recoveryCode }
   }
 
+  private rewrapPassword: string | null = null
+
   async signIn(req: { email: string; password: string }): Promise<SocialStatus> {
     const client = await this.requireClient()
     const email = req.email.trim().toLowerCase()
@@ -846,11 +871,13 @@ export class SocialService {
     }
 
     let privateKeyJwk: JsonWebKey | undefined
-    const { data: backupRow } = await client
+    const { data: backupRow, error: backupErr } = await client
       .from('user_key_backups')
       .select('*')
       .eq('user_id', data.user.id)
       .maybeSingle()
+    // Only a clear "no row" may lead to new keys below; a failed request must not overwrite anything.
+    if (backupErr) throw new Error('Could not load your account data. Check the connection and try again.')
 
     if (backupRow) {
       const b = backupRow as KeyBackupRow
@@ -864,6 +891,8 @@ export class SocialService {
         req.password
       )
       if (restored) privateKeyJwk = restored
+      // after a password reset the password copy of the key no longer opens: keep the password until the recovery code is entered
+      else this.rewrapPassword = req.password
     }
 
     this.vault = {
@@ -874,7 +903,13 @@ export class SocialService {
       email: data.user.email ?? email,
       privateKeyJwk
     }
-    this.profile = await this.loadMyProfile()
+    try {
+      this.profile = await this.loadMyProfile(true)
+    } catch {
+      this.vault = null
+      this.profile = null
+      throw new Error('Could not load your account data. Check the connection and try again.')
+    }
     let loadedProfile = this.profile
 
     // Auto-heal orphaned accounts missing profile or key backup
@@ -957,6 +992,33 @@ export class SocialService {
     return status
   }
 
+  /** Step 1 of "forgot password": mails a 6-digit code. Says so plainly when no account uses the address. */
+  async requestPasswordReset(emailRaw: string): Promise<void> {
+    const client = await this.requireClient()
+    const email = emailRaw.trim().toLowerCase()
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Введи почту')
+    const { data: exists, error: checkErr } = await client.rpc('email_registered', { p_email: email })
+    if (checkErr) throw new Error('Не удалось связаться с сервером. Проверь интернет и попробуй ещё раз.')
+    if (!exists) throw new Error('Аккаунта с такой почтой нет')
+    const { error } = await client.auth.resetPasswordForEmail(email)
+    if (error) throw new Error(translateAuthError(error.message))
+  }
+
+  /** Step 2: the code from the mail plus the new password. Signs every device out afterwards. */
+  async confirmPasswordReset(req: { email: string; code: string; password: string }): Promise<void> {
+    const client = await this.requireClient()
+    if (req.password.length < 8) throw new Error('Пароль должен быть не короче 8 символов')
+    const { error } = await client.auth.verifyOtp({
+      email: req.email.trim().toLowerCase(),
+      token: req.code.replace(/\D/g, ''),
+      type: 'recovery'
+    })
+    if (error) throw new Error(translateAuthError(error.message))
+    const { error: updErr } = await client.auth.updateUser({ password: req.password })
+    await client.auth.signOut().catch(() => undefined)
+    if (updErr) throw new Error(translateAuthError(updErr.message))
+  }
+
   async unlockWithRecoveryCode(code: string): Promise<SocialStatus> {
     const { client, userId } = await this.requireAuth()
     const { data: backupRow, error } = await client
@@ -979,6 +1041,25 @@ export class SocialService {
       normalizeRecoveryCode(code)
     )
     if (!restored) throw new Error('Invalid recovery code')
+    if (this.rewrapPassword) {
+      const [pw, rec] = await Promise.all([
+        encryptPrivateKeyBackup(restored, this.rewrapPassword),
+        encryptPrivateKeyBackup(restored, normalizeRecoveryCode(code))
+      ])
+      const { error: rwErr } = await client
+        .from('user_key_backups')
+        .update({
+          encrypted_jwk: pw.encryptedJwk,
+          iv: pw.iv,
+          salt: pw.salt,
+          iterations: pw.iterations,
+          recovery_encrypted_jwk: rec.encryptedJwk,
+          recovery_iv: rec.iv,
+          recovery_salt: rec.salt
+        })
+        .eq('user_id', userId)
+      if (!rwErr) this.rewrapPassword = null
+    }
     if (this.vault) {
       this.vault = { ...this.vault, privateKeyJwk: restored }
       saveVault(this.vault)
@@ -1423,7 +1504,16 @@ export class SocialService {
     if (error) throw new Error(error.message)
 
     const rows = ((data ?? []) as MessageRow[]).reverse()
-    return Promise.all(rows.map((r) => this.decryptMessageRow(r)))
+    const out = await Promise.all(rows.map((r) => this.decryptMessageRow(r, false)))
+    // One request for the whole chat, not one for every message that did not open
+    if (out.some((m) => !m.decrypted) && this.vault?.privateKeyJwk) {
+      const before = this.profileCache.get(peerUserId)?.public_key_jwk?.x
+      const after = (await this.fetchProfilesByIds([peerUserId], true)).get(peerUserId)?.public_key_jwk?.x
+      if (after && after !== before) {
+        return Promise.all(rows.map((r, i) => (out[i].decrypted ? out[i] : this.decryptMessageRow(r, false))))
+      }
+    }
+    return out
   }
 
   async sendMessage(
@@ -1450,7 +1540,7 @@ export class SocialService {
     if (!text && !track) throw new Error('Enter a message or attach a track')
     if (text && text.length > 2000) throw new Error('Message is too long (max 2000 characters)')
 
-    const profiles = await this.fetchProfilesByIds([peerUserId])
+    const profiles = await this.fetchProfilesByIds([peerUserId], true)
     const peerProfile = profiles.get(peerUserId)
     if (!peerProfile?.public_key_jwk) throw new Error('Recipient encryption key not found')
 
@@ -1513,7 +1603,7 @@ export class SocialService {
     if (head?.updated_at && head.updated_at === this.libSeenAt) return null
     const { data, error } = await client
       .from('user_library_sync')
-      .select('liked_tracks, playlists, updated_at')
+      .select('liked_tracks, playlists, deleted_playlists, updated_at')
       .eq('user_id', userId)
       .maybeSingle()
     if (error || !data) return null
@@ -1521,6 +1611,7 @@ export class SocialService {
     return {
       likedTracks: Array.isArray(data.liked_tracks) ? (data.liked_tracks as SyncedLibraryPayload['likedTracks']) : [],
       playlists: Array.isArray(data.playlists) ? (data.playlists as SyncedLibraryPayload['playlists']) : [],
+      deletedPlaylists: Array.isArray(data.deleted_playlists) ? (data.deleted_playlists as string[]) : [],
       updatedAt: typeof data.updated_at === 'string' ? data.updated_at : undefined
     }
   }
@@ -1548,7 +1639,12 @@ export class SocialService {
     }))
     const { data: saved, error } = await client
       .from('user_library_sync')
-      .upsert({ user_id: userId, liked_tracks: likedTracks, playlists })
+      .upsert({
+        user_id: userId,
+        liked_tracks: likedTracks,
+        playlists,
+        deleted_playlists: (Array.isArray(payload.deletedPlaylists) ? payload.deletedPlaylists : []).filter((x) => typeof x === 'string').map((x) => x.slice(0, 120)).slice(-300)
+      })
       .select('updated_at')
       .single()
     if (error) throw new Error(error.message)
@@ -1571,16 +1667,23 @@ export class SocialService {
       seenKey = `${count}|${head?.[0]?.liked_at ?? ''}`
       if (seenKey === this.likesSeenKey) return null
     }
-    const { data, error } = await client
-      .from('user_liked_tracks')
-      .select('track_id, track_data, liked_at')
-      .eq('user_id', userId)
-      .order('liked_at', { ascending: false })
-      .limit(1000)
-    if (error) throw new Error(error.message)
+    const PAGE = 1000
+    const rows: { track_data: unknown }[] = []
+    for (let from = 0; from < 100 * PAGE; from += PAGE) {
+      const { data, error } = await client
+        .from('user_liked_tracks')
+        .select('track_id, track_data, liked_at')
+        .eq('user_id', userId)
+        .order('liked_at', { ascending: false })
+        .order('track_id')
+        .range(from, from + PAGE - 1)
+      if (error) throw new Error(error.message)
+      rows.push(...(data ?? []))
+      if ((data ?? []).length < PAGE) break
+    }
     if (seenKey) this.likesSeenKey = seenKey
-    return (data ?? [])
-      .map((r: any) => r.track_data as SharedTrackPayload)
+    return rows
+      .map((r) => r.track_data as SharedTrackPayload)
       .filter((t): t is SharedTrackPayload => Boolean(t?.id && t?.source))
   }
 
@@ -1648,7 +1751,7 @@ export class SocialService {
     if (!tracks.length) return
     const { client, userId } = await this.requireAuth()
     const baseMs = Date.now()
-    const rows = tracks.slice(0, 1000).map((track, idx) => ({
+    const rows = tracks.map((track, idx) => ({
       user_id: userId,
       track_id: track.id.slice(0, 120),
       track_data: {

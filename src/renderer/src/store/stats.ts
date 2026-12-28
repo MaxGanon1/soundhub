@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Track } from '@shared/types'
+import { safeStorage } from '@renderer/lib/safeStorage'
 import { clearRecap, countRecap } from './recap'
 
 export interface ArtistStat {
@@ -57,6 +58,28 @@ function pruneDaily(map: Record<string, number>): Record<string, number> {
   return out
 }
 
+// The counters are for the top lists: past these sizes the least played entries go, so the store cannot grow forever.
+const MAX_TRACKS = 2000
+const MAX_ARTISTS = 1500
+const SLACK = 200
+
+/** Most played tracks plus the last played ones. */
+function capTracks(map: Record<string, TrackStat>): Record<string, TrackStat> {
+  const all = Object.entries(map)
+  if (all.length <= MAX_TRACKS + SLACK) return map
+  const recent = all.slice().sort((a, b) => b[1].lastPlayedAt - a[1].lastPlayedAt).slice(0, 500)
+  const top = all.sort((a, b) => b[1].plays - a[1].plays || b[1].seconds - a[1].seconds).slice(0, MAX_TRACKS - 500)
+  return Object.fromEntries([...top, ...recent])
+}
+
+function capArtists(map: Record<string, ArtistStat>, keep: string): Record<string, ArtistStat> {
+  const all = Object.entries(map)
+  if (all.length <= MAX_ARTISTS + SLACK) return map
+  const out = Object.fromEntries(all.sort((a, b) => b[1].seconds - a[1].seconds || b[1].plays - a[1].plays).slice(0, MAX_ARTISTS))
+  out[keep] = map[keep]
+  return out
+}
+
 export const useStats = create<StatsState>()(
   persist(
     (set) => ({
@@ -88,7 +111,7 @@ export const useStats = create<StatsState>()(
               ...s.sourcePlays,
               [src]: (s.sourcePlays[src] ?? 0) + 1
             },
-            artistPlays: {
+            artistPlays: capArtists({
               ...s.artistPlays,
               [aKey]: {
                 name: prevA?.name || aName,
@@ -96,8 +119,8 @@ export const useStats = create<StatsState>()(
                 seconds: prevA?.seconds ?? 0,
                 cover: track.cover ?? prevA?.cover
               }
-            },
-            trackPlays: {
+            }, aKey),
+            trackPlays: capTracks({
               ...s.trackPlays,
               [track.id]: {
                 track: { ...(prevT?.track ?? {}), ...cleanTrack, cover: cleanTrack.cover ?? prevT?.track?.cover },
@@ -105,7 +128,7 @@ export const useStats = create<StatsState>()(
                 seconds: prevT?.seconds ?? 0,
                 lastPlayedAt: now
               }
-            },
+            }),
             history: nextHistory
           }
         })
@@ -127,7 +150,7 @@ export const useStats = create<StatsState>()(
               ...s.dailySeconds,
               [tk]: (s.dailySeconds[tk] ?? 0) + seconds
             }),
-            artistPlays: {
+            artistPlays: capArtists({
               ...s.artistPlays,
               [aKey]: {
                 name: prevA?.name || aName,
@@ -135,8 +158,8 @@ export const useStats = create<StatsState>()(
                 seconds: (prevA?.seconds ?? 0) + seconds,
                 cover: track.cover ?? prevA?.cover
               }
-            },
-            trackPlays: {
+            }, aKey),
+            trackPlays: capTracks({
               ...s.trackPlays,
               [track.id]: {
                 track: { ...(prevT?.track ?? {}), ...cleanTrack, cover: cleanTrack.cover ?? prevT?.track?.cover },
@@ -144,7 +167,7 @@ export const useStats = create<StatsState>()(
                 seconds: (prevT?.seconds ?? 0) + seconds,
                 lastPlayedAt: Date.now()
               }
-            }
+            })
           }
         })
       },
@@ -163,6 +186,7 @@ export const useStats = create<StatsState>()(
 
       clearHistory: () => set({ history: [] })
     }),
-    { name: 'soundhub-stats' }
+    // listening seconds arrive every 10 s: written once a minute, on pause and on quit
+    { name: 'soundhub-stats', storage: safeStorage(60_000) }
   )
 )

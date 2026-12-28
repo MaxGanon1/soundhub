@@ -656,6 +656,8 @@ export interface SyncedPlaylistPayload {
 export interface SyncedLibraryPayload {
   likedTracks: SharedTrackPayload[]
   playlists: SyncedPlaylistPayload[]
+  /** Ids of playlists the user deleted on some device: they must not come back from another one. */
+  deletedPlaylists?: string[]
   updatedAt?: string
 }
 
@@ -867,6 +869,8 @@ export interface SoundHubApi {
       recoveryCode: string
     }>
     signIn(req: { email: string; password: string }): Promise<SocialStatus>
+    requestPasswordReset(email: string): Promise<void>
+    confirmPasswordReset(req: { email: string; code: string; password: string }): Promise<void>
     unlockWithRecoveryCode(code: string): Promise<SocialStatus>
     signOut(): Promise<SocialStatus>
     updateProfile(patch: {

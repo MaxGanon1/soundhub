@@ -73,11 +73,11 @@ export function LibraryImportModal(): JSX.Element | null {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !busyId) closeModal()
+      if (e.key === 'Escape') closeModal() // an import that is running goes on and reports when it is done
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, busyId, closeModal])
+  }, [open, closeModal])
 
   useEffect(() => {
     if (!open) return
@@ -243,7 +243,7 @@ export function LibraryImportModal(): JSX.Element | null {
   return (
     <div
       className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-      onClick={() => !busyId && closeModal()}
+      onClick={closeModal}
     >
       <div
         className="panel-strong flex max-h-[84vh] w-full max-w-2xl flex-col rounded-3xl p-6 shadow-2xl shadow-black/70"
@@ -273,8 +273,7 @@ export function LibraryImportModal(): JSX.Element | null {
             </button>
             <button
               onClick={closeModal}
-              disabled={Boolean(busyId)}
-              className="grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-surface2/60 hover:text-fg disabled:opacity-40"
+              className="grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-surface2/60 hover:text-fg"
               aria-label="Close"
             >
               <X size={18} />

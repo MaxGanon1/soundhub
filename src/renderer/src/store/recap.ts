@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { addArtist, addTrack, countListening, emptyMonth, trimMonth, type Months, type MonthStats } from '@shared/recap'
 import type { Track } from '@shared/types'
+import { safeStorage } from '@renderer/lib/safeStorage'
 import { useSocial } from './social'
 import { useStats } from './stats'
 
@@ -24,6 +25,7 @@ const empty = { months: {}, others: [], owner: null, sent: {}, baselineDone: fal
 export const useRecap = create<RecapState>()(
   persist((): RecapState => empty, {
     name: 'soundhub-recap',
+    storage: safeStorage(60_000),
     partialize: ({ others: _others, ...rest }) => rest
   })
 )

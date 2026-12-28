@@ -1,6 +1,7 @@
 import { protocol } from 'electron'
 import crypto from 'crypto'
 import fs from 'fs'
+import net from 'net'
 import path from 'path'
 import { Readable } from 'stream'
 
@@ -273,6 +274,18 @@ async function handleHls(u: URL, request: Request): Promise<Response> {
   }
 }
 
+/** This computer and the home network are not places to fetch a cover from. */
+function isPrivateHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  if (!h || h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true
+  if (net.isIPv4(h)) {
+    const [a, b] = h.split('.').map(Number)
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)
+  }
+  if (net.isIPv6(h)) return h === '::' || h === '::1' || /^(f[cd]|fe[89ab]|::ffff:)/.test(h)
+  return false
+}
+
 async function handleImage(u: URL, request: Request): Promise<Response> {
   const target = u.searchParams.get('u')
   if (!target) return new Response('Bad request', { status: 400 })
@@ -282,14 +295,25 @@ async function handleImage(u: URL, request: Request): Promise<Response> {
   } catch {
     return new Response('Bad URL', { status: 400 })
   }
-  if (parsed.protocol !== 'https:') return new Response('Only HTTPS images allowed', { status: 400 })
 
   try {
-    const upstream = await fetch(parsed.href, {
-      headers: { 'User-Agent': PROXY_UA },
-      redirect: 'follow',
-      signal: request.signal
-    })
+    let upstream: Response | undefined
+    for (let hop = 0; hop < 5; hop++) {
+      if (parsed.protocol !== 'https:' || isPrivateHost(parsed.hostname)) {
+        return new Response('Only public HTTPS images allowed', { status: 400 })
+      }
+      upstream = await fetch(parsed.href, {
+        headers: { 'User-Agent': PROXY_UA },
+        redirect: 'manual',
+        signal: request.signal
+      })
+      const next = upstream.status >= 300 && upstream.status < 400 ? upstream.headers.get('location') : null
+      if (!next) break
+      void upstream.body?.cancel().catch(() => undefined)
+      parsed = new URL(next, parsed)
+      upstream = undefined
+    }
+    if (!upstream) return new Response('Image unavailable', { status: 502 })
     const ct = upstream.headers.get('content-type') || ''
     if (!upstream.ok || !ct.toLowerCase().startsWith('image/')) {
       return new Response('Image unavailable', { status: upstream.ok ? 415 : upstream.status })

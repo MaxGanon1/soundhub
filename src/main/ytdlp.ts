@@ -88,6 +88,23 @@ export function isYouTubeUrl(q: string): boolean {
   }
 }
 
+const SOURCE_HOSTS = {
+  youtube: ['youtube.com', 'youtu.be'],
+  soundcloud: ['soundcloud.com']
+} as const
+
+/** Every address handed to yt-dlp goes through here: an https link to the service it claims to be from. */
+export function isSourceUrl(source: 'soundcloud' | 'youtube', raw: unknown): raw is string {
+  if (typeof raw !== 'string' || !/^https:\/\//i.test(raw)) return false
+  try {
+    const u = new URL(raw)
+    const host = u.hostname.toLowerCase()
+    return u.protocol === 'https:' && SOURCE_HOSTS[source].some((d) => host === d || host.endsWith(`.${d}`))
+  } catch {
+    return false
+  }
+}
+
 export function writeNetscapeCookies(cookies: Cookie[], dest: string): number {
   const relevant = cookies.filter((c) => {
     const d = (c.domain ?? '').toLowerCase()
@@ -454,6 +471,8 @@ export class YtDlpService {
     let received = 0
     let lastEmit = 0
     const out = fs.createWriteStream(tmp)
+    const failed = new Promise<never>((_, reject) => out.once('error', reject))
+    failed.catch(() => undefined)
     const reader = res.body.getReader()
     try {
       while (true) {
@@ -461,7 +480,7 @@ export class YtDlpService {
         if (done) break
         if (value) {
           received += value.byteLength
-          if (!out.write(value)) await new Promise<void>((resolve) => out.once('drain', resolve))
+          if (!out.write(value)) await Promise.race([new Promise<void>((resolve) => out.once('drain', resolve)), failed])
           const now = Date.now()
           if (now - lastEmit > 100) {
             lastEmit = now
@@ -470,11 +489,9 @@ export class YtDlpService {
           }
         }
       }
-      await new Promise<void>((resolve, reject) => {
-        out.end(() => resolve())
-        out.on('error', reject)
-      })
+      await Promise.race([new Promise<void>((resolve) => out.end(() => resolve())), failed])
     } catch (err) {
+      void reader.cancel().catch(() => undefined)
       out.destroy()
       fs.rmSync(tmp, { force: true })
       throw err
@@ -582,8 +599,10 @@ export class YtDlpService {
 
     const directMatch = source === 'youtube' ? isYouTubeUrl(query) : isSoundCloudUrl(query)
     if (directMatch) {
+      const url = query.replace(/^http:/i, 'https:')
+      if (!isSourceUrl(source, url)) return []
       const extra = source === 'youtube' ? [...this.ytAuthArgs(), ...this.ytJsArgs()] : []
-      const stdout = await this.runYtDlp([...extra, '--dump-json', '--no-playlist', '--no-warnings', query], 25000)
+      const stdout = await this.runYtDlp([...extra, '--dump-json', '--no-playlist', '--no-warnings', '--', url], 25000)
       return this.parseJsonLines(stdout, source)
     }
 
@@ -598,7 +617,7 @@ export class YtDlpService {
     const auth = source === 'youtube' ? this.ytAuthArgs() : []
     try {
       const stdout = await this.runYtDlp(
-        [...auth, '--flat-playlist', '--dump-json', '--no-warnings', '--ignore-errors', `${prefix}${capped}:${query}`],
+        [...auth, '--flat-playlist', '--dump-json', '--no-warnings', '--ignore-errors', '--', `${prefix}${capped}:${query}`],
         25000,
         ac?.signal
       )
@@ -716,6 +735,7 @@ export class YtDlpService {
   }
 
   private resolveBySource(source: 'soundcloud' | 'youtube', sourceUrl: string): Promise<ResolvedStream> {
+    if (!isSourceUrl(source, sourceUrl)) return Promise.reject(new Error(`Not a ${source} link`))
     const key = `${source}:${sourceUrl}`
     const cached = this.streamCache.get(key)
     if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.resolved)
@@ -745,7 +765,7 @@ export class YtDlpService {
       'bestaudio[protocol^=http][protocol!=m3u8_native][protocol!=m3u8]/bestaudio'
 
     const stdout = await this.runYtDlp(
-      ['-f', formatSel, '--dump-json', '--no-playlist', '--no-warnings', sourceUrl],
+      ['-f', formatSel, '--dump-json', '--no-playlist', '--no-warnings', '--', sourceUrl],
       30000
     )
     const firstLine = stdout.split(/\r?\n/).find((l) => l.trim().startsWith('{'))
@@ -813,6 +833,7 @@ export class YtDlpService {
         template,
         '--print',
         'after_move:%(filepath)s\t%(duration)s\t%(ext)s\t%(acodec)s\t%(abr)s\t%(asr)s',
+        '--',
         sourceUrl
       ],
       60000
@@ -858,7 +879,7 @@ export class YtDlpService {
 
     const extra = source === 'youtube' ? [...this.ytAuthArgs(), ...this.ytJsArgs()] : []
     const template = path.join(this.cacheDir, `${hash}.%(ext)s`)
-    await this.runYtDlp([...extra, '-f', 'bestaudio', '--no-playlist', '--no-warnings', '-o', template, sourceUrl], 90000)
+    await this.runYtDlp([...extra, '-f', 'bestaudio', '--no-playlist', '--no-warnings', '-o', template, '--', sourceUrl], 90000)
 
     const produced = fs.readdirSync(this.cacheDir).find((f) => isFinishedFile(f, hash))
     if (!produced) throw new Error('Failed to cache audio stream')

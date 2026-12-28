@@ -41,7 +41,6 @@ import { useLibrary } from './src/store/library'
 import { initRecap } from './src/store/recap'
 import { usePlayer } from './src/store/player'
 import { useSocial } from './src/store/social'
-import { useStats } from './src/store/stats'
 import { useColors, useTheme } from './src/store/theme'
 import { useUpdater } from './src/store/updater'
 
@@ -102,51 +101,24 @@ function Shell(): JSX.Element {
         syncTimer = setTimeout(() => void useSocial.getState().syncLibrary(removed), 1800)
       }
     })
+    // the app started without network: the stored session is tried again
+    const retrySignIn = (): void => void mobileSocial.init().then((st) => st.signedIn && useSocial.getState().setStatus(st))
     const pullSyncTimer = setInterval(() => {
       if (useSocial.getState().status?.signedIn) {
         void useSocial.getState().syncAccountLikes(false)
         void useSocial.getState().syncLibrary(false)
-      }
+      } else retrySignIn()
     }, 30_000)
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active' && useSocial.getState().status?.signedIn) {
         void useSocial.getState().syncAccountLikes(false)
         void useSocial.getState().syncLibrary(false)
-      }
+      } else if (nextState === 'active') retrySignIn()
     })
-    const pointsTimer = setInterval(() => {
-      const soc = useSocial.getState()
-      const pl = usePlayer.getState()
-      if (!soc.status?.signedIn || !soc.status.enabled || !pl.playing) return
-      void mobileSocial
-        .claimListeningPoints()
-        .then((res) => {
-          const curStatus = useSocial.getState().status
-          if (curStatus?.profile && (res.granted || curStatus.profile.pointsBalance !== res.balance)) {
-            useSocial.getState().setStatus({
-              ...curStatus,
-              profile: {
-                ...curStatus.profile,
-                pointsBalance: res.balance,
-                pointsEarnedTotal: res.earnedTotal
-              }
-            })
-          }
-        })
-        .catch(() => undefined)
-    }, 20_000)
-
-    const statsTimer = setInterval(() => {
-      const pl = usePlayer.getState()
-      const cur = pl.queue[pl.index]
-      if (!pl.playing || !cur) return
-      useStats.getState().addListeningSeconds(cur, 10)
-    }, 10_000)
+    // listening seconds, points and the report to other devices are counted in the playback service
 
     return () => {
       clearTimeout(updTimer)
-      clearInterval(pointsTimer)
-      clearInterval(statsTimer)
       clearInterval(pullSyncTimer)
       appStateSub.remove()
       offTap()
