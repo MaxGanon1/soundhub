@@ -619,8 +619,8 @@ export function SocialView({
 
           <p className="mt-4 text-[11px] leading-relaxed text-muted">
             {ru
-              ? 'Ключи шифрования создаются прямо на твоём ПК и хранятся в защищённом хранилище Windows (DPAPI). Даже администратор сервера не сможет прочитать переписки.'
-              : 'Encryption keys are generated locally and protected by Windows DPAPI. Even the server admin cannot read your messages.'}
+              ? 'Ключи шифрования создаются прямо на твоём ПК и хранятся в защищённом хранилище Windows (DPAPI). Переписки зашифрованы.'
+              : 'Encryption keys are generated locally and protected by Windows DPAPI. Your messages are encrypted.'}
           </p>
         </div>
       </div>
