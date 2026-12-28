@@ -232,9 +232,10 @@ function conciseError(stderr: string, fallback: string): string {
   return (last || fallback).slice(0, 220)
 }
 
+/** On a Mac the first start of the file is slow: the system checks it. */
 function execVersion(bin: string): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile(bin, ['--version'], { env: childEnv(), timeout: 8000, windowsHide: true }, (err, stdout) => {
+    execFile(bin, ['--version'], { env: childEnv(), timeout: process.platform === 'darwin' ? 40000 : 8000, windowsHide: true }, (err, stdout) => {
       if (err) return resolve(null)
       const v = stdout.trim().split(/\r?\n/)[0]
       resolve(v || null)

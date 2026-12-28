@@ -541,6 +541,27 @@ export type TranslationKey = keyof typeof EN
 
 const DICT: Record<Lang, Record<TranslationKey, string>> = { en: EN, ru: RU }
 
+// Same texts, but without Windows words on a Mac (userAgent here: format.ts imports this file)
+if (navigator.userAgent.includes('Macintosh')) {
+  Object.assign(EN, {
+    'filter.local': 'This Mac',
+    'search.localDesc': 'Your files on this Mac',
+    'search.ytdlpDesc': EN['search.ytdlpDesc'].replace('.exe', ''),
+    'search.ytdlpBtn': 'Download yt-dlp',
+    'set.systemDesc': 'What happens when you close the window.',
+    'set.tray': 'Keep playing in the menu bar on close',
+    'sc.media': 'Play/Pause, Next, Previous'
+  })
+  Object.assign(RU, {
+    'search.localDesc': 'Ваши файлы на Mac',
+    'search.ytdlpDesc': RU['search.ytdlpDesc'].replace('.exe', ''),
+    'search.ytdlpBtn': 'Скачать yt-dlp',
+    'set.systemDesc': 'Что происходит, когда закрываешь окно.',
+    'set.tray': 'Оставаться в строке меню при закрытии',
+    'sc.media': 'Play/Pause, Next, Prev'
+  })
+}
+
 function defaultLang(): Lang {
   try {
     return navigator.language.toLowerCase().startsWith('ru') ? 'ru' : 'en'

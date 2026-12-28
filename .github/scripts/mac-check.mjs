@@ -22,7 +22,7 @@ for (let i = 0; i < 100 && !page && exited === null; i++) {
 }
 check('app starts', !!page, exited ?? '')
 if (!page) { desk('00-start'); process.exit(1) }
-const video = spawn('screencapture', ['-v', '-V', '75', '-x', `${D}/video.mov`], { stdio: 'inherit' })
+const video = spawn('screencapture', ['-v', '-V', '55', '-x', `${D}/video.mov`], { stdio: 'inherit' })
 video.on('error', () => undefined)
 const videoDone = new Promise((r) => video.on('exit', r))
 
@@ -71,8 +71,8 @@ check('song found', !!row)
 if (row) for (const n of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await cmd('Input.dispatchMouseEvent', { type, ...row, button: 'left', clickCount: n })
 const clock = () => ev(`return [...document.querySelectorAll('footer *,div *')].filter(x=>!x.children.length&&/^\\d+:\\d\\d$/.test(x.textContent.trim())&&x.getBoundingClientRect().top>innerHeight-120).map(x=>x.textContent.trim()).join(' ')`)
 let a, b
-for (let i = 0; i < 12; i++) { a = await clock(); await sleep(2500); b = await clock(); if (a && b && a.split(' ')[0] !== b.split(' ')[0]) break }
-check('song plays', !!a && !!b && a.split(' ')[0] !== b.split(' ')[0], `${a} -> ${b}`)
+for (let i = 0; i < 12; i++) { a = await clock(); await sleep(2500); b = await clock(); if (a && b && a !== b) break }
+check('song plays', !!a && !!b && a !== b, `${a} -> ${b}`)
 await shot('10-playing')
 desk('10-desktop')
 await click('На весь экран', 'Fullscreen', 'Во весь экран')

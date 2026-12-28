@@ -61,6 +61,9 @@ jobs:
           ditto /tmp/dmg/SoundHub.app /Applications/SoundHub.app
           hdiutil detach /tmp/dmg
           /Applications/SoundHub.app/Contents/Resources/bin/yt-dlp --version
+          H="/Applications/SoundHub.app/Contents/Frameworks/SoundHub Helper.app/Contents/MacOS/SoundHub Helper"
+          ELECTRON_RUN_AS_NODE=1 /Applications/SoundHub.app/Contents/Resources/bin/yt-dlp -v --js-runtimes "node:$H" --simulate https://www.youtube.com/watch?v=jNQXAC9IVRw 2>&1 | grep -i "js runtimes\|error" | tee /tmp/js.txt
+          grep -qi "js runtimes: node" /tmp/js.txt
       - name: Walk through the app
         run: mkdir -p shots && node .github/scripts/mac-check.mjs shots
       - uses: actions/upload-artifact@v4

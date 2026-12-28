@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { ChevronRight, Play } from 'lucide-react'
 import { RecapList } from '@renderer/components/RecapStory'
 import { Cover } from '@renderer/components/ui'
-import { cx, isPlaceholderArtist, plural } from '@renderer/lib/format'
+import { isMac, cx, isPlaceholderArtist, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
@@ -120,7 +120,7 @@ export function StatsView(): JSX.Element {
             ))}
           </div>
           <p className="mt-3 text-[15px] text-fg">
-            {ru ? 'наслушано на этом ПК, включено ' : 'listened on this PC, '}
+            {ru ? `наслушано на этом ${isMac ? 'Mac' : 'ПК'}, включено ` : `listened on this ${isMac ? 'Mac' : 'PC'}, `}
             <b className="whitespace-nowrap font-bold">{plural(totalPlays, 'track')}</b>
           </p>
           <button
