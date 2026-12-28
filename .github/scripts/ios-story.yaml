@@ -13,7 +13,7 @@ appId: com.soundhub.mobile
 - takeScreenshot: 03-feed-next
 - tapOn: "More|Другие действия"
 - takeScreenshot: 04-menu
-- tapOn: ".*(Story card|Карточка для сторис).*"
+- tapOn: { point: "34%,81%" }
 - extendedWaitUntil: { visible: "Share|Поделиться", timeout: 90000 }
 - takeScreenshot: 05-story
 - tapOn: "Close|Закрыть"
@@ -22,7 +22,7 @@ appId: com.soundhub.mobile
 - takeScreenshot: 06-alive
 # once more, this time up to the share window
 - tapOn: "More|Другие действия"
-- tapOn: ".*(Story card|Карточка для сторис).*"
+- tapOn: { point: "34%,81%" }
 - extendedWaitUntil: { visible: "Share|Поделиться", timeout: 90000 }
 - tapOn: "Share|Поделиться"
 - waitForAnimationToEnd: { timeout: 8000 }

@@ -33,10 +33,6 @@ jobs:
           curl -fsSL https://get.maestro.mobile.dev | bash >/dev/null
           mkdir -p shots && cd shots
           # what is on the screen and what the app is busy with, all the way through
-          (until find . -name '04-menu*' | grep -q .; do sleep 3; done; sleep 40
-           for i in 1 2 3 4 5 6; do T=$(date +%H%M%S); xcrun simctl io "$U" screenshot live-$T.png >/dev/null 2>&1 &
-             P=$(pgrep -x SoundHub | head -1); echo "$T $(ps -o %cpu=,rss=,stat= -p $P)" >> cpu.txt
-             sudo sample $P 3 -mayDie -file $PWD/sample-$T.txt >> sample.log 2>&1 & S=$!; sleep 45; sudo kill $S 2>/dev/null; done) &
           (sleep 1320; pkill -f maestro) &
           MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=240000 ~/.maestro/bin/maestro test ../.github/scripts/ios-${{ matrix.flow }}.yaml --test-output-dir "$PWD/out" || R=1
           sudo chmod -R a+r . ; xcrun simctl spawn "$U" log show --last 12m --predicate 'process == "SoundHub" AND messageType >= error' --style compact 2>/dev/null | tail -400 > applog.txt
