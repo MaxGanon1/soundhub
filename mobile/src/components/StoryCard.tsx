@@ -3,18 +3,20 @@ import * as FileSystem from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 import { Instagram, Share2, X } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Animated, BackHandler, Dimensions, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Animated, BackHandler, Dimensions, PixelRatio, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { ClipPath, Defs, G, Image as SvgImage, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg'
 import { instagramAppId, openInstagramStory } from '../lib/instagram'
 import { fetchLyrics } from '../lib/lyrics'
-import { MAX_LINES, clock, storyLines, type StoryLine } from '../lib/storyLines'
+import { MAX_LINES, clock, songName, storyLines, type StoryLine } from '../lib/storyLines'
 import { usePlayer } from '../store/player'
 import { contrastOn, useColors, useTheme } from '../store/theme'
 import type { Track } from '../types'
 
 const W = 1080
 const H = 1920
+// The iPhone draws the picture exactly as large as the card is laid out, so there it is laid out in full size and only shown smaller
+const FULL = Platform.OS === 'ios' ? W / PixelRatio.get() : 0
 
 /** Drawings do not wrap text; width is estimated from the number of letters. */
 export function wrapText(text: string, size: number, max: number, width = 880): string[] {
@@ -51,6 +53,7 @@ function Card({ track }: { track: Track }): JSX.Element {
   const ru = useTheme((s) => s.lang) === 'ru'
   const insets = useSafeAreaInsets()
   const svg = useRef<SvgRef>(null)
+  const song = songName(track)
   const [lines, setLines] = useState<StoryLine[] | null>(null)
   const [picked, setPicked] = useState<string[]>([])
   const chosen = (lines ?? []).filter((l) => picked.includes(l.text)) // in the order of the song
@@ -76,7 +79,7 @@ function Card({ track }: { track: Track }): JSX.Element {
 
   useEffect(() => {
     void instagramAppId().then(setIgId)
-    void fetchLyrics(track.artist, track.title, track.duration)
+    void fetchLyrics(song.artist, song.title, track.duration)
       .then((r) => setLines(storyLines(r)))
       .catch(() => setLines([]))
     // a file from the phone is always there when the picture is taken, a link may still be loading
@@ -94,13 +97,13 @@ function Card({ track }: { track: Track }): JSX.Element {
     setFailed(false)
     try {
       const base64 = await Promise.race([
-        new Promise<string>((resolve) => svg.current?.toDataURL(resolve, { width: W, height: H })),
+        new Promise<string>((resolve) => svg.current?.toDataURL(resolve, FULL ? { width: FULL, height: (FULL * H) / W } : { width: W, height: H })),
         new Promise<string>((_, reject) => setTimeout(() => reject(new Error('timeout')), 10_000))
       ])
       const file = `${FileSystem.cacheDirectory ?? ''}soundhub-story.png`
       await FileSystem.writeAsStringAsync(file, base64.replace(/^data:[^,]*,|\s/g, ''), { encoding: 'base64' })
       // stories add music from their own library: the name is ready to paste into its search
-      const name = `${track.artist} ${track.title}`
+      const name = `${song.artist} ${song.title}`
       if (toInstagram && igId) {
         // on the iPhone the picture itself travels through the clipboard, so the name cannot
         if (Platform.OS === 'android') await Clipboard.setStringAsync(name).catch(() => undefined)
@@ -121,7 +124,7 @@ function Card({ track }: { track: Track }): JSX.Element {
   const size = many ? 600 : chosen.length ? 760 : 880
   const font = many ? 48 : 54
   const top = 320
-  const title = wrapText(track.title, 72, 2)
+  const title = wrapText(song.title, 72, 2)
   const titleY = top + size + 110
   const artistY = titleY + title.length * 84
   let at = artistY + (many ? 110 : 130)
@@ -143,8 +146,9 @@ function Card({ track }: { track: Track }): JSX.Element {
             <X size={24} color={c.fg} />
           </TouchableOpacity>
         </View>
-        <View style={{ alignSelf: 'center', borderRadius: 14, overflow: 'hidden' }}>
-          <Svg ref={svg} width={shown} height={(shown * H) / W} viewBox={`0 0 ${W} ${H}`}>
+        <View style={{ alignSelf: 'center', width: shown, height: (shown * H) / W, borderRadius: 14, overflow: 'hidden' }}>
+          <View style={FULL ? { width: FULL, transformOrigin: 'top left', transform: [{ scale: shown / FULL }] } : null}>
+          <Svg ref={svg} width={FULL || shown} height={((FULL || shown) * H) / W} viewBox={`0 0 ${W} ${H}`}>
             <Defs>
               <LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor="#000" stopOpacity="0.4" />
@@ -167,12 +171,13 @@ function Card({ track }: { track: Track }): JSX.Element {
             {title.map((l, i) => (
               <SvgText key={i} x={100} y={titleY + i * 84} fill="#fff" fontFamily="Onest_700" fontSize={72}>{l}</SvgText>
             ))}
-            <SvgText x={100} y={artistY} fill="#fff" fillOpacity={0.75} fontFamily="Onest_500" fontSize={46}>{wrapText(track.artist, 46, 1)[0]}</SvgText>
+            <SvgText x={100} y={artistY} fill="#fff" fillOpacity={0.75} fontFamily="Onest_500" fontSize={46}>{wrapText(song.artist, 46, 1)[0]}</SvgText>
             {quote.map((l, i) => (
               <SvgText key={i} x={100} y={l.y} fill="#fff" fontFamily="Onest_600" fontSize={font}>{l.text}</SvgText>
             ))}
             <SvgText x={100} y={H - 110} fill="#fff" fillOpacity={0.6} fontFamily="Onest_500" fontSize={36}>soundhubapp.com</SvgText>
           </Svg>
+          </View>
         </View>
         <Text style={{ color: c.muted, fontSize: 13, marginTop: 14, marginBottom: 6 }}>
           {lines === null ? (ru ? 'Ищем текст песни…' : 'Looking for the lyrics…') : lines.length ? (ru ? `Можно добавить до ${MAX_LINES} строчек: ${picked.length} из ${MAX_LINES}` : `Add up to ${MAX_LINES} lines: ${picked.length} of ${MAX_LINES}`) : ru ? 'Текста этой песни не нашлось' : 'No lyrics for this song'}

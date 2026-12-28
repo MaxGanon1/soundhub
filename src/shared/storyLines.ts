@@ -18,3 +18,9 @@ export function storyLines(r: { lines: { time: number; text: string }[]; plain?:
 
 /** 67.4 -> 1:07 */
 export const clock = (sec?: number): string | null => (sec === undefined ? null : `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`)
+
+/** SoundCloud uploads often keep the artists inside the title, next to the name of whoever uploaded them. */
+export function songName(t: { source: string; title: string; artist: string }): { title: string; artist: string } {
+  const m = t.source === 'soundcloud' ? /^(.{2,60}?)(?:\s+[-–—]+\s*|\s*[-–—]+\s+)(\S.*)$/.exec(t.title.trim()) : null
+  return m ? { title: m[2], artist: m[1].replace(/\s*,\s*/g, ', ').trim() } : { title: t.title, artist: t.artist }
+}

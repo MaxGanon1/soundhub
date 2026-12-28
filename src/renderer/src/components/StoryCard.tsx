@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Download, X } from 'lucide-react'
 import type { Track } from '@shared/types'
-import { MAX_LINES, clock, storyLines, type StoryLine } from '@shared/storyLines'
+import { MAX_LINES, clock, songName, storyLines, type StoryLine } from '@shared/storyLines'
 import { contrastOn, extractPalette, rgbCss, type Rgb } from '@renderer/lib/colors'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -88,16 +88,17 @@ function draw(ctx: CanvasRenderingContext2D, track: Track, img: HTMLImageElement
     ctx.restore()
   }
 
+  const song = songName(track)
   let at = y + size + 110
   ctx.fillStyle = '#fff'
   ctx.font = '700 72px Onest'
-  for (const l of wrap(ctx, track.title, 880, 2)) {
+  for (const l of wrap(ctx, song.title, 880, 2)) {
     ctx.fillText(l, 100, at)
     at += 84
   }
   ctx.fillStyle = 'rgba(255,255,255,0.75)'
   ctx.font = '500 46px Onest'
-  ctx.fillText(wrap(ctx, track.artist, 880, 1)[0] ?? '', 100, at)
+  ctx.fillText(wrap(ctx, song.artist, 880, 1)[0] ?? '', 100, at)
   at += many ? 110 : 130
   ctx.fillStyle = '#fff'
   ctx.font = `600 ${many ? 48 : 54}px Onest`
@@ -130,10 +131,11 @@ function Card({ track }: { track: Track }): JSX.Element {
   const pick = (l: string): void => setPicked((p) => (p.includes(l) ? p.filter((x) => x !== l) : p.length < MAX_LINES ? [...p, l] : p))
   const start = clock(chosen[0]?.time)
   const close = (): void => useUI.setState({ storyTrack: null })
+  const song = songName(track)
 
   useEffect(() => {
     void window.soundhub.lyrics
-      .get({ artist: track.artist, title: track.title, album: track.album, duration: track.duration })
+      .get({ artist: song.artist, title: song.title, album: track.album, duration: track.duration })
       .then((r) => setLines(storyLines(r)))
       .catch(() => setLines([]))
     const onKey = (e: KeyboardEvent): void => {
@@ -174,7 +176,7 @@ function Card({ track }: { track: Track }): JSX.Element {
     const url = URL.createObjectURL(await picture())
     const a = document.createElement('a')
     a.href = url
-    a.download = `SoundHub - ${track.artist} - ${track.title}.png`.replace(/[\\/:*?"<>|]+/g, ' ')
+    a.download = `SoundHub - ${song.artist} - ${song.title}.png`.replace(/[\\/:*?"<>|]+/g, ' ')
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
