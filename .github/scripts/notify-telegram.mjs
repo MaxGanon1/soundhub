@@ -1,4 +1,4 @@
-import { readFile, readdir } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const rawToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
@@ -228,53 +228,28 @@ async function sendTelegramMessage(token, channelId, text, inlineKeyboard) {
   return data;
 }
 
-// Pictures in .github/news/<tag>/1.png, 2.png… replace the text post. Telegram allows
-// no buttons under an album, so the download links go into its caption.
-async function readPictures(tag) {
-  const dir = path.resolve(process.cwd(), '.github/news', path.basename(tag));
-  const names = (await readdir(dir).catch(() => [])).filter((n) => /^\d+\.png$/.test(n));
-  names.sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
-  return Promise.all(names.slice(0, 10).map((n) => readFile(path.join(dir, n))));
-}
-
-function buildCaption(tag, inlineKeyboard) {
-  const isMobile = tag.startsWith('mobile-v');
+// .github/news/<tag>.png replaces the text post: one picture with the same buttons.
+// One picture only, Telegram allows no buttons under an album.
+async function sendTelegramPicture(token, channelId, picture, tag, inlineKeyboard) {
   const version = escapeHtml(tag.replace(/^(mobile-)?v/, ''));
-  const title = isMobile
-    ? `📱 <b>SoundHub ${version} на iPhone и Android</b>`
-    : `🚀 <b>SoundHub ${version} для Windows</b>`;
-  const links = inlineKeyboard
-    .flat()
-    .map((b) => `<a href="${escapeHtml(b.url)}"><b>${escapeHtml(b.text)}</b></a>`)
-    .join('\n');
-  return `${title}\nЧто нового, листай на картинках 👉\n\n${links}`;
-}
-
-async function sendTelegramPictures(token, channelId, pictures, caption) {
   const form = new FormData();
   form.set('chat_id', channelId);
-  const media = pictures.map((_, i) => ({ type: 'photo', media: `attach://p${i}` }));
-  Object.assign(media[0], { caption, parse_mode: 'HTML' });
-  // An album needs at least two pictures; a single one goes out as a plain photo.
-  const single = pictures.length === 1;
-  if (single) {
-    form.set('photo', new Blob([pictures[0]]), '1.png');
-    form.set('caption', caption);
-    form.set('parse_mode', 'HTML');
-  } else {
-    form.set('media', JSON.stringify(media));
-    pictures.forEach((p, i) => form.set(`p${i}`, new Blob([p]), `${i}.png`));
-  }
-  const res = await fetch(`https://api.telegram.org/bot${token}/${single ? 'sendPhoto' : 'sendMediaGroup'}`, {
-    method: 'POST',
-    body: form,
-  }).catch(() => null);
+  form.set('photo', new Blob([picture]), 'news.png');
+  form.set('parse_mode', 'HTML');
+  form.set(
+    'caption',
+    tag.startsWith('mobile-v')
+      ? `📱 <b>SoundHub ${version} на iPhone и Android</b>`
+      : `🚀 <b>SoundHub ${version} для Windows</b>`,
+  );
+  form.set('reply_markup', JSON.stringify({ inline_keyboard: inlineKeyboard }));
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: 'POST', body: form }).catch(() => null);
   const data = await res?.json().catch(() => null);
   if (!data?.ok) {
     console.error(`Telegram API error: ${data?.description ?? 'no answer'}`);
     process.exit(1);
   }
-  return [data.result].flat()[0].message_id;
+  return data;
 }
 
 async function main() {
@@ -296,13 +271,10 @@ async function main() {
   const notes = await resolveNotes(isMobile, cleanVersion, release.body);
 
   const { text, inlineKeyboard } = buildMessageAndKeyboard(release, notes);
-  const pictures = await readPictures(tag);
-  if (pictures.length > 0) {
-    const id = await sendTelegramPictures(rawToken, channelId, pictures, buildCaption(tag, inlineKeyboard));
-    console.log(`Posted release ${tag} with ${pictures.length} pictures to ${channelId} (message_id: ${id})`);
-    return;
-  }
-  const result = await sendTelegramMessage(rawToken, channelId, text, inlineKeyboard);
+  const picture = await readFile(path.resolve(process.cwd(), '.github/news', `${path.basename(tag)}.png`)).catch(() => null);
+  const result = picture
+    ? await sendTelegramPicture(rawToken, channelId, picture, tag, inlineKeyboard)
+    : await sendTelegramMessage(rawToken, channelId, text, inlineKeyboard);
   console.log(`Posted release ${tag} to ${channelId} (message_id: ${result.result?.message_id})`);
 }
 
