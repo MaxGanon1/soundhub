@@ -2,10 +2,11 @@
   "version": "1.8.4",
   "releaseDate": "2026-12-28",
   "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.4/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67515255,
+  "androidSizeBytes": 67533551,
+  "androidSha256": "dde3f81d09916f57fadea8a4307719111af11a4519efb31d3e7f59969b846aeb",
   "iosVersion": "1.8.4",
   "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.4/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 8278058,
+  "iosSizeBytes": 8302822,
   "notes": [
     "Офлайн-режим на Android и iPhone: скачивай треки, альбомы, плейлисты и «Любимые» прямо на телефон вместе с обложками и текстами песен.",
     "Новый раздел «Скачанное» в медиатеке и боковом меню, быстрый тумблер «Офлайн-режим» и плашка статуса над мини-плеером.",
