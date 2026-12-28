@@ -8,14 +8,16 @@
 <meta name="theme-color" content="#0d0c10">
 <link rel="icon" type="image/png" href="./icon.png">
 <link rel="stylesheet" href="./fonts/fonts.css">
-<link rel="stylesheet" href="./styles.css?v=20261227">
+<link rel="stylesheet" href="./styles.css?v=20261229">
 </head>
 <body>
 <header class="nav wrap">
   <a class="brand" href="#top"><img src="./icon.png" alt="" width="36" height="36">SoundHub</a>
   <nav>
     <a href="#features" data-en="Features">Возможности</a>
+    <a href="./new.html" data-en="What’s new">Что нового</a>
     <a href="#ios-guide" data-en="iPhone setup">Установка на iPhone</a>
+    <a href="#mac-guide" data-en="Mac setup">Установка на Mac</a>
     <a href="#changelog" data-en="Updates">Обновления</a>
   </nav>
   <a class="nav-get" href="#mobile" data-en="Download">Скачать</a>
@@ -30,7 +32,7 @@
       <p data-en="YouTube Music, SoundCloud, Spotify playlists and your own files in one player for your computer and phone.">YouTube Music, SoundCloud, плейлисты Spotify и свои файлы в одном плеере для компьютера и телефона.</p>
       <div class="buttons" id="hero-buttons">
         <a class="btn" data-os="win" data-dl="win" data-en="Download for Windows" href="https://github.com/MaxGanon1/soundhub/releases/download/v1.9.3/SoundHub.Setup.1.9.3.exe">Скачать для Windows</a>
-        <a class="btn" data-os="mac" data-en="Mac" href="#mobile">Mac</a>
+        <a class="btn" data-os="mac" data-en="Mac" href="#mac-guide">Mac</a>
         <a class="btn" data-os="android" data-dl="android" data-en="Android" href="https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.5/SoundHub-Mobile-Android.apk">Android</a>
         <a class="btn" data-os="ios" href="#ios-guide">iPhone</a>
       </div>
@@ -143,6 +145,17 @@
     <div class="faq" id="faq"></div>
   </section>
 
+  <section class="guide wrap" id="mac-guide">
+    <h2 data-en="How to install on a Mac">Как поставить на&nbsp;Mac</h2>
+    <p data-en="SoundHub isn’t in the App Store, so the Mac asks for permission the first time. You do it once.">В App Store SoundHub нет, поэтому при первом запуске Mac спросит разрешение. Это делается один раз.</p>
+    <ol>
+      <li><h3 data-en="Find out which Mac you have">Узнай, какой у тебя Mac</h3><p data-en="Apple menu → <b>About This Mac</b>. If it says chip Apple M1, M2 or newer, take the file <b>M1 and newer</b>. If it says Intel processor, take <b>Intel</b>.">Меню Apple → <b>Об этом Mac</b>. Написано «Чип Apple M1», M2 или новее: бери файл <b>M1 и новее</b>. Написано «Процессор Intel»: бери <b>Intel</b>.</p></li>
+      <li><h3 data-en="Download and move to Applications">Скачай и перетащи в «Программы»</h3><p data-en="<a href='#mobile'>Download the file</a>, open it and drag SoundHub to the <b>Applications</b> folder.">Скачай <a href="#mobile">файл</a>, открой его и перетащи SoundHub в папку <b>Программы</b>.</p></li>
+      <li><h3 data-en="Open SoundHub">Открой SoundHub</h3><p data-en="The Mac will say it cannot check the app. Click <b>Done</b>, this is expected.">Mac скажет, что не может проверить приложение. Нажми <b>Готово</b>, так и должно быть.</p></li>
+      <li><h3 data-en="Allow it in settings">Разреши запуск в настройках</h3><p data-en="<b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>. On macOS 14 and older: right-click SoundHub → <b>Open</b>.">Открой <b>Системные настройки → Конфиденциальность и безопасность</b>, пролистай вниз и нажми <b>Всё равно открыть</b>. На macOS 14 и старее: правый клик по SoundHub → <b>Открыть</b>.</p></li>
+    </ol>
+  </section>
+
   <section class="updates wrap" id="changelog">
     <h2 data-en="Updates">Обновления</h2>
     <div id="history"></div>
@@ -155,7 +168,7 @@
   <a href="https://t.me/soundhubtg" target="_blank" rel="noopener" data-en="Telegram channel">Канал в Telegram</a>
   <a href="https://t.me/vyshelnabalkon" target="_blank" rel="noopener" data-en="Message the author">Написать автору</a>
 </footer>
-<script src="./guide.js?v=20261227"></script>
-<script src="./app.js?v=20261227"></script>
+<script src="./guide.js?v=20261229"></script>
+<script src="./app.js?v=20261229"></script>
 </body>
 </html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Что нового в SoundHub</title>
+<meta name="description" content="Новые функции SoundHub: версия для macOS, офлайн-режим, сброс пароля, «Моя волна» и другое.">
+<meta name="theme-color" content="#0d0c10">
+<link rel="icon" type="image/png" href="./icon.png">
+<link rel="stylesheet" href="./fonts/fonts.css">
+<link rel="stylesheet" href="./styles.css?v=20261229">
+<style>
+.new-head{padding-block:clamp(24px,4vh,48px) clamp(40px,6vw,72px)}
+.new-head p{color:var(--soft);font-size:clamp(18px,1.6vw,21px);max-width:30em;margin-top:24px}
+.news{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.news article{background:var(--raise);border-radius:28px;padding:clamp(24px,3vw,40px);overflow:hidden}
+.news .big{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px;align-items:center}
+.news small{display:inline-block;color:var(--accent);font-size:15px;font-weight:700;margin-bottom:14px}
+.news h2{font-size:clamp(28px,3.2vw,44px)}
+.news p{color:var(--soft);margin-top:14px;max-width:28em}
+.news img{border-radius:14px;width:100%}
+.new-get{padding-block:clamp(48px,7vw,96px) 0}
+@media (max-width:760px){.news,.news .big{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="nav wrap">
+  <a class="brand" href="./index.html"><img src="./icon.png" alt="" width="36" height="36">SoundHub</a>
+  <nav>
+    <a href="./index.html#features" data-en="Features">Возможности</a>
+    <a href="./index.html#changelog" data-en="All updates">Все обновления</a>
+  </nav>
+  <button id="lang" type="button" aria-label="Switch to English">EN</button>
+</header>
+
+<main>
+  <section class="new-head wrap">
+    <h1 data-en="What’s new">Что нового</h1>
+    <p data-en="The latest things in SoundHub for computer and phone.">Свежее в SoundHub для компьютера и телефона.</p>
+  </section>
+  <section class="news wrap">
+    <article class="big">
+      <div><small data-en="Mac">Mac</small><h2 data-en="SoundHub is now on macOS">SoundHub теперь на&nbsp;macOS</h2><p data-en="For Macs with M1 and newer and for Intel Macs. Same account: likes, playlists and chats come along. <a href=&quot;./index.html#mac-guide&quot;>How to install</a>">Для Mac на M1 и новее и для Mac с Intel. Аккаунт тот же: лайки, плейлисты и переписки подтянутся сами. <a href="./index.html#mac-guide">Как установить</a></p></div>
+      <img src="./media/mac-player.png" alt="" loading="lazy">
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Offline mode">Офлайн-режим</h2><p data-en="Download tracks and playlists with covers and lyrics to listen without internet.">Скачивай треки и плейлисты с обложками и текстами, чтобы слушать без интернета.</p></div>
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Forgot your password?">Забыли пароль?</h2><p data-en="The sign-in screen has a “Forgot password?” button. A 6-digit code comes by e-mail and you set a new password.">На экране входа есть кнопка «Забыли пароль?». Код из 6 цифр приходит на почту, и можно задать новый пароль.</p></div>
+    </article>
+    <article class="big">
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="My Wave">Моя волна</h2><p data-en="Endless music for your taste. Tune it: calmer, livelier, only new or only familiar.">Бесконечная музыка под твой вкус. Можно настроить: спокойнее, бодрее, только новое или только знакомое.</p></div>
+      <img src="./media/mac-home.png" alt="" loading="lazy">
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Mood playlists">Плейлисты по настроению</h2><p data-en="Workout, party, sad, sleep and more. Built from your artists and similar ones.">Тренировка, вечеринка, грусть, сон и другие. Собираются из твоих артистов и похожих на них.</p></div>
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Where the music plays from">Откуда играет музыка</h2><p data-en="Both, SoundCloud only or YouTube Music only. Pick it in settings.">Вместе, только SoundCloud или только YouTube Music. Выбирается в настройках.</p></div>
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="A shared mix with a friend">Общий микс с другом</h2><p data-en="A separate mix for each friend with songs you will both like.">Для каждого друга свой микс из песен, которые понравятся вам обоим.</p></div>
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Song card for stories">Карточка песни для сторис</h2><p data-en="The cover and up to three lyric lines in one picture.">Обложка и до трёх строчек текста на одной картинке.</p></div>
+    </article>
+  </section>
+  <section class="new-get wrap">
+    <a class="btn main" href="./index.html#mobile" data-en="Download SoundHub">Скачать SoundHub</a>
+  </section>
+</main>
+
+<footer class="wrap">
+  <a class="brand" href="./index.html"><img src="./icon.png" alt="" width="36" height="36">SoundHub</a>
+  <a href="https://t.me/soundhubtg" target="_blank" rel="noopener" data-en="Telegram channel">Канал в Telegram</a>
+  <a href="https://t.me/vyshelnabalkon" target="_blank" rel="noopener" data-en="Message the author">Написать автору</a>
+</footer>
+<script>
+// same language choice as the main page
+const els = [...document.querySelectorAll('[data-en]')]
+els.forEach((el) => (el.dataset.ru = el.innerHTML))
+const get = () => { try { return localStorage.getItem('lang') === 'en' ? 'en' : 'ru' } catch { return 'ru' } }
+const show = (lang) => {
+  document.documentElement.lang = lang
+  els.forEach((el) => (el.innerHTML = el.dataset[lang]))
+  document.getElementById('lang').textContent = lang === 'ru' ? 'EN' : 'RU'
+}
+document.getElementById('lang').onclick = () => { const l = get() === 'ru' ? 'en' : 'ru'; try { localStorage.setItem('lang', l) } catch {} show(l) }
+show(get())
+</script>
+</body>
+</html>

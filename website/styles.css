@@ -134,3 +134,4 @@ footer{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;padding-bloc
  summary{flex-wrap:nowrap;font-size:18px}
 }
 .calm *,.calm ::before,.calm ::after{animation:none!important;transition:none!important}.calm{scroll-behavior:auto}
+#mac-guide ol{margin-top:48px}
