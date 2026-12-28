@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 const rawToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
@@ -10,7 +10,8 @@ const requestedTag = (process.env.RELEASE_TAG || '').trim();
 
 const SITE_URL = 'https://soundhubapp.com/';
 const IOS_GUIDE_URL = 'https://soundhubapp.com/#ios-guide';
-const MAX_MESSAGE_LENGTH = 4000;
+// links are added under the text, keep room for them (Telegram allows 4096)
+const MAX_MESSAGE_LENGTH = 3400;
 
 function normalizeChannelId(value) {
   const trimmed = value.trim();
@@ -200,12 +201,9 @@ async function sendTelegramMessage(token, channelId, text, inlineKeyboard) {
   const endpoint = `https://api.telegram.org/bot${token}/sendMessage`;
   const payload = {
     chat_id: channelId,
-    text,
+    text: `${text}\n\n${linksText(inlineKeyboard)}`,
     parse_mode: 'HTML',
     disable_web_page_preview: true,
-    reply_markup: {
-      inline_keyboard: inlineKeyboard,
-    },
   };
 
   let res;
@@ -237,30 +235,55 @@ async function sendTelegramMessage(token, channelId, text, inlineKeyboard) {
   return data;
 }
 
-// .github/news/<tag>.png replaces the text post: one picture with the same buttons.
-// One picture only, Telegram allows no buttons under an album.
-async function sendTelegramPicture(token, channelId, picture, tag, inlineKeyboard) {
+// No buttons under posts: the same links go into the text.
+function linksText(inlineKeyboard) {
+  return inlineKeyboard
+    .flat()
+    .filter((b) => b?.url)
+    .map((b) => `<a href="${escapeHtml(b.url)}">${escapeHtml(b.text)}</a>`)
+    .join('\n');
+}
+
+// Pictures replace the text post: .github/news/<tag>/*.png is an album (up to 10), .github/news/<tag>.png one picture.
+async function readPictures(tag) {
+  const base = path.resolve(process.cwd(), '.github/news', path.basename(tag));
+  const names = (await readdir(base).catch(() => [])).filter((n) => /\.(png|jpe?g)$/i.test(n)).sort().slice(0, 10);
+  if (names.length > 0) return Promise.all(names.map((n) => readFile(path.join(base, n))));
+  const one = await readFile(`${base}.png`).catch(() => null);
+  return one ? [one] : [];
+}
+
+async function sendTelegramPictures(token, channelId, pictures, tag, inlineKeyboard) {
   const version = escapeHtml(tag.replace(/^(mobile-|mac-)?v/, ''));
+  const title = tag.startsWith('mac-v')
+    ? `🚀 <b>SoundHub ${version} для macOS</b>`
+    : tag.startsWith('mobile-v')
+      ? `📱 <b>SoundHub ${version} на iPhone и Android</b>`
+      : `🚀 <b>SoundHub ${version} для Windows</b>`;
+  const caption = `${title}\n\n${linksText(inlineKeyboard)}`;
   const form = new FormData();
   form.set('chat_id', channelId);
-  form.set('photo', new Blob([picture]), 'news.png');
-  form.set('parse_mode', 'HTML');
-  form.set(
-    'caption',
-    tag.startsWith('mac-v')
-      ? `🚀 <b>SoundHub ${version} теперь на macOS</b>`
-      : tag.startsWith('mobile-v')
-      ? `📱 <b>SoundHub ${version} на iPhone и Android</b>`
-      : `🚀 <b>SoundHub ${version} для Windows</b>`,
-  );
-  form.set('reply_markup', JSON.stringify({ inline_keyboard: inlineKeyboard }));
-  const res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: 'POST', body: form }).catch(() => null);
+  let method = 'sendPhoto';
+  if (pictures.length === 1) {
+    form.set('photo', new Blob([pictures[0]]), 'news.png');
+    form.set('parse_mode', 'HTML');
+    form.set('caption', caption);
+  } else {
+    method = 'sendMediaGroup';
+    form.set(
+      'media',
+      JSON.stringify(pictures.map((_, i) => ({ type: 'photo', media: `attach://p${i}`, ...(i ? {} : { caption, parse_mode: 'HTML' }) }))),
+    );
+    pictures.forEach((p, i) => form.set(`p${i}`, new Blob([p]), `news${i}.png`));
+  }
+  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', body: form }).catch(() => null);
   const data = await res?.json().catch(() => null);
   if (!data?.ok) {
     console.error(`Telegram API error: ${data?.description ?? 'no answer'}`);
     process.exit(1);
   }
-  return data;
+  // an album answers with a list of messages
+  return { result: Array.isArray(data.result) ? data.result[0] : data.result };
 }
 
 async function main() {
@@ -282,9 +305,9 @@ async function main() {
   const notes = await resolveNotes(isMobile, cleanVersion, release.body);
 
   const { text, inlineKeyboard } = buildMessageAndKeyboard(release, notes);
-  const picture = await readFile(path.resolve(process.cwd(), '.github/news', `${path.basename(tag)}.png`)).catch(() => null);
-  const result = picture
-    ? await sendTelegramPicture(rawToken, channelId, picture, tag, inlineKeyboard)
+  const pictures = await readPictures(tag);
+  const result = pictures.length
+    ? await sendTelegramPictures(rawToken, channelId, pictures, tag, inlineKeyboard)
     : await sendTelegramMessage(rawToken, channelId, text, inlineKeyboard);
   console.log(`Posted release ${tag} to ${channelId} (message_id: ${result.result?.message_id})`);
 }
