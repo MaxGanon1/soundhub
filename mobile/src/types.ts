@@ -113,6 +113,8 @@ export interface SyncedPlaylistPayload {
 export interface SyncedLibraryPayload {
   likedTracks: SharedTrackPayload[]
   playlists: SyncedPlaylistPayload[]
+  /** Ids of playlists the user deleted on some device: they must not come back from another one. */
+  deletedPlaylists?: string[]
   updatedAt?: string
 }
 

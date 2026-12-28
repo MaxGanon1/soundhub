@@ -9,7 +9,7 @@ import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
 import { useLibrary } from './library'
 import { showSnack } from './snack'
 import { useSocial } from './social'
-import { useStats } from './stats'
+import { flushStats, useStats } from './stats'
 import { allowed, isBlocked, useTaste } from './taste'
 import { useTheme } from './theme'
 
@@ -309,6 +309,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
           fadeInSec: fadeIn || resumeAt > 0 ? 2 : 0
         }
       )
+      if (seq !== loadSeq) return
       if (!get().feed) void useSocial.getState().syncActivity(true, toShared(enriched))
     } catch {
       if (seq !== loadSeq) return
@@ -402,7 +403,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       if (keep && track) {
         useLibrary.getState().pushRecent(track)
         await get().seek(0)
-        if (!get().playing) await get().toggle()
+        if (!get().playing && !get().buffering) await get().toggle()
         set({ fullPlayerOpen: true })
         return
       }
@@ -416,7 +417,15 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     toggle: async () => {
       const s = get()
       if (!s.queue[s.index]) return
-      if (s.buffering) return
+      if (s.buffering) {
+        // pause while it loads: the load is dropped, the next press starts from the same second
+        loadSeq++
+        await unloadAudio()
+        asleep = true
+        set({ buffering: false, playing: false })
+        void useSocial.getState().syncActivity(false, null)
+        return
+      }
       if (asleep) return startTrackAt(s.queue[s.index], false, false, s.position)
       const nextPlay = !s.playing
       await setAudioPlaying(nextPlay)
@@ -491,14 +500,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       setTimeout(() => {
         if (get().error === `Таймер сна: ${value} мин`) set({ error: null })
       }, 2500)
-      sleepTimeout = setTimeout(() => {
-        sleepTimeout = null
-        set({ sleepTimerEndsAt: null, sleepAfterTrack: false, playing: false, error: 'Таймер сна сработал' })
-        void setAudioPlaying(false)
-        setTimeout(() => {
-          if (get().error === 'Таймер сна сработал') set({ error: null })
-        }, 3500)
-      }, ms)
+      sleepTimeout = setTimeout(sleepNow, ms)
     },
 
     playNext: (track) =>
@@ -533,8 +535,25 @@ export const usePlayer = create<PlayerState>()((set, get) => {
   }
 })
 
+function sleepNow(): void {
+  if (sleepTimeout) clearTimeout(sleepTimeout)
+  sleepTimeout = null
+  usePlayer.setState({ sleepTimerEndsAt: null, sleepAfterTrack: false, playing: false, error: 'Таймер сна сработал' })
+  void setAudioPlaying(false)
+  setTimeout(() => {
+    if (usePlayer.getState().error === 'Таймер сна сработал') usePlayer.setState({ error: null })
+  }, 3500)
+}
+
+/** Android stops timers in the background, so the playback service looks at the clock too. */
+export function checkSleepTimer(): void {
+  const at = usePlayer.getState().sleepTimerEndsAt
+  if (at && Date.now() >= at) sleepNow()
+}
+
 let placeAt = 0
 usePlayer.subscribe((s, p) => {
+  if (p.playing && !s.playing) flushStats()
   if (s.feed) return
   if (s.queue !== p.queue || s.index !== p.index || s.shuffle !== p.shuffle || s.repeat !== p.repeat || s.wave !== p.wave) {
     // at once: Android stops timers while the app is in the background

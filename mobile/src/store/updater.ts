@@ -1,3 +1,4 @@
+import { sha256 } from '@noble/hashes/sha256'
 import * as FileSystem from 'expo-file-system'
 import * as IntentLauncher from 'expo-intent-launcher'
 import { Linking, Platform } from 'react-native'
@@ -24,6 +25,7 @@ interface MobileManifest {
   version: string
   androidUrl?: string
   androidSizeBytes?: number
+  androidSha256?: string
   iosUrl?: string
   notes?: string[]
 }
@@ -34,6 +36,7 @@ interface UpdaterState {
   notes: string[]
   androidUrl: string | null
   androidSizeBytes: number | null
+  androidSha256: string | null
   iosUrl: string | null
   progress: number
   downloadedUri: string | null
@@ -47,7 +50,25 @@ interface UpdaterState {
 }
 
 let downloadingLock = false
-let cleanedUp = false
+
+/** The APK may only come from the project's own places, over https. */
+export function trustedApkUrl(url: unknown): url is string {
+  const m = typeof url === 'string' ? /^https:\/\/([a-z0-9.-]+)(?::443)?\//i.exec(url) : null
+  return Boolean(m && /^(?:github\.com|(?:[a-z0-9-]+\.)*githubusercontent\.com|(?:[a-z0-9-]+\.)*soundhubapp\.com)$/i.test(m[1]))
+}
+
+/** SHA-256 of a file as hex. Read in parts: the whole APK does not fit in memory as text. */
+async function fileSha256(uri: string, size: number): Promise<string> {
+  const PART = 512 * 1024
+  const hash = sha256.create()
+  for (let at = 0; at < size; at += PART) {
+    const text = atob(await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64, position: at, length: PART }))
+    const bytes = new Uint8Array(text.length)
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
+    hash.update(bytes)
+  }
+  return Array.from(hash.digest(), (b) => b.toString(16).padStart(2, '0')).join('')
+}
 
 function parseVer(v: string): number[] {
   return v
@@ -93,13 +114,14 @@ async function fetchMobileManifest(): Promise<MobileManifest | null> {
         // a release may be for Android only
         version: Platform.OS === 'ios' && typeof m.iosVersion === 'string' ? m.iosVersion : m.version,
         androidUrl:
-          typeof m.androidUrl === 'string'
+          trustedApkUrl(m.androidUrl)
             ? m.androidUrl
             : `https://github.com/MaxGanon1/soundhub/releases/download/mobile-v${m.version}/SoundHub-Mobile-Android.apk`,
         androidSizeBytes:
           typeof m.androidSizeBytes === 'number' && m.androidSizeBytes > 0
             ? m.androidSizeBytes
             : undefined,
+        androidSha256: typeof m.androidSha256 === 'string' && /^[0-9a-f]{64}$/i.test(m.androidSha256) ? m.androidSha256.toLowerCase() : undefined,
         iosUrl:
           typeof m.iosUrl === 'string'
             ? m.iosUrl
@@ -136,7 +158,7 @@ async function cleanupOldApks(keepVersion?: string | null): Promise<void> {
   try {
     const entries = await FileSystem.readDirectoryAsync(FileSystem.cacheDirectory)
     for (const name of entries) {
-      if (!name.startsWith('soundhub-update-') || !name.endsWith('.apk')) continue
+      if (!name.startsWith('soundhub-update-') || !/\.apk(\.part)?$/.test(name)) continue
       if (name === `soundhub-update-${MOBILE_VERSION}.apk`) {
         await FileSystem.deleteAsync(`${FileSystem.cacheDirectory}${name}`, { idempotent: true })
         continue
@@ -155,6 +177,7 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
   notes: [],
   androidUrl: null,
   androidSizeBytes: null,
+  androidSha256: null,
   iosUrl: null,
   progress: 0,
   downloadedUri: null,
@@ -164,10 +187,6 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
   checkForUpdates: async (silent = false) => {
     if (downloadingLock || get().status === 'checking') return
     if (!silent) set({ status: 'checking', error: null })
-    if (!cleanedUp) {
-      cleanedUp = true
-      void cleanupOldApks(get().latestVersion)
-    }
 
     const manifest = await fetchMobileManifest()
     if (!manifest) {
@@ -179,12 +198,15 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
     }
 
     if (isNewerVersion(manifest.version, MOBILE_VERSION)) {
+      // the APK of this version may be here from the last launch: it is kept, not downloaded again
+      await cleanupOldApks(manifest.version)
       set({
         status: 'available',
         latestVersion: manifest.version,
         notes: manifest.notes ?? [],
         androidUrl: manifest.androidUrl ?? null,
         androidSizeBytes: manifest.androidSizeBytes ?? null,
+        androidSha256: manifest.androidSha256 ?? null,
         iosUrl: manifest.iosUrl ?? null,
         dismissed: false,
         error: null
@@ -208,7 +230,7 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
 
   downloadUpdate: async () => {
     if (Platform.OS !== 'android') return
-    const { androidUrl, androidSizeBytes, latestVersion } = get()
+    const { androidUrl, androidSizeBytes, androidSha256, latestVersion } = get()
     if (!androidUrl || !latestVersion || downloadingLock || !FileSystem.cacheDirectory) return
 
     const isValidSize = (size: unknown): boolean =>
@@ -229,9 +251,11 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
       }
 
       set({ status: 'downloading', progress: 0, error: null })
+      // under another name until it is checked: a file with the final name is one that passed
+      const part = `${target}.part`
       const resumable = FileSystem.createDownloadResumable(
         androidUrl,
-        target,
+        part,
         {},
         (p) => {
           if (p.totalBytesExpectedToWrite > 0) {
@@ -245,15 +269,16 @@ export const useUpdater = create<UpdaterState>()((set, get) => ({
       )
       const res = await resumable.downloadAsync()
       if (!res?.uri || res.status !== 200) {
-        await FileSystem.deleteAsync(target, { idempotent: true }).catch(() => undefined)
+        await FileSystem.deleteAsync(part, { idempotent: true }).catch(() => undefined)
         throw new Error(`Ошибка загрузки APK (HTTP ${res?.status ?? '?'})`)
       }
       const after = await FileSystem.getInfoAsync(res.uri)
-      if (!after.exists || !isValidSize(after.size)) {
+      if (!after.exists || !isValidSize(after.size) || (androidSha256 && (await fileSha256(res.uri, after.size)) !== androidSha256)) {
         await FileSystem.deleteAsync(res.uri, { idempotent: true }).catch(() => undefined)
         throw new Error('Файл APK скачался не полностью — попробуй ещё раз')
       }
-      set({ status: 'ready', progress: 100, downloadedUri: res.uri, error: null })
+      await FileSystem.moveAsync({ from: res.uri, to: target })
+      set({ status: 'ready', progress: 100, downloadedUri: target, error: null })
     } catch (e) {
       set({
         status: 'error',

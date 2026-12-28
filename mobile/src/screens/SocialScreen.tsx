@@ -51,6 +51,9 @@ export function SocialScreen(): JSX.Element {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [unlockCode, setUnlockCode] = useState('')
+  const [reset, setReset] = useState<null | 'email' | 'code'>(null)
+  const [resetCode, setResetCode] = useState('')
+  const [info, setInfo] = useState<string | null>(null)
   const [searchQ, setSearchQ] = useState('')
   const [searchRes, setSearchRes] = useState<SocialProfile[]>([])
   const [msgText, setMsgText] = useState('')
@@ -88,6 +91,89 @@ export function SocialScreen(): JSX.Element {
             : 'Shared account with Desktop: friends, Live Activity & encrypted chat.'}
         </Text>
 
+        {reset ? (
+          <>
+            <Text style={{ color: c.fg, fontWeight: '800', fontSize: 16, marginBottom: 6 }}>
+              {ru ? 'Сброс пароля' : 'Reset password'}
+            </Text>
+            <Text style={{ color: c.muted, fontSize: 13, marginBottom: 12 }}>
+              {reset === 'email'
+                ? ru ? 'Впиши почту аккаунта — пришлём на неё код из 6 цифр.' : 'Enter your account email and we will send a 6-digit code.'
+                : ru ? `Код отправлен на ${email.trim()}. Впиши его и новый пароль.` : `We sent a code to ${email.trim()}. Enter it and a new password.`}
+            </Text>
+            {reset === 'email' ? (
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                placeholder="Email"
+                placeholderTextColor={c.muted}
+                style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+              />
+            ) : (
+              <>
+                <TextInput
+                  value={resetCode}
+                  onChangeText={(v) => setResetCode(v.replace(/\D/g, '').slice(0, 6))}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder={ru ? 'Код из письма' : 'Code from the email'}
+                  placeholderTextColor={c.muted}
+                  style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+                />
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  placeholder={ru ? 'Новый пароль (мин. 8 символов)' : 'New password (min 8)'}
+                  placeholderTextColor={c.muted}
+                  style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+                />
+              </>
+            )}
+            {err && <Text style={{ color: '#ff6b6b', fontSize: 12, marginBottom: 8 }}>{err}</Text>}
+            <TouchableOpacity
+              disabled={busy}
+              onPress={async () => {
+                setBusy(true)
+                setErr(null)
+                try {
+                  if (reset === 'email') {
+                    await mobileSocial.requestPasswordReset(email)
+                    setPassword('')
+                    setResetCode('')
+                    setReset('code')
+                  } else {
+                    if (resetCode.length !== 6) throw new Error(ru ? 'Впиши 6 цифр из письма' : 'Enter the 6 digits from the email')
+                    await mobileSocial.confirmPasswordReset(email, resetCode, password)
+                    setPassword('')
+                    setReset(null)
+                    setInfo(ru ? 'Пароль изменён. Теперь войди с новым паролем.' : 'Password changed. Sign in with the new one.')
+                  }
+                } catch (e) {
+                  setErr((e as Error).message)
+                } finally {
+                  setBusy(false)
+                }
+              }}
+              style={[styles.primaryBtn, { backgroundColor: c.accent }]}
+            >
+              {busy ? (
+                <ActivityIndicator color={c.onAccent} size="small" />
+              ) : (
+                <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 15 }}>
+                  {reset === 'email' ? (ru ? 'Получить код' : 'Send code') : ru ? 'Сменить пароль' : 'Change password'}
+                </Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => { setReset(null); setErr(null); setPassword('') }} style={{ paddingVertical: 14, alignItems: 'center' }}>
+              <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{ru ? 'Назад ко входу' : 'Back to sign in'}</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
+        {info && <Text style={{ color: c.accent, fontSize: 13, marginBottom: 10 }}>{info}</Text>}
         <View style={[styles.seg, { backgroundColor: c.surface2 }]}>
           {(['login', 'signup'] as const).map((m) => (
             <TouchableOpacity
@@ -186,6 +272,13 @@ export function SocialScreen(): JSX.Element {
             </Text>
           )}
         </TouchableOpacity>
+        {authMode === 'login' && (
+          <TouchableOpacity onPress={() => { setReset('email'); setErr(null); setInfo(null) }} style={{ paddingVertical: 14, alignItems: 'center' }}>
+            <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{ru ? 'Забыли пароль?' : 'Forgot password?'}</Text>
+          </TouchableOpacity>
+        )}
+          </>
+        )}
       </ScrollView>
     )
   }

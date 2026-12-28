@@ -19,6 +19,12 @@ interface LibraryState {
   recentIds: string[]
   recentSearches: string[]
   playlists: Playlist[]
+  /** Account the likes and playlists belong to; null until the first sign-in. */
+  owner: string | null
+  /** Likes and removals the server has not confirmed yet; the sync sends them again and does not undo them. */
+  likeOps: Record<string, 'add' | 'remove'>
+  /** Playlists deleted here or on another device: the sync does not bring them back. */
+  deletedPlaylists: string[]
   rememberTracks: (tracks: Track[]) => void
   toggleLike: (track: Track) => boolean
   pushRecent: (track: Track) => void
@@ -47,6 +53,9 @@ export const useLibrary = create<LibraryState>()(
       recentIds: [],
       recentSearches: [],
       playlists: [],
+      owner: null,
+      likeOps: {},
+      deletedPlaylists: [],
 
       rememberTracks: (tracks) =>
         set((s) => {
@@ -78,7 +87,8 @@ export const useLibrary = create<LibraryState>()(
             : track
           return {
             tracksById: { ...s.tracksById, [track.id]: merged },
-            likedIds: [track.id, ...s.likedIds]
+            likedIds: [track.id, ...s.likedIds],
+            likeOps: { ...s.likeOps, [track.id]: 'add' }
           }
         })
         void mobileSocial
@@ -94,7 +104,7 @@ export const useLibrary = create<LibraryState>()(
             },
             true
           )
-          .catch(() => undefined)
+          .then(() => settleLikes([track.id], 'add'), () => undefined)
         return true
       },
 
@@ -102,13 +112,16 @@ export const useLibrary = create<LibraryState>()(
         const before = get().likedIds
         const gone = ids.filter((id) => before.includes(id))
         if (!gone.length) return
-        set({ likedIds: before.filter((id) => !gone.includes(id)) })
-        const remote = mobileSocial.removeAccountLikes(gone).catch(() => [])
+        const mark = (op: 'add' | 'remove'): Record<string, 'add' | 'remove'> => ({ ...get().likeOps, ...Object.fromEntries(gone.map((id) => [id, op])) })
+        set({ likedIds: before.filter((id) => !gone.includes(id)), likeOps: mark('remove') })
+        const remote = mobileSocial.removeAccountLikes(gone)
+        void remote.then(() => settleLikes(gone, 'remove'), () => undefined)
         showSnack(
           removedText(gone.length, 'Убрано из любимых', 'Removed from Liked'),
           undo(() => {
-            set((s) => ({ likedIds: putBack(before, s.likedIds, gone) }))
-            void remote.then((rows) => mobileSocial.restoreAccountLikes(rows)).catch(() => undefined)
+            set((s) => ({ likedIds: putBack(before, s.likedIds, gone), likeOps: mark('add') }))
+            // the removal did not get through: the sync sends these likes again
+            void remote.then((rows) => mobileSocial.restoreAccountLikes(rows)).then(() => settleLikes(gone, 'add'), () => undefined)
           })
         )
       },
@@ -225,7 +238,7 @@ export const useLibrary = create<LibraryState>()(
         const at = get().playlists.findIndex((p) => p.id === playlistId)
         const gone = get().playlists[at]
         if (!gone) return
-        set((s) => ({ playlists: s.playlists.filter((p) => p.id !== playlistId) }))
+        set((s) => ({ playlists: s.playlists.filter((p) => p.id !== playlistId), deletedPlaylists: [...s.deletedPlaylists.filter((id) => id !== playlistId), playlistId].slice(-300) }))
         showSnack(
           ru() ? `Плейлист «${gone.name}» удалён` : `Playlist ${gone.name} deleted`,
           undo(() =>
@@ -233,7 +246,7 @@ export const useLibrary = create<LibraryState>()(
               if (s.playlists.some((p) => p.id === playlistId)) return {}
               const next = s.playlists.slice()
               next.splice(at, 0, gone)
-              return { playlists: next }
+              return { playlists: next, deletedPlaylists: s.deletedPlaylists.filter((id) => id !== playlistId) }
             })
           )
         )
@@ -242,3 +255,12 @@ export const useLibrary = create<LibraryState>()(
     { name: 'soundhub-mobile-library', storage: createJSONStorage(() => (Platform.OS === 'android' ? bigStorage : AsyncStorage)) }
   )
 )
+
+/** The server has it: the change no longer needs to be sent again. */
+export function settleLikes(ids: string[], op: 'add' | 'remove'): void {
+  useLibrary.setState((s) => {
+    const likeOps = { ...s.likeOps }
+    for (const id of ids) if (likeOps[id] === op) delete likeOps[id]
+    return { likeOps }
+  })
+}

@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { AppState, Platform } from 'react-native'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { bigStorage } from '../lib/bigStorage'
 import type { Track } from '../types'
 import { clearRecap, countRecap } from './recap'
 
@@ -9,6 +11,7 @@ export interface ArtistStat {
   plays: number
   seconds: number
   cover?: string
+  lastPlayedAt?: number
 }
 
 export interface TrackStat {
@@ -62,6 +65,43 @@ function pruneDaily(map: Record<string, number>): Record<string, number> {
   return out
 }
 
+/** Keeps the `top` most listened and the `recent` latest; does nothing until the list has outgrown that by a quarter. */
+export function capStats<T extends { plays: number; seconds: number; lastPlayedAt?: number }>(map: Record<string, T>, top: number, recent: number): Record<string, T> {
+  const keys = Object.keys(map)
+  if (keys.length <= (top + recent) * 1.25) return map
+  const keep = new Set([
+    ...keys.slice().sort((a, b) => map[b].seconds - map[a].seconds || map[b].plays - map[a].plays).slice(0, top),
+    ...keys.slice().sort((a, b) => (map[b].lastPlayedAt ?? 0) - (map[a].lastPlayedAt ?? 0)).slice(0, recent)
+  ])
+  return Object.fromEntries(keys.filter((k) => keep.has(k)).map((k) => [k, map[k]]))
+}
+
+// The whole store is one long text: it is written once a minute at most, and when playing stops or the app is left.
+const disk = Platform.OS === 'android' ? bigStorage : AsyncStorage
+let waiting: [string, string] | null = null
+let wroteAt = 0
+
+export function flushStats(): void {
+  if (!waiting) return
+  const [key, value] = waiting
+  waiting = null
+  wroteAt = Date.now()
+  void disk.setItem(key, value).catch(() => undefined)
+}
+
+const slowStorage = {
+  getItem: (key: string) => disk.getItem(key),
+  setItem: (key: string, value: string): void => {
+    waiting = [key, value]
+    if (Date.now() - wroteAt > 60_000) flushStats()
+  },
+  removeItem: (key: string) => disk.removeItem(key)
+}
+
+AppState.addEventListener('change', (st) => {
+  if (st !== 'active') flushStats()
+})
+
 export const useStats = create<StatsState>()(
   persist(
     (set) => ({
@@ -95,16 +135,17 @@ export const useStats = create<StatsState>()(
               ...s.sourcePlays,
               [src]: (s.sourcePlays[src] ?? 0) + 1
             },
-            artistPlays: {
+            artistPlays: capStats({
               ...s.artistPlays,
               [aKey]: {
                 name: prevA?.name || aName,
                 plays: (prevA?.plays ?? 0) + 1,
                 seconds: prevA?.seconds ?? 0,
-                cover: track.cover ?? prevA?.cover
+                cover: track.cover ?? prevA?.cover,
+                lastPlayedAt: now
               }
-            },
-            trackPlays: {
+            }, 500, 100),
+            trackPlays: capStats({
               ...s.trackPlays,
               [track.id]: {
                 track: { ...(prevT?.track ?? {}), ...track, cover: track.cover || prevT?.track?.cover },
@@ -112,7 +153,7 @@ export const useStats = create<StatsState>()(
                 seconds: prevT?.seconds ?? 0,
                 lastPlayedAt: now
               }
-            },
+            }, 1000, 300),
             history: nextHistory
           }
         })
@@ -140,7 +181,8 @@ export const useStats = create<StatsState>()(
                 name: prevA?.name || aName,
                 plays: prevA?.plays ?? 0,
                 seconds: (prevA?.seconds ?? 0) + seconds,
-                cover: track.cover ?? prevA?.cover
+                cover: track.cover ?? prevA?.cover,
+                lastPlayedAt: Date.now()
               }
             },
             trackPlays: {
@@ -170,6 +212,6 @@ export const useStats = create<StatsState>()(
 
       clearHistory: () => set({ history: [] })
     }),
-    { name: 'soundhub-mobile-stats', storage: createJSONStorage(() => AsyncStorage) }
+    { name: 'soundhub-mobile-stats', storage: createJSONStorage(() => slowStorage) }
   )
 )

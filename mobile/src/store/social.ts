@@ -14,7 +14,8 @@ import type {
   SyncedLibraryPayload,
   Track
 } from '../types'
-import { useLibrary } from './library'
+import { settleLikes, useLibrary } from './library'
+import { useStats } from './stats'
 import { useTheme } from './theme'
 
 export interface FriendBanner {
@@ -72,8 +73,48 @@ interface SocialState {
 let libSyncBusy = false
 let likesSyncBusy = false
 let accountLikesBootstrapped = false
+/** The server's library has been read for this account; before that nothing is uploaded over it. */
+let libPulled = false
 let initialIncomingLoaded = false
 const seenIncomingIds = new Set<string>()
+
+const toPayload = (tr: Track): SharedTrackPayload => ({
+  id: tr.id,
+  source: tr.source,
+  title: tr.title,
+  artist: tr.artist,
+  cover: tr.cover,
+  sourceUrl: tr.sourceUrl,
+  duration: Math.round(tr.duration || 0)
+})
+
+/** The local library belongs to one account. Another account starts empty here and never uploads the previous one's. */
+function claimLibrary(userId: string): void {
+  const { owner } = useLibrary.getState()
+  if (owner === userId) return
+  if (owner) {
+    useLibrary.setState({ tracksById: {}, likedIds: [], recentIds: [], playlists: [], likeOps: {}, deletedPlaylists: [] })
+    useStats.setState({ totalSeconds: 0, totalPlays: 0, artistPlays: {}, trackPlays: {}, sourcePlays: { youtube: 0, soundcloud: 0 }, dailySeconds: {}, history: [] })
+    accountLikesBootstrapped = false
+  }
+  libPulled = false
+  useLibrary.setState({ owner: userId })
+}
+
+/** A point for listening; the server decides whether one is due. */
+export function claimPoints(): void {
+  const st = useSocial.getState().status
+  if (!st?.signedIn || !st.enabled) return
+  void mobileSocial
+    .claimListeningPoints()
+    .then((res) => {
+      const status = useSocial.getState().status
+      if (status?.profile && (res.granted || status.profile.pointsBalance !== res.balance)) {
+        useSocial.setState({ status: { ...status, profile: { ...status.profile, pointsBalance: res.balance, pointsEarnedTotal: res.earnedTotal } } })
+      }
+    })
+    .catch(() => undefined)
+}
 
 export const useSocial = create<SocialState>()((set, get) => ({
   status: null,
@@ -101,7 +142,8 @@ export const useSocial = create<SocialState>()((set, get) => ({
       if (ev.type === 'status-changed') {
         set({ status: ev.status })
         if (ev.status.signedIn) void s.refreshFriends()
-        else set({
+        else accountLikesBootstrapped = libPulled = false
+        if (!ev.status.signedIn) set({
           friends: [],
           incoming: [],
           outgoing: [],
@@ -325,10 +367,24 @@ export const useSocial = create<SocialState>()((set, get) => ({
   clearPendingNav: () => set({ pendingNavTab: null }),
 
   syncAccountLikes: async (firstRun = false) => {
-    if (!get().status?.signedIn || likesSyncBusy) return
+    const userId = get().status?.profile?.id
+    if (!get().status?.signedIn || !userId || likesSyncBusy || !useLibrary.persist.hasHydrated()) return
     likesSyncBusy = true
     try {
+      claimLibrary(userId)
       const lib = useLibrary.getState()
+      // what did not reach the server before goes first; if it fails again nothing below runs
+      const before = lib.likeOps
+      const unsent = Object.keys(before).filter((id) => before[id] === 'add' && lib.tracksById[id])
+      const unremoved = Object.keys(before).filter((id) => before[id] === 'remove')
+      if (unsent.length) {
+        await mobileSocial.bulkUpsertAccountLikes(unsent.map((id) => toPayload(lib.tracksById[id])))
+        settleLikes(unsent, 'add')
+      }
+      if (unremoved.length) {
+        await mobileSocial.removeAccountLikes(unremoved)
+        settleLikes(unremoved, 'remove')
+      }
       let remoteLikes = await mobileSocial.getAccountLikes(!firstRun && accountLikesBootstrapped)
       if (!remoteLikes) return
       if ((firstRun || !accountLikesBootstrapped) && remoteLikes) {
@@ -337,15 +393,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
           .filter((id) => !remoteSet.has(id))
           .map((id) => lib.tracksById[id])
           .filter((tr): tr is Track => Boolean(tr))
-          .map((tr) => ({
-            id: tr.id,
-            source: tr.source,
-            title: tr.title,
-            artist: tr.artist,
-            cover: tr.cover,
-            sourceUrl: tr.sourceUrl,
-            duration: Math.round(tr.duration || 0)
-          }))
+          .map(toPayload)
         if (localOnly.length > 0) {
           await mobileSocial.bulkUpsertAccountLikes(localOnly).catch(() => undefined)
           remoteLikes = (await mobileSocial.getAccountLikes()) ?? remoteLikes
@@ -355,7 +403,10 @@ export const useSocial = create<SocialState>()((set, get) => ({
       const tracks: Track[] = remoteLikes.map((t) => ({ ...t, addedAt: Date.now() }))
       if (tracks.length > 0) lib.rememberTracks(tracks)
       const fresh = useLibrary.getState()
-      const nextIds = [...new Set(tracks.map((t) => t.id))]
+      // the list was read a moment ago: what changed here meanwhile, or is not confirmed yet, wins
+      const ops = { ...before, ...fresh.likeOps }
+      const remoteIds = new Set(tracks.map((t) => t.id))
+      const nextIds = [...fresh.likedIds.filter((id) => ops[id] === 'add' && !remoteIds.has(id)), ...[...remoteIds].filter((id) => ops[id] !== 'remove')]
       const same =
         nextIds.length === fresh.likedIds.length &&
         nextIds.every((id, i) => id === fresh.likedIds[i])
@@ -370,12 +421,15 @@ export const useSocial = create<SocialState>()((set, get) => ({
   },
 
   syncLibrary: async (pushOnly = false) => {
-    if (!get().status?.signedIn || libSyncBusy) return
+    const userId = get().status?.profile?.id
+    if (!get().status?.signedIn || !userId || libSyncBusy || !useLibrary.persist.hasHydrated()) return
     libSyncBusy = true
     try {
+      claimLibrary(userId)
       const lib = useLibrary.getState()
-      if (!pushOnly) {
-        const remote = await mobileSocial.pullLibrarySync().catch(() => null)
+      if (!pushOnly || !libPulled) {
+        const remote = await mobileSocial.pullLibrarySync()
+        libPulled = true
         if (remote) {
           const added: Track[] = []
           const remoteLikedIds: string[] = []
@@ -392,13 +446,26 @@ export const useSocial = create<SocialState>()((set, get) => ({
           if (newlyAddedFromRemote.length > 0) {
             useLibrary.setState({ likedIds: [...newlyAddedFromRemote, ...lib.likedIds] })
           }
-          const existingPl = new Set(lib.playlists.map((p) => p.id))
-          const nextPlaylists = [...lib.playlists]
-          let changedPl = false
+          // read again: a playlist may have been deleted here while the request was on its way
+          const now = useLibrary.getState()
+          const remoteGone = remote.deletedPlaylists ?? []
+          const gone = new Set([...now.deletedPlaylists, ...remoteGone])
+          // a playlist goes only when a device said it deleted it, never because the server's copy lacks it
+          const nextPlaylists = now.playlists.filter((p) => !remoteGone.includes(p.id))
+          let changedPl = nextPlaylists.length !== now.playlists.length
+          if (remoteGone.some((id) => !now.deletedPlaylists.includes(id))) useLibrary.setState({ deletedPlaylists: [...gone].slice(-300) })
           for (const rp of remote.playlists ?? []) {
-            if (existingPl.has(rp.id)) continue
+            if (gone.has(rp.id)) continue
+            const at = nextPlaylists.findIndex((p) => p.id === rp.id)
+            // on both sides: the later change wins
+            if (at >= 0 && !((rp.updatedAt ?? 0) > nextPlaylists[at].updatedAt)) continue
             const pTracks: Track[] = (rp.tracks ?? []).map((t) => ({ ...t, addedAt: Date.now() }))
             if (pTracks.length) lib.rememberTracks(pTracks)
+            if (at >= 0) {
+              nextPlaylists[at] = { ...nextPlaylists[at], name: rp.name, cover: rp.cover ?? nextPlaylists[at].cover, updatedAt: rp.updatedAt!, trackIds: pTracks.map((t) => t.id) }
+              changedPl = true
+              continue
+            }
             nextPlaylists.push({
               id: rp.id,
               name: rp.name,
@@ -428,6 +495,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
             sourceUrl: tr.sourceUrl,
             duration: Math.round(tr.duration || 0)
           })),
+        deletedPlaylists: fresh.deletedPlaylists.filter((id) => !fresh.playlists.some((p) => p.id === id)).slice(-300),
         playlists: fresh.playlists.slice(0, 50).map((p) => ({
           id: p.id,
           name: p.name,
