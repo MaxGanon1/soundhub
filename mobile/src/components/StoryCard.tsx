@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { ClipPath, Defs, G, Image as SvgImage, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg'
 import { instagramAppId, openInstagramStory } from '../lib/instagram'
 import { fetchLyrics } from '../lib/lyrics'
-import { MAX_LINES, clock, songName, storyLines, type StoryLine } from '../lib/storyLines'
+import { MAX_LINES, clock, storyLines, type StoryLine } from '../lib/storyLines'
 import { usePlayer } from '../store/player'
 import { contrastOn, useColors, useTheme } from '../store/theme'
 import type { Track } from '../types'
@@ -53,7 +53,6 @@ function Card({ track }: { track: Track }): JSX.Element {
   const ru = useTheme((s) => s.lang) === 'ru'
   const insets = useSafeAreaInsets()
   const svg = useRef<SvgRef>(null)
-  const song = songName(track)
   const [lines, setLines] = useState<StoryLine[] | null>(null)
   const [picked, setPicked] = useState<string[]>([])
   const chosen = (lines ?? []).filter((l) => picked.includes(l.text)) // in the order of the song
@@ -79,7 +78,7 @@ function Card({ track }: { track: Track }): JSX.Element {
 
   useEffect(() => {
     void instagramAppId().then(setIgId)
-    void fetchLyrics(song.artist, song.title, track.duration)
+    void fetchLyrics(track.artist, track.title, track.duration)
       .then((r) => setLines(storyLines(r)))
       .catch(() => setLines([]))
     // a file from the phone is always there when the picture is taken, a link may still be loading
@@ -103,7 +102,7 @@ function Card({ track }: { track: Track }): JSX.Element {
       const file = `${FileSystem.cacheDirectory ?? ''}soundhub-story.png`
       await FileSystem.writeAsStringAsync(file, base64.replace(/^data:[^,]*,|\s/g, ''), { encoding: 'base64' })
       // stories add music from their own library: the name is ready to paste into its search
-      const name = `${song.artist} ${song.title}`
+      const name = `${track.artist} ${track.title}`
       if (toInstagram && igId) {
         // on the iPhone the picture itself travels through the clipboard, so the name cannot
         if (Platform.OS === 'android') await Clipboard.setStringAsync(name).catch(() => undefined)
@@ -124,7 +123,7 @@ function Card({ track }: { track: Track }): JSX.Element {
   const size = many ? 600 : chosen.length ? 760 : 880
   const font = many ? 48 : 54
   const top = 320
-  const title = wrapText(song.title, 72, 2)
+  const title = wrapText(track.title, 72, 2)
   const titleY = top + size + 110
   const artistY = titleY + title.length * 84
   let at = artistY + (many ? 110 : 130)
@@ -171,7 +170,7 @@ function Card({ track }: { track: Track }): JSX.Element {
             {title.map((l, i) => (
               <SvgText key={i} x={100} y={titleY + i * 84} fill="#fff" fontFamily="Onest_700" fontSize={72}>{l}</SvgText>
             ))}
-            <SvgText x={100} y={artistY} fill="#fff" fillOpacity={0.75} fontFamily="Onest_500" fontSize={46}>{wrapText(song.artist, 46, 1)[0]}</SvgText>
+            <SvgText x={100} y={artistY} fill="#fff" fillOpacity={0.75} fontFamily="Onest_500" fontSize={46}>{wrapText(track.artist, 46, 1)[0]}</SvgText>
             {quote.map((l, i) => (
               <SvgText key={i} x={100} y={l.y} fill="#fff" fontFamily="Onest_600" fontSize={font}>{l.text}</SvgText>
             ))}
