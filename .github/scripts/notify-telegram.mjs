@@ -111,7 +111,8 @@ function truncateText(text, maxLength) {
 function buildMessageAndKeyboard(release, notes) {
   const tag = String(release.tag_name || requestedTag || '');
   const isMobile = tag.startsWith('mobile-v');
-  const cleanVersion = isMobile ? tag.slice('mobile-v'.length) : tag.replace(/^v/, '');
+  const isMac = tag.startsWith('mac-v');
+  const cleanVersion = isMobile ? tag.slice('mobile-v'.length) : tag.replace(/^(mac-)?v/, '');
   const assets = Array.isArray(release.assets) ? release.assets : [];
 
   const header = isMobile
@@ -126,7 +127,15 @@ function buildMessageAndKeyboard(release, notes) {
   const sizeLines = [];
   const inlineKeyboard = [];
 
-  if (!isMobile) {
+  if (isMac) {
+    // two installers: Apple silicon and Intel
+    const dmg = (arch) => assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith(`${arch}.dmg`));
+    const row = [];
+    if (dmg('arm64')?.browser_download_url) row.push({ text: '⬇️ Mac на M1 и новее', url: dmg('arm64').browser_download_url });
+    if (dmg('x64')?.browser_download_url) row.push({ text: '⬇️ Mac на Intel', url: dmg('x64').browser_download_url });
+    if (row.length) inlineKeyboard.push(row);
+    inlineKeyboard.push([{ text: '🌐 Сайт SoundHub', url: SITE_URL }]);
+  } else if (!isMobile) {
     const exeAsset = assets.find((a) => typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe'));
     if (exeAsset) {
       if (typeof exeAsset.size === 'number' && exeAsset.size > 0) {
@@ -231,14 +240,16 @@ async function sendTelegramMessage(token, channelId, text, inlineKeyboard) {
 // .github/news/<tag>.png replaces the text post: one picture with the same buttons.
 // One picture only, Telegram allows no buttons under an album.
 async function sendTelegramPicture(token, channelId, picture, tag, inlineKeyboard) {
-  const version = escapeHtml(tag.replace(/^(mobile-)?v/, ''));
+  const version = escapeHtml(tag.replace(/^(mobile-|mac-)?v/, ''));
   const form = new FormData();
   form.set('chat_id', channelId);
   form.set('photo', new Blob([picture]), 'news.png');
   form.set('parse_mode', 'HTML');
   form.set(
     'caption',
-    tag.startsWith('mobile-v')
+    tag.startsWith('mac-v')
+      ? `🚀 <b>SoundHub ${version} теперь на macOS</b>`
+      : tag.startsWith('mobile-v')
       ? `📱 <b>SoundHub ${version} на iPhone и Android</b>`
       : `🚀 <b>SoundHub ${version} для Windows</b>`,
   );
