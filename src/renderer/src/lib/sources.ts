@@ -1,4 +1,7 @@
 import type { SourceFilter, SourceId } from '@shared/types'
+import { isMac } from './format'
+
+const LOCAL = isMac ? 'This Mac' : 'Local PC'
 
 export interface SourceInfo {
   id: SourceId
@@ -11,14 +14,14 @@ export const SOURCES: Record<SourceId, SourceInfo> = {
   spotify: { id: 'spotify', label: 'Spotify', short: 'Spotify', color: '#1DB954' },
   youtube: { id: 'youtube', label: 'YouTube Music', short: 'YT Music', color: '#FF0033' },
   soundcloud: { id: 'soundcloud', label: 'SoundCloud', short: 'SC', color: '#FF5500' },
-  local: { id: 'local', label: 'Local PC', short: 'Local', color: '#3B82F6' }
+  local: { id: 'local', label: LOCAL, short: 'Local', color: '#3B82F6' }
 }
 
 export const FILTERS: { id: SourceFilter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'youtube', label: 'YouTube Music' },
   { id: 'soundcloud', label: 'SoundCloud' },
-  { id: 'local', label: 'Local PC' }
+  { id: 'local', label: LOCAL }
 ]
 
 export const AVAILABLE_SOURCES: SourceId[] = ['local', 'soundcloud', 'youtube', 'spotify']

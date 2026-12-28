@@ -1657,7 +1657,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
       </div>
 
       <p className="pt-8 text-center text-xs text-muted">
-        SoundHub {appVersion} • YouTube Music + SoundCloud + Spotify Playlists + Local PC
+        SoundHub {appVersion} • YouTube Music + SoundCloud + Spotify Playlists + {isMac ? 'Mac' : 'Local PC'}
       </p>
     </div>
   )
