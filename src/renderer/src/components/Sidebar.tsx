@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Clock, Download, Heart, Home, Library, Link2, Plus, RefreshCw, Search, Settings, Shield, ShoppingBag, TrendingUp, Users, Volume2 } from 'lucide-react'
+import { ArrowDownCircle, Clock, Download, Heart, Home, Library, Link2, Plus, RefreshCw, Search, Settings, Shield, ShoppingBag, TrendingUp, Users, Volume2 } from 'lucide-react'
 import type { AutoUpdateState } from '@shared/types'
 import { ResizeHandle } from './ResizeHandle'
 import { Cover } from './ui'
@@ -8,6 +8,7 @@ import { useCollections } from '@renderer/hooks/useCollections'
 import { cx, isMac, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
+import { useOffline } from '@renderer/store/offline'
 import { usePlayer } from '@renderer/store/player'
 import { useSocial } from '@renderer/store/social'
 import { useSpotify } from '@renderer/store/spotify'
@@ -64,6 +65,7 @@ export function Sidebar(): JSX.Element {
   const navigate = useUI((s) => s.navigate)
   const pinned = useLibrary((s) => s.pinned)
   const likedCount = useLibrary((s) => s.likedIds.length)
+  const downloadedCount = useOffline((s) => s.entryList.length)
   const createPlaylist = useLibrary((s) => s.createPlaylist)
   const contextId = usePlayer((s) => s.context?.id)
   const playing = usePlayer((s) => s.playing)
@@ -122,6 +124,13 @@ export function Sidebar(): JSX.Element {
           label={t('nav.library')}
           active={view.name === 'library'}
           onClick={go({ name: 'library' })}
+        />
+        <NavItem
+          icon={<ArrowDownCircle size={20} />}
+          label={ru ? 'Скачанное' : 'Downloads'}
+          active={view.name === 'downloads'}
+          badge={downloadedCount > 0 ? downloadedCount : undefined}
+          onClick={go({ name: 'downloads' })}
         />
         <NavItem
           icon={<Clock size={20} />}

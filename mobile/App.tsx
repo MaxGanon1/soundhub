@@ -1,8 +1,8 @@
 import { useFonts } from 'expo-font'
 import { StatusBar } from 'expo-status-bar'
-import { ArrowLeft, Home, Library, Search } from 'lucide-react-native'
+import { ArrowLeft, Home, Library, Search, WifiOff } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
-import { AppState, BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, AppState, BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { AccountWebHost } from './src/components/AccountWebHost'
 import { ArtistAlbumOverlay } from './src/components/ArtistAlbumOverlay'
@@ -28,6 +28,7 @@ import { initNotifications, subscribeNotificationTap } from './src/lib/notificat
 import { ensureClientId } from './src/lib/soundcloud'
 import { mobileSocial } from './src/lib/social'
 import { AdminScreen } from './src/screens/AdminScreen'
+import { DownloadsScreen } from './src/screens/DownloadsScreen'
 import { HomeScreen } from './src/screens/HomeScreen'
 import { LibraryScreen } from './src/screens/LibraryScreen'
 import { MarketScreen } from './src/screens/MarketScreen'
@@ -38,10 +39,10 @@ import { SocialScreen } from './src/screens/SocialScreen'
 import { StatsScreen } from './src/screens/StatsScreen'
 import { initDevices } from './src/store/devices'
 import { useLibrary } from './src/store/library'
+import { useOffline } from './src/store/offline'
 import { initRecap } from './src/store/recap'
 import { usePlayer } from './src/store/player'
 import { useSocial } from './src/store/social'
-import { useStats } from './src/store/stats'
 import { useColors, useTheme } from './src/store/theme'
 import { useUpdater } from './src/store/updater'
 
@@ -60,6 +61,8 @@ function Shell(): JSX.Element {
   const detailOpen = usePlayer((s) => s.detailTarget !== null)
   const isAdmin = useSocial((s) => Boolean(s.status?.isAdmin))
   const pendingNavTab = useSocial((s) => s.pendingNavTab)
+  const offlineMode = useOffline((s) => s.settings.offlineMode)
+  const activeDownloads = useOffline((s) => s.queue.filter((j) => j.status === 'queued' || j.status === 'downloading').length)
 
   const navigateTo = (screen: AppScreen, opts?: DrawerNavOpts): void => {
     if (PRIMARY_TABS.has(screen)) {
@@ -77,7 +80,10 @@ function Shell(): JSX.Element {
 
   useEffect(() => {
     void initNotifications()
-    void ensureClientId().catch(() => undefined) // so the first SoundCloud song does not wait for it
+    void useOffline.getState().init()
+    if (!useOffline.getState().settings.offlineMode) {
+      void ensureClientId().catch(() => undefined) // so the first SoundCloud song does not wait for it
+    }
     const offTap = subscribeNotificationTap((data) => {
       if (data.kind === 'message' || data.kind === 'request') {
         useSocial.getState().requestNavSocial(data.peerId)
@@ -91,7 +97,18 @@ function Shell(): JSX.Element {
     initDevices()
     initRecap()
     void useSocial.getState().init()
-    const updTimer = setTimeout(() => void useUpdater.getState().checkForUpdates(true), 3000)
+    const unsubOffline = useOffline.subscribe((st, prev) => {
+      if (prev.settings.offlineMode && !st.settings.offlineMode) {
+        void ensureClientId().catch(() => undefined)
+        if (useSocial.getState().status?.signedIn) {
+          void useSocial.getState().syncAccountLikes(false)
+          void useSocial.getState().syncLibrary(false)
+        }
+      }
+    })
+    const updTimer = setTimeout(() => {
+      if (!useOffline.getState().settings.offlineMode) void useUpdater.getState().checkForUpdates(true)
+    }, 3000)
     let syncTimer: ReturnType<typeof setTimeout> | null = null
     const unsubLib = useLibrary.subscribe((st, prev) => {
       if (st.likedIds !== prev.likedIds || st.playlists !== prev.playlists) {
@@ -99,57 +116,38 @@ function Shell(): JSX.Element {
           prev.likedIds.some((id) => !st.likedIds.includes(id)) ||
           prev.playlists.some((p) => !st.playlists.some((np) => np.id === p.id))
         if (syncTimer) clearTimeout(syncTimer)
-        syncTimer = setTimeout(() => void useSocial.getState().syncLibrary(removed), 1800)
+        syncTimer = setTimeout(() => {
+          if (!useOffline.getState().settings.offlineMode) void useSocial.getState().syncLibrary(removed)
+        }, 1800)
       }
     })
+    // the app started without network: the stored session is tried again
+    const retrySignIn = (): void => {
+      if (useOffline.getState().settings.offlineMode) return
+      void mobileSocial.init().then((st) => st.signedIn && useSocial.getState().setStatus(st))
+    }
     const pullSyncTimer = setInterval(() => {
+      if (useOffline.getState().settings.offlineMode) return
       if (useSocial.getState().status?.signedIn) {
         void useSocial.getState().syncAccountLikes(false)
         void useSocial.getState().syncLibrary(false)
-      }
+      } else retrySignIn()
     }, 30_000)
     const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (useOffline.getState().settings.offlineMode) return
       if (nextState === 'active' && useSocial.getState().status?.signedIn) {
         void useSocial.getState().syncAccountLikes(false)
         void useSocial.getState().syncLibrary(false)
-      }
+      } else if (nextState === 'active') retrySignIn()
     })
-    const pointsTimer = setInterval(() => {
-      const soc = useSocial.getState()
-      const pl = usePlayer.getState()
-      if (!soc.status?.signedIn || !soc.status.enabled || !pl.playing) return
-      void mobileSocial
-        .claimListeningPoints()
-        .then((res) => {
-          const curStatus = useSocial.getState().status
-          if (curStatus?.profile && (res.granted || curStatus.profile.pointsBalance !== res.balance)) {
-            useSocial.getState().setStatus({
-              ...curStatus,
-              profile: {
-                ...curStatus.profile,
-                pointsBalance: res.balance,
-                pointsEarnedTotal: res.earnedTotal
-              }
-            })
-          }
-        })
-        .catch(() => undefined)
-    }, 20_000)
-
-    const statsTimer = setInterval(() => {
-      const pl = usePlayer.getState()
-      const cur = pl.queue[pl.index]
-      if (!pl.playing || !cur) return
-      useStats.getState().addListeningSeconds(cur, 10)
-    }, 10_000)
+    // listening seconds, points and the report to other devices are counted in the playback service
 
     return () => {
       clearTimeout(updTimer)
-      clearInterval(pointsTimer)
-      clearInterval(statsTimer)
       clearInterval(pullSyncTimer)
       appStateSub.remove()
       offTap()
+      unsubOffline()
       unsubLib()
       if (syncTimer) clearTimeout(syncTimer)
     }
@@ -193,6 +191,7 @@ function Shell(): JSX.Element {
 
   const isSecondary = !PRIMARY_TABS.has(tab)
   const secondaryTitle: Record<Exclude<AppScreen, PrimaryTab>, string> = {
+    downloads: ru ? 'Скачанное' : 'Downloads',
     stats: ru ? 'Статистика' : 'Listening stats',
     recent: ru ? 'Недавние' : 'Recents',
     market: ru ? 'Маркет' : 'Market',
@@ -225,7 +224,13 @@ function Shell(): JSX.Element {
         <View style={styles.content}>
           {tab === 'home' && <HomeScreen onOpenDrawer={() => setDrawerOpen(true)} />}
           {tab === 'search' && <SearchScreen onOpenDrawer={() => setDrawerOpen(true)} />}
-          {tab === 'library' && <LibraryScreen onOpenDrawer={() => setDrawerOpen(true)} />}
+          {tab === 'library' && (
+            <LibraryScreen
+              onOpenDrawer={() => setDrawerOpen(true)}
+              onOpenDownloads={() => navigateTo('downloads')}
+            />
+          )}
+          {tab === 'downloads' && <DownloadsScreen />}
           {tab === 'stats' && <StatsScreen />}
           {tab === 'recent' && <RecentScreen />}
           {tab === 'social' && <SocialScreen />}
@@ -237,6 +242,42 @@ function Shell(): JSX.Element {
         </View>
 
         <UpdateBanner />
+        {(offlineMode || activeDownloads > 0) && tab !== 'downloads' && (
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => navigateTo('downloads')}
+            style={[
+              styles.offlineBar,
+              {
+                backgroundColor: offlineMode ? 'rgba(245, 158, 11, 0.16)' : `${c.accent}1f`,
+                borderColor: offlineMode ? 'rgba(251, 191, 36, 0.4)' : `${c.accent}44`
+              }
+            ]}
+          >
+            {offlineMode ? (
+              <WifiOff size={14} color="#fbbf24" />
+            ) : (
+              <ActivityIndicator size="small" color={c.accent} />
+            )}
+            <Text
+              numberOfLines={1}
+              style={{
+                flex: 1,
+                fontSize: 12,
+                fontWeight: '700',
+                color: offlineMode ? '#fcd34d' : c.accent
+              }}
+            >
+              {offlineMode
+                ? ru
+                  ? 'Офлайн-режим • играют только скачанные треки'
+                  : 'Offline mode • downloaded tracks only'
+                : ru
+                  ? `Скачивается треков: ${activeDownloads}`
+                  : `Downloading tracks: ${activeDownloads}`}
+            </Text>
+          </TouchableOpacity>
+        )}
         <OtherDeviceBar />
         <MiniPlayer />
 
@@ -325,5 +366,16 @@ const styles = StyleSheet.create({
     paddingTop: 2,
     paddingBottom: 4
   },
-  tabItem: { flex: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }
+  tabItem: { flex: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  offlineBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 10,
+    marginBottom: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1
+  }
 })

@@ -3,6 +3,8 @@ import { persist } from 'zustand/middleware'
 import type { LibraryFolder, LibrarySnapshot, Playlist, ScanProgress, Track } from '@shared/types'
 import { moveItem, putBack } from '@shared/trackTools'
 import { tr } from '@renderer/lib/i18n'
+import { safeStorage } from '@renderer/lib/safeStorage'
+import { useOffline } from './offline'
 import { toast } from './ui'
 
 interface LibraryState {
@@ -17,6 +19,10 @@ interface LibraryState {
   likedIds: string[]
   recentTracks: string[]
   recentCollections: string[]
+  /** Account whose likes and playlists are kept here; null while nobody has signed in. */
+  owner: string | null
+  /** Playlists deleted here or on another device of the account: the sync never brings these back. */
+  deletedPlaylists: string[]
 
   load: () => Promise<void>
   addFolder: () => Promise<void>
@@ -44,10 +50,16 @@ interface LibraryState {
   pushRecentTrack: (id: string) => void
   clearRecentTracks: () => void
   pushRecentCollection: (id: string) => void
+  /** Forgets what came from the account; files from this computer and playlists of them stay. */
+  clearAccountData: () => void
 }
 
 const uid = (): string => Math.random().toString(36).slice(2, 9) + Date.now().toString(36)
 const MAX_REMOTE_TRACKS = 2500
+/** Playlists put back with "undo": the account may still list them as deleted until the next upload. */
+export const restoredPlaylists = new Set<string>()
+/** Songs nothing refers to always get this much room, however big the likes and playlists are. */
+const MIN_LOOSE_TRACKS = 300
 
 function stripTransient(t: Track): Track {
   const { url: _u, ...rest } = t
@@ -73,23 +85,27 @@ function pruneRemoteTracks(
   remote: Record<string, Track>,
   playlists: Playlist[],
   recentIds: string[],
-  likedIds: string[] = []
+  likedIds: string[] = [],
+  /** Just added: the playlist or like that refers to them is written right after */
+  fresh: string[] = []
 ): Record<string, Track> {
   const keys = Object.keys(remote)
   if (keys.length <= MAX_REMOTE_TRACKS) return remote
-  const keep = new Set<string>([...recentIds, ...likedIds])
+  const keep = new Set<string>([...recentIds, ...likedIds, ...fresh])
   for (const p of playlists) for (const id of p.trackIds) keep.add(id)
   const out: Record<string, Track> = {}
+  let kept = 0
   for (const id of keep) {
-    if (remote[id]) out[id] = remote[id]
+    if (!remote[id]) continue
+    out[id] = remote[id]
+    kept++
   }
+  // of the songs nothing refers to, the oldest go first
   const rest = keys
     .filter((k) => !out[k])
     .sort((a, b) => (remote[b].addedAt ?? 0) - (remote[a].addedAt ?? 0))
-  for (const k of rest) {
-    if (Object.keys(out).length >= MAX_REMOTE_TRACKS) break
-    out[k] = remote[k]
-  }
+    .slice(0, Math.max(MIN_LOOSE_TRACKS, MAX_REMOTE_TRACKS - kept))
+  for (const k of rest) out[k] = remote[k]
   return out
 }
 
@@ -107,6 +123,8 @@ export const useLibrary = create<LibraryState>()(
       likedIds: [],
       recentTracks: [],
       recentCollections: [],
+      owner: null,
+      deletedPlaylists: [],
 
       applySnapshot: (s) =>
         set((st) => ({
@@ -131,7 +149,8 @@ export const useLibrary = create<LibraryState>()(
             { ...st.remoteTracks, [clean.id]: merged },
             st.playlists,
             st.recentTracks,
-            st.likedIds
+            st.likedIds,
+            [clean.id]
           )
           return { remoteTracks, byId: mergeById(st.tracks, remoteTracks) }
         })
@@ -152,7 +171,7 @@ export const useLibrary = create<LibraryState>()(
               duration: clean.duration || prev?.duration || 0
             }
           }
-          const remoteTracks = pruneRemoteTracks(next, st.playlists, st.recentTracks, st.likedIds)
+          const remoteTracks = pruneRemoteTracks(next, st.playlists, st.recentTracks, st.likedIds, remotes.map((t) => t.id))
           return { remoteTracks, byId: mergeById(st.tracks, remoteTracks) }
         })
       },
@@ -194,8 +213,16 @@ export const useLibrary = create<LibraryState>()(
       },
 
       createPlaylist: (name, trackIds = [], meta) => {
-        const id = 'pl:' + uid()
         const now = Date.now()
+        // importing the same link again refreshes the playlist made from it instead of adding a copy
+        const same = meta?.sourceUrl ? get().playlists.find((p) => p.sourceUrl === meta.sourceUrl) : undefined
+        if (same) {
+          set((s) => ({
+            playlists: s.playlists.map((p) => (p.id === same.id ? { ...p, cover: meta?.cover ?? p.cover, trackIds, updatedAt: now } : p))
+          }))
+          return same.id
+        }
+        const id = 'pl:' + uid()
         set((s) => ({
           playlists: [
             ...s.playlists,
@@ -225,16 +252,22 @@ export const useLibrary = create<LibraryState>()(
         set((s) => ({
           playlists: s.playlists.filter((p) => p.id !== id),
           pinned: s.pinned.filter((x) => x !== id),
-          recentCollections: s.recentCollections.filter((x) => x !== id)
+          recentCollections: s.recentCollections.filter((x) => x !== id),
+          deletedPlaylists: [...s.deletedPlaylists.filter((x) => x !== id), id].slice(-300)
         }))
         toast(tr('toast.playlistDeleted'), 'info', {
           label: tr('toast.undo'),
           run: () =>
             set((s) => {
               if (s.playlists.some((p) => p.id === id)) return {}
+              restoredPlaylists.add(id)
               const next = s.playlists.slice()
               next.splice(at, 0, gone)
-              return { playlists: next, pinned: pinned.includes(id) ? putBack(pinned, s.pinned, [id]) : s.pinned }
+              return {
+                playlists: next,
+                pinned: pinned.includes(id) ? putBack(pinned, s.pinned, [id]) : s.pinned,
+                deletedPlaylists: s.deletedPlaylists.filter((x) => x !== id)
+              }
             })
         })
       },
@@ -291,7 +324,14 @@ export const useLibrary = create<LibraryState>()(
         if (!gone.length) return
         set({ likedIds: before.filter((id) => !gone.includes(id)) })
         // songs from the computer are not in the account; without an account nothing is there
-        const remote = window.soundhub.social.removeAccountLikes(gone.filter((id) => get().byId[id]?.source !== 'local')).catch(() => [])
+        const remoteIds = gone.filter((id) => get().byId[id]?.source !== 'local')
+        const off = useOffline.getState()
+        const remote = off.isEffectiveOffline()
+          ? (remoteIds.forEach((id) => off.queuePendingLike(id, false)), Promise.resolve([]))
+          : window.soundhub.social.removeAccountLikes(remoteIds).catch(() => {
+              remoteIds.forEach((id) => off.queuePendingLike(id, false))
+              return []
+            })
         toast(gone.length > 1 ? tr('toast.removedMany', { n: gone.length }) : tr('toast.unliked'), 'info', {
           label: tr('toast.undo'),
           run: () => {
@@ -307,21 +347,27 @@ export const useLibrary = create<LibraryState>()(
           return false
         }
         set((s) => ({ likedIds: [track.id, ...s.likedIds] }))
+        const off = useOffline.getState()
         if (track.source === 'youtube' || track.source === 'soundcloud' || track.source === 'spotify') {
-          void window.soundhub.social
-            .setAccountLike(
-              {
-                id: track.id,
-                source: track.source,
-                title: track.title,
-                artist: track.artist,
-                cover: track.cover,
-                sourceUrl: track.sourceUrl,
-                duration: Math.max(0, Math.round(track.duration || 0))
-              },
-              true
-            )
-            .catch(() => undefined)
+          const payload = {
+            id: track.id,
+            source: track.source,
+            title: track.title,
+            artist: track.artist,
+            cover: track.cover,
+            sourceUrl: track.sourceUrl,
+            duration: Math.max(0, Math.round(track.duration || 0))
+          }
+          if (off.isEffectiveOffline()) {
+            off.queuePendingLike(track.id, true, payload)
+          } else {
+            void window.soundhub.social.setAccountLike(payload, true).catch(() => {
+              off.queuePendingLike(track.id, true, payload)
+            })
+          }
+          if (off.settings.autoDownloadLikes && !off.isEffectiveOffline() && !off.isDownloaded(track.id)) {
+            void off.downloadTracks([track])
+          }
         }
         return true
       },
@@ -363,11 +409,34 @@ export const useLibrary = create<LibraryState>()(
       pushRecentTrack: (id) => set((s) => ({ recentTracks: [id, ...s.recentTracks.filter((x) => x !== id)].slice(0, 50) })),
       clearRecentTracks: () => set({ recentTracks: [] }),
       pushRecentCollection: (id) =>
-        set((s) => ({ recentCollections: [id, ...s.recentCollections.filter((x) => x !== id)].slice(0, 20) }))
+        set((s) => ({ recentCollections: [id, ...s.recentCollections.filter((x) => x !== id)].slice(0, 20) })),
+      clearAccountData: () =>
+        set((s) => {
+          // songs from this computer are never in remoteTracks
+          const own = (id: string): boolean => !s.remoteTracks[id]
+          const playlists = s.playlists
+            .map((p) => ({ ...p, trackIds: p.trackIds.filter(own) }))
+            .filter((p) => p.trackIds.length > 0)
+          const gone = new Set(s.playlists.filter((p) => !playlists.some((x) => x.id === p.id)).map((p) => p.id))
+          return {
+            owner: null,
+            deletedPlaylists: [],
+            remoteTracks: {},
+            byId: mergeById(s.tracks, {}),
+            playlists,
+            likedIds: s.likedIds.filter(own),
+            pinned: s.pinned.filter((x) => !gone.has(x)),
+            recentTracks: s.recentTracks.filter(own),
+            recentCollections: s.recentCollections.filter((x) => !gone.has(x))
+          }
+        })
     }),
     {
       name: 'soundhub-library',
+      storage: safeStorage(),
       partialize: (s) => ({
+        owner: s.owner,
+        deletedPlaylists: s.deletedPlaylists,
         remoteTracks: s.remoteTracks,
         playlists: s.playlists,
         pinned: s.pinned,
@@ -383,6 +452,7 @@ export const useLibrary = create<LibraryState>()(
         }
         state.remoteTracks = cleaned
         state.byId = mergeById(state.tracks, state.remoteTracks)
+        if (!Array.isArray(state.deletedPlaylists)) state.deletedPlaylists = []
       }
     }
   )

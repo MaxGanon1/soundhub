@@ -1,5 +1,5 @@
 import { type MouseEvent, useState } from 'react'
-import { Check, GripVertical, Heart, MoreHorizontal, Pause, Play } from 'lucide-react'
+import { ArrowDownCircle, Check, GripVertical, Heart, Loader2, MoreHorizontal, Pause, Play } from 'lucide-react'
 import type { Track } from '@shared/types'
 import type { Selection } from './ListTools'
 import { ArtistLinks } from './ArtistLinks'
@@ -8,6 +8,7 @@ import { SourceIcon } from './SourceIcon'
 import { cx, fmtCount, fmtTime } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
+import { useOffline } from '@renderer/store/offline'
 import { usePlayer, useCurrentTrack, warmOnHover, type PlayContext } from '@renderer/store/player'
 import { useUI } from '@renderer/store/ui'
 
@@ -168,6 +169,11 @@ function TrackRow({
   const toggle = usePlayer((s) => s.toggle)
   const openMenu = useUI((s) => s.openMenu)
   const openSavePopover = useUI((s) => s.openSavePopover)
+  const offlineEntry = useOffline((s) => s.entries[tr.id])
+  const offlineJobStatus = useOffline((s) => s.queue.find((j) => j.id === tr.id)?.status)
+  const effectiveOffline = useOffline((s) => s.settings.offlineMode || !s.networkOnline)
+  const downloaded = Boolean(offlineEntry)
+  const unavailableOffline = effectiveOffline && tr.source !== 'local' && !downloaded
   const menu = (e: MouseEvent): void => {
     e.preventDefault()
     e.stopPropagation()
@@ -195,7 +201,8 @@ function TrackRow({
         'group grid items-center gap-3 rounded-xl px-3 py-1.5 transition-colors',
         selection && 'cursor-pointer select-none',
         selection?.has(index) ? 'bg-accent/[0.18]' : active ? 'is-active bg-accent/[0.12]' : 'hover:bg-surface2/50',
-        isDragOver && 'border-t-2 border-accent'
+        isDragOver && 'border-t-2 border-accent',
+        unavailableOffline && 'opacity-45'
       )}
       style={{ gridTemplateColumns: cols, contentVisibility: 'auto', containIntrinsicSize: 'auto 56px' }}
     >
@@ -225,9 +232,21 @@ function TrackRow({
       </div>
 
       <div className="flex min-w-0 items-center gap-3">
-        <Cover src={tr.cover} seed={tr.album ?? tr.title} iconSize={16} className="h-10 w-10 shrink-0 rounded-md" />
+        <Cover src={offlineEntry?.coverUrl ?? tr.cover} seed={tr.album ?? tr.title} iconSize={16} className="h-10 w-10 shrink-0 rounded-md" />
         <div className="min-w-0">
-          <div className={cx('truncate text-[15px] font-medium', active && 'text-accent')}>{tr.title}</div>
+          <div className="flex min-w-0 items-center gap-1.5">
+            {downloaded && (
+              <span title={lang === 'ru' ? 'Скачано для офлайна' : 'Downloaded for offline'} className="shrink-0 text-accent">
+                <ArrowDownCircle size={13} />
+              </span>
+            )}
+            {!downloaded && (offlineJobStatus === 'queued' || offlineJobStatus === 'downloading') && (
+              <span title={lang === 'ru' ? 'Скачивается…' : 'Downloading…'} className="shrink-0 text-accent">
+                <Loader2 size={13} className="animate-spin" />
+              </span>
+            )}
+            <span className={cx('truncate text-[15px] font-medium', active && 'text-accent')}>{tr.title}</span>
+          </div>
           <div className="flex min-w-0 items-center gap-2">
             {tr.explicit && (
               <span

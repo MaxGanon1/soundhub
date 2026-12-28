@@ -5,6 +5,7 @@ import type {
   MediaKeyAction,
   MiniPlayerAction,
   MiniPlayerState,
+  OfflineSnapshot,
   ScanProgress,
   SocialEvent,
   SoundHubApi,
@@ -133,6 +134,8 @@ const api: SoundHubApi = {
     setServerConfig: (cfg) => ipcRenderer.invoke('social:set-config', cfg),
     signUp: (req) => ipcRenderer.invoke('social:sign-up', req),
     signIn: (req) => ipcRenderer.invoke('social:sign-in', req),
+    requestPasswordReset: (email) => ipcRenderer.invoke('social:reset-request', email),
+    confirmPasswordReset: (req) => ipcRenderer.invoke('social:reset-confirm', req),
     unlockWithRecoveryCode: (code) => ipcRenderer.invoke('social:unlock-recovery', code),
     signOut: () => ipcRenderer.invoke('social:sign-out'),
     updateProfile: (patch) => ipcRenderer.invoke('social:update-profile', patch),
@@ -202,6 +205,22 @@ const api: SoundHubApi = {
   },
   stream: {
     resolve: (req) => ipcRenderer.invoke('stream:resolve', req)
+  },
+  offline: {
+    getSnapshot: () => ipcRenderer.invoke('offline:get-snapshot'),
+    downloadTracks: (tracks) => ipcRenderer.invoke('offline:download-tracks', tracks),
+    removeTrack: (id) => ipcRenderer.invoke('offline:remove-track', id),
+    removeTracks: (ids) => ipcRenderer.invoke('offline:remove-tracks', ids),
+    cancelAll: () => ipcRenderer.invoke('offline:cancel-all'),
+    clearAll: () => ipcRenderer.invoke('offline:clear-all'),
+    setSettings: (patch) => ipcRenderer.invoke('offline:set-settings', patch),
+    onUpdated: (cb) => {
+      const handler = (_e: IpcRendererEvent, snap: OfflineSnapshot): void => cb(snap)
+      ipcRenderer.on('offline:updated', handler)
+      return () => {
+        ipcRenderer.removeListener('offline:updated', handler)
+      }
+    }
   },
   window: {
     setTitleBarOverlay: (o) => ipcRenderer.invoke('window:set-titlebar', o)

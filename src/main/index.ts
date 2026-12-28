@@ -17,11 +17,13 @@ import {
 } from 'electron'
 import fs from 'fs'
 import path from 'path'
+import { pathToFileURL } from 'url'
 import { CatalogService, type FreshReleaseItem } from './catalog'
 import { DiscordRpcService } from './discordRpc'
 import { runE2eeSelfTest } from './e2ee'
 import { Library } from './library'
 import { LyricsService } from './lyrics'
+import { OfflineService } from './offline'
 import { handleMediaProtocol, registerMediaScheme } from './protocol'
 import { SocialService } from './social'
 import { SoundCloudService } from './soundcloud'
@@ -34,7 +36,7 @@ import {
   downloadUpdateFile,
   launchSilentInstaller
 } from './updater'
-import { isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
+import { isSourceUrl, isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
 import {
   findYouTubeMusicMatches,
   getYouTubeMusicNewReleases,
@@ -59,6 +61,7 @@ import type {
   MediaKeyAction,
   MiniPlayerAction,
   MiniPlayerState,
+  OfflineSettings,
   OnlineSearchRequest,
   OnlineSearchResponse,
   RadioRequest,
@@ -96,6 +99,7 @@ let soundcloud: SoundCloudService
 let spotify: SpotifyService
 let catalog: CatalogService
 let lyrics: LyricsService
+let offline: OfflineService
 let social: SocialService
 let discordRpc: DiscordRpcService
 const DEFAULT_UPDATE_URL = `https://maxganon1.github.io/soundhub/${IS_MAC ? 'mac-latest' : 'latest'}.json`
@@ -408,6 +412,7 @@ async function openSoundCloudSignInWindow(): Promise<SoundCloudAuthStatus> {
 }
 
 async function resolveSoundCloudFast(url: string): Promise<ResolvedStream> {
+  if (!isSourceUrl('soundcloud', url)) throw new Error('Not a soundcloud link')
   try {
     return await soundcloud.resolveStream(url)
   } catch {
@@ -541,6 +546,29 @@ async function buildFridayDrops(seedArtists: string[], limit = 20, force = false
   return finalList
 }
 
+/** The windows show the app itself and nothing else: a dropped file or a link must not replace it. */
+function lockNavigation(win: BrowserWindow): void {
+  const own = new URL(
+    !app.isPackaged && process.env.ELECTRON_RENDERER_URL
+      ? process.env.ELECTRON_RENDERER_URL
+      : pathToFileURL(path.join(__dirname, '../renderer/index.html')).href
+  )
+  const guard = (e: Electron.Event, url: string): void => {
+    try {
+      const u = new URL(url)
+      const same =
+        u.protocol === own.protocol &&
+        u.host === own.host &&
+        (u.protocol !== 'file:' || decodeURIComponent(u.pathname).toLowerCase() === decodeURIComponent(own.pathname).toLowerCase())
+      if (!same) e.preventDefault()
+    } catch {
+      e.preventDefault()
+    }
+  }
+  win.webContents.on('will-navigate', guard)
+  win.webContents.on('will-redirect', guard)
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -579,6 +607,7 @@ function createWindow(): void {
   mainWindow.on('closed', () => {
     mainWindow = null
   })
+  lockNavigation(mainWindow)
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
@@ -626,6 +655,7 @@ function openMiniWindow(): BrowserWindow {
     }
   })
   miniWindow.setAlwaysOnTop(true, 'floating')
+  lockNavigation(miniWindow)
   miniWindow.webContents.once('did-finish-load', () => {
     if (latestMiniState && miniWindow && !miniWindow.isDestroyed()) {
       miniWindow.webContents.send('mini:state', latestMiniState)
@@ -953,9 +983,20 @@ function registerIpc(): void {
     }
     return pool.slice(0, limit)
   })
-  ipcMain.handle('lyrics:get', (_e, req: { artist: string; title: string; album?: string; duration?: number }) =>
-    lyrics.get(req)
-  )
+  ipcMain.handle('lyrics:get', (_e, req: { artist: string; title: string; album?: string; duration?: number }) => {
+    const local = offline.getLocalLyrics(req)
+    if (local) return local
+    if (offline.isOfflineMode()) return { synced: false, lines: [], plain: null, source: 'none' as const }
+    return lyrics.get(req)
+  })
+
+  ipcMain.handle('offline:get-snapshot', () => offline.getSnapshot())
+  ipcMain.handle('offline:download-tracks', (_e, tracks: Track[]) => offline.downloadTracks(Array.isArray(tracks) ? tracks : []))
+  ipcMain.handle('offline:remove-track', (_e, id: string) => offline.removeTrack(String(id)))
+  ipcMain.handle('offline:remove-tracks', (_e, ids: string[]) => offline.removeTracks(Array.isArray(ids) ? ids.map(String) : []))
+  ipcMain.handle('offline:cancel-all', () => offline.cancelAll())
+  ipcMain.handle('offline:clear-all', () => offline.clearAll())
+  ipcMain.handle('offline:set-settings', (_e, patch: Partial<OfflineSettings>) => offline.setSettings(patch ?? {}))
 
   ipcMain.handle('app:get-settings', () => appSettings)
   ipcMain.handle('app:set-settings', (_e, patch: Partial<AppBehaviorSettings>) => {
@@ -982,7 +1023,10 @@ function registerIpc(): void {
         typeof patch.autoCheckUpdates === 'boolean' ? patch.autoCheckUpdates : appSettings.autoCheckUpdates,
       autoInstallUpdates:
         typeof patch.autoInstallUpdates === 'boolean' ? patch.autoInstallUpdates : appSettings.autoInstallUpdates,
-      updateUrl: typeof patch.updateUrl === 'string' ? patch.updateUrl.trim() : appSettings.updateUrl,
+      updateUrl:
+        typeof patch.updateUrl === 'string' && /^(https:\/\/.*)?$/i.test(patch.updateUrl.trim())
+          ? patch.updateUrl.trim()
+          : appSettings.updateUrl,
       desktopNotifications:
         typeof patch.desktopNotifications === 'boolean'
           ? patch.desktopNotifications
@@ -1244,6 +1288,12 @@ function registerIpc(): void {
   }
 
   ipcMain.handle('stream:resolve', async (_e, req: StreamResolveRequest) => {
+    const local = offline.getLocalStream(req.id)
+    if (local && !req.fresh && !req.tryAlternate) return local
+    if (offline.isOfflineMode()) {
+      if (local) return local
+      throw new Error('Офлайн-режим: трек не скачан на устройство')
+    }
     if (req.id.startsWith('sp:txt:') && !req.duration && !req.matchUrl && req.title) {
       const info = await lookupSong(req.artist ?? '', req.title)
       // YouTube Music has the originals; SoundCloud search by name alone often finds re-uploads
@@ -1418,6 +1468,10 @@ function registerIpc(): void {
     (_e, req: { email: string; password: string; username: string; displayName: string }) => social.signUp(req)
   )
   ipcMain.handle('social:sign-in', (_e, req: { email: string; password: string }) => social.signIn(req))
+  ipcMain.handle('social:reset-request', (_e, email: string) => social.requestPasswordReset(String(email)))
+  ipcMain.handle('social:reset-confirm', (_e, req: { email: string; code: string; password: string }) =>
+    social.confirmPasswordReset({ email: String(req?.email), code: String(req?.code), password: String(req?.password) })
+  )
   ipcMain.handle('social:unlock-recovery', (_e, code: string) => social.unlockWithRecoveryCode(code))
   ipcMain.handle('social:sign-out', () => social.signOut())
   ipcMain.handle(
@@ -1755,6 +1809,7 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
       miniWindow = null
     }
     discordRpc?.dispose()
+    offline?.dispose()
     void social?.dispose()
   })
   app.on('will-quit', () => {
@@ -1771,7 +1826,7 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
       autoInstallUpdates:
         typeof loadedSettings.autoInstallUpdates === 'boolean' ? loadedSettings.autoInstallUpdates : true,
       updateUrl:
-        typeof loadedSettings.updateUrl === 'string' && loadedSettings.updateUrl.trim()
+        typeof loadedSettings.updateUrl === 'string' && /^https:\/\//i.test(loadedSettings.updateUrl.trim())
           ? loadedSettings.updateUrl.trim()
           : DEFAULT_UPDATE_URL,
       desktopNotifications:
@@ -1796,6 +1851,62 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
     spotify = new SpotifyService()
     catalog = new CatalogService()
     lyrics = new LyricsService()
+    const resolveOfflineSource = async (
+      track: Track
+    ): Promise<{ source: 'soundcloud' | 'youtube'; sourceUrl: string; cover?: string }> => {
+      const only = ytdlp.getMatchPref()
+      if (track.matchedSource && track.matchedSourceUrl && (only === 'auto' || only === track.matchedSource)) {
+        return { source: track.matchedSource, sourceUrl: track.matchedSourceUrl, cover: track.cover }
+      }
+      if ((track.source === 'soundcloud' || track.source === 'youtube') && track.sourceUrl && (only === 'auto' || only === track.source)) {
+        return { source: track.source, sourceUrl: track.sourceUrl, cover: track.cover }
+      }
+      let duration = track.duration || undefined
+      let cover = track.cover
+      if (track.id.startsWith('sp:txt:') && !duration && track.title) {
+        const info = await lookupSong(track.artist ?? '', track.title).catch(() => ({ duration: undefined, cover: undefined }))
+        duration = info.duration ?? duration
+        cover = info.cover ?? cover
+      }
+      const tryYt = async (): Promise<{ source: 'soundcloud' | 'youtube'; sourceUrl: string; cover?: string } | null> => {
+        let ytCands = await findYouTubeMusicMatches(track.title, track.artist, duration, 5).catch(() => [])
+        if (!ytCands.length) ytCands = await ytdlp.findYouTubeMatches(track.title, track.artist, duration, 5).catch(() => [])
+        const top = ytCands[0]
+        return top ? { source: 'youtube', sourceUrl: top.sourceUrl, cover: cover ?? top.cover } : null
+      }
+      const trySc = async (): Promise<{ source: 'soundcloud' | 'youtube'; sourceUrl: string; cover?: string } | null> => {
+        let scCands = await soundcloud.findMatches(track.title, track.artist, duration, 6).catch(() => [])
+        if (!scCands.length) scCands = await ytdlp.findSoundCloudMatches(track.title, track.artist, duration, 6).catch(() => [])
+        const top = scCands[0]
+        return top ? { source: 'soundcloud', sourceUrl: top.sourceUrl, cover: cover ?? top.cover } : null
+      }
+      if (only === 'youtube') {
+        const hit = await tryYt()
+        if (hit) return hit
+        throw new Error('Не найден подходящий трек в YouTube Music')
+      }
+      if (only === 'soundcloud') {
+        const hit = await trySc()
+        if (hit) return hit
+        throw new Error('Не найден подходящий трек в SoundCloud')
+      }
+      if (track.source === 'youtube') {
+        const hit = (await tryYt()) ?? (await trySc())
+        if (hit) return hit
+      } else {
+        const hit = (await trySc()) ?? (await tryYt())
+        if (hit) return hit
+      }
+      throw new Error('Не удалось найти аудиоисточник для скачивания')
+    }
+    offline = new OfflineService({
+      ytdlp,
+      resolveSource: resolveOfflineSource,
+      fetchLyrics: (req) => lyrics.get(req),
+      onUpdated: (snapshot) => {
+        mainWindow?.webContents.send('offline:updated', snapshot)
+      }
+    })
     social = new SocialService()
     discordRpc = new DiscordRpcService()
     if (!SMOKE) discordRpc.configure(Boolean(appSettings.discordRpc), appSettings.discordClientId ?? '')
@@ -1806,7 +1917,7 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
     if (!SMOKE) setTimeout(() => void runBackgroundAutoUpdate(), 3000)
     soundcloud.ensureClientId().catch(() => undefined)
     ytdlp.warmUp().catch(() => undefined)
-    handleMediaProtocol((p) => library.isAllowed(p) || ytdlp.isCacheFile(p))
+    handleMediaProtocol((p) => library.isAllowed(p) || ytdlp.isCacheFile(p) || offline.isOfflineFile(p))
     registerIpc()
     createWindow()
     setupTray()

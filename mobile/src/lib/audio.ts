@@ -7,6 +7,7 @@ import TrackPlayer, {
   State,
   TrackType
 } from 'react-native-track-player'
+import { AppState, Platform } from 'react-native'
 import { useTheme } from '../store/theme'
 
 export interface AudioCallbacks {
@@ -38,6 +39,11 @@ let currentRate = 1
 let gain = 1 // evens out loudness between songs
 let fade = 1 // smooth change of songs
 let fadeTimer: ReturnType<typeof setInterval> | null = null
+/** Goes up with every load and unload: a load that was overtaken stops at its next step */
+let loadId = 0
+
+/** Android stops timers once the app is off the screen, so a fade would hang where it was. */
+const noFades = (): boolean => Platform.OS === 'android' && AppState.currentState !== 'active'
 
 const applyVolume = (): void => {
   if (playerReady) void TrackPlayer.setVolume(gain * fade).catch(() => undefined)
@@ -52,6 +58,10 @@ export function setGainDb(db: number): void {
 export function fadeTo(target: number, sec: number): void {
   if (fadeTimer) clearInterval(fadeTimer)
   fadeTimer = null
+  if (noFades()) {
+    if (sec > 0 && target < fade) return // no way back up from a fade-out
+    sec = 0
+  }
   if (sec <= 0) {
     fade = target
     applyVolume()
@@ -69,6 +79,10 @@ export function fadeTo(target: number, sec: number): void {
     }
   }, 100)
 }
+
+AppState.addEventListener('change', () => {
+  if (fadeTimer && noFades()) fadeTo(1, 0)
+})
 
 function emitStatus(): void {
   activeCb?.onStatus({
@@ -150,6 +164,7 @@ async function ensurePlayer(): Promise<void> {
 }
 
 export async function unloadAudio(): Promise<void> {
+  loadId++
   if (!playerReady) return
   activeCb = null
   lastPlaying = false
@@ -168,7 +183,9 @@ export async function loadAndPlayAudio(
   cb: AudioCallbacks,
   opts?: LoadAudioOptions
 ): Promise<void> {
+  const id = ++loadId
   await ensurePlayer()
+  if (id !== loadId) return
   activeCb = cb
   lastPlaying = false
   lastBuffering = true
@@ -181,8 +198,9 @@ export async function loadAndPlayAudio(
   } catch {
     /* ignore */
   }
+  if (id !== loadId) return
 
-  fadeTo(opts?.fadeInSec ? 0.05 : 1, 0)
+  fadeTo(opts?.fadeInSec && !noFades() ? 0.05 : 1, 0)
   setGainDb(opts?.gainDb ?? 0)
   await TrackPlayer.add({
     url,
@@ -193,6 +211,7 @@ export async function loadAndPlayAudio(
     headers: opts?.headers,
     type: opts?.isHls ? TrackType.HLS : TrackType.Default
   })
+  if (id !== loadId) return
   if (currentRate !== 1) {
     try {
       await TrackPlayer.setRate(currentRate)

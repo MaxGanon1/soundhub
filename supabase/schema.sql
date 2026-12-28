@@ -2601,3 +2601,40 @@ end $$;
 revoke all on function public.friend_mix(uuid) from public, anon;
 grant execute on function public.friend_mix(uuid) to authenticated;
 notify pgrst, 'reload schema';
+
+-- ============================================================
+-- 2026-12-28 security fixes
+-- ============================================================
+-- A new profile may not arrive with points, badges or bans already set.
+create or replace function public.protect_profile_insert_fields() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(current_setting('soundhub.rpc_bypass', true), '') = '1' then return new; end if;
+  if auth.uid() is not null and not public.is_admin(auth.uid()) then
+    new.badges := '{}'; new.extra_usernames := '{}'; new.extra_username_slots := 0;
+    new.points_balance := 0; new.points_earned_total := 0; new.points_last_claim_at := null;
+    new.points_today := 0; new.points_today_date := null;
+    new.equipped_gift_id := null; new.equipped_gift_key := null; new.equipped_gift_data := null;
+    new.equipped_gift_title := null; new.equipped_gift_serial := null;
+    new.chat_ban_until := null; new.chat_ban_reason := ''; new.profile_ban_until := null; new.profile_ban_reason := '';
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_profiles_protect_insert on public.profiles;
+create trigger trg_profiles_protect_insert before insert on public.profiles
+  for each row execute function public.protect_profile_insert_fields();
+
+-- Accepting a request may only change its status, never who sent it.
+revoke update on public.friendships from authenticated, anon;
+grant update (status) on public.friendships to authenticated;
+
+-- "Forgot password" tells the user when no account uses the address.
+create or replace function public.email_registered(p_email text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists(select 1 from auth.users where email = lower(trim(p_email)));
+$$;
+revoke all on function public.email_registered(text) from public;
+grant execute on function public.email_registered(text) to anon, authenticated;
+
+-- Ids of playlists deleted on some device. Its own column, so clients that do not know it never erase it.
+alter table public.user_library_sync add column if not exists deleted_playlists jsonb not null default '[]'::jsonb;

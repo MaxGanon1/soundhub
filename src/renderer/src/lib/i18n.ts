@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { safeStorage } from './safeStorage'
 
 export type Lang = 'ru' | 'en'
 
@@ -581,7 +582,7 @@ export const useLocale = create<LocaleState>()(
       lang: defaultLang(),
       setLang: (lang) => set({ lang })
     }),
-    { name: 'soundhub-locale' }
+    { name: 'soundhub-locale', storage: safeStorage() }
   )
 )
 

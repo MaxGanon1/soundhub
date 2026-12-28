@@ -1,4 +1,5 @@
 import {
+  ArrowDownCircle,
   ChevronRight,
   Clock,
   Coins,
@@ -8,7 +9,8 @@ import {
   ShoppingBag,
   TrendingUp,
   UserPlus,
-  Users
+  Users,
+  WifiOff
 } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -18,6 +20,7 @@ import {
   PanResponder,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TouchableOpacity,
   View
@@ -25,6 +28,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { hapticLight } from '../lib/haptics'
 import { useLibrary } from '../store/library'
+import { useOffline } from '../store/offline'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
 import { BadgeList, EquippedGiftBadge, FramedAvatar } from './UserBadges'
@@ -33,6 +37,7 @@ export type AppScreen =
   | 'home'
   | 'search'
   | 'library'
+  | 'downloads'
   | 'stats'
   | 'recent'
   | 'market'
@@ -69,6 +74,8 @@ export function SideDrawer({
   const incomingCount = useSocial((s) => s.incoming.length)
   const unreadSupport = useSocial((s) => s.unreadSupport)
   const recentCount = useLibrary((s) => s.recentIds.length)
+  const downloadedCount = useOffline((s) => Object.keys(s.entries).length)
+  const offlineMode = useOffline((s) => s.settings.offlineMode)
 
   const profile = status?.profile
   const isAdmin = Boolean(status?.isAdmin)
@@ -188,6 +195,16 @@ export function SideDrawer({
     right?: JSX.Element | null
     color?: string
   }[] = [
+    {
+      id: 'downloads',
+      label: ru ? 'Скачанное' : 'Downloads',
+      Icon: ArrowDownCircle,
+      right: offlineMode ? (
+        <WifiOff size={15} color="#fbbf24" />
+      ) : downloadedCount > 0 ? (
+        <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700' }}>{downloadedCount}</Text>
+      ) : null
+    },
     {
       id: 'stats',
       label: ru ? 'Статистика прослушивания' : 'Listening stats',
@@ -337,6 +354,18 @@ export function SideDrawer({
                 </TouchableOpacity>
               )
             })}
+          </View>
+
+          <View style={[styles.menuRow, { marginTop: 4 }]}>
+            <WifiOff size={20} color={offlineMode ? '#fbbf24' : c.muted} />
+            <Text style={{ color: c.fg, fontSize: 15, fontWeight: '600', flex: 1 }}>
+              {ru ? 'Офлайн-режим' : 'Offline mode'}
+            </Text>
+            <Switch
+              value={offlineMode}
+              trackColor={{ true: '#f59e0b' }}
+              onValueChange={(v) => useOffline.getState().setSettings({ offlineMode: v })}
+            />
           </View>
 
           <View style={[styles.divider, { backgroundColor: c.border }]} />

@@ -1,6 +1,7 @@
-import { Check, MoreHorizontal } from 'lucide-react-native'
+import { ArrowDownCircle, Check, MoreHorizontal } from 'lucide-react-native'
 import React, { useEffect, useRef } from 'react'
-import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { useOffline } from '../store/offline'
 import { usePlayer } from '../store/player'
 import { useColors } from '../store/theme'
 import type { Track } from '../types'
@@ -80,6 +81,10 @@ export function TrackRow({
 }): JSX.Element {
   const c = useColors()
   const playing = usePlayer((s) => s.playing)
+  const offlineEntry = useOffline((s) => s.entries[track.id])
+  const offlineJobStatus = useOffline((s) => s.queue.find((j) => j.id === track.id)?.status)
+  const offlineMode = useOffline((s) => s.settings.offlineMode)
+  const unavailableOffline = offlineMode && !offlineEntry
   const dateLabel = fmtDate(track.releaseDate)
 
   const picking = selected !== undefined
@@ -91,7 +96,8 @@ export function TrackRow({
       activeOpacity={0.72}
       style={[
         styles.row,
-        active && { backgroundColor: `${c.accent}1f` }
+        active && { backgroundColor: `${c.accent}1f` },
+        unavailableOffline && { opacity: 0.42 }
       ]}
     >
       {picking && (
@@ -99,12 +105,17 @@ export function TrackRow({
           {selected && <Check size={14} color={c.onAccent} strokeWidth={4} />}
         </View>
       )}
-      <Cover uri={track.cover} size={48} />
+      <Cover uri={offlineEntry?.coverUri ?? track.cover} size={48} />
       <View style={styles.meta}>
         <Text numberOfLines={1} style={[styles.title, { color: active ? c.accent : c.fg }]}>
           {track.title}
         </Text>
         <View style={styles.subRow}>
+          {offlineEntry ? (
+            <ArrowDownCircle size={13} color={c.accent} />
+          ) : offlineJobStatus === 'queued' || offlineJobStatus === 'downloading' ? (
+            <ActivityIndicator size={11} color={c.accent} />
+          ) : null}
           <SourceIcon source={track.source} size={13} />
           {dateLabel && (
             <View style={[styles.dateBadge, { backgroundColor: c.surface2 }]}>

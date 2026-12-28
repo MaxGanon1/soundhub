@@ -150,6 +150,8 @@ export function SocialView({
 
   // Auth form
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login')
+  const [reset, setReset] = useState<null | 'email' | 'code'>(null)
+  const [resetCode, setResetCode] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
@@ -163,8 +165,11 @@ export function SocialView({
   const [unlockBusy, setUnlockBusy] = useState(false)
 
   // Chat composer
-  const [msgText, setMsgText] = useState('')
+  // one draft per chat: text typed for one friend must not be sent to another
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const msgText = activePeerId ? drafts[activePeerId] ?? '' : ''
   const [sending, setSending] = useState(false)
+  const sendingRef = useRef(false)
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   // Last message per friend, for the conversation list
@@ -226,6 +231,12 @@ export function SocialView({
     if (initialTab) setTab(initialTab)
   }, [initialTab])
 
+  // Away from the chat no conversation is "open": new messages there must count as unread and be announced.
+  useEffect(() => {
+    if (tab !== 'chat') void openChat(null)
+  }, [tab, openChat])
+  useEffect(() => () => void openChat(null), [openChat])
+
   useEffect(() => {
     if (initialPeerId) {
       if (initialTab === 'profile') {
@@ -265,6 +276,28 @@ export function SocialView({
       toast((e as Error).message, 'error')
     } finally {
       setSavingSrv(false)
+    }
+  }
+
+  const handleReset = async (): Promise<void> => {
+    setAuthBusy(true)
+    try {
+      if (reset === 'email') {
+        await window.soundhub.social.requestPasswordReset(email)
+        setPassword('')
+        setResetCode('')
+        setReset('code')
+      } else {
+        if (resetCode.length !== 6) throw new Error(ru ? 'Впиши 6 цифр из письма' : 'Enter the 6 digits from the email')
+        await window.soundhub.social.confirmPasswordReset({ email, code: resetCode, password })
+        setPassword('')
+        setReset(null)
+        toast(ru ? 'Пароль изменён. Теперь войди с новым паролем.' : 'Password changed. Sign in with the new one.', 'success')
+      }
+    } catch (e) {
+      toast((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'error')
+    } finally {
+      setAuthBusy(false)
     }
   }
 
@@ -312,7 +345,8 @@ export function SocialView({
   }
 
   const handleSend = async (attachCurrentTrack = false): Promise<void> => {
-    if (!activePeerId) return
+    if (!activePeerId || sendingRef.current) return
+    const peerId = activePeerId
     const text = msgText.trim()
     const track = attachCurrentTrack && currentTrack ? toSharedTrack(currentTrack) ?? undefined : undefined
     if (attachCurrentTrack && !track) {
@@ -320,13 +354,16 @@ export function SocialView({
       return
     }
     if (!text && !track) return
+    sendingRef.current = true
     setSending(true)
     try {
-      await sendMessage(activePeerId, { text: text || undefined, track })
-      setMsgText('')
+      await sendMessage(peerId, { text: text || undefined, track })
+      // whatever was typed meanwhile stays
+      setDrafts((d) => ((d[peerId] ?? '').trim() === text ? { ...d, [peerId]: '' } : d))
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
+      sendingRef.current = false
       setSending(false)
     }
   }
@@ -448,7 +485,10 @@ export function SocialView({
             {(['login', 'signup'] as const).map((m) => (
               <button
                 key={m}
-                onClick={() => setAuthMode(m)}
+                onClick={() => {
+                  setAuthMode(m)
+                  setReset(null)
+                }}
                 className={cx(
                   'rounded-xl py-2 text-xs font-bold transition',
                   authMode === m ? 'bg-surface2 text-fg shadow' : 'text-muted hover:text-fg'
@@ -459,6 +499,68 @@ export function SocialView({
             ))}
           </div>
 
+          {reset ? (
+            <div className="mt-5 space-y-3">
+              <p className="text-xs leading-relaxed text-muted">
+                {reset === 'email'
+                  ? ru
+                    ? 'Впиши почту аккаунта — пришлём на неё код из 6 цифр.'
+                    : 'Enter your account email and we will send a 6-digit code.'
+                  : ru
+                    ? `Код отправлен на ${email.trim()}. Впиши его и новый пароль.`
+                    : `We sent a code to ${email.trim()}. Enter it and a new password.`}
+              </p>
+              {reset === 'email' ? (
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleReset()
+                  }}
+                  placeholder="Email"
+                  className="field h-10 w-full rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-accent/50"
+                />
+              ) : (
+                <>
+                  <input
+                    value={resetCode}
+                    onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    inputMode="numeric"
+                    placeholder={ru ? 'Код из письма' : 'Code from the email'}
+                    className="field h-10 w-full rounded-xl px-3 text-center font-mono text-lg tracking-[0.4em] outline-none focus:ring-2 focus:ring-accent/50"
+                  />
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void handleReset()
+                    }}
+                    placeholder={ru ? 'Новый пароль (минимум 8 символов)' : 'New password (min 8 chars)'}
+                    className="field h-10 w-full rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-accent/50"
+                  />
+                </>
+              )}
+              <button
+                disabled={authBusy}
+                onClick={() => void handleReset()}
+                className="accent-btn flex h-10 w-full items-center justify-center gap-2 rounded-full text-sm font-bold disabled:opacity-40"
+              >
+                {authBusy && <Loader2 size={15} className="animate-spin" />}
+                {reset === 'email' ? (ru ? 'Получить код' : 'Send code') : ru ? 'Сменить пароль' : 'Change password'}
+              </button>
+              <button
+                onClick={() => {
+                  setReset(null)
+                  setPassword('')
+                }}
+                className="w-full text-center text-xs font-semibold text-muted hover:text-fg"
+              >
+                {ru ? 'Назад ко входу' : 'Back to sign in'}
+              </button>
+            </div>
+          ) : (
           <div className="mt-5 space-y-3">
             {authMode === 'signup' && (
               <>
@@ -504,12 +606,21 @@ export function SocialView({
               {authBusy && <Loader2 size={15} className="animate-spin" />}
               {authMode === 'login' ? (ru ? 'Войти' : 'Sign In') : ru ? 'Создать профиль и ключи' : 'Create Profile & Keys'}
             </button>
+            {authMode === 'login' && (
+              <button
+                onClick={() => setReset('email')}
+                className="w-full text-center text-xs font-semibold text-muted hover:text-fg"
+              >
+                {ru ? 'Забыли пароль?' : 'Forgot password?'}
+              </button>
+            )}
           </div>
+          )}
 
           <p className="mt-4 text-[11px] leading-relaxed text-muted">
             {ru
-              ? `Ключи шифрования создаются прямо на твоём ${isMac ? 'Mac и хранятся в Связке ключей' : 'ПК и хранятся в защищённом хранилище Windows (DPAPI)'}. Даже администратор сервера не сможет прочитать переписки.`
-              : `Encryption keys are generated locally and protected by ${isMac ? 'the macOS Keychain' : 'Windows DPAPI'}. Even the server admin cannot read your messages.`}
+              ? `Ключи шифрования создаются прямо на твоём ${isMac ? 'Mac и хранятся в Связке ключей' : 'ПК и хранятся в защищённом хранилище Windows (DPAPI)'}. Переписки зашифрованы.`
+              : `Encryption keys are generated locally and protected by ${isMac ? 'the macOS Keychain' : 'Windows DPAPI'}. Your messages are encrypted.`}
           </p>
         </div>
       </div>
@@ -871,7 +982,7 @@ export function SocialView({
                   </button>
                   <input
                     value={msgText}
-                    onChange={(e) => setMsgText(e.target.value)}
+                    onChange={(e) => activePeerId && setDrafts((d) => ({ ...d, [activePeerId]: e.target.value }))}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault()

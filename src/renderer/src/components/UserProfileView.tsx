@@ -27,6 +27,7 @@ import { resolveGiftImage } from '@renderer/lib/giftAssets'
 import { useT } from '@renderer/lib/i18n'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer } from '@renderer/store/player'
+import { syncRecap } from '@renderer/store/recap'
 import { activityToTrack, useSocial } from '@renderer/store/social'
 import { toast, useUI } from '@renderer/store/ui'
 
@@ -512,6 +513,7 @@ export function UserProfileView({
                   </button>
                   <button
                     onClick={async () => {
+                      await syncRecap().catch(() => undefined) // the last minutes of listening go to the account first
                       const next = await window.soundhub.social.signOut()
                       setStatus(next)
                       toast(ru ? 'Вы вышли из аккаунта' : 'Signed out', 'info')
@@ -523,13 +525,16 @@ export function UserProfileView({
                 </>
               ) : (
                 <>
-                  <button
-                    onClick={() => onOpenChat(profile.id)}
-                    style={{ backgroundColor: accentColor }}
-                    className="flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-bold text-black shadow transition hover:brightness-110"
-                  >
-                    <MessageCircle size={14} /> {ru ? 'Написать' : 'Message'}
-                  </button>
+                  {/* the chat is between friends only: for anyone else the button led to an empty screen */}
+                  {isFriend && (
+                    <button
+                      onClick={() => onOpenChat(profile.id)}
+                      style={{ backgroundColor: accentColor }}
+                      className="flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-bold text-black shadow transition hover:brightness-110"
+                    >
+                      <MessageCircle size={14} /> {ru ? 'Написать' : 'Message'}
+                    </button>
+                  )}
                   {!isFriend && !isPending && (
                     <button
                       onClick={async () => {

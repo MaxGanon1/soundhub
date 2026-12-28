@@ -79,6 +79,8 @@ function translateAuthError(msg?: string): string {
     return 'Сервер не отвечает — проверь интернет или переключи VPN'
   }
   if (m.includes('invalid login credentials')) return 'Неверный email или пароль'
+  if (m.includes('token has expired') || m.includes('otp')) return 'Неверный или просроченный код'
+  if (m.includes('different from the old password')) return 'Новый пароль должен отличаться от старого'
   if (m.includes('user already registered')) {
     return 'Этот email уже зарегистрирован — перейди во вкладку «Вход»'
   }
@@ -387,9 +389,15 @@ class MobileSocialService {
         access_token: parsed.accessToken,
         refresh_token: parsed.refreshToken
       })
+      // Only a clear "no" from the server ends the session. No network, a timeout or a server error do not.
+      const refused = (e: { status?: number } | null): boolean => Boolean(e?.status && e.status >= 400 && e.status < 500 && e.status !== 429)
       // A token issued by the old server is not valid here, but its refresh token was moved over.
-      if (error && error.status && error.status < 500) {
+      if (refused(error)) {
         ;({ data, error } = await this.client.auth.refreshSession({ refresh_token: parsed.refreshToken }))
+      }
+      if (error && !refused(error)) {
+        this.initialized = false // the session and the key stay stored: the next call tries again
+        return this.snapshotStatus()
       }
       if (error || !data.session || !data.user) {
         await this.clearVault()
@@ -406,7 +414,10 @@ class MobileSocialService {
       await this.loadMyProfile()
       if (this.profile) this.setupRealtime()
     } catch {
-      /* stay signed out */
+      // offline: signed out for now, the stored session is tried again on the next call
+      this.vault = null
+      this.profile = null
+      this.initialized = false
     }
     const status = this.snapshotStatus()
     this.emit({ type: 'status-changed', status })
@@ -419,6 +430,8 @@ class MobileSocialService {
       this.client.from('profiles').select('*').eq('id', this.vault.userId).maybeSingle(),
       this.client.from('app_admins').select('role').eq('user_id', this.vault.userId).maybeSingle()
     ])
+    // a request that failed is not "no profile"
+    if (profRes.error) throw new Error(profRes.error.message)
     this.isAdminFlag = Boolean(adminRes.data)
     if (profRes.data) {
       this.profileCache.set(profRes.data.id, profRes.data)
@@ -625,16 +638,12 @@ class MobileSocialService {
   private async unlockBackupInBackground(
     userId: string,
     password: string,
-    profile: SocialProfile
+    profile: SocialProfile,
+    /** The backup row, or null when the server answered that there is none. */
+    bk: any
   ): Promise<void> {
     await new Promise((r) => setTimeout(r, 120))
     try {
-      const { data: bk } = await this.client
-        .from('user_key_backups')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle()
-
       if (bk) {
         const restored = await decryptPrivateKeyBackup(
           {
@@ -645,6 +654,8 @@ class MobileSocialService {
           },
           password
         )
+        // after a password reset the password copy no longer opens: keep the password until the recovery code is entered
+        if (!restored) this.rewrapPassword = password
         if (restored && this.vault?.userId === userId) {
           this.keyUnlocking = false
           await this.saveVault({ ...this.vault, privateKeyJwk: restored })
@@ -654,10 +665,11 @@ class MobileSocialService {
       } else if (this.vault?.userId === userId) {
         const keys = await generateIdentityKeyPair()
         const recCode = generateRecoveryCode()
-        await this.client
+        const { error } = await this.client
           .from('profiles')
           .update({ public_key_jwk: keys.publicKeyJwk })
           .eq('id', userId)
+        if (error) throw new Error(error.message) // nobody knows the new key: stay locked, the next sign-in tries again
         this.profile = {
           ...profile,
           publicKeyJwk: keys.publicKeyJwk as unknown as Record<string, unknown>
@@ -743,6 +755,33 @@ class MobileSocialService {
     return { status, recoveryCode }
   }
 
+  private rewrapPassword: string | null = null
+
+  /** Step 1 of "forgot password": mails a 6-digit code. Says so plainly when no account uses the address. */
+  async requestPasswordReset(emailRaw: string): Promise<void> {
+    const email = emailRaw.trim().toLowerCase()
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Введи почту')
+    const { data: exists, error: checkErr } = await this.client.rpc('email_registered', { p_email: email })
+    if (checkErr) throw new Error(translateAuthError('timeout'))
+    if (!exists) throw new Error('Аккаунта с такой почтой нет')
+    const { error } = await this.client.auth.resetPasswordForEmail(email)
+    if (error) throw new Error(translateAuthError(error.message))
+  }
+
+  /** Step 2: the code from the mail plus the new password. Signs every device out afterwards. */
+  async confirmPasswordReset(email: string, code: string, password: string): Promise<void> {
+    if (password.length < 8) throw new Error('Пароль должен быть не короче 8 символов')
+    const { error } = await this.client.auth.verifyOtp({
+      email: email.trim().toLowerCase(),
+      token: code.replace(/\D/g, ''),
+      type: 'recovery'
+    })
+    if (error) throw new Error(translateAuthError(error.message))
+    const { error: updErr } = await this.client.auth.updateUser({ password })
+    await this.client.auth.signOut().catch(() => undefined)
+    if (updErr) throw new Error(translateAuthError(updErr.message))
+  }
+
   async signIn(email: string, password: string): Promise<SocialStatus> {
     const cleanEmail = email.trim().toLowerCase()
     if (!cleanEmail || !password) {
@@ -773,7 +812,12 @@ class MobileSocialService {
       email: data.user.email ?? cleanEmail,
       privateKeyJwk: undefined
     }
-    this.profile = await this.loadMyProfile()
+    try {
+      this.profile = await this.loadMyProfile()
+    } catch (e) {
+      this.vault = null
+      throw new Error(translateAuthError((e as Error).message))
+    }
     const loadedProfile = this.profile
 
     // Auto-heal orphaned accounts (registered in auth.users without profile)
@@ -826,13 +870,25 @@ class MobileSocialService {
       return status
     }
 
+    // Read before entering: a request that failed must not be taken for "no backup", or new keys replace the real ones.
+    const { data: bk, error: bkErr } = await this.client
+      .from('user_key_backups')
+      .select('*')
+      .eq('user_id', data.user.id)
+      .maybeSingle()
+    if (bkErr) {
+      this.vault = null
+      this.profile = null
+      throw new Error(translateAuthError(bkErr.message))
+    }
+
     // Enter the app immediately; unlock/decrypt E2EE backup asynchronously
     this.keyUnlocking = true
     await this.saveVault(this.vault)
     this.setupRealtime()
     const status = this.snapshotStatus()
     this.emit({ type: 'status-changed', status })
-    void this.unlockBackupInBackground(data.user.id, password, loadedProfile)
+    void this.unlockBackupInBackground(data.user.id, password, loadedProfile, bk)
     return status
   }
 
@@ -855,6 +911,24 @@ class MobileSocialService {
       normalizeRecoveryCode(code)
     )
     if (!restored) throw new Error('Неверный код восстановления')
+    if (this.rewrapPassword) {
+      // both copies share one `iterations` column, so rewrite both together
+      const pw = await encryptPrivateKeyBackup(restored, this.rewrapPassword)
+      const rec = await encryptPrivateKeyBackup(restored, normalizeRecoveryCode(code))
+      const { error: rwErr } = await this.client
+        .from('user_key_backups')
+        .update({
+          encrypted_jwk: pw.encryptedJwk,
+          iv: pw.iv,
+          salt: pw.salt,
+          iterations: pw.iterations,
+          recovery_encrypted_jwk: rec.encryptedJwk,
+          recovery_iv: rec.iv,
+          recovery_salt: rec.salt
+        })
+        .eq('user_id', this.vault.userId)
+      if (!rwErr) this.rewrapPassword = null
+    }
     await this.saveVault({ ...this.vault, privateKeyJwk: restored })
     const status = this.snapshotStatus()
     this.emit({ type: 'status-changed', status })
@@ -1317,14 +1391,16 @@ class MobileSocialService {
     if (head?.updated_at && head.updated_at === this.libSeenAt) return null
     const { data, error } = await this.client
       .from('user_library_sync')
-      .select('liked_tracks, playlists, updated_at')
+      .select('liked_tracks, playlists, deleted_playlists, updated_at')
       .eq('user_id', this.vault.userId)
       .maybeSingle()
-    if (error || !data) return null
+    if (error) throw new Error(error.message) // not the same as "nothing new": the caller must not upload over it
+    if (!data) return null
     this.libSeenAt = data.updated_at ?? ''
     return {
       likedTracks: Array.isArray(data.liked_tracks) ? data.liked_tracks : [],
       playlists: Array.isArray(data.playlists) ? data.playlists : [],
+      deletedPlaylists: Array.isArray(data.deleted_playlists) ? data.deleted_playlists : [],
       updatedAt: typeof data.updated_at === 'string' ? data.updated_at : undefined
     }
   }
@@ -1339,7 +1415,8 @@ class MobileSocialService {
       .upsert({
         user_id: this.vault.userId,
         liked_tracks: payload.likedTracks.slice(0, 1000),
-        playlists: payload.playlists.slice(0, 50)
+        playlists: payload.playlists.slice(0, 50),
+        deleted_playlists: (Array.isArray(payload.deletedPlaylists) ? payload.deletedPlaylists : []).filter((x) => typeof x === 'string').map((x) => x.slice(0, 120)).slice(-300)
       })
       .select('updated_at')
       .single()
@@ -1364,15 +1441,23 @@ class MobileSocialService {
       seenKey = `${count}|${head?.[0]?.liked_at ?? ''}`
       if (seenKey === this.likesSeenKey) return null
     }
-    const { data, error } = await this.client
-      .from('user_liked_tracks')
-      .select('track_id, track_data, liked_at')
-      .eq('user_id', this.vault.userId)
-      .order('liked_at', { ascending: false })
-      .limit(1000)
-    if (error) throw new Error(error.message)
+    const userId = this.vault.userId
+    const rows: any[] = []
+    // in pages: the server gives 1000 rows at most per request
+    for (;;) {
+      const { data, error } = await this.client
+        .from('user_liked_tracks')
+        .select('track_id, track_data, liked_at')
+        .eq('user_id', userId)
+        .order('liked_at', { ascending: false })
+        .order('track_id')
+        .range(rows.length, rows.length + 999)
+      if (error) throw new Error(error.message)
+      if (!data?.length) break
+      rows.push(...data)
+    }
     if (seenKey) this.likesSeenKey = seenKey
-    return (data ?? [])
+    return rows
       .map((r: any) => r.track_data as SharedTrackPayload)
       .filter((t): t is SharedTrackPayload => Boolean(t?.id && t?.source))
   }
@@ -1446,8 +1531,9 @@ class MobileSocialService {
     if (!this.vault?.userId || !tracks.length) return
     await this.ensureFreshSession()
     const baseMs = Date.now()
-    const rows = tracks.slice(0, 1000).map((track, idx) => ({
-      user_id: this.vault!.userId,
+    const userId = this.vault.userId
+    const rows = tracks.map((track, idx) => ({
+      user_id: userId,
       track_id: track.id.slice(0, 120),
       track_data: {
         id: track.id.slice(0, 120),
@@ -1568,7 +1654,7 @@ class MobileSocialService {
     if (error) throw new Error(error.message)
     this.profileCache.delete(targetUserId)
     if (targetUserId === this.vault?.userId) {
-      await this.loadMyProfile()
+      await this.loadMyProfile().catch(() => null)
       this.emit({ type: 'status-changed', status: this.snapshotStatus() })
     }
   }
@@ -1583,7 +1669,7 @@ class MobileSocialService {
     const cleaned = normalizeExtraUsernames(data)
     this.profileCache.delete(targetUserId)
     if (targetUserId === this.vault?.userId) {
-      await this.loadMyProfile()
+      await this.loadMyProfile().catch(() => null)
       this.emit({ type: 'status-changed', status: this.snapshotStatus() })
     }
     return cleaned

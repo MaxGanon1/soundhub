@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Ban, Check, Disc3, Heart, ListPlus, ListStart, Music2, Plus, Repeat, Send, User, X } from 'lucide-react-native'
+import { ArrowDownCircle, Image as ImageIcon, Ban, Check, Disc3, Heart, ListPlus, ListStart, Music2, Plus, Repeat, Send, Trash2, User, X } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Image, Modal, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -6,6 +6,7 @@ import { searchAlbums } from '../lib/catalog'
 import { findSoundCloudMatches } from '../lib/soundcloud'
 import { findYouTubeMatches } from '../lib/ytmusic'
 import { useLibrary } from '../store/library'
+import { useOffline } from '../store/offline'
 import { usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { mainArtist } from '../store/taste'
@@ -20,6 +21,8 @@ export function TrackActionSheet(): JSX.Element | null {
   const track = usePlayer((s) => s.actionTrack)
   const close = () => usePlayer.getState().setActionTrack(null)
   const liked = useLibrary((s) => (track ? s.likedIds.includes(track.id) : false))
+  const downloaded = useOffline((s) => (track ? Boolean(s.entries[track.id]) : false))
+  const offlineJobStatus = useOffline((s) => (track ? s.queue.find((j) => j.id === track.id)?.status : undefined))
   const playlists = useLibrary((s) => s.playlists)
   const signedIn = useSocial((s) => Boolean(s.status?.signedIn))
   const [matches, setMatches] = useState<MatchCandidate[] | null>(null)
@@ -163,6 +166,30 @@ export function TrackActionSheet(): JSX.Element | null {
                     <Heart size={19} color={liked ? c.accent : c.fg} fill={liked ? c.accent : 'none'} />
                     <Text style={[styles.itemText, { color: c.fg }]}>
                       {liked ? (ru ? 'Убрать из любимых' : 'Remove from Liked') : ru ? 'Добавить в любимые' : 'Like track'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.item}
+                    onPress={() => {
+                      if (downloaded || offlineJobStatus === 'queued' || offlineJobStatus === 'downloading') {
+                        void useOffline.getState().removeTrack(track.id)
+                      } else {
+                        void useOffline.getState().downloadTracks([track])
+                      }
+                      close()
+                    }}
+                  >
+                    {downloaded ? (
+                      <Trash2 size={19} color="#f87171" />
+                    ) : (
+                      <ArrowDownCircle size={19} color={c.accent} />
+                    )}
+                    <Text style={[styles.itemText, { color: downloaded ? '#f87171' : c.fg }]}>
+                      {downloaded
+                        ? ru ? 'Удалить из скачанного' : 'Remove from downloads'
+                        : offlineJobStatus === 'queued' || offlineJobStatus === 'downloading'
+                          ? ru ? 'Отменить скачивание' : 'Cancel download'
+                          : ru ? 'Скачать офлайн' : 'Download offline'}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity

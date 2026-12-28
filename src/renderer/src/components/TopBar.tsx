@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, Paintbrush, Search, Users, X } from 'lucide-react'
+import { ArrowDown, ChevronLeft, ChevronRight, Paintbrush, Search, Users, WifiOff, X } from 'lucide-react'
 import { Logo } from './Logo'
 import { IconButton } from './ui'
 import { cx, isMac } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
+import { useOffline } from '@renderer/store/offline'
 import { useSocial } from '@renderer/store/social'
 import { useTheme } from '@renderer/store/theme'
 import { useUI, useView } from '@renderer/store/ui'
@@ -25,6 +26,11 @@ export function TopBar(): JSX.Element {
   const friendsOpen = useUI((s) => s.friendsOpen)
   const toggleFriends = useUI((s) => s.toggleFriends)
   const hasLiveFriend = useSocial((s) => s.friends.some((f) => f.activity?.isPlaying && f.activity.trackTitle))
+  const offlineMode = useOffline((s) => s.settings.offlineMode)
+  const networkOnline = useOffline((s) => s.networkOnline)
+  const activeJobs = useOffline((s) => s.queue.filter((j) => j.status === 'queued' || j.status === 'downloading').length)
+  const toggleOfflineMode = useOffline((s) => s.toggleOfflineMode)
+  const effectiveOffline = offlineMode || !networkOnline
 
   const placeholder =
     filter === 'youtube'
@@ -95,6 +101,43 @@ export function TopBar(): JSX.Element {
           )}
         </div>
       </div>
+
+      {activeJobs > 0 && (
+        <button
+          onClick={() => navigate({ name: 'downloads' })}
+          title={ru ? 'Открыть очередь загрузки' : 'Open download queue'}
+          className="no-drag flex h-8 shrink-0 items-center gap-1 rounded-full bg-accent/20 px-2.5 text-xs font-bold tabular-nums text-accent ring-1 ring-accent/40 transition hover:bg-accent/30"
+        >
+          <ArrowDown size={13} className="animate-bounce" />
+          {activeJobs}
+        </button>
+      )}
+
+      <button
+        onClick={() => void toggleOfflineMode()}
+        title={
+          effectiveOffline
+            ? !networkOnline && !offlineMode
+              ? ru
+                ? 'Нет подключения к сети (офлайн)'
+                : 'No internet connection (offline)'
+              : ru
+                ? 'Выключить офлайн-режим'
+                : 'Disable offline mode'
+            : ru
+              ? 'Включить офлайн-режим'
+              : 'Enable offline mode'
+        }
+        className={cx(
+          'no-drag flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition',
+          effectiveOffline
+            ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/40 hover:bg-amber-500/30'
+            : 'bg-transparent text-muted hover:bg-surface2/50 hover:text-fg'
+        )}
+      >
+        <WifiOff size={14} />
+        {effectiveOffline && <span>{ru ? 'Офлайн' : 'Offline'}</span>}
+      </button>
 
       <button
         onClick={() => toggleFriends()}

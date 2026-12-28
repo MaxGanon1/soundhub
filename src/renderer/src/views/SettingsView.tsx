@@ -53,6 +53,7 @@ import { useT } from '@renderer/lib/i18n'
 import { playNotificationSound, validateAndEncodeCustomSound } from '@renderer/lib/notifySound'
 import { useImporter } from '@renderer/store/importer'
 import { useLibrary } from '@renderer/store/library'
+import { useOffline } from '@renderer/store/offline'
 import { useSocial } from '@renderer/store/social'
 import { useSpotify } from '@renderer/store/spotify'
 import { useTheme } from '@renderer/store/theme'
@@ -252,6 +253,11 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
   const ytReady = isYouTubeReady(ytAuth)
 
   const openLibraryImport = useImporter((s) => s.openModal)
+  const offlineEntriesCount = useOffline((s) => s.entryList.length)
+  const offlineTotalBytes = useOffline((s) => s.totalBytes)
+  const offlineSettings = useOffline((s) => s.settings)
+  const setOfflineSettings = useOffline((s) => s.setSettings)
+  const clearOfflineAll = useOffline((s) => s.clearAll)
   const scAuth = useImporter((s) => s.scAuth)
   const scSigningIn = useImporter((s) => s.scSigningIn)
   const signInSc = useImporter((s) => s.signInSc)
@@ -972,6 +978,81 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   ))}
                 </ul>
               )}
+            </Card>
+
+            <Card
+              title={ru ? 'Офлайн-режим и хранилище' : 'Offline mode & storage'}
+              description={
+                ru
+                  ? `${plural(offlineEntriesCount, 'track')} • ${formatBytes(offlineTotalBytes)}`
+                  : `${plural(offlineEntriesCount, 'track')} • ${formatBytes(offlineTotalBytes)}`
+              }
+              action={
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => navigate({ name: 'downloads' })}
+                    className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold transition hover:bg-surface2"
+                  >
+                    <Download size={15} /> {ru ? 'Скачанное' : 'Downloads'}
+                  </button>
+                  <button
+                    disabled={offlineEntriesCount === 0}
+                    onClick={() => {
+                      if (window.confirm(ru ? 'Удалить все скачанные треки?' : 'Delete all downloaded tracks?')) {
+                        void clearOfflineAll()
+                      }
+                    }}
+                    className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold text-fg/80 transition hover:bg-red-500/15 hover:text-red-400 disabled:opacity-40"
+                  >
+                    <Trash2 size={15} /> {ru ? 'Очистить' : 'Clear'}
+                  </button>
+                </div>
+              }
+            >
+              <div className="-mx-3">
+                <Toggle
+                  checked={offlineSettings.offlineMode}
+                  onChange={(v) => void setOfflineSettings({ offlineMode: v })}
+                  label={ru ? 'Офлайн-режим' : 'Offline mode'}
+                  description={
+                    ru
+                      ? 'Блокирует онлайн-запросы: играют только скачанные и локальные файлы'
+                      : 'Block online requests: play only downloaded & local tracks'
+                  }
+                />
+                <Toggle
+                  checked={offlineSettings.autoDownloadLikes}
+                  onChange={(v) => void setOfflineSettings({ autoDownloadLikes: v })}
+                  label={ru ? 'Автоскачивание лайков' : 'Auto-download likes'}
+                  description={
+                    ru
+                      ? 'Сохранять новые лайкнутые треки на устройство автоматически'
+                      : 'Automatically download newly liked tracks'
+                  }
+                />
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="mr-1 text-xs font-semibold text-muted">{ru ? 'Качество:' : 'Quality:'}</span>
+                {(
+                  [
+                    ['economy', ru ? 'Эконом (128 kbps)' : 'Economy (128 kbps)'],
+                    ['high', ru ? 'Высокое' : 'High']
+                  ] as ['economy' | 'high', string][]
+                ).map(([q, label]) => (
+                  <button
+                    key={q}
+                    onClick={() => void setOfflineSettings({ quality: q })}
+                    className={cx(
+                      'h-8 rounded-full px-4 text-xs font-semibold transition',
+                      offlineSettings.quality === q
+                        ? 'bg-accent/20 text-accent ring-1 ring-accent/50'
+                        : 'bg-surface2/70 text-fg/75 hover:bg-surface2'
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </Card>
 
             <Card

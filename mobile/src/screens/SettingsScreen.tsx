@@ -1,5 +1,6 @@
 import * as Clipboard from 'expo-clipboard'
 import {
+  ArrowDownCircle,
   Check,
   Cloud,
   Copy,
@@ -9,8 +10,10 @@ import {
   Heart,
   RefreshCw,
   Sliders,
+  Trash2,
   Upload,
   Volume2,
+  WifiOff,
   Zap
 } from 'lucide-react-native'
 import React, { useEffect, useState } from 'react'
@@ -31,6 +34,7 @@ import { BadgeList, FramedAvatar } from '../components/UserBadges'
 import { pickCustomNotifySound, playMobileNotifySound } from '../lib/notifySound'
 import { mobileSocial } from '../lib/social'
 import { useLibrary } from '../store/library'
+import { useOffline } from '../store/offline'
 import { usePlayer } from '../store/player'
 import { showSnack } from '../store/snack'
 import { pinWidget } from '../lib/widget'
@@ -38,7 +42,7 @@ import { useSocial } from '../store/social'
 import { useTaste } from '../store/taste'
 import { ACCENT_COLORS, THEME_PRESETS, useColors, useTheme } from '../store/theme'
 import { MOBILE_VERSION, useUpdater } from '../store/updater'
-import type { DonatorEntry, PreferredAudioSource, ThemePresetId } from '../types'
+import type { DonatorEntry, OfflineQuality, PreferredAudioSource, ThemePresetId } from '../types'
 
 type CryptoNet = 'gram' | 'usdt_trc20' | 'solana'
 
@@ -122,6 +126,9 @@ export function SettingsScreen(): JSX.Element {
   const lastSyncedAt = useSocial((s) => s.lastSyncedAt)
   const likedCount = useLibrary((s) => s.likedIds.length)
   const plCount = useLibrary((s) => s.playlists.length)
+  const offlineCount = useOffline((s) => Object.keys(s.entries).length)
+  const offlineBytes = useOffline((s) => s.totalBytes)
+  const offlineSettings = useOffline((s) => s.settings)
   const updStatus = useUpdater((s) => s.status)
   const updVersion = useUpdater((s) => s.latestVersion)
   const updProgress = useUpdater((s) => s.progress)
@@ -378,6 +385,95 @@ export function SettingsScreen(): JSX.Element {
               )}
             </TouchableOpacity>
           )}
+        </View>
+      </View>
+
+      {/* Offline Mode & Storage */}
+      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Офлайн-режим и хранилище' : 'Offline mode & storage'}</Text>
+      <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 12 }]}>
+        <View style={styles.rowBetween}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+            {offlineSettings.offlineMode ? (
+              <WifiOff size={20} color="#fbbf24" />
+            ) : (
+              <ArrowDownCircle size={20} color={c.accent} />
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.fg, fontWeight: '700', fontSize: 15 }}>
+                {ru ? `Скачано: ${offlineCount}` : `Downloaded: ${offlineCount}`}
+              </Text>
+              <Text style={{ color: c.muted, fontSize: 12 }}>
+                {(offlineBytes / (1024 * 1024)).toFixed(1)} MB
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            disabled={offlineCount === 0}
+            onPress={() =>
+              appAlert(
+                ru ? 'Очистить скачанное?' : 'Clear downloads?',
+                ru ? 'Удалить все скачанные треки с устройства?' : 'Delete all downloaded tracks from this device?',
+                [
+                  { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
+                  {
+                    text: ru ? 'Удалить' : 'Delete',
+                    style: 'destructive',
+                    onPress: () => void useOffline.getState().clearAll()
+                  }
+                ]
+              )
+            }
+            style={[styles.pillBtn, { backgroundColor: c.surface2, opacity: offlineCount ? 1 : 0.4 }]}
+          >
+            <Trash2 size={15} color="#f87171" />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.rowBetween}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Офлайн-режим' : 'Offline mode'}</Text>
+            <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
+              {ru ? 'Блокирует онлайн-запросы: играют только скачанные треки' : 'Block online requests: play downloaded tracks only'}
+            </Text>
+          </View>
+          <Switch
+            value={offlineSettings.offlineMode}
+            trackColor={{ true: '#f59e0b' }}
+            onValueChange={(v) => useOffline.getState().setSettings({ offlineMode: v })}
+          />
+        </View>
+
+        <View style={styles.rowBetween}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Автоскачивание лайков' : 'Auto-download likes'}</Text>
+            <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
+              {ru ? 'Сохранять новые любимые треки автоматически' : 'Automatically download newly liked tracks'}
+            </Text>
+          </View>
+          <Switch
+            value={offlineSettings.autoDownloadLikes}
+            trackColor={{ true: c.accent }}
+            onValueChange={(v) => useOffline.getState().setSettings({ autoDownloadLikes: v })}
+          />
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {(
+            [
+              ['economy', ru ? 'Эконом (128 kbps)' : 'Economy (128 kbps)'],
+              ['high', ru ? 'Высокое' : 'High']
+            ] as [OfflineQuality, string][]
+          ).map(([q, label]) => (
+            <TouchableOpacity
+              key={q}
+              onPress={() => useOffline.getState().setSettings({ quality: q })}
+              style={[styles.langBtn, { backgroundColor: offlineSettings.quality === q ? c.accent : c.surface2 }]}
+            >
+              <Text style={{ color: offlineSettings.quality === q ? c.onAccent : c.fg, fontWeight: '700', fontSize: 12 }}>
+                {label}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
       </View>
 

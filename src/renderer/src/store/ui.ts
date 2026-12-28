@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { AlbumSummary, ArtistSummary, MixCardData, SourceFilter, SpotifyImportResult, Track } from '@shared/types'
+import { safeSetItem } from '@renderer/lib/safeStorage'
 
 export type LibraryTab = 'playlists' | 'albums' | 'artists' | 'tracks'
 
@@ -16,6 +17,7 @@ export type View =
   | { name: 'social'; tab?: 'chat' | 'friends' | 'profile' | 'support'; peerId?: string }
   | { name: 'market'; tab?: 'shop' | 'leaderboard' | 'orders' }
   | { name: 'recent' }
+  | { name: 'downloads' }
   | { name: 'stats' }
   | { name: 'settings'; tab?: 'general' | 'accounts' | 'library' | 'updates' | 'donate' }
   | { name: 'admin'; tab?: 'users' | 'support' | 'donators' | 'market' }
@@ -139,13 +141,13 @@ export const useUI = create<UIState>()((set, get) => ({
   setSidebarWidth: (w) => {
     const sidebarWidth = clampSidebar(w)
     if (sidebarWidth === get().sidebarWidth) return
-    localStorage.setItem('soundhub.sidebarWidth', String(sidebarWidth))
+    safeSetItem('soundhub.sidebarWidth', String(sidebarWidth))
     set({ sidebarWidth })
   },
   setPanelWidth: (w) => {
     const panelWidth = clampPanel(w)
     if (panelWidth === get().panelWidth) return
-    localStorage.setItem('soundhub.panelWidth', String(panelWidth))
+    safeSetItem('soundhub.panelWidth', String(panelWidth))
     set({ panelWidth })
   },
   history: [{ name: 'home' }],

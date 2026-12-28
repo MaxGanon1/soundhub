@@ -113,10 +113,45 @@ export interface SyncedPlaylistPayload {
 export interface SyncedLibraryPayload {
   likedTracks: SharedTrackPayload[]
   playlists: SyncedPlaylistPayload[]
+  /** Ids of playlists the user deleted on some device: they must not come back from another one. */
+  deletedPlaylists?: string[]
   updatedAt?: string
 }
 
 export type PreferredAudioSource = 'auto' | 'soundcloud' | 'youtube'
+
+// ─── Offline Mode ────────────────────────────────────────────────────────────
+
+export type OfflineQuality = 'economy' | 'high'
+
+export interface OfflineSettings {
+  offlineMode: boolean
+  quality: OfflineQuality
+  autoDownloadLikes: boolean
+}
+
+export interface OfflineEntry {
+  id: string
+  track: Track
+  audioUri: string
+  coverUri?: string
+  lyricsUri?: string
+  sizeBytes: number
+  quality: OfflineQuality
+  gainDb?: number
+  duration?: number
+  downloadedAt: number
+}
+
+export interface OfflineJob {
+  id: string
+  title: string
+  artist: string
+  cover?: string
+  status: 'queued' | 'downloading' | 'error'
+  error?: string
+  queuedAt: number
+}
 
 export type ThemePresetId = 'ambient-glass' | 'midnight-neon' | 'spotify-classic' | 'frosted-light'
 
