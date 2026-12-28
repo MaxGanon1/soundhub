@@ -1,0 +1,13 @@
+{
+  "version": "1.9.3",
+  "releaseDate": "2026-12-29",
+  "downloadUrl": "https://soundhubapp.com/#mobile",
+  "socialEnabled": true,
+  "arm64Url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.3/SoundHub-1.9.3-mac-arm64.dmg",
+  "arm64Sha256": "020a4d90d73ddbe3875c549a303ee2d9b2d92957c0d70d95586ddafee5bb89c0",
+  "x64Url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.3/SoundHub-1.9.3-mac-x64.dmg",
+  "x64Sha256": "cf18f68f97a69a6c5db7eced50960873dc17e776f486ae65e7b2ffc42f9f837f",
+  "notes": [
+    "Первая версия SoundHub для macOS: для Mac на M1 и новее и для Mac на Intel."
+  ]
+}

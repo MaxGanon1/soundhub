@@ -16,15 +16,15 @@ let mobile = null
 
 /* ---------- Кнопка под устройство посетителя ---------- */
 const ua = navigator.userAgent
-const os = /Android/i.test(ua) ? 'android' : /iPhone|iPad|iPod/i.test(ua) ? 'ios' : 'win'
+const os = /Android/i.test(ua) ? 'android' : /iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Macintosh/i.test(ua) ? 'mac' : 'win'
 const mainBtn = $(`#hero-buttons [data-os="${os}"]`)
 mainBtn.classList.add('main')
 $('#hero-buttons').prepend(mainBtn)
 if (os !== 'win') {
   const win = $('#hero-buttons [data-os=win]')
   win.innerHTML = win.dataset.en = 'Windows'
-  mainBtn.innerHTML = os === 'ios' ? 'Установить на iPhone' : 'Скачать для Android'
-  mainBtn.dataset.en = os === 'ios' ? 'Install on iPhone' : 'Download for Android'
+  mainBtn.innerHTML = os === 'ios' ? 'Установить на iPhone' : os === 'mac' ? 'Скачать для Mac' : 'Скачать для Android'
+  mainBtn.dataset.en = os === 'ios' ? 'Install on iPhone' : os === 'mac' ? 'Download for Mac' : 'Download for Android'
 }
 
 /* ---------- Тексты и версии ---------- */
