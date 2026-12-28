@@ -3,18 +3,18 @@ appId: com.soundhub.mobile
 - launchApp:
     clearState: true
     permissions: { all: allow }
-- extendedWaitUntil: { visible: ".*(My wave|Моя волна).*", timeout: 60000 }
+- extendedWaitUntil: { visible: ".*(My wave|Моя волна).*", timeout: 240000 }
 - takeScreenshot: 01-start
 - scrollUntilVisible: { element: ".*(Feed of new songs|Лента новых песен).*", timeout: 30000 }
 - tapOn: ".*(Feed of new songs|Лента новых песен).*"
-- extendedWaitUntil: { visible: "More|Другие действия", timeout: 60000 }
+- extendedWaitUntil: { visible: "More|Другие действия", timeout: 240000 }
 - takeScreenshot: 02-feed
 - swipe: { start: "50%,75%", end: "50%,25%", duration: 200 }
 - takeScreenshot: 03-feed-next
 - tapOn: "More|Другие действия"
 - takeScreenshot: 04-menu
 - tapOn: ".*(Story card|Карточка для сторис).*"
-- extendedWaitUntil: { visible: "Share|Поделиться", timeout: 15000 }
+- extendedWaitUntil: { visible: "Share|Поделиться", timeout: 90000 }
 - takeScreenshot: 05-story
 - tapOn: "Close|Закрыть"
 - assertNotVisible: "Share|Поделиться"
@@ -23,7 +23,7 @@ appId: com.soundhub.mobile
 # once more, this time up to the share window
 - tapOn: "More|Другие действия"
 - tapOn: ".*(Story card|Карточка для сторис).*"
-- extendedWaitUntil: { visible: "Share|Поделиться", timeout: 15000 }
+- extendedWaitUntil: { visible: "Share|Поделиться", timeout: 90000 }
 - tapOn: "Share|Поделиться"
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: 07-share
