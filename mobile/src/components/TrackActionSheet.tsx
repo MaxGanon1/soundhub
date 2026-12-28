@@ -86,9 +86,10 @@ export function TrackActionSheet(): JSX.Element | null {
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={close}>
-      <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={close}>
+      <TouchableOpacity accessible={false} style={styles.backdrop} activeOpacity={1} onPress={close}>
         <Animated.View style={{ transform: [{ translateY: sheetY }] }}>
           <TouchableOpacity
+            accessible={false} // or a screen reader takes the whole menu for one button
             activeOpacity={1}
             style={[
               styles.sheet,
