@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { Download, Heart, Link2, ListPlus, Loader2, LogIn, LogOut, RefreshCw, User, X } from 'lucide-react'
 import type { RemotePlaylistSummary, SoundCloudUserProfile, Track } from '@shared/types'
@@ -103,15 +104,13 @@ export function LibraryImportModal(): JSX.Element | null {
       tracks.map((tr) => tr.id),
       meta
     )
-    toast(ru ? `Импортирован «${name}» (${tracks.length} треков)` : `Imported "${name}" (${tracks.length} tracks)`, 'success')
+    toast(tx('Импортирован «{0}» ({1} треков)', 'Imported "{0}" ({1} tracks)', name, tracks.length), 'success')
   }
 
   const saveToLiked = (sourceLabel: string, tracks: Track[]): void => {
     const added = useLibrary.getState().addLikedTracks(tracks)
     toast(
-      ru
-        ? `${sourceLabel}: добавлено ${added} новых треков в «Любимые» (всего загружено ${tracks.length})`
-        : `${sourceLabel}: added ${added} new tracks to Liked Songs (${tracks.length} loaded)`,
+      tx('{0}: добавлено {1} новых треков в «Любимые» (всего загружено {2})', '{0}: added {1} new tracks to Liked Songs ({2} loaded)', sourceLabel, added, tracks.length),
       'success'
     )
   }
@@ -121,11 +120,11 @@ export function LibraryImportModal(): JSX.Element | null {
     try {
       const tracks = await window.soundhub.youtube.importLiked()
       if (!tracks.length) {
-        toast(ru ? 'Лайкнутые треки YouTube Music не найдены' : 'No YouTube Music liked tracks found', 'info')
+        toast(tx('Лайкнутые треки YouTube Music не найдены', 'No YouTube Music liked tracks found'), 'info')
         return
       }
       if (mode === 'liked') saveToLiked('YouTube Music', tracks)
-      else saveAsPlaylist(ru ? 'YouTube Music • Любимые' : 'YouTube Music • Liked', tracks, { cover: tracks[0]?.cover })
+      else saveAsPlaylist(tx('YouTube Music • Любимые', 'YouTube Music • Liked'), tracks, { cover: tracks[0]?.cover })
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -139,7 +138,7 @@ export function LibraryImportModal(): JSX.Element | null {
     try {
       const res = await window.soundhub.youtube.importPlaylist(idOrUrl.trim())
       if (!res.tracks.length) {
-        toast(ru ? 'Плейлист пуст или недоступен' : 'Playlist is empty or unavailable', 'info')
+        toast(tx('Плейлист пуст или недоступен', 'Playlist is empty or unavailable'), 'info')
         return
       }
       saveAsPlaylist(res.name, res.tracks, { cover: res.cover, sourceUrl: res.sourceUrl })
@@ -180,13 +179,13 @@ export function LibraryImportModal(): JSX.Element | null {
     try {
       const tracks = await window.soundhub.soundcloud.importLiked(activeUser?.id)
       if (!tracks.length) {
-        toast(ru ? 'Лайкнутые треки SoundCloud не найдены' : 'No SoundCloud liked tracks found', 'info')
+        toast(tx('Лайкнутые треки SoundCloud не найдены', 'No SoundCloud liked tracks found'), 'info')
         return
       }
       if (mode === 'liked') saveToLiked('SoundCloud', tracks)
       else
         saveAsPlaylist(
-          activeUser?.username ? `SoundCloud • ${activeUser.username}` : ru ? 'SoundCloud • Лайки' : 'SoundCloud • Likes',
+          activeUser?.username ? `SoundCloud • ${activeUser.username}` : tx('SoundCloud • Лайки', 'SoundCloud • Likes'),
           tracks,
           { cover: tracks[0]?.cover }
         )
@@ -202,7 +201,7 @@ export function LibraryImportModal(): JSX.Element | null {
     try {
       const res = await window.soundhub.soundcloud.importPlaylist(idOrUrl.trim())
       if (!res.tracks.length) {
-        toast(ru ? 'Плейлист пуст или содержит только заблокированные треки' : 'Playlist is empty or unavailable', 'info')
+        toast(tx('Плейлист пуст или содержит только заблокированные треки', 'Playlist is empty or unavailable'), 'info')
         return
       }
       saveAsPlaylist(res.name, res.tracks, { cover: res.cover, sourceUrl: res.sourceUrl })
@@ -221,14 +220,12 @@ export function LibraryImportModal(): JSX.Element | null {
       const res = await window.soundhub.catalog.loadSongList(listText)
       if (!res.tracks.length) {
         toast(
-          ru
-            ? 'Песен не нашлось. Канал должен быть открытым, а в списке каждая строка вида «Артист - Песня»'
-            : 'No songs found. The channel must be public; in a list each line is "Artist - Song"',
+          tx('Песен не нашлось. Канал должен быть открытым, а в списке каждая строка вида «Артист - Песня»', 'No songs found. The channel must be public; in a list each line is "Artist - Song"'),
           'info'
         )
         return
       }
-      saveAsPlaylist(res.name || (ru ? 'Мой список' : 'My list'), res.tracks)
+      saveAsPlaylist(res.name || (tx('Мой список', 'My list')), res.tracks)
       setListText('')
     } catch (e) {
       toast((e as Error).message, 'error')
@@ -253,12 +250,10 @@ export function LibraryImportModal(): JSX.Element | null {
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold">
-              {ru ? 'Импорт лайков и плейлистов' : 'Import likes & playlists'}
+              {tx('Импорт лайков и плейлистов', 'Import likes & playlists')}
             </h2>
             <p className="mt-0.5 text-xs text-muted">
-              {ru
-                ? 'Из YouTube Music, SoundCloud, Telegram или готовым списком.'
-                : 'From YouTube Music, SoundCloud, Telegram or a plain list.'}
+              {tx('Из YouTube Music, SoundCloud, Telegram или готовым списком.', 'From YouTube Music, SoundCloud, Telegram or a plain list.')}
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -267,7 +262,7 @@ export function LibraryImportModal(): JSX.Element | null {
               onClick={() => (tab === 'youtube' ? void loadYt() : void loadScMine())}
               disabled={busyId !== null || ytLoading || scLoading || (tab === 'youtube' ? !ytReady : !scAuth.signedIn)}
               className="grid h-8 w-8 place-items-center rounded-full text-muted transition hover:bg-surface2/60 hover:text-fg disabled:opacity-35"
-              title={ru ? 'Обновить' : 'Refresh'}
+              title={tx('Обновить', 'Refresh')}
             >
               <RefreshCw size={15} className={ytLoading || scLoading ? 'animate-spin' : ''} />
             </button>
@@ -293,7 +288,7 @@ export function LibraryImportModal(): JSX.Element | null {
               )}
             >
               {id === 'list' ? <ListPlus size={15} /> : <SourceIcon source={id} size={15} />}
-              {id === 'youtube' ? 'YouTube Music' : id === 'soundcloud' ? 'SoundCloud' : ru ? 'Telegram и VK' : 'Telegram and VK'}
+              {id === 'youtube' ? 'YouTube Music' : id === 'soundcloud' ? 'SoundCloud' : tx('Telegram и VK', 'Telegram and VK')}
             </button>
           ))}
         </div>
@@ -303,14 +298,12 @@ export function LibraryImportModal(): JSX.Element | null {
           {tab === 'list' ? (
             <>
               <p className="text-sm leading-relaxed text-fg/80">
-                {ru
-                  ? 'Telegram: вставь ссылку на открытый канал с песнями. VK и всё остальное: вставь список, по одной песне в строке, «Артист - Песня».'
-                  : 'Telegram: paste a link to a public channel with songs. VK and anything else: paste a list, one song per line, "Artist - Song".'}
+                {tx('Telegram: вставь ссылку на открытый канал с песнями. VK и всё остальное: вставь список, по одной песне в строке, «Артист - Песня».', 'Telegram: paste a link to a public channel with songs. VK and anything else: paste a list, one song per line, "Artist - Song".')}
               </p>
               <textarea
                 value={listText}
                 onChange={(e) => setListText(e.target.value)}
-                aria-label={ru ? 'Ссылка или список песен' : 'Link or song list'}
+                aria-label={tx('Ссылка или список песен', 'Link or song list')}
                 placeholder={'t.me/channel\n\nMiyagi - Captain\nImagine Dragons - Believer'}
                 spellCheck={false}
                 className="field mt-3 h-52 w-full resize-none rounded-2xl p-4 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent/50"
@@ -321,7 +314,7 @@ export function LibraryImportModal(): JSX.Element | null {
                 className="accent-btn mt-3 flex h-10 items-center gap-2 self-start rounded-full px-5 text-sm font-bold disabled:opacity-45"
               >
                 {busyId === 'list' ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-                {ru ? 'Перенести' : 'Import'}
+                {tx('Перенести', 'Import')}
               </button>
             </>
           ) : tab === 'youtube' ? (
@@ -339,7 +332,7 @@ export function LibraryImportModal(): JSX.Element | null {
                   <input
                     value={ytUrl}
                     onChange={(e) => setYtUrl(e.target.value)}
-                    placeholder={ru ? 'Ссылка на плейлист YouTube / YT Music…' : 'Paste YouTube / YT Music playlist URL…'}
+                    placeholder={tx('Ссылка на плейлист YouTube / YT Music…', 'Paste YouTube / YT Music playlist URL…')}
                     spellCheck={false}
                     className="field h-9 w-full rounded-full pl-9 pr-3 text-xs outline-none placeholder:text-muted focus:ring-2 focus:ring-accent/50"
                   />
@@ -350,7 +343,7 @@ export function LibraryImportModal(): JSX.Element | null {
                   className="accent-btn flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-bold disabled:opacity-45"
                 >
                   {busyId === `yt-pl-${ytUrl}` ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-                  {ru ? 'Импорт' : 'Import'}
+                  {tx('Импорт', 'Import')}
                 </button>
               </form>
 
@@ -358,12 +351,10 @@ export function LibraryImportModal(): JSX.Element | null {
                 <div className="mt-4 flex flex-col items-center justify-center rounded-2xl border border-fg/10 bg-surface2/30 px-6 py-10 text-center">
                   <SourceIcon source="youtube" size={40} />
                   <h3 className="mt-3 text-base font-bold">
-                    {ru ? 'Войдите в YouTube Music' : 'Sign in to YouTube Music'}
+                    {tx('Войдите в YouTube Music', 'Sign in to YouTube Music')}
                   </h3>
                   <p className="mt-1 max-w-sm text-xs text-muted">
-                    {ru
-                      ? 'После входа здесь автоматически появятся ваши лайкнутые треки и плейлисты.'
-                      : 'Once signed in, your liked tracks and playlists will load here automatically.'}
+                    {tx('После входа здесь автоматически появятся ваши лайкнутые треки и плейлисты.', 'Once signed in, your liked tracks and playlists will load here automatically.')}
                   </p>
                   <button
                     onClick={() => void openYtSignIn()}
@@ -371,7 +362,7 @@ export function LibraryImportModal(): JSX.Element | null {
                     className="accent-btn mt-4 flex h-9 items-center gap-2 rounded-full px-5 text-xs font-bold disabled:opacity-50"
                   >
                     {ytSigningIn ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
-                    {ru ? 'Войти в YouTube Music' : 'Sign in to YouTube Music'}
+                    {tx('Войти в YouTube Music', 'Sign in to YouTube Music')}
                   </button>
                 </div>
               ) : (
@@ -383,10 +374,10 @@ export function LibraryImportModal(): JSX.Element | null {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="font-bold">
-                        {ru ? 'Лайкнутые треки YouTube Music' : 'YouTube Music Liked Tracks'}
+                        {tx('Лайкнутые треки YouTube Music', 'YouTube Music Liked Tracks')}
                       </div>
                       <div className="text-xs text-fg/70">
-                        {ru ? 'До 300 последних треков из вашей коллекции' : 'Up to 300 recent liked tracks'}
+                        {tx('До 300 последних треков из вашей коллекции', 'Up to 300 recent liked tracks')}
                       </div>
                     </div>
                     <div className="flex shrink-0 gap-2">
@@ -396,7 +387,7 @@ export function LibraryImportModal(): JSX.Element | null {
                         className="accent-btn flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold disabled:opacity-50"
                       >
                         {busyId === 'yt-liked-liked' ? <Loader2 size={13} className="animate-spin" /> : <Heart size={13} />}
-                        {ru ? 'В «Любимые»' : 'To Liked'}
+                        {tx('В «Любимые»', 'To Liked')}
                       </button>
                       <button
                         disabled={Boolean(busyId)}
@@ -408,7 +399,7 @@ export function LibraryImportModal(): JSX.Element | null {
                         ) : (
                           <ListPlus size={13} />
                         )}
-                        {ru ? 'Как плейлист' : 'As playlist'}
+                        {tx('Как плейлист', 'As playlist')}
                       </button>
                     </div>
                   </div>
@@ -418,7 +409,7 @@ export function LibraryImportModal(): JSX.Element | null {
                     {ytLoading ? (
                       <div className="flex flex-col items-center justify-center py-10 text-sm text-muted">
                         <Loader2 size={22} className="mb-2 animate-spin text-accent" />
-                        {ru ? 'Загрузка плейлистов…' : 'Loading playlists…'}
+                        {tx('Загрузка плейлистов…', 'Loading playlists…')}
                       </div>
                     ) : ytError ? (
                       <div className="rounded-2xl border border-red-400/25 bg-red-400/10 p-4 text-sm text-red-200">
@@ -426,7 +417,7 @@ export function LibraryImportModal(): JSX.Element | null {
                       </div>
                     ) : visibleYtPlaylists.length === 0 ? (
                       <div className="py-10 text-center text-sm text-muted">
-                        {ru ? 'Плейлисты не найдены.' : 'No playlists found.'}
+                        {tx('Плейлисты не найдены.', 'No playlists found.')}
                       </div>
                     ) : (
                       <div className="space-y-1.5">
@@ -439,7 +430,7 @@ export function LibraryImportModal(): JSX.Element | null {
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-sm font-semibold">{p.name}</div>
                               <div className="truncate text-xs text-muted">
-                                {p.subtitle || (p.trackCount ? `${p.trackCount} ${ru ? 'треков' : 'tracks'}` : 'YouTube Music')}
+                                {p.subtitle || (p.trackCount ? `${p.trackCount} ${tx('треков', 'tracks')}` : 'YouTube Music')}
                               </div>
                             </div>
                             <button
@@ -452,7 +443,7 @@ export function LibraryImportModal(): JSX.Element | null {
                               ) : (
                                 <Download size={13} />
                               )}
-                              {ru ? 'Импорт' : 'Import'}
+                              {tx('Импорт', 'Import')}
                             </button>
                           </div>
                         ))}
@@ -477,7 +468,7 @@ export function LibraryImportModal(): JSX.Element | null {
                       <div className="min-w-0">
                         <div className="truncate text-xs font-bold">{scAuth.user.username}</div>
                         <div className="text-[11px] text-emerald-400">
-                          {ru ? 'Подключён' : 'Signed in'}
+                          {tx('Подключён', 'Signed in')}
                         </div>
                       </div>
                     </div>
@@ -489,15 +480,13 @@ export function LibraryImportModal(): JSX.Element | null {
                       }}
                       className="flex h-8 items-center gap-1.5 rounded-full bg-surface2/70 px-3 text-xs font-semibold hover:bg-red-500/15 hover:text-red-400"
                     >
-                      <LogOut size={13} /> {ru ? 'Выйти' : 'Sign out'}
+                      <LogOut size={13} /> {tx('Выйти', 'Sign out')}
                     </button>
                   </>
                 ) : (
                   <>
                     <div className="text-xs text-muted">
-                      {ru
-                        ? 'Войдите для приватных лайков/плейлистов или введите ник / ссылку ниже.'
-                        : 'Sign in for private likes/playlists, or enter a username / URL below.'}
+                      {tx('Войдите для приватных лайков/плейлистов или введите ник / ссылку ниже.', 'Sign in for private likes/playlists, or enter a username / URL below.')}
                     </div>
                     <button
                       onClick={() => void signInSc()}
@@ -505,7 +494,7 @@ export function LibraryImportModal(): JSX.Element | null {
                       className="accent-btn flex h-8 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-bold disabled:opacity-50"
                     >
                       {scSigningIn ? <Loader2 size={13} className="animate-spin" /> : <LogIn size={13} />}
-                      {ru ? 'Войти в SoundCloud' : 'Sign in to SoundCloud'}
+                      {tx('Войти в SoundCloud', 'Sign in to SoundCloud')}
                     </button>
                   </>
                 )}
@@ -519,9 +508,7 @@ export function LibraryImportModal(): JSX.Element | null {
                     value={scInput}
                     onChange={(e) => setScInput(e.target.value)}
                     placeholder={
-                      ru
-                        ? 'Ник, ссылка на профиль или плейлист (/sets/...) SoundCloud…'
-                        : 'SoundCloud username, profile URL, or playlist (/sets/...) URL…'
+                      tx('Ник, ссылка на профиль или плейлист (/sets/...) SoundCloud…', 'SoundCloud username, profile URL, or playlist (/sets/...) URL…')
                     }
                     spellCheck={false}
                     className="field h-9 w-full rounded-full pl-9 pr-3 text-xs outline-none placeholder:text-muted focus:ring-2 focus:ring-accent/50"
@@ -537,7 +524,7 @@ export function LibraryImportModal(): JSX.Element | null {
                   ) : (
                     <Download size={13} />
                   )}
-                  {ru ? 'Загрузить' : 'Load'}
+                  {tx('Загрузить', 'Load')}
                 </button>
               </form>
 
@@ -553,14 +540,12 @@ export function LibraryImportModal(): JSX.Element | null {
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-bold">
-                        {ru ? `Лайки • ${activeScUser.username}` : `Likes • ${activeScUser.username}`}
+                        {tx('Лайки • {0}', 'Likes • {0}', activeScUser.username)}
                       </div>
                       <div className="text-xs text-fg/70">
                         {activeScUser.likesCount != null
-                          ? `${activeScUser.likesCount} ${ru ? 'лайков' : 'likes'}`
-                          : ru
-                            ? 'До 300 последних лайкнутых треков'
-                            : 'Up to 300 recent liked tracks'}
+                          ? `${activeScUser.likesCount} ${tx('лайков', 'likes')}`
+                          : tx('До 300 последних лайкнутых треков', 'Up to 300 recent liked tracks')}
                       </div>
                     </div>
                     <div className="flex shrink-0 gap-2">
@@ -570,7 +555,7 @@ export function LibraryImportModal(): JSX.Element | null {
                         className="accent-btn flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold disabled:opacity-50"
                       >
                         {busyId === 'sc-liked-liked' ? <Loader2 size={13} className="animate-spin" /> : <Heart size={13} />}
-                        {ru ? 'В «Любимые»' : 'To Liked'}
+                        {tx('В «Любимые»', 'To Liked')}
                       </button>
                       <button
                         disabled={Boolean(busyId)}
@@ -582,7 +567,7 @@ export function LibraryImportModal(): JSX.Element | null {
                         ) : (
                           <ListPlus size={13} />
                         )}
-                        {ru ? 'Как плейлист' : 'As playlist'}
+                        {tx('Как плейлист', 'As playlist')}
                       </button>
                     </div>
                   </div>
@@ -593,7 +578,7 @@ export function LibraryImportModal(): JSX.Element | null {
                 {scLoading ? (
                   <div className="flex flex-col items-center justify-center py-10 text-sm text-muted">
                     <Loader2 size={22} className="mb-2 animate-spin text-accent" />
-                    {ru ? 'Загрузка SoundCloud…' : 'Loading SoundCloud…'}
+                    {tx('Загрузка SoundCloud…', 'Loading SoundCloud…')}
                   </div>
                 ) : scError ? (
                   <div className="rounded-2xl border border-red-400/25 bg-red-400/10 p-4 text-sm text-red-200">
@@ -601,13 +586,11 @@ export function LibraryImportModal(): JSX.Element | null {
                   </div>
                 ) : !activeScUser ? (
                   <div className="py-10 text-center text-xs text-muted">
-                    {ru
-                      ? 'Войдите в аккаунт или укажите публичный профиль SoundCloud выше.'
-                      : 'Sign in or enter a public SoundCloud profile above.'}
+                    {tx('Войдите в аккаунт или укажите публичный профиль SoundCloud выше.', 'Sign in or enter a public SoundCloud profile above.')}
                   </div>
                 ) : scPlaylists.length === 0 ? (
                   <div className="py-10 text-center text-sm text-muted">
-                    {ru ? 'Плейлисты не найдены.' : 'No playlists found.'}
+                    {tx('Плейлисты не найдены.', 'No playlists found.')}
                   </div>
                 ) : (
                   <div className="space-y-1.5">
@@ -620,7 +603,7 @@ export function LibraryImportModal(): JSX.Element | null {
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-semibold">{p.name}</div>
                           <div className="truncate text-xs text-muted">
-                            {p.trackCount != null ? `${p.trackCount} ${ru ? 'треков' : 'tracks'}` : 'SoundCloud'}
+                            {p.trackCount != null ? `${p.trackCount} ${tx('треков', 'tracks')}` : 'SoundCloud'}
                             {p.subtitle ? ` • ${p.subtitle}` : ''}
                           </div>
                         </div>
@@ -634,7 +617,7 @@ export function LibraryImportModal(): JSX.Element | null {
                           ) : (
                             <Download size={13} />
                           )}
-                          {ru ? 'Импорт' : 'Import'}
+                          {tx('Импорт', 'Import')}
                         </button>
                       </div>
                     ))}

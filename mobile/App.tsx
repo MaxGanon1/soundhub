@@ -2,7 +2,7 @@ import { useFonts } from 'expo-font'
 import { StatusBar } from 'expo-status-bar'
 import { ArrowLeft, Home, Library, Search, WifiOff } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, BackHandler, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
+import { ActivityIndicator, AppState, BackHandler, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { AccountWebHost } from './src/components/AccountWebHost'
 import { ArtistAlbumOverlay } from './src/components/ArtistAlbumOverlay'
@@ -27,6 +27,7 @@ import { applyAppFont, FONTS } from './src/lib/fonts'
 import { initNotifications, subscribeNotificationTap } from './src/lib/notifications'
 import { ensureClientId } from './src/lib/soundcloud'
 import { mobileSocial } from './src/lib/social'
+import { openSharedPlaylist } from './src/lib/shareLink'
 import { AdminScreen } from './src/screens/AdminScreen'
 import { DownloadsScreen } from './src/screens/DownloadsScreen'
 import { HomeScreen } from './src/screens/HomeScreen'
@@ -77,6 +78,16 @@ function Shell(): JSX.Element {
       useSocial.getState().requestNavSocial(opts.peerId, opts.socialTab)
     }
   }
+
+  // soundhub://playlist/<id>: the app was opened by a playlist link, cold or while running
+  useEffect(() => {
+    const open = (url: string | null): void => {
+      if (url && /^soundhub:\/\/playlist\//i.test(url)) void openSharedPlaylist(url)
+    }
+    void Linking.getInitialURL().then(open).catch(() => undefined)
+    const sub = Linking.addEventListener('url', (e) => open(e.url))
+    return () => sub.remove()
+  }, [])
 
   useEffect(() => {
     void initNotifications()

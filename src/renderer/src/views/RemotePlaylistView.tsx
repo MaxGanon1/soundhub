@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useState } from 'react'
 import { ListPlus, Loader2, Pause, Play, RefreshCw, Shuffle } from 'lucide-react'
 import type { RemotePlaylistImport } from '@shared/types'
@@ -164,14 +165,14 @@ export function RemotePlaylistView({
           disabled={loading}
           className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-xs font-semibold transition hover:bg-surface2 disabled:opacity-40"
         >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> {ru ? 'Обновить' : 'Refresh'}
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> {tx('Обновить', 'Refresh')}
         </button>
         <button
           onClick={saveCopy}
           disabled={!tracks.length}
           className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-xs font-semibold transition hover:bg-surface2 disabled:opacity-40"
         >
-          <ListPlus size={15} /> {ru ? 'Сохранить копию' : 'Save local copy'}
+          <ListPlus size={15} /> {tx('Сохранить копию', 'Save local copy')}
         </button>
       </div>
 
@@ -179,7 +180,7 @@ export function RemotePlaylistView({
         {loading ? (
           <div className="flex items-center gap-3 px-3 py-12 text-sm text-muted">
             <Loader2 size={20} className="animate-spin text-accent" />
-            {ru ? 'Загружаем треки плейлиста…' : 'Loading playlist tracks…'}
+            {tx('Загружаем треки плейлиста…', 'Loading playlist tracks…')}
           </div>
         ) : error ? (
           <div className="mx-2 rounded-2xl border border-amber-400/25 bg-amber-400/10 p-4 text-sm text-amber-200">
@@ -189,7 +190,7 @@ export function RemotePlaylistView({
           <TrackList tracks={tracks} context={{ id: ctxKey, name: displayName }} showAlbum={source === 'youtube'} showHeader />
         ) : (
           <div className="px-3 py-10 text-sm text-muted">
-            {ru ? 'В этом плейлисте нет доступных треков.' : 'No playable tracks in this playlist.'}
+            {tx('В этом плейлисте нет доступных треков.', 'No playable tracks in this playlist.')}
           </div>
         )}
       </div>

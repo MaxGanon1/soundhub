@@ -34,7 +34,8 @@ import {
   cleanupOldUpdates,
   downloadAndInstallUpdate,
   downloadUpdateFile,
-  launchSilentInstaller
+  launchSilentInstaller,
+  macCanSelfUpdate
 } from './updater'
 import { isSourceUrl, isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
 import {
@@ -140,8 +141,8 @@ async function runBackgroundAutoUpdate(): Promise<void> {
       setAutoUpdateState({ phase: 'idle' })
       return
     }
-    if (IS_MAC) {
-      // The app is not signed by Apple, so it cannot replace itself: the button opens the download
+    if (IS_MAC && !macCanSelfUpdate(res.manifest)) {
+      // Not in Applications or no zip in the manifest: the button opens the download page
       setAutoUpdateState({ phase: 'ready', version: res.latestVersion, manifest: res.manifest })
       return
     }
@@ -183,6 +184,17 @@ function createTrayIcon(): Electron.NativeImage {
 
 function sendMediaKey(action: MediaKeyAction): void {
   mainWindow?.webContents.send('player:media-key', action)
+}
+
+/** A soundhub:// link given to the app before its window could take it */
+let pendingLink: string | null = null
+
+/** Windows hands the link over as a command-line argument */
+function openLinkFrom(argv: string[]): void {
+  const url = argv.find((a) => /^soundhub:\/\//i.test(a))
+  if (!url) return
+  pendingLink = url.slice(0, 300)
+  mainWindow?.webContents.send('app:open-link', pendingLink)
 }
 
 function showMainWindow(): void {
@@ -619,6 +631,13 @@ function createWindow(): void {
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
   }
 
+  // Check on a real Mac: swap the app for the given zip and reopen, without a download
+  if (SMOKE && IS_MAC && process.env.SOUNDHUB_SMOKE_APPLY_ZIP) {
+    console.log('[smoke] apply zip:', JSON.stringify(launchSilentInstaller(process.env.SOUNDHUB_SMOKE_APPLY_ZIP, true)))
+    isQuitting = true
+    app.quit()
+    return
+  }
   if (SMOKE) runSmokeTest(mainWindow)
 }
 
@@ -1079,8 +1098,8 @@ function registerIpc(): void {
   })
   ipcMain.handle('updater:state', () => autoUpdateState)
   ipcMain.handle('updater:install-now', async () => {
-    if (IS_MAC && autoUpdateState.manifest) {
-      await shell.openExternal(autoUpdateState.manifest.downloadUrl)
+    if (IS_MAC && autoUpdateState.manifest && !autoUpdateState.filePath) {
+      await shell.openExternal(autoUpdateState.manifest.pageUrl ?? autoUpdateState.manifest.downloadUrl)
       return { ok: true }
     }
     if (autoUpdateState.phase !== 'ready' || !autoUpdateState.filePath) {
@@ -1098,10 +1117,11 @@ function registerIpc(): void {
     return res
   })
   ipcMain.handle('updater:download-install', async (_e, manifest: UpdateManifest) => {
-    if (IS_MAC) {
-      if (!/^https:\/\//i.test(manifest.downloadUrl)) return { ok: false, error: 'Invalid download URL' }
-      await shell.openExternal(manifest.downloadUrl)
-      return { ok: true }
+    if (IS_MAC && !macCanSelfUpdate(manifest)) {
+      const page = manifest.pageUrl ?? manifest.downloadUrl
+      if (!/^https:\/\//i.test(page)) return { ok: false, error: 'Invalid download URL' }
+      await shell.openExternal(page)
+      return { ok: true, opened: true }
     }
     const res = await downloadAndInstallUpdate(manifest, (p) => {
       mainWindow?.webContents.send('updater:progress', p)
@@ -1474,6 +1494,10 @@ function registerIpc(): void {
     social.confirmPasswordReset({ email: String(req?.email), code: String(req?.code), password: String(req?.password) })
   )
   ipcMain.handle('social:unlock-recovery', (_e, code: string) => social.unlockWithRecoveryCode(code))
+  ipcMain.handle('social:change-password', (_e, current: string, next: string) => social.changePassword(String(current), String(next)))
+  ipcMain.handle('social:email-change-request', (_e, password: string, email: string) => social.requestEmailChange(String(password), String(email)))
+  ipcMain.handle('social:email-change-confirm', (_e, email: string, code: string) => social.confirmEmailChange(String(email), String(code)))
+  ipcMain.handle('social:new-recovery-code', (_e, password: string) => social.newRecoveryCode(String(password)))
   ipcMain.handle('social:sign-out', () => social.signOut())
   ipcMain.handle(
     'social:update-profile',
@@ -1526,8 +1550,16 @@ function registerIpc(): void {
       social.sendMessage(peerUserId, payload)
   )
   ipcMain.handle('social:delete-message', (_e, messageId: string) => social.deleteMessage(messageId))
+  ipcMain.handle('social:set-reaction', (_e, messageId: string, emoji: string) => social.setReaction(String(messageId), String(emoji)))
   ipcMain.handle('social:library-pull', () => social.pullLibrarySync())
   ipcMain.handle('social:library-push', (_e, payload) => social.pushLibrarySync(payload))
+  ipcMain.handle('social:share-playlist', (_e, req) => social.sharePlaylist(req))
+  ipcMain.handle('social:shared-playlist', (_e, id: string) => social.getSharedPlaylist(String(id)))
+  ipcMain.handle('app:take-pending-link', () => {
+    const url = pendingLink
+    pendingLink = null
+    return url
+  })
   ipcMain.handle('social:likes-get', (_e, onlyIfChanged?: boolean) => social.getAccountLikes(onlyIfChanged === true))
   ipcMain.handle('social:likes-set', (_e, track, liked: boolean) => social.setAccountLike(track, liked))
   ipcMain.handle('social:friend-mix', (_e, peerId: string) => social.friendMix(peerId))
@@ -1798,7 +1830,13 @@ function runSmokeTest(win: BrowserWindow): void {
 if (!app.requestSingleInstanceLock() && !SMOKE) {
   app.quit()
 } else {
-  app.on('second-instance', showMainWindow)
+  app.on('second-instance', (_e, argv) => {
+    showMainWindow()
+    openLinkFrom(argv)
+  })
+  // ponytail: Windows only; the Mac build needs the scheme in its Info.plist, add `protocols` to the build config when Mac gets this
+  if (!IS_MAC && app.isPackaged && !SMOKE) app.setAsDefaultProtocolClient('soundhub')
+  openLinkFrom(process.argv)
   app.on('before-quit', () => {
     isQuitting = true
     if (!SMOKE && !silentInstallLaunched && autoUpdateState.phase === 'ready' && autoUpdateState.filePath) {

@@ -100,6 +100,14 @@ const api: SoundHubApi = {
         ipcRenderer.removeListener('app:navigate', handler)
       }
     },
+    onOpenLink: (cb) => {
+      const handler = (_e: IpcRendererEvent, url: string): void => cb(url)
+      ipcRenderer.on('app:open-link', handler)
+      return () => {
+        ipcRenderer.removeListener('app:open-link', handler)
+      }
+    },
+    takePendingLink: () => ipcRenderer.invoke('app:take-pending-link'),
     onMediaKey: (cb) => {
       const handler = (_e: IpcRendererEvent, action: MediaKeyAction): void => cb(action)
       ipcRenderer.on('player:media-key', handler)
@@ -136,6 +144,10 @@ const api: SoundHubApi = {
     signIn: (req) => ipcRenderer.invoke('social:sign-in', req),
     requestPasswordReset: (email) => ipcRenderer.invoke('social:reset-request', email),
     confirmPasswordReset: (req) => ipcRenderer.invoke('social:reset-confirm', req),
+    changePassword: (current, next) => ipcRenderer.invoke('social:change-password', current, next),
+    requestEmailChange: (password, email) => ipcRenderer.invoke('social:email-change-request', password, email),
+    confirmEmailChange: (email, code) => ipcRenderer.invoke('social:email-change-confirm', email, code),
+    newRecoveryCode: (password) => ipcRenderer.invoke('social:new-recovery-code', password),
     unlockWithRecoveryCode: (code) => ipcRenderer.invoke('social:unlock-recovery', code),
     signOut: () => ipcRenderer.invoke('social:sign-out'),
     updateProfile: (patch) => ipcRenderer.invoke('social:update-profile', patch),
@@ -159,8 +171,11 @@ const api: SoundHubApi = {
     getMessages: (peerUserId, limit) => ipcRenderer.invoke('social:messages', peerUserId, limit),
     sendMessage: (peerUserId, payload) => ipcRenderer.invoke('social:send-message', peerUserId, payload),
     deleteMessage: (messageId) => ipcRenderer.invoke('social:delete-message', messageId),
+    setReaction: (messageId, emoji) => ipcRenderer.invoke('social:set-reaction', messageId, emoji),
     pullLibrarySync: () => ipcRenderer.invoke('social:library-pull'),
     pushLibrarySync: (payload) => ipcRenderer.invoke('social:library-push', payload),
+    sharePlaylist: (req) => ipcRenderer.invoke('social:share-playlist', req),
+    getSharedPlaylist: (id) => ipcRenderer.invoke('social:shared-playlist', id),
     getAccountLikes: (onlyIfChanged) => ipcRenderer.invoke('social:likes-get', onlyIfChanged),
     setAccountLike: (track, liked) => ipcRenderer.invoke('social:likes-set', track, liked),
     bulkUpsertAccountLikes: (tracks) => ipcRenderer.invoke('social:likes-bulk', tracks),

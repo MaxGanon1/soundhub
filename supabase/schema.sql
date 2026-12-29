@@ -2638,3 +2638,125 @@ grant execute on function public.email_registered(text) to anon, authenticated;
 
 -- Ids of playlists deleted on some device. Its own column, so clients that do not know it never erase it.
 alter table public.user_library_sync add column if not exists deleted_playlists jsonb not null default '[]'::jsonb;
+
+-- ─── Chat reactions ────────────────────────────────────────────────────────────
+-- One reaction per person per message. Taking a reaction back stores an empty emoji instead of
+-- deleting the row: realtime sends row deletes to every subscriber, updates only to the two participants.
+create table if not exists public.message_reactions (
+  message_id uuid not null references public.messages(id) on delete cascade,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  emoji      text not null check (emoji in ('', '❤️', '🔥', '😂', '😮', '😢', '👍')),
+  created_at timestamptz not null default now(),
+  primary key (message_id, user_id)
+);
+
+alter table public.message_reactions enable row level security;
+alter table public.message_reactions force row level security;
+
+-- Runs as the owner so the check does not depend on the caller's own view of messages
+create or replace function public.is_message_participant(mid uuid, uid uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.messages m where m.id = mid and uid in (m.sender_id, m.recipient_id));
+$$;
+revoke all on function public.is_message_participant(uuid, uuid) from public, anon;
+grant execute on function public.is_message_participant(uuid, uuid) to authenticated;
+
+drop policy if exists message_reactions_select on public.message_reactions;
+create policy message_reactions_select on public.message_reactions
+  for select to authenticated
+  using (public.is_message_participant(message_id, auth.uid()));
+
+drop policy if exists message_reactions_insert on public.message_reactions;
+create policy message_reactions_insert on public.message_reactions
+  for insert to authenticated
+  with check (user_id = auth.uid() and public.is_message_participant(message_id, auth.uid()));
+
+drop policy if exists message_reactions_update on public.message_reactions;
+create policy message_reactions_update on public.message_reactions
+  for update to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and public.is_message_participant(message_id, auth.uid()));
+
+grant select, insert, update on public.message_reactions to authenticated;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.message_reactions;
+exception when duplicate_object then null;
+end $$;
+
+-- ─── Playlist by link ──────────────────────────────────────────────────────────
+-- A playlist shared by a link. Nobody can list the table: reading goes through get_shared_playlist(id),
+-- so a playlist is visible only to those who have its link. Writing goes through share_playlist().
+create table if not exists public.shared_playlists (
+  id         text primary key default translate(encode(extensions.gen_random_bytes(12), 'base64'), '+/', '-_'),
+  owner      uuid not null references public.profiles(id) on delete cascade,
+  name       text not null check (char_length(name) between 1 and 120),
+  cover      text check (cover is null or (cover ~ '^https://' and char_length(cover) <= 500)),
+  tracks     jsonb not null check (jsonb_typeof(tracks) = 'array' and jsonb_array_length(tracks) <= 1000 and octet_length(tracks::text) <= 400000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists shared_playlists_owner_idx on public.shared_playlists(owner);
+
+alter table public.shared_playlists enable row level security;
+alter table public.shared_playlists force row level security;
+revoke all on public.shared_playlists from anon, authenticated;
+
+-- The owner may see and remove their own links
+drop policy if exists shared_playlists_own_select on public.shared_playlists;
+create policy shared_playlists_own_select on public.shared_playlists
+  for select to authenticated using (owner = auth.uid());
+drop policy if exists shared_playlists_own_delete on public.shared_playlists;
+create policy shared_playlists_own_delete on public.shared_playlists
+  for delete to authenticated using (owner = auth.uid());
+grant select, delete on public.shared_playlists to authenticated;
+
+-- Makes a link, or refreshes the caller's own one when p_id is theirs. Returns the id of the link.
+create or replace function public.share_playlist(p_id text, p_name text, p_cover text, p_tracks jsonb)
+returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  me uuid := auth.uid();
+  v_name text := left(coalesce(nullif(trim(p_name), ''), 'Playlist'), 120);
+  v_cover text := case when p_cover ~ '^https://' and char_length(p_cover) <= 500 then p_cover end;
+  v_id text;
+begin
+  if me is null then raise exception 'Sign in first'; end if;
+  if p_tracks is null or jsonb_typeof(p_tracks) <> 'array' then raise exception 'Bad track list'; end if;
+  if jsonb_array_length(p_tracks) > 1000 then raise exception 'Too many tracks (1000 at most)'; end if;
+  if octet_length(p_tracks::text) > 400000 then raise exception 'Playlist is too large'; end if;
+
+  update public.shared_playlists
+     set name = v_name, cover = v_cover, tracks = p_tracks, updated_at = now()
+   where id = p_id and owner = me
+   returning id into v_id;
+  if v_id is not null then return v_id; end if;
+
+  if (select count(*) from public.shared_playlists where owner = me) >= 100 then
+    raise exception 'Too many shared playlists (100 at most)';
+  end if;
+  insert into public.shared_playlists (owner, name, cover, tracks)
+  values (me, v_name, v_cover, p_tracks)
+  returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function public.share_playlist(text, text, text, jsonb) from public, anon;
+grant execute on function public.share_playlist(text, text, text, jsonb) to authenticated;
+
+-- Anyone with the link reads the playlist; null when there is no such link.
+create or replace function public.get_shared_playlist(p_id text)
+returns jsonb
+language sql stable security definer set search_path = ''
+as $$
+  select jsonb_build_object(
+    'id', s.id, 'name', s.name, 'cover', s.cover, 'tracks', s.tracks, 'updatedAt', s.updated_at,
+    'ownerName', p.display_name, 'ownerUsername', p.username)
+  from public.shared_playlists s join public.profiles p on p.id = s.owner
+  where s.id = p_id;
+$$;
+revoke all on function public.get_shared_playlist(text) from public;
+grant execute on function public.get_shared_playlist(text) to anon, authenticated;

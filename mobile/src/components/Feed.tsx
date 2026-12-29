@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { LinearGradient } from 'expo-linear-gradient'
 import { ChevronUp, Heart, ListPlus, Play, X } from 'lucide-react-native'
@@ -34,7 +35,7 @@ const Card = memo(function Card({ track, height, top, bottom }: { track: Track; 
       <LinearGradient colors={['rgba(0,0,0,0.35)', 'rgba(0,0,0,0.15)', 'rgba(0,0,0,0.85)']} style={StyleSheet.absoluteFill} />
       <TouchableOpacity
         activeOpacity={0.95}
-        accessibilityLabel={paused ? (ru ? 'Слушать' : 'Play') : ru ? 'Пауза' : 'Pause'}
+        accessibilityLabel={paused ? (tx('Слушать', 'Play')) : tx('Пауза', 'Pause')}
         onPress={() => void usePlayer.getState().toggle()}
         style={{ alignSelf: 'center', marginTop: top, marginBottom: bottom + 150 }}
       >
@@ -51,11 +52,11 @@ const Card = memo(function Card({ track, height, top, bottom }: { track: Track; 
             <Text numberOfLines={2} style={{ color: '#fff', fontSize: 25, lineHeight: 30, fontWeight: '900' }}>{track.title}</Text>
             <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.78)', fontSize: 16, marginTop: 4 }}>{track.artist}</Text>
           </View>
-          <TouchableOpacity accessibilityLabel={ru ? 'Другие действия' : 'More'} onPress={() => usePlayer.getState().setActionTrack(track)} style={styles.round}>
+          <TouchableOpacity accessibilityLabel={tx('Другие действия', 'More')} onPress={() => usePlayer.getState().setActionTrack(track)} style={styles.round}>
             <ListPlus size={24} color="#fff" />
           </TouchableOpacity>
           <TouchableOpacity
-            accessibilityLabel={liked ? (ru ? 'Убрать из любимых' : 'Unlike') : ru ? 'Нравится' : 'Like'}
+            accessibilityLabel={liked ? (tx('Убрать из любимых', 'Unlike')) : tx('Нравится', 'Like')}
             onPress={() => {
               hapticLight()
               useLibrary.getState().toggleLike(track)
@@ -214,32 +215,32 @@ function FeedPage(): JSX.Element {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 32 }}>
           {failed ? (
             <>
-              <Text style={{ color: '#fff', fontSize: 16, textAlign: 'center' }}>{ru ? 'Не получилось найти новые песни. Проверь интернет.' : 'Could not find new songs. Check your connection.'}</Text>
+              <Text style={{ color: '#fff', fontSize: 16, textAlign: 'center' }}>{tx('Не получилось найти новые песни. Проверь интернет.', 'Could not find new songs. Check your connection.')}</Text>
               <TouchableOpacity onPress={() => void more()} style={[styles.pill, { backgroundColor: '#fff' }]}>
-                <Text style={{ color: '#000', fontWeight: '800' }}>{ru ? 'Ещё раз' : 'Try again'}</Text>
+                <Text style={{ color: '#000', fontWeight: '800' }}>{tx('Ещё раз', 'Try again')}</Text>
               </TouchableOpacity>
             </>
           ) : (
             <>
               <ActivityIndicator color="#fff" size="large" />
-              <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14 }}>{ru ? 'Ищем песни, которых ты ещё не слышал' : 'Looking for songs you have not heard yet'}</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14 }}>{tx('Ищем песни, которых ты ещё не слышал', 'Looking for songs you have not heard yet')}</Text>
             </>
           )}
         </View>
       )}
       <View pointerEvents="box-none" style={[styles.bar, { top: insets.top + 8 }]}>
-        <TouchableOpacity accessibilityLabel={ru ? 'Закрыть ленту' : 'Close'} onPress={() => void usePlayer.getState().closeFeed()} style={styles.round}>
+        <TouchableOpacity accessibilityLabel={tx('Закрыть ленту', 'Close')} onPress={() => void usePlayer.getState().closeFeed()} style={styles.round}>
           <X size={22} color="#fff" />
         </TouchableOpacity>
-        <Text style={{ flex: 1, textAlign: 'center', color: '#fff', fontSize: 16, fontWeight: '800' }}>{ru ? 'Новое для тебя' : 'New for you'}</Text>
+        <Text style={{ flex: 1, textAlign: 'center', color: '#fff', fontSize: 16, fontWeight: '800' }}>{tx('Новое для тебя', 'New for you')}</Text>
         <TouchableOpacity disabled={!list.length} onPress={() => void usePlayer.getState().closeFeed(true)} style={[styles.pill, { opacity: list.length ? 1 : 0 }]}>
-          <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>{ru ? 'Целиком' : 'Full song'}</Text>
+          <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>{tx('Целиком', 'Full song')}</Text>
         </TouchableOpacity>
       </View>
       {hint && list.length > 0 && (
         <View pointerEvents="none" style={[styles.hint, { bottom: insets.bottom + 2 }]}>
           <ChevronUp size={18} color="rgba(255,255,255,0.75)" />
-          <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 12 }}>{ru ? 'Листай вверх' : 'Swipe up'}</Text>
+          <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 12 }}>{tx('Листай вверх', 'Swipe up')}</Text>
         </View>
       )}
       <SnackBar bottom={insets.bottom + 140} />

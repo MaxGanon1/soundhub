@@ -2,6 +2,7 @@
   "expo": {
     "name": "SoundHub",
     "slug": "soundhub-mobile",
+    "scheme": "soundhub",
     "version": "1.8.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",

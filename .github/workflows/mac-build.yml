@@ -31,7 +31,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: soundhub-mac
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*.zip
           if-no-files-found: error
 
   check:
@@ -66,6 +68,21 @@ jobs:
           grep -qi "js runtimes: node" /tmp/js.txt
       - name: Walk through the app
         run: mkdir -p shots && node .github/scripts/mac-check.mjs shots
+      - name: The app replaces itself from a zip and opens again
+        run: |
+          pkill -x SoundHub || true
+          sleep 2
+          A=/Applications/SoundHub.app
+          BEFORE=$(stat -f %i "$A")
+          ZIP="$PWD/$(ls SoundHub-*-${{ matrix.arch }}.zip)"
+          SOUNDHUB_SMOKE=1 SOUNDHUB_SMOKE_APPLY_ZIP="$ZIP" SOUNDHUB_USERDATA=/tmp/upd "$A/Contents/MacOS/SoundHub" || true
+          for i in $(seq 1 45); do sleep 2; [ "$(stat -f %i "$A" 2>/dev/null)" != "$BEFORE" ] && pgrep -x SoundHub >/dev/null && break; done
+          echo "app folder $BEFORE -> $(stat -f %i "$A")"; ls /tmp/upd/updates 2>/dev/null || true
+          [ "$BEFORE" != "$(stat -f %i "$A")" ]
+          pgrep -x SoundHub
+          codesign --verify --deep --strict "$A"
+          [ ! -e "$A.old" ] && [ ! -e "$ZIP" ]
+          pkill -x SoundHub || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

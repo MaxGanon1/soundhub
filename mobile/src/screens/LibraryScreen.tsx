@@ -1,16 +1,49 @@
-import { ArrowDownCircle, Download, Heart, Plus, WifiOff, X } from 'lucide-react-native'
-import React, { useState } from 'react'
+import { tx } from '../lib/i18n'
+import { ArrowDownCircle, ChevronDown, ChevronRight, Clock, Download, Flame, Folder, Heart, Plus, Sparkles, WifiOff, X } from 'lucide-react-native'
+import React, { useMemo, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { tracksWord } from '../components/ArtistAlbumOverlay'
 import { Cover } from '../components/Cover'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { ServiceImport } from '../components/ServiceImport'
+import { AUTO_IDS, forgotten, recentlyAdded, topMonth, type AutoId } from '../lib/autoPlaylists'
+import { monthKey } from '../lib/recap'
 import { fetchSpotifyCovers, importFromLink, MAX_IMPORT_TRACKS, type ImportResult } from '../lib/importer'
 import { useLibrary } from '../store/library'
 import { useOffline } from '../store/offline'
 import { usePlayer } from '../store/player'
+import { allMonths } from '../store/recap'
+import { useStats } from '../store/stats'
 import { useSpotifyWeb } from '../store/spotifyWeb'
 import { useColors, useTheme } from '../store/theme'
+import type { Playlist, Track } from '../types'
+
+const autoName = (id: AutoId): string =>
+  id === 'auto:top-month' ? tx('Топ месяца', 'Top of the month') : id === 'auto:forgotten' ? tx('Давно не слушал', 'Not played lately') : tx('Недавно добавленные', 'Recently added')
+
+/** Counted from what the stores hold right now; nothing is saved. */
+function autoTracks(id: AutoId): Track[] {
+  const lib = useLibrary.getState()
+  if (id === 'auto:top-month') {
+    // this phone plus the account's other devices
+    const sum = new Map<string, { track: Track; plays: number; seconds: number }>()
+    for (const months of allMonths())
+      for (const r of Object.values(months[monthKey()]?.tracks ?? {})) {
+        const row = sum.get(r.track.id) ?? { track: lib.tracksById[r.track.id] ?? (r.track as Track), plays: 0, seconds: 0 }
+        row.plays += r.plays
+        row.seconds += r.seconds
+        sum.set(r.track.id, row)
+      }
+    return topMonth([...sum.values()])
+  }
+  const liked = lib.likedIds.map((tid) => lib.tracksById[tid]).filter((t): t is Track => Boolean(t))
+  if (id === 'auto:forgotten') {
+    const plays = useStats.getState().trackPlays
+    return forgotten(liked, (tid) => plays[tid]?.lastPlayedAt ?? 0)
+  }
+  const inPlaylists = lib.playlists.flatMap((p) => p.trackIds.map((tid) => lib.tracksById[tid])).filter((t): t is Track => Boolean(t))
+  return recentlyAdded([...liked, ...inPlaylists])
+}
 
 export function LibraryScreen({
   onOpenDrawer,
@@ -30,6 +63,11 @@ export function LibraryScreen({
   const offlineMode = useOffline((s) => s.settings.offlineMode)
 
   const [adding, setAdding] = useState(false)
+  /** Folders the user folded */
+  const [closed, setClosed] = useState<Record<string, boolean>>({})
+  const folderNames = [...new Set(playlists.map((p) => p.folder).filter((f): f is string => Boolean(f)))].sort((a, b) => a.localeCompare(b))
+  // counts for the rows; the songs are counted again when a list is opened
+  const autos = useMemo(() => AUTO_IDS.map((id) => ({ id, tracks: autoTracks(id) })).filter((a) => a.tracks.length), [likedIds, playlists, tracksById])
   const [newPlName, setNewPlName] = useState('')
   const [linkInput, setLinkInput] = useState('')
   const [importing, setImporting] = useState(false)
@@ -51,13 +89,13 @@ export function LibraryScreen({
       const parts = Math.ceil(res.tracks.length / MAX_IMPORT_TRACKS)
       for (let i = parts - 1; i >= 0; i--) {
         const ids = res.tracks.slice(i * MAX_IMPORT_TRACKS, (i + 1) * MAX_IMPORT_TRACKS).map((t) => t.id)
-        const name = parts === 1 ? res.name : `${res.name} (${ru ? 'часть' : 'part'} ${i + 1})`
+        const name = parts === 1 ? res.name : `${res.name} (${tx('часть', 'part')} ${i + 1})`
         useLibrary.getState().createPlaylist(name, ids, res.cover)
       }
-      const done = ru ? `Готово: «${res.name}», ${tracksWord(res.tracks.length, ru)}` : `Imported "${res.name}" (${res.tracks.length})`
-      const cut = ru ? '. Spotify отдаёт только первые 100 треков' : '. Spotify only shares the first 100 tracks'
-      const split = parts === 1 ? '' : ru ? `. Плейлистов: ${parts}, до ${MAX_IMPORT_TRACKS} треков в каждом` : `, split into ${parts} playlists`
-      const rest = (res.total ?? 0) > res.tracks.length + 100 ? (ru ? `. Всего в Spotify: ${res.total}` : `. Spotify has ${res.total} in total`) : ''
+      const done = tx('Готово: «{0}», {2}', 'Imported "{0}" ({1})', res.name, res.tracks.length, tracksWord(res.tracks.length, ru))
+      const cut = tx('. Spotify отдаёт только первые 100 треков', '. Spotify only shares the first 100 tracks')
+      const split = parts === 1 ? '' : tx('. Плейлистов: {0}, до {1} треков в каждом', ', split into {0} playlists', parts, MAX_IMPORT_TRACKS)
+      const rest = (res.total ?? 0) > res.tracks.length + 100 ? (tx('. Всего в Spotify: {0}', '. Spotify has {0} in total', res.total)) : ''
       setMsg(res.truncated ? done + cut : done + split + rest)
       if (!load) setLinkInput('')
       void fetchSpotifyCovers(res.tracks).then((withCovers) => useLibrary.getState().rememberTracks(withCovers))
@@ -65,12 +103,12 @@ export function LibraryScreen({
       const unsupported = (e as Error).message === 'unsupported'
       setMsg(
         unsupported
-          ? ru ? 'Нужна ссылка на плейлист или альбом, либо ник в SoundCloud' : 'Paste a playlist or album link, or a SoundCloud username'
+          ? tx('Нужна ссылка на плейлист или альбом, либо ник в SoundCloud', 'Paste a playlist or album link, or a SoundCloud username')
           : load
             ? (e as Error).message === 'empty'
-              ? ru ? `В ${service} тут пусто` : `Nothing here in ${service}`
+              ? tx('В {0} тут пусто', 'Nothing here in {0}', service)
               : serviceError(service)
-            : ru ? 'Не получилось. Проверь ссылку: плейлист или профиль должен быть открытым' : 'Could not import. Check the link: it must be public'
+            : tx('Не получилось. Проверь ссылку: плейлист или профиль должен быть открытым', 'Could not import. Check the link: it must be public')
       )
     } finally {
       setImporting(false)
@@ -78,7 +116,7 @@ export function LibraryScreen({
   }
 
   const serviceError = (service: string): string =>
-    ru ? `Не получилось загрузить из ${service}. Попробуй ещё раз или войди заново` : `Could not load from ${service}. Try again or sign in again`
+    tx('Не получилось загрузить из {0}. Попробуй ещё раз или войди заново', 'Could not load from {0}. Try again or sign in again', service)
 
   const runService = async (service: string, work: () => Promise<void>): Promise<void> => {
     setImporting(true)
@@ -104,18 +142,25 @@ export function LibraryScreen({
       {art}
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>{name}</Text>
-        <Text style={{ color: c.muted, fontSize: 13, marginTop: 3 }}>{ru ? 'Плейлист' : 'Playlist'} • {tracksWord(count, ru)}</Text>
+        <Text style={{ color: c.muted, fontSize: 13, marginTop: 3 }}>{tx('Плейлист', 'Playlist')} • {tracksWord(count, ru)}</Text>
       </View>
     </TouchableOpacity>
   )
+
+  const playlistRow = (pl: Playlist): JSX.Element => {
+    const cover = pl.cover || pl.trackIds.map((id) => tracksById[id]?.cover).find(Boolean)
+    return row(pl.id, <Cover uri={cover} size={64} />, pl.name, pl.trackIds.length, () =>
+      openDetail({ kind: 'collection', collectionType: 'playlist', id: pl.id, title: pl.name, cover })
+    )
+  }
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
       <View style={styles.head}>
         {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
-        <Text style={[styles.heading, { color: c.fg }]}>{ru ? 'Медиатека' : 'Library'}</Text>
+        <Text style={[styles.heading, { color: c.fg }]}>{tx('Медиатека', 'Library')}</Text>
         <TouchableOpacity
-          accessibilityLabel={ru ? 'Новый плейлист или импорт' : 'New playlist or import'}
+          accessibilityLabel={tx('Новый плейлист или импорт', 'New playlist or import')}
           hitSlop={8}
           onPress={() => setAdding((v) => !v)}
           style={styles.plus}
@@ -126,7 +171,7 @@ export function LibraryScreen({
 
       {adding && (
         <View style={[styles.panel, { backgroundColor: c.surface }]}>
-          <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Новый плейлист' : 'New playlist'}</Text>
+          <Text style={[styles.label, { color: c.fg }]}>{tx('Новый плейлист', 'New playlist')}</Text>
           <View style={styles.inputRow}>
             <TextInput
               autoFocus
@@ -134,15 +179,15 @@ export function LibraryScreen({
               onChangeText={setNewPlName}
               onSubmitEditing={create}
               returnKeyType="done"
-              placeholder={ru ? 'Название' : 'Name'}
+              placeholder={tx('Название', 'Name')}
               placeholderTextColor={c.muted}
               style={[styles.input, { backgroundColor: c.surface2, color: c.fg }]}
             />
-            <TouchableOpacity accessibilityLabel={ru ? 'Создать' : 'Create'} onPress={create} style={[styles.btn, { backgroundColor: c.accent }]}>
+            <TouchableOpacity accessibilityLabel={tx('Создать', 'Create')} onPress={create} style={[styles.btn, { backgroundColor: c.accent }]}>
               <Plus size={20} color={c.onAccent} />
             </TouchableOpacity>
           </View>
-          <Text style={[styles.label, { color: c.fg, marginTop: 18 }]}>{ru ? 'Перенести плейлист' : 'Import a playlist'}</Text>
+          <Text style={[styles.label, { color: c.fg, marginTop: 18 }]}>{tx('Перенести плейлист', 'Import a playlist')}</Text>
           <View style={styles.inputRow}>
             <TextInput
               value={linkInput}
@@ -150,12 +195,12 @@ export function LibraryScreen({
               multiline
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder={ru ? 'Ссылка, ник или список песен' : 'Link, username or song list'}
+              placeholder={tx('Ссылка, ник или список песен', 'Link, username or song list')}
               placeholderTextColor={c.muted}
               style={[styles.input, { backgroundColor: c.surface2, color: c.fg }]}
             />
             <TouchableOpacity
-              accessibilityLabel={ru ? 'Перенести' : 'Import'}
+              accessibilityLabel={tx('Перенести', 'Import')}
               disabled={importing}
               onPress={() => void handleImport()}
               style={[styles.btn, { backgroundColor: c.accent }]}
@@ -164,7 +209,7 @@ export function LibraryScreen({
             </TouchableOpacity>
           </View>
           <Text style={{ color: msg ? c.fg : c.muted, fontSize: 13, lineHeight: 18, marginTop: 10 }}>
-            {progress ? (ru ? `Загружено ${progress.loaded} из ${progress.total}` : `Loaded ${progress.loaded} of ${progress.total}`) : msg ?? (ru ? 'Ссылка на Spotify, YouTube Music, SoundCloud или открытый канал Telegram. По нику SoundCloud перенесутся лайки. Из VK вставь список: по песне в строке, «Артист - Песня».' : 'A Spotify, YouTube Music, SoundCloud or public Telegram channel link. A SoundCloud username imports likes. From VK, paste a list: one "Artist - Song" per line.')}
+            {progress ? (tx('Загружено {0} из {1}', 'Loaded {0} of {1}', progress.loaded, progress.total)) : msg ?? (tx('Ссылка на Spotify, YouTube Music, SoundCloud или открытый канал Telegram. По нику SoundCloud перенесутся лайки. Из VK вставь список: по песне в строке, «Артист - Песня».', 'A Spotify, YouTube Music, SoundCloud or public Telegram channel link. A SoundCloud username imports likes. From VK, paste a list: one "Artist - Song" per line.'))}
           </Text>
           <ServiceImport busy={importing} run={runService} onImport={(service, load) => handleImport(load, service)} />
         </View>
@@ -175,9 +220,9 @@ export function LibraryScreen({
         <View style={[styles.liked, { backgroundColor: '#5b3fd6' }]}>
           <Heart size={24} color="#fff" fill="#fff" />
         </View>,
-        ru ? 'Любимые треки' : 'Liked Songs',
+        tx('Любимые треки', 'Liked Songs'),
         likedCount,
-        () => openDetail({ kind: 'collection', collectionType: 'liked', id: 'liked', title: ru ? 'Любимые треки' : 'Liked Songs' })
+        () => openDetail({ kind: 'collection', collectionType: 'liked', id: 'liked', title: tx('Любимые треки', 'Liked Songs') })
       )}
       {onOpenDownloads && (
         <TouchableOpacity key="downloads" activeOpacity={0.7} onPress={onOpenDownloads} style={styles.row}>
@@ -186,25 +231,56 @@ export function LibraryScreen({
           </View>
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>
-              {ru ? 'Скачанное' : 'Downloads'}
+              {tx('Скачанное', 'Downloads')}
             </Text>
             <Text style={{ color: offlineMode ? '#fbbf24' : c.muted, fontSize: 13, marginTop: 3 }}>
               {tracksWord(downloadedCount, ru)}
               {totalBytes > 0 ? ` • ${(totalBytes / (1024 * 1024)).toFixed(1)} MB` : ''}
-              {offlineMode ? (ru ? ' • Офлайн' : ' • Offline') : ''}
+              {offlineMode ? (tx(' • Офлайн', ' • Offline')) : ''}
             </Text>
           </View>
         </TouchableOpacity>
       )}
-      {playlists.map((pl) => {
-        const cover = pl.cover || pl.trackIds.map((id) => tracksById[id]?.cover).find(Boolean)
-        return row(pl.id, <Cover uri={cover} size={64} />, pl.name, pl.trackIds.length, () =>
-          openDetail({ kind: 'collection', collectionType: 'playlist', id: pl.id, title: pl.name, cover })
+      {playlists.filter((pl) => !pl.folder).map(playlistRow)}
+      {folderNames.map((f) => {
+        const inside = playlists.filter((pl) => pl.folder === f)
+        return (
+          <View key={`folder:${f}`}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              accessibilityState={{ expanded: !closed[f] }}
+              onPress={() => setClosed((s) => ({ ...s, [f]: !s[f] }))}
+              style={styles.folder}
+            >
+              {closed[f] ? <ChevronRight size={18} color={c.muted} /> : <ChevronDown size={18} color={c.muted} />}
+              <Folder size={18} color={c.muted} />
+              <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '700', flexShrink: 1 }}>{f}</Text>
+              <Text style={{ color: c.muted, fontSize: 13 }}>{inside.length}</Text>
+            </TouchableOpacity>
+            {!closed[f] && inside.map(playlistRow)}
+          </View>
         )
       })}
+      {autos.length > 0 && (
+        <>
+          <Text style={{ color: c.fg, fontSize: 16, fontWeight: '700', marginTop: 18, marginBottom: 4 }}>{tx('Автоплейлисты', 'Auto-playlists')}</Text>
+          {autos.map(({ id, tracks }) => {
+            const Icon = id === 'auto:top-month' ? Flame : id === 'auto:forgotten' ? Clock : Sparkles
+            return row(
+              id,
+              <View style={[styles.liked, { backgroundColor: c.surface2 }]}>
+                <Icon size={24} color={c.accent} />
+              </View>,
+              autoName(id),
+              tracks.length,
+              () => openDetail({ kind: 'collection', collectionType: 'custom', id, title: autoName(id), tracks: autoTracks(id) })
+            )
+          })}
+        </>
+      )}
       {playlists.length === 0 && !adding && (
         <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, marginTop: 14 }}>
-          {ru ? 'Плейлистов пока нет. Нажми «+», чтобы создать свой или перенести из Spotify, YouTube Music или SoundCloud.' : 'No playlists yet. Tap “+” to create one or import from Spotify, YouTube Music or SoundCloud.'}
+          {tx('Плейлистов пока нет. Нажми «+», чтобы создать свой или перенести из Spotify, YouTube Music или SoundCloud.', 'No playlists yet. Tap “+” to create one or import from Spotify, YouTube Music or SoundCloud.')}
         </Text>
       )}
     </ScrollView>
@@ -217,6 +293,7 @@ const styles = StyleSheet.create({
   heading: { flex: 1, fontSize: 24, fontWeight: '700', letterSpacing: -0.4 },
   plus: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
+  folder: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 14, paddingBottom: 4 },
   liked: { width: 64, height: 64, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   panel: { borderRadius: 10, padding: 16, marginBottom: 14 },
   label: { fontSize: 15, fontWeight: '600', marginBottom: 10 },

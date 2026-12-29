@@ -1,5 +1,6 @@
-import { ArrowLeft, Blend, Check, Headphones, KeyRound, Lock, MessageCircle, Play, Search, Send, Shield, UserPlus } from 'lucide-react-native'
-import React, { useEffect, useState } from 'react'
+import { tx } from '../lib/i18n'
+import { ArrowLeft, Blend, Check, Headphones, KeyRound, Lock, MessageCircle, Play, Reply, Search, Send, Shield, UserPlus, X } from 'lucide-react-native'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -19,7 +20,7 @@ import { loadFriendTaste, useFriendMix } from '../store/friendMix'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
-import type { SocialProfile, Track } from '../types'
+import { REACTIONS, type ChatMessage, type SocialProfile, type Track } from '../types'
 
 export function SocialScreen(): JSX.Element {
   const c = useColors()
@@ -57,6 +58,23 @@ export function SocialScreen(): JSX.Element {
   const [searchQ, setSearchQ] = useState('')
   const [searchRes, setSearchRes] = useState<SocialProfile[]>([])
   const [msgText, setMsgText] = useState('')
+  /** The message being answered, and the message whose long-press menu is open */
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
+  const [menuFor, setMenuFor] = useState<string | null>(null)
+  const chatScroll = useRef<ScrollView>(null)
+  /** Where each message sits in the list, to jump to the quoted one */
+  const msgY = useRef<Record<string, number>>({})
+  useEffect(() => {
+    setReplyTo(null)
+    setMenuFor(null)
+    msgY.current = {}
+  }, [activePeerId])
+  const snippet = (m: ChatMessage): string =>
+    !m.decrypted ? tx('Сообщение', 'Message') : m.text || (m.track ? `${m.track.artist}, ${m.track.title}` : '')
+  const react = (id: string, emoji: string): void => {
+    setMenuFor(null)
+    void useSocial.getState().setReaction(id, emoji).catch((e) => appAlert(tx('Ошибка', 'Error'), (e as Error).message))
+  }
 
   useEffect(() => {
     if (activePeerId) setTab('chat')
@@ -86,20 +104,18 @@ export function SocialScreen(): JSX.Element {
           <Text style={[styles.heading, { color: c.fg, marginBottom: 0 }]}>SoundHub Social</Text>
         </View>
         <Text style={{ color: c.muted, fontSize: 13, marginBottom: 18 }}>
-          {ru
-            ? 'Единый аккаунт с ПК-версией: друзья, Live Activity и защищённый чат.'
-            : 'Shared account with Desktop: friends, Live Activity & encrypted chat.'}
+          {tx('Единый аккаунт с ПК-версией: друзья, Live Activity и защищённый чат.', 'Shared account with Desktop: friends, Live Activity & encrypted chat.')}
         </Text>
 
         {reset ? (
           <>
             <Text style={{ color: c.fg, fontWeight: '800', fontSize: 16, marginBottom: 6 }}>
-              {ru ? 'Сброс пароля' : 'Reset password'}
+              {tx('Сброс пароля', 'Reset password')}
             </Text>
             <Text style={{ color: c.muted, fontSize: 13, marginBottom: 12 }}>
               {reset === 'email'
-                ? ru ? 'Впиши почту аккаунта — пришлём на неё код из 6 цифр.' : 'Enter your account email and we will send a 6-digit code.'
-                : ru ? `Код отправлен на ${email.trim()}. Впиши его и новый пароль.` : `We sent a code to ${email.trim()}. Enter it and a new password.`}
+                ? tx('Впиши почту аккаунта — пришлём на неё код из 6 цифр.', 'Enter your account email and we will send a 6-digit code.')
+                : tx('Код отправлен на {0}. Впиши его и новый пароль.', 'We sent a code to {0}. Enter it and a new password.', email.trim())}
             </Text>
             {reset === 'email' ? (
               <TextInput
@@ -118,7 +134,7 @@ export function SocialScreen(): JSX.Element {
                   onChangeText={(v) => setResetCode(v.replace(/\D/g, '').slice(0, 6))}
                   keyboardType="number-pad"
                   maxLength={6}
-                  placeholder={ru ? 'Код из письма' : 'Code from the email'}
+                  placeholder={tx('Код из письма', 'Code from the email')}
                   placeholderTextColor={c.muted}
                   style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
                 />
@@ -126,7 +142,7 @@ export function SocialScreen(): JSX.Element {
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry
-                  placeholder={ru ? 'Новый пароль (мин. 8 символов)' : 'New password (min 8)'}
+                  placeholder={tx('Новый пароль (мин. 8 символов)', 'New password (min 8)')}
                   placeholderTextColor={c.muted}
                   style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
                 />
@@ -145,11 +161,11 @@ export function SocialScreen(): JSX.Element {
                     setResetCode('')
                     setReset('code')
                   } else {
-                    if (resetCode.length !== 6) throw new Error(ru ? 'Впиши 6 цифр из письма' : 'Enter the 6 digits from the email')
+                    if (resetCode.length !== 6) throw new Error(tx('Впиши 6 цифр из письма', 'Enter the 6 digits from the email'))
                     await mobileSocial.confirmPasswordReset(email, resetCode, password)
                     setPassword('')
                     setReset(null)
-                    setInfo(ru ? 'Пароль изменён. Теперь войди с новым паролем.' : 'Password changed. Sign in with the new one.')
+                    setInfo(tx('Пароль изменён. Теперь войди с новым паролем.', 'Password changed. Sign in with the new one.'))
                   }
                 } catch (e) {
                   setErr((e as Error).message)
@@ -163,12 +179,12 @@ export function SocialScreen(): JSX.Element {
                 <ActivityIndicator color={c.onAccent} size="small" />
               ) : (
                 <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 15 }}>
-                  {reset === 'email' ? (ru ? 'Получить код' : 'Send code') : ru ? 'Сменить пароль' : 'Change password'}
+                  {reset === 'email' ? (tx('Получить код', 'Send code')) : tx('Сменить пароль', 'Change password')}
                 </Text>
               )}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => { setReset(null); setErr(null); setPassword('') }} style={{ paddingVertical: 14, alignItems: 'center' }}>
-              <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{ru ? 'Назад ко входу' : 'Back to sign in'}</Text>
+              <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{tx('Назад ко входу', 'Back to sign in')}</Text>
             </TouchableOpacity>
           </>
         ) : (
@@ -182,7 +198,7 @@ export function SocialScreen(): JSX.Element {
               style={[styles.segBtn, authMode === m && { backgroundColor: c.surface }]}
             >
               <Text style={{ color: c.fg, fontWeight: '700', fontSize: 13 }}>
-                {m === 'login' ? (ru ? 'Вход' : 'Sign In') : ru ? 'Регистрация' : 'Sign Up'}
+                {m === 'login' ? (tx('Вход', 'Sign In')) : tx('Регистрация', 'Sign Up')}
               </Text>
             </TouchableOpacity>
           ))}
@@ -193,7 +209,7 @@ export function SocialScreen(): JSX.Element {
             <TextInput
               value={displayName}
               onChangeText={setDisplayName}
-              placeholder={ru ? 'Имя' : 'Display name'}
+              placeholder={tx('Имя', 'Display name')}
               placeholderTextColor={c.muted}
               style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
             />
@@ -201,7 +217,7 @@ export function SocialScreen(): JSX.Element {
               value={username}
               onChangeText={setUsername}
               autoCapitalize="none"
-              placeholder={ru ? '@username (латиница, цифры, _)' : '@username'}
+              placeholder={tx('@username (латиница, цифры, _)', '@username')}
               placeholderTextColor={c.muted}
               style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
             />
@@ -220,7 +236,7 @@ export function SocialScreen(): JSX.Element {
           value={password}
           onChangeText={setPassword}
           secureTextEntry
-          placeholder={ru ? 'Пароль (мин. 8 символов)' : 'Password (min 8)'}
+          placeholder={tx('Пароль (мин. 8 символов)', 'Password (min 8)')}
           placeholderTextColor={c.muted}
           style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
         />
@@ -231,7 +247,7 @@ export function SocialScreen(): JSX.Element {
           disabled={busy}
           onPress={async () => {
             if (!email.trim() || !password) {
-              setErr(ru ? 'Введи email и пароль' : 'Enter email and password')
+              setErr(tx('Введи email и пароль', 'Enter email and password'))
               return
             }
             setBusy(true)
@@ -263,18 +279,18 @@ export function SocialScreen(): JSX.Element {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <ActivityIndicator color={c.onAccent} size="small" />
               <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 14 }}>
-                {ru ? 'Подключаемся…' : 'Connecting…'}
+                {tx('Подключаемся…', 'Connecting…')}
               </Text>
             </View>
           ) : (
             <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 15 }}>
-              {authMode === 'login' ? (ru ? 'Войти' : 'Sign In') : ru ? 'Создать профиль' : 'Create Profile'}
+              {authMode === 'login' ? (tx('Войти', 'Sign In')) : tx('Создать профиль', 'Create Profile')}
             </Text>
           )}
         </TouchableOpacity>
         {authMode === 'login' && (
           <TouchableOpacity onPress={() => { setReset('email'); setErr(null); setInfo(null) }} style={{ paddingVertical: 14, alignItems: 'center' }}>
-            <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{ru ? 'Забыли пароль?' : 'Forgot password?'}</Text>
+            <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{tx('Забыли пароль?', 'Forgot password?')}</Text>
           </TouchableOpacity>
         )}
           </>
@@ -298,10 +314,10 @@ export function SocialScreen(): JSX.Element {
       {/* Tabs */}
       <View style={[styles.seg, { marginBottom: 12 }]}>
         {([
-          ['friends', ru ? 'Друзья' : 'Friends', incoming.length],
-          ['chat', ru ? 'Чат' : 'Chat', 0],
-          ['profile', ru ? 'Профиль' : 'Profile', 0],
-          ['support', ru ? 'Саппорт' : 'Support', unreadSupport]
+          ['friends', tx('Друзья', 'Friends'), incoming.length],
+          ['chat', tx('Чат', 'Chat'), 0],
+          ['profile', tx('Профиль', 'Profile'), 0],
+          ['support', tx('Саппорт', 'Support'), unreadSupport]
         ] as const).map(([id, label, badge]) => (
           <TouchableOpacity
             key={id}
@@ -322,7 +338,7 @@ export function SocialScreen(): JSX.Element {
         <View style={[styles.card, { borderColor: `${c.accent}44`, backgroundColor: `${c.accent}14`, marginBottom: 10 }]}>
           <ActivityIndicator color={c.accent} size="small" />
           <Text style={{ color: c.fg, fontSize: 12, fontWeight: '700', flex: 1 }}>
-            {ru ? 'Расшифровываем ключ чата…' : 'Decrypting chat key…'}
+            {tx('Расшифровываем ключ чата…', 'Decrypting chat key…')}
           </Text>
         </View>
       )}
@@ -330,7 +346,7 @@ export function SocialScreen(): JSX.Element {
       {!status.keyUnlocked && !status.keyUnlocking && (
         <View style={[styles.card, { borderColor: '#f59e0b55', backgroundColor: '#f59e0b18', flexDirection: 'column' }]}>
           <Text style={{ color: '#fbbf24', fontSize: 12, fontWeight: '700' }}>
-            {ru ? 'Ключ чата заблокирован — введи код восстановления:' : 'Chat key locked — enter recovery code:'}
+            {tx('Ключ чата заблокирован — введи код восстановления:', 'Chat key locked — enter recovery code:')}
           </Text>
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
             <TextInput
@@ -365,7 +381,7 @@ export function SocialScreen(): JSX.Element {
               value={searchQ}
               onChangeText={setSearchQ}
               autoCapitalize="none"
-              placeholder={ru ? 'Поиск по @username…' : 'Search @username…'}
+              placeholder={tx('Поиск по @username…', 'Search @username…')}
               placeholderTextColor={c.muted}
               style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
             />
@@ -417,7 +433,7 @@ export function SocialScreen(): JSX.Element {
                     <Text style={{ color: c.fg, fontWeight: '700' }}>{r.profile.displayName}</Text>
                     <BadgeList badges={r.profile.badges} size="xs" ru={ru} />
                   </View>
-                  <Text style={{ color: c.muted, fontSize: 12 }}>@{r.profile.username} • {ru ? 'заявка' : 'request'}</Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>@{r.profile.username} • {tx('заявка', 'request')}</Text>
                 </View>
               </TouchableOpacity>
               <TouchableOpacity
@@ -458,7 +474,7 @@ export function SocialScreen(): JSX.Element {
                       <EquippedGiftBadge imageKey={f.profile.equippedGiftKey} imageData={f.profile.equippedGiftData} title={f.profile.equippedGiftTitle} serial={f.profile.equippedGiftSerial} size="xs" />
                     </View>
                     <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>
-                      {live ? `${ru ? 'Слушает' : 'Listening to'} ${live.title} • ${live.artist}` : `@${f.profile.username}`}
+                      {live ? `${tx('Слушает', 'Listening to')} ${live.title} • ${live.artist}` : `@${f.profile.username}`}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -471,14 +487,14 @@ export function SocialScreen(): JSX.Element {
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity
-                  accessibilityLabel={ru ? `Микс с ${f.profile.displayName}` : `Mix with ${f.profile.displayName}`}
+                  accessibilityLabel={tx('Микс с {0}', 'Mix with {0}', f.profile.displayName)}
                   onPress={() =>
                     usePlayer.getState().openDetail({
                       kind: 'collection',
                       collectionType: 'mix',
                       id: `friend-${f.profile.id}`,
                       friendId: f.profile.id,
-                      title: ru ? `Ты и ${f.profile.displayName}` : `You and ${f.profile.displayName}`,
+                      title: tx('Ты и {0}', 'You and {0}', f.profile.displayName),
                       subtitle: f.profile.displayName,
                       accent: '#ff9ec4'
                     })
@@ -509,7 +525,7 @@ export function SocialScreen(): JSX.Element {
             <ScrollView contentContainerStyle={{ gap: 8 }}>
               {friends.length === 0 ? (
                 <Text style={{ color: c.muted, textAlign: 'center', marginTop: 32 }}>
-                  {ru ? 'Добавь друзей во вкладке «Друзья»' : 'Add friends first'}
+                  {tx('Добавь друзей во вкладке «Друзья»', 'Add friends first')}
                 </Text>
               ) : (
                 friends.map((f) => (
@@ -538,20 +554,54 @@ export function SocialScreen(): JSX.Element {
                 <FramedAvatar src={activeFriend.profile.avatarData} name={activeFriend.profile.displayName} size={34} badges={activeFriend.profile.badges} ringColor={activeFriend.profile.profileAccent} />
                 <Text style={{ color: c.fg, fontSize: 17, fontWeight: '600' }}>{activeFriend.profile.displayName}</Text>
               </TouchableOpacity>
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
+              <ScrollView ref={chatScroll} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
                 {activeMsgs.map((m) => {
                   const mine = m.senderId === me.id
+                  const orig = m.replyTo ? activeMsgs.find((x) => x.id === m.replyTo) : undefined
+                  const reactions = Object.entries(m.reactions ?? {})
                   return (
                     <View
                       key={m.id}
-                      style={[
-                        styles.bubble,
-                        {
-                          alignSelf: mine ? 'flex-end' : 'flex-start',
-                          backgroundColor: mine ? c.accent : c.surface2
-                        }
-                      ]}
+                      onLayout={(e) => { msgY.current[m.id] = e.nativeEvent.layout.y }}
+                      style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '78%', alignItems: mine ? 'flex-end' : 'flex-start' }}
                     >
+                    {menuFor === m.id && (
+                      <View style={[styles.msgMenu, { backgroundColor: c.surface2, borderColor: c.border }]}>
+                        {REACTIONS.map((e) => (
+                          <TouchableOpacity key={e} onPress={() => react(m.id, e)} hitSlop={6}>
+                            <Text style={{ fontSize: 22 }}>{e}</Text>
+                          </TouchableOpacity>
+                        ))}
+                        <TouchableOpacity
+                          onPress={() => { setMenuFor(null); setReplyTo(m) }}
+                          hitSlop={6}
+                          accessibilityLabel={tx('Ответить', 'Reply')}
+                        >
+                          <Reply size={22} color={c.fg} />
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      delayLongPress={250}
+                      onLongPress={() => setMenuFor(menuFor === m.id ? null : m.id)}
+                      onPress={() => menuFor && setMenuFor(null)}
+                      style={[styles.bubble, { maxWidth: '100%', backgroundColor: mine ? c.accent : c.surface2 }]}
+                    >
+                      {m.replyTo && m.decrypted && (
+                        <TouchableOpacity
+                          disabled={!orig}
+                          onPress={() => chatScroll.current?.scrollTo({ y: Math.max(0, (msgY.current[m.replyTo!] ?? 0) - 40), animated: true })}
+                          style={{ borderLeftWidth: 2, borderLeftColor: mine ? c.onAccent : c.fg, paddingLeft: 8, marginBottom: 6, opacity: 0.85 }}
+                        >
+                          <Text numberOfLines={1} style={{ color: mine ? c.onAccent : c.fg, fontSize: 12, fontWeight: '700' }}>
+                            {orig ? (orig.senderId === me.id ? tx('Ты', 'You') : activeFriend.profile.displayName) : tx('Ответ', 'Reply')}
+                          </Text>
+                          <Text numberOfLines={1} style={{ color: mine ? c.onAccent : c.muted, fontSize: 12 }}>
+                            {orig ? snippet(orig) : tx('Сообщение не загружено или удалено', 'Message not loaded or deleted')}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                       {!m.decrypted ? (
                         <Text style={{ color: c.muted, fontStyle: 'italic', fontSize: 12 }}>🔒 Encrypted</Text>
                       ) : (
@@ -581,6 +631,21 @@ export function SocialScreen(): JSX.Element {
                           {m.text && <Text style={{ color: mine ? c.onAccent : c.fg, fontSize: 15, lineHeight: 20 }}>{m.text}</Text>}
                         </>
                       )}
+                    </TouchableOpacity>
+                    {reactions.length > 0 && (
+                      <View style={{ flexDirection: 'row', gap: 4, marginTop: 3 }}>
+                        {reactions.map(([uid, e]) => (
+                          <TouchableOpacity
+                            key={uid}
+                            disabled={uid !== me.id}
+                            onPress={() => react(m.id, e)}
+                            style={[styles.reaction, { backgroundColor: uid === me.id ? c.accent + '66' : c.surface2 }]}
+                          >
+                            <Text style={{ fontSize: 14 }}>{e}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
                     </View>
                   )
                 })}
@@ -588,15 +653,30 @@ export function SocialScreen(): JSX.Element {
               {chatBannedSelf ? (
                 <View style={{ padding: 12, borderRadius: 8, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455', marginTop: 6 }}>
                   <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700' }}>
-                    {ru ? 'Отправка сообщений ограничена до' : 'Messaging restricted until'} {formatBanUntil(me.chatBanUntil, ru)}
+                    {tx('Отправка сообщений ограничена до', 'Messaging restricted until')} {formatBanUntil(me.chatBanUntil, ru)}
                   </Text>
                 </View>
               ) : (
+                <>
+                {replyTo && (
+                  <View style={[styles.replyBar, { backgroundColor: c.surface2 }]}>
+                    <Reply size={16} color={c.accent} />
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={{ color: c.fg, fontSize: 12, fontWeight: '700' }}>
+                        {tx('Ответ для {0}', 'Reply to {0}', replyTo.senderId === me.id ? tx('себя', 'yourself') : activeFriend.profile.displayName)}
+                      </Text>
+                      <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>{snippet(replyTo)}</Text>
+                    </View>
+                    <TouchableOpacity onPress={() => setReplyTo(null)} hitSlop={10} accessibilityLabel={tx('Отменить ответ', 'Cancel reply')}>
+                      <X size={18} color={c.muted} />
+                    </TouchableOpacity>
+                  </View>
+                )}
                 <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 8 }}>
                   <TextInput
                     value={msgText}
                     onChangeText={setMsgText}
-                    placeholder={ru ? 'Сообщение…' : 'Message…'}
+                    placeholder={tx('Сообщение…', 'Message…')}
                     placeholderTextColor={c.muted}
                     style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
                   />
@@ -605,7 +685,9 @@ export function SocialScreen(): JSX.Element {
                       if (!msgText.trim() && !currentTrack) return
                       const text = msgText.trim() || undefined
                       setMsgText('')
-                      await useSocial.getState().sendMessage(activeFriend.profile.id, { text }).catch((e) => {
+                      const reply = replyTo?.id
+                      setReplyTo(null)
+                      await useSocial.getState().sendMessage(activeFriend.profile.id, { text, replyTo: reply }).catch((e) => {
                         appAlert('Ошибка', (e as Error).message)
                       })
                     }}
@@ -614,6 +696,7 @@ export function SocialScreen(): JSX.Element {
                     <Send size={16} color={c.onAccent} />
                   </TouchableOpacity>
                 </View>
+                </>
               )}
             </View>
           )}
@@ -638,13 +721,13 @@ export function SocialScreen(): JSX.Element {
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, flexDirection: 'column', padding: 20, marginTop: 24 }]}>
               <Shield size={32} color="#fbbf24" />
               <Text style={{ color: c.fg, fontSize: 17, fontWeight: '800', textAlign: 'center' }}>
-                {ru ? 'Все обращения — во вкладке «Админ»' : 'Tickets are in the Admin tab'}
+                {tx('Все обращения — во вкладке «Админ»', 'Tickets are in the Admin tab')}
               </Text>
               <TouchableOpacity
                 onPress={() => useSocial.getState().requestNavAdmin('support')}
                 style={[styles.primaryBtn, { backgroundColor: c.accent, paddingHorizontal: 22 }]}
               >
-                <Text style={{ color: c.onAccent, fontWeight: '800' }}>{ru ? 'Открыть обращения' : 'Open tickets'}</Text>
+                <Text style={{ color: c.onAccent, fontWeight: '800' }}>{tx('Открыть обращения', 'Open tickets')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -653,17 +736,17 @@ export function SocialScreen(): JSX.Element {
                 <Headphones size={20} color={c.accent} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.fg, fontWeight: '800', fontSize: 14 }}>
-                    {ru ? 'Поддержка SoundHub' : 'SoundHub Support'}
+                    {tx('Поддержка SoundHub', 'SoundHub Support')}
                   </Text>
                   <Text style={{ color: c.muted, fontSize: 11 }}>
-                    {ru ? 'Прямой приватный чат — баги, донат, вопросы' : 'Private support chat — bugs, donations, help'}
+                    {tx('Прямой приватный чат — баги, донат, вопросы', 'Private support chat — bugs, donations, help')}
                   </Text>
                 </View>
               </View>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
                 {supportMessages.length === 0 ? (
                   <Text style={{ color: c.muted, textAlign: 'center', marginTop: 32, fontSize: 12 }}>
-                    {ru ? 'Напиши сюда по любому вопросу или для подтверждения доната.' : 'Message us for help or donation confirmation.'}
+                    {tx('Напиши сюда по любому вопросу или для подтверждения доната.', 'Message us for help or donation confirmation.')}
                   </Text>
                 ) : (
                   supportMessages.map((m) => (
@@ -679,7 +762,7 @@ export function SocialScreen(): JSX.Element {
                     >
                       {m.isFromAdmin && (
                         <Text style={{ color: '#fbbf24', fontSize: 10, fontWeight: '800', marginBottom: 2 }}>
-                          {ru ? 'Поддержка SoundHub' : 'SoundHub Support'}
+                          {tx('Поддержка SoundHub', 'SoundHub Support')}
                         </Text>
                       )}
                       <Text style={{ color: !m.isFromAdmin ? c.onAccent : c.fg, fontSize: 15, lineHeight: 20 }}>{m.body}</Text>
@@ -690,7 +773,7 @@ export function SocialScreen(): JSX.Element {
               {chatBannedSelf ? (
                 <View style={{ padding: 12, borderRadius: 8, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455' }}>
                   <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700' }}>
-                    {ru ? 'Отправка сообщений ограничена до' : 'Messaging restricted until'} {formatBanUntil(me.chatBanUntil, ru)}
+                    {tx('Отправка сообщений ограничена до', 'Messaging restricted until')} {formatBanUntil(me.chatBanUntil, ru)}
                   </Text>
                 </View>
               ) : (
@@ -698,7 +781,7 @@ export function SocialScreen(): JSX.Element {
                   <TextInput
                     value={supportText}
                     onChangeText={setSupportText}
-                    placeholder={ru ? 'Написать в поддержку…' : 'Write to Support…'}
+                    placeholder={tx('Написать в поддержку…', 'Write to Support…')}
                     placeholderTextColor={c.muted}
                     style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
                   />
@@ -738,17 +821,17 @@ export function SocialScreen(): JSX.Element {
         <View style={styles.modalBg}>
           <View style={[styles.modalCard, { backgroundColor: c.surface, borderColor: c.border }]}>
             <Text style={{ color: c.fg, fontSize: 18, fontWeight: '800' }}>
-              {ru ? 'Сохрани код восстановления!' : 'Save your recovery code!'}
+              {tx('Сохрани код восстановления!', 'Save your recovery code!')}
             </Text>
             <Text style={{ color: c.muted, fontSize: 12, marginVertical: 8 }}>
-              {ru ? 'Нужен для расшифровки старых чатов при входе на новом устройстве.' : 'Needed to decrypt old messages on a new device.'}
+              {tx('Нужен для расшифровки старых чатов при входе на новом устройстве.', 'Needed to decrypt old messages on a new device.')}
             </Text>
             <Text selectable style={styles.recCode}>{recoveryCodeModal}</Text>
             <TouchableOpacity
               onPress={() => useSocial.getState().setRecoveryCodeModal(null)}
               style={[styles.primaryBtn, { backgroundColor: c.accent, marginTop: 12 }]}
             >
-              <Text style={{ color: c.onAccent, fontWeight: '800' }}>{ru ? 'Сохранил(а)' : 'Saved'}</Text>
+              <Text style={{ color: c.onAccent, fontWeight: '800' }}>{tx('Сохранил(а)', 'Saved')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -798,6 +881,9 @@ const styles = StyleSheet.create({
   },
   person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   bubble: { maxWidth: '78%', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 9 },
+  msgMenu: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99, borderWidth: 1, marginBottom: 4 },
+  reaction: { borderRadius: 99, paddingHorizontal: 8, paddingVertical: 3 },
+  replyBar: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, marginTop: 6 },
   trackCard: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { Download } from 'lucide-react-native'
 import React, { useState } from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -83,7 +84,7 @@ export function ServiceImport({
 
   return (
     <View style={{ marginTop: 20 }}>
-      <Text style={{ color: c.fg, fontSize: 15, fontWeight: '600', marginBottom: 4 }}>{ru ? 'Из своего аккаунта' : 'From your account'}</Text>
+      <Text style={{ color: c.fg, fontSize: 15, fontWeight: '600', marginBottom: 4 }}>{tx('Из своего аккаунта', 'From your account')}</Text>
       <View style={styles.tabs}>
         {(Object.keys(services) as Key[]).map((k) => (
           <TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{ selected: k === tab }} onPress={() => setTab(k)} style={[styles.tab, { borderColor: k === tab ? c.accent : 'transparent' }]}>
@@ -94,16 +95,16 @@ export function ServiceImport({
       {s.signedIn ? (
         <>
           <View style={styles.row}>
-            {button(ru ? 'Любимые треки' : 'Liked songs', () =>
-              void onImport(s.title, () => s.liked(ru ? `${s.title}: любимые треки` : `${s.title}: Liked Songs`))
+            {button(tx('Любимые треки', 'Liked songs'), () =>
+              void onImport(s.title, () => s.liked(tx('{0}: любимые треки', '{0}: Liked Songs', s.title)))
             )}
-            {button(ru ? 'Мои плейлисты' : 'My playlists', () =>
+            {button(tx('Мои плейлисты', 'My playlists'), () =>
               void run(s.title, async () => {
                 const found = await s.lists()
                 setLists((l) => ({ ...l, [tab]: found }))
               })
             )}
-            {button(ru ? 'Выйти' : 'Sign out', () => {
+            {button(tx('Выйти', 'Sign out'), () => {
               setLists((l) => ({ ...l, [tab]: undefined }))
               s.signOut()
             })}
@@ -115,14 +116,14 @@ export function ServiceImport({
               <Download size={18} color={c.muted} />
             </TouchableOpacity>
           ))}
-          {items?.length === 0 && <Text style={{ color: c.muted, fontSize: 13, marginTop: 10 }}>{ru ? 'Плейлистов там нет.' : 'No playlists there.'}</Text>}
+          {items?.length === 0 && <Text style={{ color: c.muted, fontSize: 13, marginTop: 10 }}>{tx('Плейлистов там нет.', 'No playlists there.')}</Text>}
         </>
       ) : (
         <>
           <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18, marginBottom: 10 }}>
-            {ru ? 'Открытые плейлисты переносятся по ссылке. Для любимых треков и закрытых плейлистов нужен вход.' : 'Public playlists import by link. Sign in for liked songs and private playlists.'}
+            {tx('Открытые плейлисты переносятся по ссылке. Для любимых треков и закрытых плейлистов нужен вход.', 'Public playlists import by link. Sign in for liked songs and private playlists.')}
           </Text>
-          <View style={styles.row}>{button(ru ? `Войти в ${s.title}` : `Sign in to ${s.title}`, s.signIn)}</View>
+          <View style={styles.row}>{button(tx('Войти в {0}', 'Sign in to {0}', s.title), s.signIn)}</View>
         </>
       )}
     </View>

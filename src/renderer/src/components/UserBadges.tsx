@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { Crown, Gem, Shield, Zap } from 'lucide-react'
 import type { UserBadge } from '@shared/types'
 import { cx } from '@renderer/lib/format'
@@ -110,7 +111,7 @@ export function BadgeList({
     <span className={cx('inline-flex shrink-0 items-center gap-1 align-middle', className)}>
       {uniq.map((b) => {
         const meta = BADGE_META[b]
-        const tip = ru ? meta.tipRu : meta.tipEn
+        const tip = tx(meta.tipRu, meta.tipEn)
         return (
           <span
             key={b}
@@ -251,7 +252,7 @@ export function formatBanUntil(until?: string | null, ru = true): string {
   if (!until) return ''
   const d = new Date(until)
   if (Number.isNaN(d.getTime())) return ''
-  if (d.getUTCFullYear() >= 2090) return ru ? 'навсегда' : 'forever'
+  if (d.getUTCFullYear() >= 2090) return tx('навсегда', 'forever')
   const dd = String(d.getDate()).padStart(2, '0')
   const mm = String(d.getMonth() + 1).padStart(2, '0')
   const yyyy = d.getFullYear()

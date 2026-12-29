@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Ban,
@@ -223,7 +224,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
   const saveMarketItem = async (): Promise<void> => {
     if (!editingItem) return
     if (!editingItem.title.trim()) {
-      toast(ru ? 'Укажи название товара' : 'Enter title', 'error')
+      toast(tx('Укажи название товара', 'Enter title'), 'error')
       return
     }
     setSavingItem(true)
@@ -235,7 +236,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
       })
       setEditingItem(null)
       await loadMarketAdmin()
-      toast(ru ? 'Товар сохранён!' : 'Item saved!', 'success')
+      toast(tx('Товар сохранён!', 'Item saved!'), 'success')
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -286,12 +287,10 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
         <div className="rounded-3xl border border-red-500/25 bg-red-500/10 p-8">
           <Shield size={40} className="mx-auto text-red-400" />
           <h1 className="mt-4 text-xl font-black text-fg">
-            {ru ? 'Доступ ограничен' : 'Access Denied'}
+            {tx('Доступ ограничен', 'Access Denied')}
           </h1>
           <p className="mt-2 text-xs text-muted">
-            {ru
-              ? 'Эта панель доступна строго только владельцу SoundHub.'
-              : 'This panel is restricted strictly to the SoundHub owner.'}
+            {tx('Эта панель доступна строго только владельцу SoundHub.', 'This panel is restricted strictly to the SoundHub owner.')}
           </p>
         </div>
       </div>
@@ -308,7 +307,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
       const saved = await window.soundhub.social.adminSetExtraUsernames(me.id, next)
       await refreshStatus()
       setUsers((prev) => prev.map((u) => (u.id === me.id ? { ...u, extraUsernames: saved } : u)))
-      toast(ru ? 'Список юзернеймов обновлён!' : 'Usernames updated!', 'success')
+      toast(tx('Список юзернеймов обновлён!', 'Usernames updated!'), 'success')
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -319,15 +318,15 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
   const handleAddAlias = async (): Promise<void> => {
     const clean = aliasInput.trim().toLowerCase().replace(/^@+/, '')
     if (!/^[a-z0-9_]{3,24}$/.test(clean)) {
-      toast(ru ? 'Юзернейм: 3–24 символа (a-z, 0-9, _)' : 'Use 3–24 chars: a-z, 0-9, _', 'error')
+      toast(tx('Юзернейм: 3–24 символа (a-z, 0-9, _)', 'Use 3–24 chars: a-z, 0-9, _'), 'error')
       return
     }
     if (clean === me.username.toLowerCase() || myExtras.includes(clean)) {
-      toast(ru ? 'Этот юзернейм уже добавлен' : 'Already added', 'info')
+      toast(tx('Этот юзернейм уже добавлен', 'Already added'), 'info')
       return
     }
     if (myExtras.length >= 4) {
-      toast(ru ? 'Максимум 5 юзернеймов (1 основной + 4 доп.)' : 'Max 5 usernames total', 'info')
+      toast(tx('Максимум 5 юзернеймов (1 основной + 4 доп.)', 'Max 5 usernames total'), 'info')
       return
     }
     await saveMyAliases([...myExtras, clean])
@@ -342,7 +341,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
       await window.soundhub.social.adminSetBadges(user.id, next)
       setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, badges: next } : u)))
       toast(
-        `${has ? (ru ? 'Снят' : 'Removed') : (ru ? 'Выдан' : 'Granted')} ${badge.toUpperCase()} → @${user.username}`,
+        `${has ? (tx('Снят', 'Removed')) : (tx('Выдан', 'Granted'))} ${badge.toUpperCase()} → @${user.username}`,
         'success'
       )
     } catch (e) {
@@ -361,8 +360,8 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
       await loadUsers(search)
       toast(
         minutes === 0
-          ? ru ? 'Ограничение снято' : 'Ban removed'
-          : ru ? 'Ограничение выдано (плеер не затронут)' : 'Ban applied (player unaffected)',
+          ? tx('Ограничение снято', 'Ban removed')
+          : tx('Ограничение выдано (плеер не затронут)', 'Ban applied (player unaffected)'),
         'success'
       )
     } catch (e) {
@@ -380,7 +379,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
     try {
       await window.soundhub.social.adminResetProfile({ userId, [field]: true })
       await loadUsers(search)
-      toast(ru ? 'Поле сброшено' : 'Field reset', 'success')
+      toast(tx('Поле сброшено', 'Field reset'), 'success')
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -405,7 +404,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
 
   const handleUpsertDonator = async (): Promise<void> => {
     if (!donUserId) {
-      toast(ru ? 'Выбери пользователя' : 'Select a user', 'error')
+      toast(tx('Выбери пользователя', 'Select a user'), 'error')
       return
     }
     setSavingDonator(true)
@@ -426,7 +425,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
       }
       setDonNote('')
       await loadDonators()
-      toast(ru ? 'Донатер добавлен на страницу «Донат»!' : 'Added to Donators Wall!', 'success')
+      toast(tx('Донатер добавлен на страницу «Донат»!', 'Added to Donators Wall!'), 'success')
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -446,15 +445,13 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
           </div>
           <div>
             <h1 className="flex items-center gap-2 text-lg font-black text-fg">
-              {ru ? 'Админ-панель SoundHub' : 'SoundHub Admin Panel'}
+              {tx('Админ-панель SoundHub', 'SoundHub Admin Panel')}
               <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
                 @{me.username}
               </span>
             </h1>
             <p className="text-xs text-muted">
-              {ru
-                ? 'Защита Supabase RLS + app_admins • баны не ограничивают музыкальный плеер'
-                : 'Protected by Supabase RLS + app_admins • bans never affect playback'}
+              {tx('Защита Supabase RLS + app_admins • баны не ограничивают музыкальный плеер', 'Protected by Supabase RLS + app_admins • bans never affect playback')}
             </p>
           </div>
         </div>
@@ -462,10 +459,10 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
         <div className="flex items-center gap-1 rounded-2xl bg-black/20 p-1">
           {(
             [
-              ['users', ru ? 'Пользователи' : 'Users', Users, 0],
-              ['market', ru ? 'Маркет' : 'Market', ShoppingBag, marketOrders.filter((o) => o.status === 'pending').length],
-              ['support', ru ? 'Поддержка' : 'Support', Headphones, threads.length],
-              ['donators', ru ? 'Донатеры' : 'Donators', Gift, donators.length]
+              ['users', tx('Пользователи', 'Users'), Users, 0],
+              ['market', tx('Маркет', 'Market'), ShoppingBag, marketOrders.filter((o) => o.status === 'pending').length],
+              ['support', tx('Поддержка', 'Support'), Headphones, threads.length],
+              ['donators', tx('Донатеры', 'Donators'), Gift, donators.length]
             ] as const
           ).map(([id, label, Icon, count]) => (
             <button
@@ -497,12 +494,10 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
               <div>
                 <h2 className="flex items-center gap-2 text-sm font-black text-fg">
                   <Crown size={15} className="text-amber-300" />
-                  {ru ? `Мои юзернеймы (${totalNames}/5)` : `My Usernames (${totalNames}/5)`}
+                  {tx('Мои юзернеймы ({0}/5)', 'My Usernames ({0}/5)', totalNames)}
                 </h2>
                 <p className="text-[11px] text-muted">
-                  {ru
-                    ? 'Другие пользователи смогут найти тебя по любому из этих юзернеймов.'
-                    : 'Others can find your profile by any of these usernames.'}
+                  {tx('Другие пользователи смогут найти тебя по любому из этих юзернеймов.', 'Others can find your profile by any of these usernames.')}
                 </p>
               </div>
             </div>
@@ -510,7 +505,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/15 px-3 py-1 font-mono text-xs font-bold text-amber-200">
                 @{me.username}
-                <span className="text-[10px] opacity-75">{ru ? '(основной)' : '(primary)'}</span>
+                <span className="text-[10px] opacity-75">{tx('(основной)', '(primary)')}</span>
               </span>
               {myExtras.map((alias) => (
                 <span
@@ -522,7 +517,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                     disabled={savingAliases}
                     onClick={() => void saveMyAliases(myExtras.filter((x) => x !== alias))}
                     className="grid h-4 w-4 place-items-center rounded-full text-muted hover:bg-red-500/20 hover:text-red-400"
-                    title={ru ? 'Удалить юзернейм' : 'Remove alias'}
+                    title={tx('Удалить юзернейм', 'Remove alias')}
                   >
                     <X size={11} />
                   </button>
@@ -538,7 +533,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') void handleAddAlias()
                   }}
-                  placeholder={ru ? 'Добавить доп. @username…' : 'Add extra @username…'}
+                  placeholder={tx('Добавить доп. @username…', 'Add extra @username…')}
                   className="field h-9 flex-1 rounded-xl px-3 font-mono text-xs outline-none focus:ring-2 focus:ring-amber-400/50"
                 />
                 <button
@@ -547,7 +542,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                   className="accent-btn flex h-9 items-center gap-1 rounded-full px-4 text-xs font-bold disabled:opacity-40"
                 >
                   {savingAliases ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
-                  {ru ? 'Добавить' : 'Add'}
+                  {tx('Добавить', 'Add')}
                 </button>
               </div>
             )}
@@ -557,19 +552,19 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-2xl border border-fg/10 bg-surface2/25 p-3.5">
               <div className="text-[11px] font-bold uppercase text-muted">
-                {ru ? 'Всего аккаунтов' : 'Total users'}
+                {tx('Всего аккаунтов', 'Total users')}
               </div>
               <div className="mt-1 text-2xl font-black text-fg">{stats.total}</div>
             </div>
             <div className="rounded-2xl border border-fg/10 bg-surface2/25 p-3.5">
               <div className="text-[11px] font-bold uppercase text-muted">
-                {ru ? 'Слушают сейчас' : 'Listening now'}
+                {tx('Слушают сейчас', 'Listening now')}
               </div>
               <div className="mt-1 text-2xl font-black text-emerald-400">{stats.playing}</div>
             </div>
             <div className="rounded-2xl border border-fg/10 bg-surface2/25 p-3.5">
               <div className="text-[11px] font-bold uppercase text-muted">
-                {ru ? 'Активных банов' : 'Active bans'}
+                {tx('Активных банов', 'Active bans')}
               </div>
               <div className="mt-1 text-2xl font-black text-red-400">{stats.banned}</div>
             </div>
@@ -585,7 +580,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void loadUsers(search)
                 }}
-                placeholder={ru ? 'Поиск по имени или @username…' : 'Search by name or @username…'}
+                placeholder={tx('Поиск по имени или @username…', 'Search by name or @username…')}
                 className="field h-10 w-full rounded-xl pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-accent/50"
               />
             </div>
@@ -594,7 +589,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
               className="flex h-10 items-center gap-1.5 rounded-full bg-surface2/70 px-4 text-xs font-bold hover:bg-surface2"
             >
               <RefreshCw size={14} className={cx(loadingUsers && 'animate-spin')} />
-              {ru ? 'Обновить' : 'Refresh'}
+              {tx('Обновить', 'Refresh')}
             </button>
           </div>
 
@@ -650,13 +645,13 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                       onClick={() => navigate({ name: 'social', tab: 'profile', peerId: u.id })}
                       className="flex h-8 items-center gap-1 rounded-full bg-surface2/60 px-3 text-[11px] font-bold text-fg hover:bg-surface2"
                     >
-                      <ExternalLink size={12} /> {ru ? 'Профиль' : 'Profile'}
+                      <ExternalLink size={12} /> {tx('Профиль', 'Profile')}
                     </button>
                   </div>
 
                   {/* Badges toggle row */}
                   <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <span className="mr-1 text-[11px] font-bold text-muted">{ru ? 'Галочки:' : 'Badges:'}</span>
+                    <span className="mr-1 text-[11px] font-bold text-muted">{tx('Галочки:', 'Badges:')}</span>
                     {ALL_BADGES.map((b) => {
                       const active = u.badges.includes(b.id)
                       return (
@@ -705,14 +700,14 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                       {chatBanned && (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/15 px-3 py-1 text-[11px] font-bold text-red-300">
                           <Ban size={11} />
-                          {ru ? 'Чат до' : 'Chat ban until'} {formatBanUntil(u.chatBanUntil, ru)}
+                          {tx('Чат до', 'Chat ban until')} {formatBanUntil(u.chatBanUntil, ru)}
                           {u.chatBanReason ? ` (${u.chatBanReason})` : ''}
                         </span>
                       )}
                       {profBanned && (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/15 px-3 py-1 text-[11px] font-bold text-orange-300">
                           <Ban size={11} />
-                          {ru ? 'Профиль до' : 'Profile ban until'} {formatBanUntil(u.profileBanUntil, ru)}
+                          {tx('Профиль до', 'Profile ban until')} {formatBanUntil(u.profileBanUntil, ru)}
                           {u.profileBanReason ? ` (${u.profileBanReason})` : ''}
                         </span>
                       )}
@@ -727,14 +722,14 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                           onClick={() => void applyBan(u.id, 'chat', 0, '')}
                           className="h-7 rounded-full bg-emerald-500/15 px-3 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25"
                         >
-                          {ru ? 'Разбанить чат' : 'Unban chat'}
+                          {tx('Разбанить чат', 'Unban chat')}
                         </button>
                       ) : (
                         <button
                           onClick={() => setBanTarget({ userId: u.id, scope: 'chat' })}
                           className="h-7 rounded-full bg-red-500/15 px-3 text-[11px] font-bold text-red-300 hover:bg-red-500/25"
                         >
-                          {ru ? 'Бан сообщений' : 'Chat ban'}
+                          {tx('Бан сообщений', 'Chat ban')}
                         </button>
                       )}
                       {profBanned ? (
@@ -742,33 +737,33 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                           onClick={() => void applyBan(u.id, 'profile', 0, '')}
                           className="h-7 rounded-full bg-emerald-500/15 px-3 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25"
                         >
-                          {ru ? 'Разбанить профиль' : 'Unban profile'}
+                          {tx('Разбанить профиль', 'Unban profile')}
                         </button>
                       ) : (
                         <button
                           onClick={() => setBanTarget({ userId: u.id, scope: 'profile' })}
                           className="h-7 rounded-full bg-orange-500/15 px-3 text-[11px] font-bold text-orange-300 hover:bg-orange-500/25"
                         >
-                          {ru ? 'Бан профиля' : 'Profile ban'}
+                          {tx('Бан профиля', 'Profile ban')}
                         </button>
                       )}
                       <button
                         onClick={() => void resetField(u.id, 'resetAvatar')}
                         className="h-7 rounded-full bg-surface2/50 px-2.5 text-[11px] font-semibold text-muted hover:text-fg"
                       >
-                        {ru ? 'Сброс авы' : 'Reset avatar'}
+                        {tx('Сброс авы', 'Reset avatar')}
                       </button>
                       <button
                         onClick={() => void resetField(u.id, 'resetBanner')}
                         className="h-7 rounded-full bg-surface2/50 px-2.5 text-[11px] font-semibold text-muted hover:text-fg"
                       >
-                        {ru ? 'Сброс баннера' : 'Reset banner'}
+                        {tx('Сброс баннера', 'Reset banner')}
                       </button>
                       <button
                         onClick={() => void resetField(u.id, 'resetBio')}
                         className="h-7 rounded-full bg-surface2/50 px-2.5 text-[11px] font-semibold text-muted hover:text-fg"
                       >
-                        {ru ? 'Сброс био' : 'Reset bio'}
+                        {tx('Сброс био', 'Reset bio')}
                       </button>
                     </div>
                   )}
@@ -779,8 +774,8 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-red-300">
                         <span>
                           {editingBan === 'chat'
-                            ? ru ? 'Ограничение на сообщения (чат + поддержка)' : 'Chat restriction'
-                            : ru ? 'Ограничение на профиль и комментарии' : 'Profile restriction'}
+                            ? tx('Ограничение на сообщения (чат + поддержка)', 'Chat restriction')
+                            : tx('Ограничение на профиль и комментарии', 'Profile restriction')}
                         </span>
                         <button onClick={() => setBanTarget(null)} className="text-muted hover:text-fg">
                           <X size={14} />
@@ -804,20 +799,18 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                         <input
                           value={banReason}
                           onChange={(e) => setBanReason(e.target.value)}
-                          placeholder={ru ? 'Причина (необязательно)' : 'Reason (optional)'}
+                          placeholder={tx('Причина (необязательно)', 'Reason (optional)')}
                           className="field h-8 flex-1 rounded-lg px-3 text-xs outline-none"
                         />
                         <button
                           onClick={() => void applyBan(u.id, editingBan, banMinutes, banReason)}
                           className="h-8 rounded-full bg-red-500 px-4 text-xs font-bold text-white hover:bg-red-600"
                         >
-                          {ru ? 'Выдать бан' : 'Apply ban'}
+                          {tx('Выдать бан', 'Apply ban')}
                         </button>
                       </div>
                       <p className="text-[10px] text-muted">
-                        {ru
-                          ? 'Плеер, поиск и плейлисты продолжат работать у пользователя без ограничений.'
-                          : 'Playback, search and playlists stay fully functional.'}
+                        {tx('Плеер, поиск и плейлисты продолжат работать у пользователя без ограничений.', 'Playback, search and playlists stay fully functional.')}
                       </p>
                     </div>
                   )}
@@ -834,14 +827,14 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
           <div className="w-72 shrink-0 overflow-y-auto border-r border-fg/10 p-3">
             <div className="mb-2 flex items-center justify-between px-1">
               <span className="text-[11px] font-bold text-muted">
-                {ru ? 'Обращения' : 'Tickets'}
+                {tx('Обращения', 'Tickets')}
               </span>
               <button onClick={() => void loadThreads()} className="text-muted hover:text-fg">
                 <RefreshCw size={13} />
               </button>
             </div>
             {threads.length === 0 ? (
-              <p className="p-3 text-xs text-muted">{ru ? 'Пока нет обращений.' : 'No support threads yet.'}</p>
+              <p className="p-3 text-xs text-muted">{tx('Пока нет обращений.', 'No support threads yet.')}</p>
             ) : (
               threads.map((t) => (
                 <button
@@ -877,7 +870,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
           <div className="flex min-w-0 flex-1 flex-col">
             {!selectedThread ? (
               <div className="grid flex-1 place-items-center text-sm text-muted">
-                {ru ? 'Выбери диалог поддержки слева' : 'Select a support thread'}
+                {tx('Выбери диалог поддержки слева', 'Select a support thread')}
               </div>
             ) : (
               <>
@@ -901,7 +894,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                     onClick={() => navigate({ name: 'social', tab: 'profile', peerId: selectedThread.userId })}
                     className="rounded-full bg-surface2/60 px-3 py-1 text-[11px] font-bold hover:bg-surface2"
                   >
-                    {ru ? 'Открыть профиль' : 'Open profile'}
+                    {tx('Открыть профиль', 'Open profile')}
                   </button>
                 </div>
 
@@ -935,7 +928,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                         void handleSendReply()
                       }
                     }}
-                    placeholder={ru ? 'Ответить от имени поддержки SoundHub…' : 'Reply as Support…'}
+                    placeholder={tx('Ответить от имени поддержки SoundHub…', 'Reply as Support…')}
                     className="field h-10 flex-1 rounded-full px-4 text-sm outline-none focus:ring-2 focus:ring-accent/50"
                   />
                   <button
@@ -957,17 +950,17 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
         <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
           <section className="rounded-2xl border border-fg/10 bg-surface2/25 p-5">
             <h2 className="text-sm font-black text-fg">
-              {ru ? 'Добавить на стену «Спасибо за донат»' : 'Add to Donators Wall'}
+              {tx('Добавить на стену «Спасибо за донат»', 'Add to Donators Wall')}
             </h2>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs text-muted">{ru ? 'Пользователь' : 'User'}</label>
+                <label className="mb-1 block text-xs text-muted">{tx('Пользователь', 'User')}</label>
                 <select
                   value={donUserId}
                   onChange={(e) => setDonUserId(e.target.value)}
                   className="field h-10 w-full rounded-xl px-3 text-xs outline-none"
                 >
-                  <option value="">{ru ? '— Выбери аккаунт —' : '— Select user —'}</option>
+                  <option value="">{tx('— Выбери аккаунт —', '— Select user —')}</option>
                   {users.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.displayName} (@{u.username})
@@ -976,7 +969,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-muted">{ru ? 'Уровень' : 'Tier'}</label>
+                <label className="mb-1 block text-xs text-muted">{tx('Уровень', 'Tier')}</label>
                 <select
                   value={donTier}
                   onChange={(e) => {
@@ -993,7 +986,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs text-muted">{ru ? 'Сумма / метка' : 'Amount label'}</label>
+                <label className="mb-1 block text-xs text-muted">{tx('Сумма / метка', 'Amount label')}</label>
                 <input
                   value={donAmount}
                   onChange={(e) => setDonAmount(e.target.value)}
@@ -1002,11 +995,11 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs text-muted">{ru ? 'Комментарий / спасибо' : 'Note'}</label>
+                <label className="mb-1 block text-xs text-muted">{tx('Комментарий / спасибо', 'Note')}</label>
                 <input
                   value={donNote}
                   onChange={(e) => setDonNote(e.target.value)}
-                  placeholder={ru ? 'Спасибо за поддержку проекта!' : 'Thank you!'}
+                  placeholder={tx('Спасибо за поддержку проекта!', 'Thank you!')}
                   className="field h-10 w-full rounded-xl px-3 text-xs outline-none"
                 />
               </div>
@@ -1019,7 +1012,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                   onChange={(e) => setDonGrantBadge(e.target.checked)}
                   className="accent-accent"
                 />
-                {ru ? 'Также автоматически выдать бейдж VIP / BOSS' : 'Also auto-grant VIP / BOSS badge'}
+                {tx('Также автоматически выдать бейдж VIP / BOSS', 'Also auto-grant VIP / BOSS badge')}
               </label>
               <button
                 disabled={savingDonator || !donUserId}
@@ -1027,17 +1020,17 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                 className="accent-btn flex h-9 items-center gap-1.5 rounded-full px-5 text-xs font-bold disabled:opacity-40"
               >
                 {savingDonator ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
-                {ru ? 'Добавить / обновить' : 'Save donator'}
+                {tx('Добавить / обновить', 'Save donator')}
               </button>
             </div>
           </section>
 
           <section className="rounded-2xl border border-fg/10 bg-surface2/20 p-5">
             <h2 className="text-sm font-black text-fg">
-              {ru ? `Текущие донатеры (${donators.length})` : `Current Donators (${donators.length})`}
+              {tx('Текущие донатеры ({0})', 'Current Donators ({0})', donators.length)}
             </h2>
             {donators.length === 0 ? (
-              <p className="mt-3 text-xs text-muted">{ru ? 'Список пока пуст.' : 'No donators yet.'}</p>
+              <p className="mt-3 text-xs text-muted">{tx('Список пока пуст.', 'No donators yet.')}</p>
             ) : (
               <div className="mt-3 space-y-2">
                 {donators.map((d) => (
@@ -1065,7 +1058,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                       onClick={async () => {
                         await window.soundhub.social.adminRemoveDonator(d.userId)
                         await loadDonators()
-                        toast(ru ? 'Удалено со стены донатеров' : 'Removed', 'info')
+                        toast(tx('Удалено со стены донатеров', 'Removed'), 'info')
                       }}
                       className="grid h-8 w-8 place-items-center rounded-full bg-surface2/60 text-muted hover:text-red-400"
                     >
@@ -1087,7 +1080,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-sm font-black text-fg">
                 <ShoppingBag size={16} className="text-amber-300" />
-                {ru ? `Заказы маркета (${marketOrders.length})` : `Market Orders (${marketOrders.length})`}
+                {tx('Заказы маркета ({0})', 'Market Orders ({0})', marketOrders.length)}
               </h2>
               <div className="flex flex-wrap items-center gap-1">
                 {(['all', 'pending', 'fulfilled', 'refunded'] as const).map((st) => (
@@ -1113,7 +1106,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
 
             <div className="mt-3 space-y-2.5">
               {marketOrders.filter((o) => orderFilter === 'all' || o.status === orderFilter).length === 0 ? (
-                <p className="py-4 text-center text-xs text-muted">{ru ? 'Заказов пока нет.' : 'No orders.'}</p>
+                <p className="py-4 text-center text-xs text-muted">{tx('Заказов пока нет.', 'No orders.')}</p>
               ) : (
                 marketOrders
                   .filter((o) => orderFilter === 'all' || o.status === orderFilter)
@@ -1139,7 +1132,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                           <input
                             value={orderNotes[ord.id] ?? ''}
                             onChange={(e) => setOrderNotes((prev) => ({ ...prev, [ord.id]: e.target.value }))}
-                            placeholder={ru ? 'Ответ/комментарий покупателю…' : 'Note for buyer…'}
+                            placeholder={tx('Ответ/комментарий покупателю…', 'Note for buyer…')}
                             className="field h-8 min-w-[200px] flex-1 rounded-lg px-2.5 text-xs outline-none"
                           />
                           <button
@@ -1150,7 +1143,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                                 adminNote: orderNotes[ord.id] ?? ''
                               })
                               await loadMarketAdmin()
-                              toast(ru ? 'Отмечено как выдано!' : 'Marked fulfilled', 'success')
+                              toast(tx('Отмечено как выдано!', 'Marked fulfilled'), 'success')
                             }}
                             className="flex h-8 items-center gap-1 rounded-full bg-emerald-500/20 px-3 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/30"
                           >
@@ -1165,7 +1158,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                               })
                               await loadMarketAdmin()
                               await loadUsers()
-                              toast(ru ? 'Поинты возвращены покупателю' : 'Refunded', 'info')
+                              toast(tx('Поинты возвращены покупателю', 'Refunded'), 'info')
                             }}
                             className="flex h-8 items-center gap-1 rounded-full bg-red-500/20 px-3 text-[11px] font-bold text-red-300 hover:bg-red-500/30"
                           >
@@ -1189,7 +1182,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="flex items-center gap-2 text-sm font-black text-fg">
                 <Gift size={16} className="text-accent" />
-                {ru ? `Товары и подарки (${marketItems.length})` : `Catalog (${marketItems.length})`}
+                {tx('Товары и подарки ({0})', 'Catalog ({0})', marketItems.length)}
               </h2>
               <button
                 onClick={() =>
@@ -1205,7 +1198,7 @@ export function AdminView({ initialTab }: { initialTab?: AdminTab }): JSX.Elemen
                 }
                 className="accent-btn flex h-8 items-center gap-1 rounded-full px-3.5 text-xs font-bold"
               >
-                <Plus size={14} /> {ru ? 'Добавить подарок' : 'Add item'}
+                <Plus size={14} /> {tx('Добавить подарок', 'Add item')}
               </button>
             </div>
 

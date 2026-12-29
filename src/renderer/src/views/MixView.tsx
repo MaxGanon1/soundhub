@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useState } from 'react'
 import { ListPlus, Loader2, Pause, Play, RefreshCw, Shuffle } from 'lucide-react'
 import { blend, friendNote } from '@shared/friendMix'
@@ -18,7 +19,7 @@ export const friendMixCard = (p: { id: string; displayName: string }, ru: boolea
   id: `friend-${p.id}`,
   kind: 'friend',
   peerId: p.id,
-  title: ru ? `Ты и ${p.displayName}` : `You and ${p.displayName}`,
+  title: tx('Ты и {0}', 'You and {0}', p.displayName),
   subtitle: p.displayName,
   color: '#ff9ec4',
   seedArtists: []
@@ -75,7 +76,7 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
     fetchMixTracks(mix, force)
       .then(setTracks)
       .catch(() => {
-        setError(ru ? 'Не получилось собрать микс. Проверь интернет или нажми «Обновить микс» чуть позже' : 'Could not build the mix. Check your connection or press Refresh a bit later')
+        setError(tx('Не получилось собрать микс. Проверь интернет или нажми «Обновить микс» чуть позже', 'Could not build the mix. Check your connection or press Refresh a bit later'))
       })
       .finally(() => setLoading(false))
   }
@@ -110,20 +111,12 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
           <div className="min-w-0 flex-1 pb-1">
             <div className="text-xs font-bold text-fg/80">
               {mix.kind === 'friday'
-                ? ru
-                  ? 'Свежий релиз-радар'
-                  : 'Fresh Releases'
+                ? tx('Свежий релиз-радар', 'Fresh Releases')
                 : mix.kind === 'this-is'
-                  ? ru
-                    ? 'Подборка лучших треков'
-                    : 'Best Of Artist'
+                  ? tx('Подборка лучших треков', 'Best Of Artist')
                   : mix.kind === 'friend'
-                    ? ru
-                      ? 'Общий микс, песни каждый день новые'
-                      : 'Mix for two, new songs every day'
-                  : ru
-                    ? 'Персональный микс'
-                    : 'Made For You'}
+                    ? tx('Общий микс, песни каждый день новые', 'Mix for two, new songs every day')
+                  : tx('Персональный микс', 'Made For You')}
             </div>
             <h1 className="mt-2 line-clamp-2 text-4xl font-bold leading-tight tracking-tight text-fg">
               {mix.title}
@@ -131,9 +124,7 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
             <p className="mt-2 text-sm text-fg/80">{mix.kind === 'friend' ? friendNote(taste, mix.subtitle, ru) : mix.subtitle}</p>
             {mix.kind === 'friday' && (
               <p className="mt-1 text-xs font-medium text-fg/65">
-                {ru
-                  ? 'Только свежие релизы за последние 14 дней • дропы каждый четверг в 22:00 (Варшава) / 00:00 (МСК)'
-                  : 'Only fresh releases from the last 14 days • new drops every Thu 22:00 CET / 00:00 MSK'}
+                {tx('Только свежие релизы за последние 14 дней • дропы каждый четверг в 22:00 (Варшава) / 00:00 (МСК)', 'Only fresh releases from the last 14 days • new drops every Thu 22:00 CET / 00:00 MSK')}
               </p>
             )}
             {!loading && tracks.length > 0 && (
@@ -177,7 +168,7 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
           disabled={loading}
           className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-xs font-semibold transition hover:bg-surface2 disabled:opacity-40"
         >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> {ru ? 'Обновить микс' : 'Refresh mix'}
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> {tx('Обновить микс', 'Refresh mix')}
         </button>
         <button
           onClick={savePlaylist}
@@ -192,7 +183,7 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
         {loading ? (
           <div className="flex items-center gap-3 px-3 py-12 text-sm text-muted">
             <Loader2 size={20} className="animate-spin text-accent" />
-            {ru ? 'Собираем треки из YouTube Music и SoundCloud…' : 'Building mix from YouTube Music & SoundCloud…'}
+            {tx('Собираем треки из YouTube Music и SoundCloud…', 'Building mix from YouTube Music & SoundCloud…')}
           </div>
         ) : error ? (
           <div className="mx-2 rounded-2xl border border-amber-400/25 bg-amber-400/10 p-4 text-sm text-amber-200">
@@ -203,14 +194,10 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
         ) : (
           <div className="px-3 py-10 text-sm text-muted">
             {mix.kind === 'friday'
-              ? ru
-                ? 'За последние 14 дней новых релизов не найдено. Проверь после четверга 22:00 (Варшава) / 00:00 (МСК) или нажми «Обновить микс».'
-                : 'No new releases found in the last 14 days. Check again after Thu 22:00 CET / 00:00 MSK or click Refresh mix.'
+              ? tx('За последние 14 дней новых релизов не найдено. Проверь после четверга 22:00 (Варшава) / 00:00 (МСК) или нажми «Обновить микс».', 'No new releases found in the last 14 days. Check again after Thu 22:00 CET / 00:00 MSK or click Refresh mix.')
               : mix.kind === 'friend'
                 ? friendNote(taste, mix.subtitle, ru)
-              : ru
-                ? 'Не удалось подобрать треки. Попробуй обновить микс.'
-                : 'No tracks found. Try refreshing.'}
+              : tx('Не удалось подобрать треки. Попробуй обновить микс.', 'No tracks found. Try refreshing.')}
           </div>
         )}
       </div>

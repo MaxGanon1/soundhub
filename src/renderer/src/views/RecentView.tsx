@@ -1,3 +1,5 @@
+import { localeTag } from '@renderer/lib/i18n'
+import { tx } from '@renderer/lib/i18n'
 import { useMemo } from 'react'
 import { Clock, Play } from 'lucide-react'
 import type { Track } from '@shared/types'
@@ -15,9 +17,9 @@ function formatDayLabel(ts: number, ru: boolean): string {
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const startD = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const diffDays = Math.round((startToday - startD) / 86400000)
-  if (diffDays === 0) return ru ? 'Сегодня' : 'Today'
-  if (diffDays === 1) return ru ? 'Вчера' : 'Yesterday'
-  return d.toLocaleDateString(ru ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'long', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined })
+  if (diffDays === 0) return tx('Сегодня', 'Today')
+  if (diffDays === 1) return tx('Вчера', 'Yesterday')
+  return d.toLocaleDateString(localeTag(), { day: 'numeric', month: 'long', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined })
 }
 
 interface Day {
@@ -39,7 +41,7 @@ export function RecentView(): JSX.Element {
   const groups = useMemo<Day[]>(() => {
     if (history.length === 0) {
       const tracks = recentIds.map((id) => byId[id]).filter((t): t is Track => Boolean(t))
-      return tracks.length ? [{ label: ru ? 'Недавно' : 'Recent', tracks }] : []
+      return tracks.length ? [{ label: tx('Недавно', 'Recent'), tracks }] : []
     }
     const days = new Map<string, Required<Day>>()
     // History is newest first, so the first hit of a track is its latest play that day.
@@ -62,24 +64,24 @@ export function RecentView(): JSX.Element {
   return (
     <div className="space-y-6 px-6 py-5 pb-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight text-fg">{ru ? 'Недавние' : 'Recently Played'}</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-fg">{tx('Недавние', 'Recently Played')}</h1>
         {allTracks.length > 0 && (
           <div className="flex items-center gap-2">
             <button
               onClick={() => {
                 useStats.getState().clearHistory()
                 useLibrary.getState().clearRecentTracks()
-                toast(ru ? 'История очищена' : 'History cleared', 'info')
+                toast(tx('История очищена', 'History cleared'), 'info')
               }}
               className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted transition hover:bg-surface2/50 hover:text-fg"
             >
-              {ru ? 'Очистить' : 'Clear'}
+              {tx('Очистить', 'Clear')}
             </button>
             <button
-              onClick={() => usePlayer.getState().playQueue(allTracks, 0, { name: ru ? 'Недавние' : 'Recents' })}
+              onClick={() => usePlayer.getState().playQueue(allTracks, 0, { name: tx('Недавние', 'Recents') })}
               className="accent-btn flex h-9 items-center gap-2 rounded-full px-5 text-[13px] font-semibold"
             >
-              <Play size={14} fill="currentColor" /> {ru ? 'Слушать всё' : 'Play all'}
+              <Play size={14} fill="currentColor" /> {tx('Слушать всё', 'Play all')}
             </button>
           </div>
         )}
@@ -88,7 +90,7 @@ export function RecentView(): JSX.Element {
       {groups.length === 0 ? (
         <div className="grid place-items-center py-20 text-center text-sm text-muted">
           <Clock size={40} className="mb-3 opacity-40" />
-          {ru ? 'История прослушиваний пока пуста.' : 'No recently played tracks yet.'}
+          {tx('История прослушиваний пока пуста.', 'No recently played tracks yet.')}
         </div>
       ) : (
         <div className="space-y-6">

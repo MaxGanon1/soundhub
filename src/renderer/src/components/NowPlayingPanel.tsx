@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { Heart, Maximize2, X } from 'lucide-react'
 import { ArtistLinks } from './ArtistLinks'
 import { Cover, SourceBadge } from './ui'
@@ -103,13 +104,9 @@ export function NowPlayingPanel(): JSX.Element | null {
               >
                 {track.matchedSource && track.matchedSource !== track.source ? (
                   <>
-                    {ru ? 'звук с' : 'audio from'} <SourceBadge source={track.matchedSource} />
+                    {tx('звук с', 'audio from')} <SourceBadge source={track.matchedSource} />
                   </>
-                ) : ru ? (
-                  '(сменить версию)'
-                ) : (
-                  '(change version)'
-                )}
+                ) : tx('(сменить версию)', '(change version)')}
               </button>
             )}
           </div>

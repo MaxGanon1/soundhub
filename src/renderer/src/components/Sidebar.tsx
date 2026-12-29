@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ArrowDownCircle, Clock, Download, Heart, Home, Library, Link2, Plus, RefreshCw, Search, Settings, Shield, ShoppingBag, TrendingUp, Users, Volume2 } from 'lucide-react'
 import type { AutoUpdateState } from '@shared/types'
@@ -104,7 +105,7 @@ export function Sidebar(): JSX.Element {
       <ResizeHandle
         edge="right"
         width={width}
-        label={ru ? 'Ширина меню' : 'Menu width'}
+        label={tx('Ширина меню', 'Menu width')}
         onResize={setWidth}
         onReset={() => setWidth(compact ? SIDEBAR_DEFAULT : SIDEBAR_COLLAPSED)}
       />
@@ -127,26 +128,26 @@ export function Sidebar(): JSX.Element {
         />
         <NavItem
           icon={<ArrowDownCircle size={20} />}
-          label={ru ? 'Скачанное' : 'Downloads'}
+          label={tx('Скачанное', 'Downloads')}
           active={view.name === 'downloads'}
           badge={downloadedCount > 0 ? downloadedCount : undefined}
           onClick={go({ name: 'downloads' })}
         />
         <NavItem
           icon={<Clock size={20} />}
-          label={ru ? 'Недавние' : 'Recents'}
+          label={tx('Недавние', 'Recents')}
           active={view.name === 'recent'}
           onClick={go({ name: 'recent' })}
         />
         <NavItem
           icon={<TrendingUp size={20} />}
-          label={ru ? 'Статистика' : 'Stats'}
+          label={tx('Статистика', 'Stats')}
           active={view.name === 'stats'}
           onClick={go({ name: 'stats' })}
         />
         <NavItem
           icon={<Users size={20} />}
-          label={ru ? 'Друзья и чат' : 'Friends & Chat'}
+          label={tx('Друзья и чат', 'Friends & Chat')}
           active={view.name === 'social'}
           badge={unreadTotal}
           dot
@@ -154,7 +155,7 @@ export function Sidebar(): JSX.Element {
         />
         <NavItem
           icon={<ShoppingBag size={20} />}
-          label={ru ? 'Маркет' : 'Market'}
+          label={tx('Маркет', 'Market')}
           active={view.name === 'market'}
           badge={socialSignedIn && pointsBalance > 0 ? pointsBalance : undefined}
           onClick={go({ name: 'market', tab: 'shop' })}
@@ -162,7 +163,7 @@ export function Sidebar(): JSX.Element {
         {isAdmin && (
           <NavItem
             icon={<Shield size={20} />}
-            label={ru ? 'Админка' : 'Admin'}
+            label={tx('Админка', 'Admin')}
             active={view.name === 'admin'}
             onClick={go({ name: 'admin', tab: 'users' })}
           />
@@ -257,7 +258,7 @@ export function Sidebar(): JSX.Element {
           <div className="flex items-center justify-between gap-2 font-semibold text-fg">
             <span className="flex items-center gap-1.5 truncate">
               <Download size={13} className="shrink-0 text-accent" />
-              {ru ? `Обновление v${updateState.version}` : `Updating v${updateState.version}`}
+              {tx('Обновление v{0}', 'Updating v{0}', updateState.version)}
             </span>
             <span className="tabular-nums text-[11px] text-muted">{updateState.percent ?? 0}%</span>
           </div>
@@ -277,10 +278,10 @@ export function Sidebar(): JSX.Element {
           <RefreshCw size={15} className="shrink-0 text-emerald-400" />
           <div className={compact ? 'hidden' : 'min-w-0 flex-1'}>
             <div className="truncate text-xs font-bold text-emerald-300">
-              {ru ? `v${updateState.version} готова` : `v${updateState.version} ready`}
+              {tx('v{0} готова', 'v{0} ready', updateState.version)}
             </div>
             <div className="truncate text-[10px] text-fg/75">
-              {isMac ? (ru ? 'Нажми, чтобы скачать' : 'Click to download') : ru ? 'Нажми для перезапуска' : 'Click to restart'}
+              {isMac && !updateState.filePath ? (tx('Нажми, чтобы скачать', 'Click to download')) : tx('Нажми для перезапуска', 'Click to restart')}
             </div>
           </div>
         </button>

@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Heart, Link2, ListMusic, Loader2, Pause, Play, Search } from 'lucide-react'
 import type { MixCardData, Track } from '@shared/types'
@@ -95,7 +96,7 @@ function DiscoverSource({ source }: { source: 'soundcloud' | 'spotify' | 'youtub
               onClick={() => openLibraryImport(source)}
               className="flex h-10 items-center gap-2 rounded-full bg-surface2/70 px-5 text-sm font-semibold transition hover:bg-surface2"
             >
-              <ListMusic size={15} /> {ru ? 'Импорт лайков и плейлистов' : 'Import likes & playlists'}
+              <ListMusic size={15} /> {tx('Импорт лайков и плейлистов', 'Import likes & playlists')}
             </button>
           </div>
         )}
@@ -140,7 +141,7 @@ function FridayBanner({ mix, names }: { mix: MixCardData; names: string[] }): JS
   }, [mix.id])
 
   const covers = [...new Set(tracks.map((x) => x.cover).filter((x): x is string => Boolean(x)))].slice(0, 4)
-  const title = ru ? 'Пятничные новинки' : 'Release Radar'
+  const title = tx('Пятничные новинки', 'Release Radar')
   const open = (): void => navigate({ name: 'mix', mix })
   return (
     <div
@@ -151,8 +152,8 @@ function FridayBanner({ mix, names }: { mix: MixCardData; names: string[] }): JS
         <span className="block text-[clamp(24px,2vw,34px)] font-bold leading-[1.1] tracking-tight">{title}</span>
         <span className="mt-2 line-clamp-2 block text-[15px] text-white/85">
           {names.length === 0
-            ? ru ? 'Популярные релизы за две недели' : 'Popular releases from the last two weeks'
-            : ru ? `${names.join(', ')} и другие за две недели` : `${names.join(', ')} and more from the last two weeks`}
+            ? tx('Популярные релизы за две недели', 'Popular releases from the last two weeks')
+            : tx('{0} и другие за две недели', '{0} and more from the last two weeks', names.join(', '))}
         </span>
       </button>
       {/* covers that do not fit wrap onto a hidden second line */}
@@ -167,7 +168,7 @@ function FridayBanner({ mix, names }: { mix: MixCardData; names: string[] }): JS
           if (tracks.length) usePlayer.getState().playQueue(tracks, 0, { id: `mix:${mix.id}`, name: title })
           else open()
         }}
-        aria-label={ru ? 'Слушать новинки' : 'Play release radar'}
+        aria-label={tx('Слушать новинки', 'Play release radar')}
         className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-white text-[#c4122b] transition hover:scale-105"
       >
         <Play size={23} fill="currentColor" className="ml-0.5" />
@@ -200,7 +201,7 @@ function WaveBanner(): JSX.Element {
     setBusy(true)
     const ok = await usePlayer.getState().playWave().catch(() => false)
     setBusy(false)
-    if (!ok) toast(ru ? 'Не получилось собрать волну. Проверь интернет и попробуй ещё раз' : 'Could not start the wave. Check your connection and try again', 'error')
+    if (!ok) toast(tx('Не получилось собрать волну. Проверь интернет и попробуй ещё раз', 'Could not start the wave. Check your connection and try again'), 'error')
   }
 
   if (effect)
@@ -213,7 +214,7 @@ function WaveBanner(): JSX.Element {
           </span>
           <span className="mt-1 text-[26px] font-bold leading-tight tracking-tight">{t('wave.title')}</span>
           <span className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-white/75">
-            {track ? `${track.artist} · ${track.title}` : ru ? 'Музыка под твой вкус без остановки' : 'Endless music around your taste'}
+            {track ? `${track.artist} · ${track.title}` : tx('Музыка под твой вкус без остановки', 'Endless music around your taste')}
           </span>
         </span>
       </button>
@@ -230,7 +231,7 @@ function WaveBanner(): JSX.Element {
       </span>
       <span className="shrink-0">
         <span className="block text-2xl font-bold tracking-tight text-fg">{t('wave.title')}</span>
-        <span className="mt-1 block text-[15px] text-muted">{ru ? 'Музыка под твой вкус без остановки' : 'Endless music around your taste'}</span>
+        <span className="mt-1 block text-[15px] text-muted">{tx('Музыка под твой вкус без остановки', 'Endless music around your taste')}</span>
       </span>
       <span aria-hidden className="flex h-full min-w-0 flex-1 items-center justify-end gap-[5px] overflow-hidden">
         {WAVE_BARS.map((h, i) => (
@@ -357,13 +358,11 @@ export function HomeView(): JSX.Element {
     return {
       id: `friday-drops-${lang}-${topArtists.slice(0, 3).map((a) => a.name.toLowerCase()).join('-')}`,
       kind: 'friday',
-      title: ru ? 'Пятничные новинки для тебя' : 'Release Radar',
+      title: tx('Пятничные новинки для тебя', 'Release Radar'),
       subtitle: names.length === 0
-        ? ru ? 'Популярные релизы за две недели' : 'Popular releases from the last two weeks'
-        : ru
-          ? `Свежие релизы за 14 дней: ${names.join(', ')} и твоя сцена`
-          : `Fresh drops from the last 14 days: ${names.join(', ')} and your scene`,
-      badge: ru ? 'НОВИНКИ' : 'NEW',
+        ? tx('Популярные релизы за две недели', 'Popular releases from the last two weeks')
+        : tx('Свежие релизы за 14 дней: {0} и твоя сцена', 'Fresh drops from the last 14 days: {0} and your scene', names.join(', ')),
+      badge: tx('НОВИНКИ', 'NEW'),
       color: '#ff1e3a',
       cover: first ? getArtistCover(first.name, first.cover) : undefined,
       seedArtists: topArtists.slice(0, 8).map((a) => a.name)
@@ -379,7 +378,7 @@ export function HomeView(): JSX.Element {
       out.push({
         id: `daily-${i + 1}`,
         kind: 'daily',
-        title: ru ? `Микс дня ${i + 1}` : `Daily Mix ${i + 1}`,
+        title: tx('Микс дня {0}', 'Daily Mix {0}', i + 1),
         subtitle: names.join(', '),
         color: DAILY_COLORS[i],
         cover: slice.map((a) => getArtistCover(a.name, a.cover)).find(Boolean),
@@ -391,8 +390,8 @@ export function HomeView(): JSX.Element {
     out.push({
       id: 'discover-weekly',
       kind: 'discover',
-      title: ru ? 'Открытия недели' : 'Discover Weekly',
-      subtitle: ru ? 'Новые треки на основе твоих вкусов' : 'Fresh discoveries picked for you',
+      title: tx('Открытия недели', 'Discover Weekly'),
+      subtitle: tx('Новые треки на основе твоих вкусов', 'Fresh discoveries picked for you'),
       color: '#ff9ec4',
       cover: discoverArtist ? getArtistCover(discoverArtist.name, discoverArtist.cover) : undefined,
       seedArtists: topArtists.slice(0, 4).map((a) => a.name),
@@ -406,8 +405,8 @@ export function HomeView(): JSX.Element {
       topArtists.slice(0, 9).map((a, i) => ({
         id: `this-is-${a.name.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '-')}`,
         kind: 'this-is',
-        title: ru ? `Лучшее: ${a.name}` : `Best of ${a.name}`,
-        subtitle: ru ? 'Главные треки' : 'Biggest tracks',
+        title: tx('Лучшее: {0}', 'Best of {0}', a.name),
+        subtitle: tx('Главные треки', 'Biggest tracks'),
         color: THIS_IS_COLORS[i % THIS_IS_COLORS.length],
         cover: getArtistCover(a.name, a.cover),
         seedArtists: [a.name]
@@ -423,8 +422,8 @@ export function HomeView(): JSX.Element {
           id: `mood-${m.id}`,
           kind: 'mood',
           mood: m.id,
-          title: ru ? m.ru : m.en,
-          subtitle: ru ? 'Твои артисты и похожие' : 'Your artists and similar',
+          title: tx(m.ru, m.en),
+          subtitle: tx('Твои артисты и похожие', 'Your artists and similar'),
           color: m.color,
           cover: a && getArtistCover(a.name, a.cover),
           seedArtists: []
@@ -467,11 +466,11 @@ export function HomeView(): JSX.Element {
       const likedTracks = likedIds.map((id) => byId[id] ?? remoteTracks[id]).filter((x): x is Track => Boolean(x))
       items.push({
         id: 'liked',
-        title: ru ? 'Любимые треки' : 'Liked Songs',
+        title: tx('Любимые треки', 'Liked Songs'),
         liked: true,
         onOpen: () => navigate({ name: 'collection', id: 'liked' }),
         onPlay: likedTracks.length
-          ? () => usePlayer.getState().playQueue(likedTracks, 0, { id: 'liked', name: ru ? 'Любимые треки' : 'Liked Songs' })
+          ? () => usePlayer.getState().playQueue(likedTracks, 0, { id: 'liked', name: tx('Любимые треки', 'Liked Songs') })
           : undefined
       })
     }
@@ -531,7 +530,7 @@ export function HomeView(): JSX.Element {
     return items.slice(0, 8)
   }, [likedIds, byId, remoteTracks, shownSynced, playlists, recentIds, artistPhotos, ru, navigate])
 
-  const madeForYouTitle = ru ? 'Только для тебя' : 'Made for you'
+  const madeForYouTitle = tx('Только для тебя', 'Made for you')
 
   const leadArtist = topArtists[0]
   const similarArtists = topArtists.slice(1, 7)
@@ -596,21 +595,19 @@ export function HomeView(): JSX.Element {
 
           {topArtists.length === 0 ? (
             <div className="mt-6 rounded-2xl bg-surface2/45 p-7">
-              <h2 className="text-xl font-bold text-fg">{ru ? 'Здесь появятся твои миксы' : 'Your mixes will show up here'}</h2>
+              <h2 className="text-xl font-bold text-fg">{tx('Здесь появятся твои миксы', 'Your mixes will show up here')}</h2>
               <p className="mt-1.5 max-w-xl text-[15px] leading-relaxed text-muted">
-                {ru
-                  ? 'Послушай или лайкни треки хотя бы трёх исполнителей, и SoundHub соберёт миксы и радио под твой вкус.'
-                  : 'Play or like tracks by at least three artists and SoundHub will build mixes and radio around your taste.'}
+                {tx('Послушай или лайкни треки хотя бы трёх исполнителей, и SoundHub соберёт миксы и радио под твой вкус.', 'Play or like tracks by at least three artists and SoundHub will build mixes and radio around your taste.')}
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <button onClick={() => navigate({ name: 'search' })} className="accent-btn flex h-10 items-center gap-2 rounded-full px-5 text-sm font-bold">
-                  <Search size={15} /> {ru ? 'Найти музыку' : 'Find music'}
+                  <Search size={15} /> {tx('Найти музыку', 'Find music')}
                 </button>
                 <button
                   onClick={() => useImporter.getState().openModal('soundcloud')}
                   className="flex h-10 items-center gap-2 rounded-full bg-surface2/70 px-5 text-sm font-semibold transition hover:bg-surface2"
                 >
-                  <ListMusic size={15} /> {ru ? 'Импорт лайков и плейлистов' : 'Import likes & playlists'}
+                  <ListMusic size={15} /> {tx('Импорт лайков и плейлистов', 'Import likes & playlists')}
                 </button>
               </div>
             </div>
@@ -625,7 +622,7 @@ export function HomeView(): JSX.Element {
             </HScroll>
           </Section>
 
-          <Section title={ru ? 'Твои миксы под настроение' : 'Your mood mixes'}>
+          <Section title={tx('Твои миксы под настроение', 'Your mood mixes')}>
             <HScroll>
               {moodMixes.map((mix) => (
                 <MixShelfCard key={mix.id} mix={mix} />
@@ -634,7 +631,7 @@ export function HomeView(): JSX.Element {
           </Section>
 
           {/* Recommended Radio Stations */}
-          <Section title={ru ? 'Радио по артисту' : 'Artist radio'}>
+          <Section title={tx('Радио по артисту', 'Artist radio')}>
             <HScroll>
               {topArtists.slice(0, 7).map((a, i) => {
                 const pair = STATION_COLORS[i % STATION_COLORS.length]
@@ -654,7 +651,7 @@ export function HomeView(): JSX.Element {
                           id: `station-${a.name.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '-')}`,
                           kind: 'daily',
                           title: `${a.name} Radio`,
-                          subtitle: ru ? `Волна треков в стиле ${a.name}` : `Non-stop radio inspired by ${a.name}`,
+                          subtitle: tx('Волна треков в стиле {0}', 'Non-stop radio inspired by {0}', a.name),
                           color: pair,
                           cover: getArtistCover(a.name, a.cover),
                           seedArtists: [a.name, ...mates]
@@ -678,7 +675,7 @@ export function HomeView(): JSX.Element {
 
           {/* Similar to Top Artist */}
           {leadArtist && similarArtists.length > 0 && (
-            <Section title={ru ? `Похоже на: ${leadArtist.name}` : `More like ${leadArtist.name}`}>
+            <Section title={tx('Похоже на: {0}', 'More like {0}', leadArtist.name)}>
               <HScroll>
                 {similarArtists.map((a, i) => (
                   <button
@@ -698,7 +695,7 @@ export function HomeView(): JSX.Element {
                       </span>
                     </div>
                     <div className="mt-2.5 truncate text-sm font-bold text-fg">{a.name}</div>
-                    <div className="mt-0.5 truncate text-xs text-muted">{ru ? 'Исполнитель' : 'Artist'}</div>
+                    <div className="mt-0.5 truncate text-xs text-muted">{tx('Исполнитель', 'Artist')}</div>
                   </button>
                 ))}
               </HScroll>
@@ -706,7 +703,7 @@ export function HomeView(): JSX.Element {
           )}
 
           {/* Best Of Artists: THIS IS ... (never empty: at least MIN_TASTE_ARTISTS artists here) */}
-          <Section title={ru ? 'Лучшие треки' : 'Best of artists'}>
+          <Section title={tx('Лучшие треки', 'Best of artists')}>
             <HScroll>
               {thisIsMixes.slice(2).map((mix) => (
                 <MixShelfCard key={mix.id} mix={mix} />
@@ -715,7 +712,7 @@ export function HomeView(): JSX.Element {
           </Section>
 
           {/* Favorite Artists circle row */}
-          <Section title={ru ? 'Любимые исполнители' : 'Favorite artists'}>
+          <Section title={tx('Любимые исполнители', 'Favorite artists')}>
             <HScroll>
               {topArtists.slice(0, 10).map((a) => (
                 <button
@@ -732,7 +729,7 @@ export function HomeView(): JSX.Element {
                     />
                   </div>
                   <div className="mt-2.5 w-full truncate text-sm font-bold text-fg">{a.name}</div>
-                  <div className="text-[11px] text-muted">{ru ? 'Исполнитель' : 'Artist'}</div>
+                  <div className="text-[11px] text-muted">{tx('Исполнитель', 'Artist')}</div>
                 </button>
               ))}
             </HScroll>
@@ -745,7 +742,7 @@ export function HomeView(): JSX.Element {
       {/* Auto-synced playlists from YouTube Music & SoundCloud */}
       {shownSynced.length > 0 && (
         <Section
-          title={ru ? 'Твои плейлисты из YT Music и SoundCloud' : 'Your YT Music & SoundCloud Playlists'}
+          title={tx('Твои плейлисты из YT Music и SoundCloud', 'Your YT Music & SoundCloud Playlists')}
           action={
             <button
               onClick={() => navigate({ name: 'library', tab: 'playlists' })}
@@ -799,7 +796,7 @@ export function HomeView(): JSX.Element {
                 </div>
                 <div className="mt-2.5 truncate text-sm font-semibold text-fg">{p.name}</div>
                 <div className="mt-0.5 truncate text-xs text-muted">
-                  {p.subtitle || (p.trackCount ? `${p.trackCount} ${ru ? 'треков' : 'tracks'}` : SOURCES[p.source].label)}
+                  {p.subtitle || (p.trackCount ? `${p.trackCount} ${tx('треков', 'tracks')}` : SOURCES[p.source].label)}
                 </div>
               </button>
             ))}

@@ -1,3 +1,4 @@
+import { localeTag, tx } from './tx'
 // Monthly and yearly recap. The same file lives in mobile/src/lib/recap.ts and src/shared/recap.ts.
 export interface RecapTrack {
   id: string
@@ -153,22 +154,32 @@ const MONTHS_RU = ['Январь', 'Февраль', 'Март', 'Апрель',
 const MONTHS_RU_OF = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
+/** A month on its own: hand-written for Russian and English, the system's word for the rest */
+function monthName(i: number): string {
+  const tag = localeTag()
+  if (tag.startsWith('ru')) return MONTHS_RU[i]
+  if (tag.startsWith('en')) return MONTHS_EN[i]
+  const s = new Date(2000, i, 1).toLocaleDateString(tag, { month: 'long' })
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
 export function periodName(period: string, ru: boolean): string {
   const [y, m] = period.split('-')
   if (!m) return ru ? `${y} год` : y
-  return (ru ? MONTHS_RU : MONTHS_EN)[Number(m) - 1]
+  return monthName(Number(m) - 1)
 }
 
 export function recapTitle(period: string, ru: boolean): string {
   const [y, m] = period.split('-')
-  if (!m) return ru ? `Итоги ${y} года` : `Your ${y} recap`
-  return ru ? `Итоги ${MONTHS_RU_OF[Number(m) - 1]}` : `Your ${MONTHS_EN[Number(m) - 1]} recap`
+  if (!m) return tx('Итоги {0} года', 'Your {0} recap', y)
+  return tx('Итоги {1}', 'Your {0} recap', monthName(Number(m) - 1), MONTHS_RU_OF[Number(m) - 1])
 }
 
 /** "2026-12-07" -> "7 декабря" */
 export function dayName(date: string, ru: boolean): string {
   const [, m, d] = date.split('-').map(Number)
-  return ru ? `${d} ${MONTHS_RU_OF[m - 1]}` : `${MONTHS_EN[m - 1]} ${d}`
+  if (ru) return `${d} ${MONTHS_RU_OF[m - 1]}`
+  return new Date(2000, m - 1, d).toLocaleDateString(localeTag(), { day: 'numeric', month: 'long' })
 }
 
 /** The period is still running, so the numbers will grow. */
@@ -184,6 +195,14 @@ export function form(n: number, one: string, few: string, many: string): string 
 
 export function minutesText(seconds: number, ru: boolean): string {
   const n = Math.max(1, Math.round(seconds / 60))
-  const num = n.toLocaleString(ru ? 'ru-RU' : 'en-US')
-  return ru ? `${num} ${form(n, 'минута', 'минуты', 'минут')}` : `${num} ${n === 1 ? 'minute' : 'minutes'}`
+  const tag = localeTag()
+  if (!/^(ru|en)/.test(tag)) {
+    try {
+      return new Intl.NumberFormat(tag, { style: 'unit', unit: 'minute', unitDisplay: 'long' }).format(n)
+    } catch {
+      // ponytail: an engine without unit formatting falls back to the English words below
+    }
+  }
+  const num = n.toLocaleString(tag)
+  return tx('{0} {2}', '{0} {1}', num, n === 1 ? 'minute' : 'minutes', form(n, 'минута', 'минуты', 'минут'))
 }

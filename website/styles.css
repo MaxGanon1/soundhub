@@ -20,7 +20,7 @@ main{overflow-x:clip}
 .brand{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:800}.brand img{border-radius:10px}
 .nav-get{display:none}
 #anim{height:44px;padding:0 16px;border-radius:12px;background:var(--raise);font-size:15px}#anim:hover{background:var(--line)}
-#lang{min-width:44px;height:44px;border-radius:12px;background:var(--raise);font-weight:700}#lang:hover{background:var(--line)}
+#lang{min-width:44px;height:44px;border-radius:12px;background:var(--raise);color:inherit;border:0;padding:0 10px;font:inherit;font-weight:700;cursor:pointer}#lang option{background:#1a1722;color:#f4f2f8}#lang:hover{background:var(--line)}
 
 .hero{padding-top:clamp(24px,4vh,48px)}
 h1{font-size:clamp(46px,8vw,116px);letter-spacing:-.045em;line-height:1;max-width:9em}

@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { Heart, HeartOff, ListStart } from 'lucide-react-native'
 import React, { useMemo, useRef, useState } from 'react'
 import { Animated, PanResponder, StyleSheet, View } from 'react-native'
@@ -54,8 +55,8 @@ export function SwipeRow({ track, children }: { track: Track; children: React.Re
         const ru = useTheme.getState().lang === 'ru'
         if (s > 0) {
           usePlayer.getState().playNext(t)
-          showSnack(ru ? 'Сыграет следующей' : 'Will play next')
-        } else if (useLibrary.getState().toggleLike(t)) showSnack(ru ? 'Добавлено в любимые' : 'Added to Liked')
+          showSnack(tx('Сыграет следующей', 'Will play next'))
+        } else if (useLibrary.getState().toggleLike(t)) showSnack(tx('Добавлено в любимые', 'Added to Liked'))
       },
       onPanResponderTerminate: () => {
         arm(false)

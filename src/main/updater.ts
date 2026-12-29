@@ -82,12 +82,16 @@ export async function checkForUpdates(currentVersion: string, rawUrl: string): P
     if (process.platform === 'win32' && !isSha256(data.sha256)) {
       throw new Error('Invalid update manifest (missing sha256)')
     }
+    // Mac: the manifest lists a zip per processor; without one the app only opens the download page
+    const zip = process.platform === 'darwin' ? (data as { mac?: Record<string, MacZip | undefined> }).mac?.[process.arch] : undefined
+    const useZip = !!zip && isAllowedDownloadUrl(zip.url) && isSha256(zip.sha256)
     const manifest: UpdateManifest = {
       version: String(data.version).replace(/^v/i, ''),
       releaseDate: data.releaseDate,
-      downloadUrl: data.downloadUrl as string,
-      sha256: data.sha256,
-      sizeBytes: typeof data.sizeBytes === 'number' ? data.sizeBytes : undefined,
+      downloadUrl: useZip ? (zip.url as string) : (data.downloadUrl as string),
+      pageUrl: useZip ? (data.downloadUrl as string) : undefined,
+      sha256: useZip ? zip.sha256 : data.sha256,
+      sizeBytes: useZip ? zip.sizeBytes : typeof data.sizeBytes === 'number' ? data.sizeBytes : undefined,
       notes: Array.isArray(data.notes) ? data.notes.map(String) : [],
       history: Array.isArray(data.history) ? data.history : [],
       socialEnabled: typeof data.socialEnabled === 'boolean' ? data.socialEnabled : undefined,
@@ -109,13 +113,37 @@ export async function checkForUpdates(currentVersion: string, rawUrl: string): P
   }
 }
 
+interface MacZip {
+  url?: string
+  sha256?: string
+  sizeBytes?: number
+}
+
+/** /Applications/SoundHub.app, or null when the app runs from a place it cannot replace (the dmg, a quarantine copy) */
+function macBundlePath(): string | null {
+  const bundle = path.resolve(process.execPath, '..', '..', '..')
+  if (!bundle.endsWith('.app') || bundle.startsWith('/Volumes/') || bundle.includes('/AppTranslocation/')) return null
+  try {
+    fs.accessSync(bundle, fs.constants.W_OK)
+    fs.accessSync(path.dirname(bundle), fs.constants.W_OK)
+    return bundle
+  } catch {
+    return null
+  }
+}
+
+/** A Mac build updates itself when it got a checked zip and sits in a folder it may write to */
+export function macCanSelfUpdate(manifest: UpdateManifest | undefined): boolean {
+  return process.platform === 'darwin' && !!manifest?.pageUrl && isSha256(manifest.sha256) && macBundlePath() !== null
+}
+
 export function cleanupOldUpdates(keepFile?: string): void {
   const dir = dataPath('updates')
   if (!fs.existsSync(dir)) return
   const keepName = keepFile ? path.basename(keepFile).toLowerCase() : null
   try {
     for (const name of fs.readdirSync(dir)) {
-      if (!/\.(exe|part|cmd)$/i.test(name)) continue
+      if (!/\.(exe|zip|part|cmd|sh)$/i.test(name)) continue
       if (keepName && name.toLowerCase() === keepName) continue
       try {
         fs.rmSync(path.join(dir, name), { force: true })
@@ -156,7 +184,7 @@ export async function downloadUpdateFile(
   const safeVersion = manifest.version.replace(/[^0-9a-zA-Z._-]/g, '') || 'latest'
   const dir = dataPath('updates')
   fs.mkdirSync(dir, { recursive: true })
-  const dest = path.join(dir, `SoundHub Setup ${safeVersion}.exe`)
+  const dest = path.join(dir, process.platform === 'darwin' ? `SoundHub-${safeVersion}.zip` : `SoundHub Setup ${safeVersion}.exe`)
   const tmp = `${dest}.part`
 
   // Reuse already-downloaded verified installer if present
@@ -239,6 +267,7 @@ export function launchSilentInstaller(filePath: string, relaunch: boolean): { ok
     if (!fs.existsSync(filePath)) return { ok: false, error: 'Installer file not found' }
     const dir = dataPath('updates')
     fs.mkdirSync(dir, { recursive: true })
+    if (process.platform === 'darwin') return launchMacSwap(filePath, relaunch, dir)
     const scriptPath = path.join(dir, 'apply-update.cmd')
     // cmd reads the file in the console code page and expands %..%: both break paths with such user names
     const q = (p: string): string => `"${p.replace(/%/g, '%%')}"`
@@ -264,6 +293,39 @@ export function launchSilentInstaller(filePath: string, relaunch: boolean): { ok
   }
 }
 
+/** Mac: after the app quits, unpack the zip, swap the app folder (the old one comes back if the swap fails) and open it again. */
+function launchMacSwap(zipPath: string, relaunch: boolean, dir: string): { ok: boolean; error?: string } {
+  const bundle = macBundlePath()
+  if (!bundle) return { ok: false, error: 'SoundHub must be in the Applications folder to update itself' }
+  const q = (p: string): string => `'${p.replace(/'/g, `'\\''`)}'`
+  const reopen = relaunch ? '/usr/bin/open "$APP"' : 'true'
+  const lines = [
+    '#!/bin/sh',
+    `APP=${q(bundle)}`,
+    `ZIP=${q(zipPath)}`,
+    `TMP=${q(path.join(dir, 'unpack'))}`,
+    `fail() { rm -rf "$TMP"; ${reopen}; exit 1; }`,
+    'i=0',
+    `while kill -0 ${process.pid} 2>/dev/null && [ $i -lt 60 ]; do sleep 0.5; i=$((i+1)); done`,
+    'rm -rf "$TMP"; mkdir -p "$TMP" || fail',
+    '/usr/bin/ditto -x -k "$ZIP" "$TMP" || fail',
+    `NEW="$TMP"/${q(path.basename(bundle))}`,
+    '[ -d "$NEW/Contents/MacOS" ] || fail',
+    '/usr/bin/xattr -dr com.apple.quarantine "$NEW" 2>/dev/null',
+    'rm -rf "$APP.old"',
+    'mv "$APP" "$APP.old" || fail',
+    'if mv "$NEW" "$APP"; then rm -rf "$APP.old"; else mv "$APP.old" "$APP"; fail; fi',
+    'rm -rf "$TMP" "$ZIP"',
+    reopen,
+    'rm -f "$0"'
+  ]
+  const scriptPath = path.join(dir, 'apply-update.sh')
+  fs.writeFileSync(scriptPath, lines.join('\n') + '\n', { encoding: 'utf8', mode: 0o755 })
+  const child = spawn('/bin/sh', [scriptPath], { detached: true, stdio: 'ignore' })
+  child.unref()
+  return { ok: true }
+}
+
 export async function downloadAndInstallUpdate(
   manifest: UpdateManifest,
   onProgress: (p: UpdateDownloadProgress) => void
@@ -271,6 +333,7 @@ export async function downloadAndInstallUpdate(
   const res = await downloadUpdateFile(manifest, onProgress)
   if (!res.ok || !res.filePath) return res
   const launch = launchSilentInstaller(res.filePath, true)
+  if (!launch.ok && process.platform === 'darwin') return { ok: false, error: launch.error }
   if (!launch.ok) {
     const openErr = await shell.openPath(res.filePath)
     if (openErr) {

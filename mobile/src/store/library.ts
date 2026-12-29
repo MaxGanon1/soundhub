@@ -44,6 +44,8 @@ interface LibraryState {
   /** Puts the song `from` in the place of the song `to` */
   reorderPlaylist: (playlistId: string, from: string, to: string) => void
   renamePlaylist: (playlistId: string, name: string) => void
+  /** Empty or missing name takes the playlist out of its folder */
+  setPlaylistFolder: (playlistId: string, folder?: string) => void
 }
 
 export const useLibrary = create<LibraryState>()(
@@ -242,6 +244,11 @@ export const useLibrary = create<LibraryState>()(
       renamePlaylist: (playlistId, name) =>
         set((s) => ({
           playlists: s.playlists.map((p) => (p.id === playlistId && name.trim() ? { ...p, name: name.trim(), updatedAt: Date.now() } : p))
+        })),
+
+      setPlaylistFolder: (playlistId, folder) =>
+        set((s) => ({
+          playlists: s.playlists.map((p) => (p.id === playlistId ? { ...p, folder: folder?.trim().slice(0, 60) || undefined, updatedAt: Date.now() } : p))
         })),
 
       deletePlaylist: (playlistId) => {

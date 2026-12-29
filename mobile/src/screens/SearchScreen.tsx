@@ -1,3 +1,5 @@
+import { openSharedPlaylist, shareIdFromLink } from '../lib/shareLink'
+import { tx } from '../lib/i18n'
 import { Disc3, Heart, Play, Search, User, X } from 'lucide-react-native'
 import React, { useMemo, useState } from 'react'
 import {
@@ -137,13 +139,19 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
     <View style={styles.root}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
         {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
-        <Text style={[styles.heading, { color: c.fg, marginBottom: 0 }]}>{ru ? 'Поиск' : 'Search'}</Text>
+        <Text style={[styles.heading, { color: c.fg, marginBottom: 0 }]}>{tx('Поиск', 'Search')}</Text>
       </View>
       <View style={[styles.searchBox, { backgroundColor: c.surface2 }]}>
         <Search size={18} color={c.muted} />
         <TextInput
           value={query}
           onChangeText={(txt) => {
+            // a pasted playlist link opens the playlist instead of searching for the address
+            if (shareIdFromLink(txt)) {
+              setQuery('')
+              void openSharedPlaylist(txt)
+              return
+            }
             setQuery(txt)
             if (!txt.trim()) {
               setSearched(false)
@@ -152,7 +160,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
           }}
           onSubmitEditing={() => void runSearch()}
           returnKeyType="search"
-          placeholder={ru ? 'Трек, артист, альбом, @профиль…' : 'Track, artist, album, @profile…'}
+          placeholder={tx('Трек, артист, альбом, @профиль…', 'Track, artist, album, @profile…')}
           placeholderTextColor={c.muted}
           style={[styles.input, { color: c.fg }]}
         />
@@ -182,12 +190,12 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
           contentContainerStyle={{ gap: 7, alignItems: 'center', paddingVertical: 4 }}
         >
           {([
-            ['all', ru ? 'Все' : 'All'],
-            ['tracks', ru ? 'Треки' : 'Tracks'],
-            ['artists', ru ? 'Исполнители' : 'Artists'],
-            ['albums', ru ? 'Альбомы' : 'Albums'],
-            ['playlists', ru ? 'Плейлисты' : 'Playlists'],
-            ['profiles', ru ? 'Профили' : 'Profiles']
+            ['all', tx('Все', 'All')],
+            ['tracks', tx('Треки', 'Tracks')],
+            ['artists', tx('Исполнители', 'Artists')],
+            ['albums', tx('Альбомы', 'Albums')],
+            ['playlists', tx('Плейлисты', 'Playlists')],
+            ['profiles', tx('Профили', 'Profiles')]
           ] as [Category, string][]).map(([id, label]) => (
             <TouchableOpacity
               key={id}
@@ -206,7 +214,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
       {/* Source filter */}
       <View style={styles.pills}>
         {([
-          ['all', ru ? 'Все' : 'All'],
+          ['all', tx('Все', 'All')],
           ['youtube', 'YT Music'],
           ['soundcloud', 'SoundCloud']
         ] as [SourceFilter, string][]).map(([id, label]) => (
@@ -219,7 +227,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
             style={styles.pill}
           >
             {id !== 'all' && <SourceIcon source={id} size={15} />}
-            <Text style={{ color: filter === id ? c.fg : c.muted, fontSize: 14, fontWeight: filter === id ? '600' : '500' }}>{id === 'all' ? (ru ? 'Везде' : 'Everywhere') : label}</Text>
+            <Text style={{ color: filter === id ? c.fg : c.muted, fontSize: 14, fontWeight: filter === id ? '600' : '500' }}>{id === 'all' ? (tx('Везде', 'Everywhere')) : label}</Text>
           </TouchableOpacity>
         ))}
       </View>
@@ -231,11 +239,11 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, marginBottom: 12 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Text style={{ color: c.fg, fontSize: 20, fontWeight: '700', letterSpacing: -0.3 }}>
-                    {ru ? 'Недавние запросы' : 'Recent searches'}
+                    {tx('Недавние запросы', 'Recent searches')}
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => useLibrary.getState().clearRecentSearches()}>
-                  <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700' }}>{ru ? 'Очистить' : 'Clear'}</Text>
+                  <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700' }}>{tx('Очистить', 'Clear')}</Text>
                 </TouchableOpacity>
               </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -274,7 +282,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                   )}
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={{ color: c.fg, fontSize: 18, fontWeight: '900' }}>{heroArtist.name}</Text>
-                    <Text style={{ color: c.muted, fontSize: 12 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
+                    <Text style={{ color: c.muted, fontSize: 12 }}>{tx('Исполнитель', 'Artist')}</Text>
                   </View>
                   <View style={[styles.playCircle, { backgroundColor: c.accent }]}>
                     <Play size={18} color={c.onAccent} fill={c.onAccent} />
@@ -293,7 +301,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={{ color: c.fg, fontSize: 17, fontWeight: '900' }}>{heroTrack.title}</Text>
                     <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>
-                      {ru ? 'Трек' : 'Track'} • {heroTrack.artist}
+                      {tx('Трек', 'Track')} • {heroTrack.artist}
                     </Text>
                   </View>
                   <TouchableOpacity onPress={() => useLibrary.getState().toggleLike(heroTrack)} style={{ padding: 6 }}>
@@ -330,7 +338,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                       )}
                       <View style={{ flex: 1 }}>
                         <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '600' }}>{it.a.name}</Text>
-                        <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
+                        <Text style={{ color: c.muted, fontSize: 13 }}>{tx('Исполнитель', 'Artist')}</Text>
                       </View>
                     </TouchableOpacity>
                   )
@@ -398,7 +406,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                 )}
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.fg, fontSize: 15, fontWeight: '700' }}>{a.name}</Text>
-                  <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
+                  <Text style={{ color: c.muted, fontSize: 13 }}>{tx('Исполнитель', 'Artist')}</Text>
                 </View>
               </TouchableOpacity>
             ))}
@@ -432,7 +440,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
                 <Cover uri={pl.cover || pl.trackIds.map((id) => useLibrary.getState().tracksById[id]?.cover).find(Boolean)} size={48} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.fg, fontSize: 14, fontWeight: '700' }}>{pl.name}</Text>
-                  <Text style={{ color: c.muted, fontSize: 13 }}>{pl.trackIds.length} {ru ? 'тр.' : 'tracks'}</Text>
+                  <Text style={{ color: c.muted, fontSize: 13 }}>{pl.trackIds.length} {tx('тр.', 'tracks')}</Text>
                 </View>
               </TouchableOpacity>
             ))}

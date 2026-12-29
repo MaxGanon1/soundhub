@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { Check, Music2, Send, X } from 'lucide-react-native'
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, BackHandler, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -50,16 +51,16 @@ function Sheet({ track }: { track: SharedTrackPayload }): JSX.Element {
             </View>
           )}
           <View style={{ flex: 1 }}>
-            <Text style={{ color: c.fg, fontSize: 18, fontWeight: '800' }}>{ru ? 'Кому отправить?' : 'Send to'}</Text>
+            <Text style={{ color: c.fg, fontSize: 18, fontWeight: '800' }}>{tx('Кому отправить?', 'Send to')}</Text>
             <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>{track.title} · {track.artist}</Text>
           </View>
-          <TouchableOpacity accessibilityLabel={ru ? 'Закрыть' : 'Close'} hitSlop={12} onPress={close}>
+          <TouchableOpacity accessibilityLabel={tx('Закрыть', 'Close')} hitSlop={12} onPress={close}>
             <X size={22} color={c.muted} />
           </TouchableOpacity>
         </View>
         {!friends.length && (
           <Text style={{ color: c.muted, fontSize: 15, lineHeight: 21, paddingVertical: 18 }}>
-            {ru ? 'Пока некому. Добавь друзей в разделе «Друзья и чат».' : 'Nobody yet. Add friends in Friends & Chat.'}
+            {tx('Пока некому. Добавь друзей в разделе «Друзья и чат».', 'Nobody yet. Add friends in Friends & Chat.')}
           </Text>
         )}
         <ScrollView style={{ maxHeight: 380 }}>
@@ -69,14 +70,14 @@ function Sheet({ track }: { track: SharedTrackPayload }): JSX.Element {
               <TouchableOpacity
                 key={f.friendshipId}
                 accessibilityRole="button"
-                accessibilityLabel={`${ru ? 'Отправить' : 'Send to'}: ${f.profile.displayName}`}
+                accessibilityLabel={`${tx('Отправить', 'Send to')}: ${f.profile.displayName}`}
                 onPress={() => void send(f.profile.id)}
                 style={styles.row}
               >
                 <FramedAvatar src={f.profile.avatarData} name={f.profile.displayName} size={44} badges={f.profile.badges} ringColor={f.profile.profileAccent} />
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>{f.profile.displayName}</Text>
-                  {st === 'failed' && <Text style={{ color: '#ff7a7a', fontSize: 13 }}>{ru ? 'Не отправилось, нажми ещё раз' : 'Not sent, tap to retry'}</Text>}
+                  {st === 'failed' && <Text style={{ color: '#ff7a7a', fontSize: 13 }}>{tx('Не отправилось, нажми ещё раз', 'Not sent, tap to retry')}</Text>}
                 </View>
                 <View style={[styles.send, { backgroundColor: st === 'sent' ? c.surface2 : c.accent }]}>
                   {st === 'sending' ? <ActivityIndicator size="small" color={c.onAccent} /> : st === 'sent' ? <Check size={18} color={c.accent} /> : <Send size={17} color={c.onAccent} />}

@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { AlertCircle, ArrowDownCircle, Loader2, Play, RotateCcw, Shuffle, Trash2, WifiOff, X } from 'lucide-react'
 import type { OfflineQuality, Track } from '@shared/types'
 import { TrackList } from '@renderer/components/TrackList'
@@ -55,16 +56,16 @@ export function DownloadsView(): JSX.Element {
           <div className="min-w-0 pb-1">
             <div className="flex items-center gap-2 text-xs font-bold text-fg/80">
               <WifiOff size={14} className={settings.offlineMode || !networkOnline ? 'text-amber-300' : 'text-accent'} />
-              {ru ? 'Офлайн-библиотека' : 'Offline library'}
+              {tx('Офлайн-библиотека', 'Offline library')}
             </div>
             <h1 className="mt-2 text-5xl font-black leading-tight tracking-tight">
-              {ru ? 'Скачанное' : 'Downloads'}
+              {tx('Скачанное', 'Downloads')}
             </h1>
             <div className="mt-3 text-sm text-fg/80">
               {plural(entryList.length, 'track')} • {formatBytes(totalBytes)}
               {!networkOnline && (
                 <span className="ml-2 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
-                  {ru ? 'Нет сети' : 'No connection'}
+                  {tx('Нет сети', 'No connection')}
                 </span>
               )}
             </div>
@@ -75,14 +76,14 @@ export function DownloadsView(): JSX.Element {
       <div className="flex items-center gap-4 px-6 py-4">
         <button
           disabled={!tracks.length}
-          onClick={() => usePlayer.getState().playQueue(tracks, 0, { id: 'downloads', name: ru ? 'Скачанное' : 'Downloads' })}
+          onClick={() => usePlayer.getState().playQueue(tracks, 0, { id: 'downloads', name: tx('Скачанное', 'Downloads') })}
           className="accent-btn grid h-14 w-14 place-items-center rounded-full shadow-xl shadow-black/30 disabled:opacity-40"
-          aria-label={ru ? 'Слушать' : 'Play'}
+          aria-label={tx('Слушать', 'Play')}
         >
           <Play size={24} fill="currentColor" className="ml-1" />
         </button>
         <IconButton
-          title={ru ? 'Перемешать' : 'Shuffle'}
+          title={tx('Перемешать', 'Shuffle')}
           disabled={!tracks.length}
           className="h-10 w-10"
           onClick={() => {
@@ -90,7 +91,7 @@ export function DownloadsView(): JSX.Element {
             usePlayer.getState().playQueue(
               tracks,
               Math.floor(Math.random() * tracks.length),
-              { id: 'downloads', name: ru ? 'Скачанное' : 'Downloads' }
+              { id: 'downloads', name: tx('Скачанное', 'Downloads') }
             )
           }}
         >
@@ -103,32 +104,28 @@ export function DownloadsView(): JSX.Element {
           <Toggle
             checked={settings.offlineMode}
             onChange={(v) => void setSettings({ offlineMode: v })}
-            label={ru ? 'Офлайн-режим' : 'Offline mode'}
+            label={tx('Офлайн-режим', 'Offline mode')}
             description={
-              ru
-                ? 'Не обращаться к сети: играют только скачанные и локальные файлы, тексты берутся из кэша'
-                : 'Block online requests: play only downloaded & local files using cached lyrics'
+              tx('Не обращаться к сети: играют только скачанные и локальные файлы, тексты берутся из кэша', 'Block online requests: play only downloaded & local files using cached lyrics')
             }
           />
           <Toggle
             checked={settings.autoDownloadLikes}
             onChange={(v) => void setSettings({ autoDownloadLikes: v })}
-            label={ru ? 'Автоскачивание лайков' : 'Auto-download likes'}
+            label={tx('Автоскачивание лайков', 'Auto-download likes')}
             description={
-              ru
-                ? 'Автоматически сохранять на устройство треки, которые ты добавляешь в «Любимые»'
-                : 'Automatically save newly liked tracks for offline playback'
+              tx('Автоматически сохранять на устройство треки, которые ты добавляешь в «Любимые»', 'Automatically save newly liked tracks for offline playback')
             }
           />
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-fg/10 pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-xs font-semibold text-muted">{ru ? 'Качество:' : 'Quality:'}</span>
+            <span className="mr-1 text-xs font-semibold text-muted">{tx('Качество:', 'Quality:')}</span>
             {(
               [
-                ['economy', ru ? 'Эконом (128 kbps)' : 'Economy (128 kbps)'],
-                ['high', ru ? 'Высокое' : 'High']
+                ['economy', tx('Эконом (128 kbps)', 'Economy (128 kbps)')],
+                ['high', tx('Высокое', 'High')]
               ] as [OfflineQuality, string][]
             ).map(([q, label]) => (
               <button
@@ -149,14 +146,14 @@ export function DownloadsView(): JSX.Element {
           <button
             disabled={!entryList.length && !queue.length}
             onClick={() => {
-              if (window.confirm(ru ? 'Удалить все скачанные треки с устройства?' : 'Delete all downloaded tracks from this device?')) {
+              if (window.confirm(tx('Удалить все скачанные треки с устройства?', 'Delete all downloaded tracks from this device?'))) {
                 void clearAll()
               }
             }}
             className="flex h-8 items-center gap-1.5 rounded-full bg-surface2/70 px-3.5 text-xs font-semibold text-fg/80 transition hover:bg-red-500/15 hover:text-red-400 disabled:opacity-40"
           >
             <Trash2 size={13} />
-            {ru ? 'Очистить всё' : 'Clear all'}
+            {tx('Очистить всё', 'Clear all')}
           </button>
         </div>
       </div>
@@ -165,7 +162,7 @@ export function DownloadsView(): JSX.Element {
         <section className="mx-6 mb-6 rounded-2xl border border-fg/10 bg-surface2/25 p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-bold text-fg">
-              {ru ? 'Очередь загрузки' : 'Download queue'} ({activeJobs.length + errorJobs.length})
+              {tx('Очередь загрузки', 'Download queue')} ({activeJobs.length + errorJobs.length})
             </h2>
             <div className="flex items-center gap-2">
               {errorJobs.length > 0 && (
@@ -174,7 +171,7 @@ export function DownloadsView(): JSX.Element {
                   className="flex h-8 items-center gap-1.5 rounded-full bg-accent/20 px-3.5 text-xs font-semibold text-accent transition hover:bg-accent/30"
                 >
                   <RotateCcw size={13} />
-                  {ru ? 'Повторить ошибки' : 'Retry failed'}
+                  {tx('Повторить ошибки', 'Retry failed')}
                 </button>
               )}
               <button
@@ -182,7 +179,7 @@ export function DownloadsView(): JSX.Element {
                 className="flex h-8 items-center gap-1.5 rounded-full bg-surface2/70 px-3.5 text-xs font-semibold text-fg/80 transition hover:bg-surface2"
               >
                 <X size={13} />
-                {ru ? 'Отменить все' : 'Cancel all'}
+                {tx('Отменить все', 'Cancel all')}
               </button>
             </div>
           </div>
@@ -203,17 +200,17 @@ export function DownloadsView(): JSX.Element {
                 {job.status === 'downloading' && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent">
                     <Loader2 size={13} className="animate-spin" />
-                    {ru ? 'Качается' : 'Downloading'}
+                    {tx('Качается', 'Downloading')}
                   </span>
                 )}
                 {job.status === 'queued' && (
-                  <span className="text-xs font-medium text-muted">{ru ? 'В очереди' : 'Queued'}</span>
+                  <span className="text-xs font-medium text-muted">{tx('В очереди', 'Queued')}</span>
                 )}
                 {job.status === 'error' && (
                   <div className="flex items-center gap-1.5">
                     <AlertCircle size={15} className="text-red-400" />
                     <button
-                      title={ru ? 'Повторить' : 'Retry'}
+                      title={tx('Повторить', 'Retry')}
                       onClick={() => {
                         const existing = useLibrary.getState().byId[job.id]
                         if (existing) void downloadTracks([existing])
@@ -227,7 +224,7 @@ export function DownloadsView(): JSX.Element {
                 )}
                 <button
                   onClick={() => void removeTrack(job.id)}
-                  title={ru ? 'Убрать' : 'Remove'}
+                  title={tx('Убрать', 'Remove')}
                   className="grid h-7 w-7 place-items-center rounded-full text-muted transition hover:bg-red-500/15 hover:text-red-400"
                 >
                   <X size={14} />
@@ -242,14 +239,12 @@ export function DownloadsView(): JSX.Element {
         {tracks.length > 0 ? (
           <TrackList
             tracks={tracks}
-            context={{ id: 'downloads', name: ru ? 'Скачанное' : 'Downloads' }}
+            context={{ id: 'downloads', name: tx('Скачанное', 'Downloads') }}
             showHeader
           />
         ) : (
           <div className="px-3 py-10 text-center text-sm text-muted">
-            {ru
-              ? 'Пока ничего не скачано. Нажми «Скачать» в плейлисте или правой кнопкой по треку → «Скачать офлайн».'
-              : 'Nothing downloaded yet. Click Download in a playlist or right-click any track → Download offline.'}
+            {tx('Пока ничего не скачано. Нажми «Скачать» в плейлисте или правой кнопкой по треку → «Скачать офлайн».', 'Nothing downloaded yet. Click Download in a playlist or right-click any track → Download offline.')}
           </div>
         )}
       </div>

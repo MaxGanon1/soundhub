@@ -1,3 +1,5 @@
+import { localeTag } from '@renderer/lib/i18n'
+import { tx } from '@renderer/lib/i18n'
 import { type MouseEvent, useState } from 'react'
 import { ArrowDownCircle, Check, GripVertical, Heart, Loader2, MoreHorizontal, Pause, Play } from 'lucide-react'
 import type { Track } from '@shared/types'
@@ -129,17 +131,17 @@ interface RowProps {
   onPlay: () => void
 }
 
-function fmtReleaseDate(iso: string, lang: 'ru' | 'en'): string {
+function fmtReleaseDate(iso: string, lang: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
   if (!m) return iso
   const now = new Date()
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
   const y = new Date(now.getTime() - 86_400_000)
   const yesterday = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`
-  if (iso === today) return lang === 'ru' ? 'Сегодня' : 'Today'
-  if (iso === yesterday) return lang === 'ru' ? 'Вчера' : 'Yesterday'
+  if (iso === today) return tx('Сегодня', 'Today')
+  if (iso === yesterday) return tx('Вчера', 'Yesterday')
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-  return new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'short' })
+  return new Intl.DateTimeFormat(localeTag(), { day: 'numeric', month: 'short' })
     .format(d)
     .replace(/\.$/, '')
 }
@@ -236,12 +238,12 @@ function TrackRow({
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5">
             {downloaded && (
-              <span title={lang === 'ru' ? 'Скачано для офлайна' : 'Downloaded for offline'} className="shrink-0 text-accent">
+              <span title={tx('Скачано для офлайна', 'Downloaded for offline')} className="shrink-0 text-accent">
                 <ArrowDownCircle size={13} />
               </span>
             )}
             {!downloaded && (offlineJobStatus === 'queued' || offlineJobStatus === 'downloading') && (
-              <span title={lang === 'ru' ? 'Скачивается…' : 'Downloading…'} className="shrink-0 text-accent">
+              <span title={tx('Скачивается…', 'Downloading…')} className="shrink-0 text-accent">
                 <Loader2 size={13} className="animate-spin" />
               </span>
             )}
@@ -250,7 +252,7 @@ function TrackRow({
           <div className="flex min-w-0 items-center gap-2">
             {tr.explicit && (
               <span
-                title={lang === 'ru' ? 'Есть мат' : 'Explicit'}
+                title={tx('Есть мат', 'Explicit')}
                 className="-mr-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-[3px] bg-fg/20 text-[10px] font-bold leading-none text-fg"
               >
                 E
@@ -269,7 +271,7 @@ function TrackRow({
       <div>
         {showPlays ? (
           <span
-            title={tr.playCount ? `${tr.playCount.toLocaleString()} ${lang === 'ru' ? 'прослушиваний' : 'plays'}` : undefined}
+            title={tr.playCount ? `${tr.playCount.toLocaleString()} ${tx('прослушиваний', 'plays')}` : undefined}
             className="block text-right text-sm tabular-nums text-muted"
           >
             {tr.playCount ? fmtCount(tr.playCount) : ''}

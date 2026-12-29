@@ -83,7 +83,8 @@ interface SocialState {
   loadMessages: (peerId: string) => Promise<void>
   loadSupportMessages: () => Promise<void>
   clearSupportUnread: () => void
-  sendMessage: (peerId: string, payload: { text?: string; track?: SharedTrackPayload }) => Promise<ChatMessage>
+  sendMessage: (peerId: string, payload: { text?: string; track?: SharedTrackPayload; replyTo?: string }) => Promise<ChatMessage>
+  setReaction: (messageId: string, emoji: string) => Promise<void>
   deleteMessage: (peerId: string, messageId: string) => Promise<void>
   openShareTrack: (track: Track) => void
   closeShareTrack: () => void
@@ -206,6 +207,21 @@ async function notifyIncoming(
   }
 }
 
+/** Sets or clears one person's reaction in whichever loaded chat holds the message */
+function withReaction(all: Record<string, ChatMessage[]>, messageId: string, userId: string, emoji: string): Record<string, ChatMessage[]> {
+  for (const [peer, list] of Object.entries(all)) {
+    const i = list.findIndex((m) => m.id === messageId)
+    if (i < 0) continue
+    const reactions = { ...list[i].reactions }
+    if (emoji) reactions[userId] = emoji
+    else delete reactions[userId]
+    const next = list.slice()
+    next[i] = { ...list[i], reactions }
+    return { ...all, [peer]: next }
+  }
+  return all
+}
+
 export const useSocial = create<SocialState>()((set, get) => ({
   status: null,
   friends: [],
@@ -261,6 +277,10 @@ export const useSocial = create<SocialState>()((set, get) => ({
               f.profile.id === ev.activity.userId ? { ...f, activity: ev.activity } : f
             )
           }))
+          return
+        }
+        if (ev.type === 'reaction') {
+          set((st) => ({ messagesByPeer: withReaction(st.messagesByPeer, ev.messageId, ev.userId, ev.emoji) }))
           return
         }
         if (ev.type === 'message-deleted') {
@@ -419,6 +439,20 @@ export const useSocial = create<SocialState>()((set, get) => ({
     return msg
   },
 
+  setReaction: async (messageId, emoji) => {
+    const me = get().status?.profile?.id
+    if (!me) return
+    const before = Object.values(get().messagesByPeer).flat().find((m) => m.id === messageId)?.reactions?.[me] ?? ''
+    // tapping the same emoji again takes it back
+    const next = before === emoji ? '' : emoji
+    set((st) => ({ messagesByPeer: withReaction(st.messagesByPeer, messageId, me, next) }))
+    try {
+      await window.soundhub.social.setReaction(messageId, next)
+    } catch (e) {
+      set((st) => ({ messagesByPeer: withReaction(st.messagesByPeer, messageId, me, before) }))
+      throw e
+    }
+  },
   deleteMessage: async (peerId, messageId) => {
     await window.soundhub.social.deleteMessage(messageId)
     set((st) => ({
@@ -527,7 +561,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
             const ids = plTracks[at].map((t) => t.id)
             const files = p.trackIds.filter((id) => !s.remoteTracks[id] && !ids.includes(id))
             changed = true
-            return [{ ...p, name: rp.name, cover: rp.cover ?? p.cover, trackIds: [...ids, ...files], updatedAt: rp.updatedAt }]
+            return [{ ...p, name: rp.name, cover: rp.cover ?? p.cover, folder: rp.folder === undefined ? p.folder : rp.folder || undefined, trackIds: [...ids, ...files], updatedAt: rp.updatedAt }]
           })
           remotePl.forEach((rp, at) => {
             if (mine.has(rp.id) || deleted.has(rp.id) || known.has(rp.id)) return
@@ -536,6 +570,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
               id: rp.id,
               name: rp.name,
               cover: rp.cover ?? plTracks[at][0]?.cover,
+              folder: rp.folder || undefined,
               createdAt: rp.updatedAt || Date.now(),
               updatedAt: rp.updatedAt || Date.now(),
               trackIds: plTracks[at].map((t) => t.id)
@@ -568,6 +603,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
           id: p.id,
           name: p.name,
           cover: p.cover,
+          folder: p.folder ?? '',
           updatedAt: p.updatedAt || Date.now(),
           tracks: p.trackIds
             .map((id) => freshLib.byId[id] ?? freshLib.remoteTracks[id])

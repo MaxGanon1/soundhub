@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import * as Clipboard from 'expo-clipboard'
 import * as FileSystem from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
@@ -140,8 +141,8 @@ function Card({ track }: { track: Track }): JSX.Element {
     <Animated.View accessibilityViewIsModal style={[styles.root, { transform: [{ translateY: slide }] }]}>
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 10, paddingBottom: insets.bottom + 12, paddingHorizontal: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-          <Text style={{ flex: 1, color: c.fg, fontSize: 20, fontWeight: '800' }}>{ru ? 'Карточка для сторис' : 'Story card'}</Text>
-          <TouchableOpacity accessibilityLabel={ru ? 'Закрыть' : 'Close'} hitSlop={12} onPress={close}>
+          <Text style={{ flex: 1, color: c.fg, fontSize: 20, fontWeight: '800' }}>{tx('Карточка для сторис', 'Story card')}</Text>
+          <TouchableOpacity accessibilityLabel={tx('Закрыть', 'Close')} hitSlop={12} onPress={close}>
             <X size={24} color={c.fg} />
           </TouchableOpacity>
         </View>
@@ -179,7 +180,7 @@ function Card({ track }: { track: Track }): JSX.Element {
           </View>
         </View>
         <Text style={{ color: c.muted, fontSize: 13, marginTop: 14, marginBottom: 6 }}>
-          {lines === null ? (ru ? 'Ищем текст песни…' : 'Looking for the lyrics…') : lines.length ? (ru ? `Можно добавить до ${MAX_LINES} строчек: ${picked.length} из ${MAX_LINES}` : `Add up to ${MAX_LINES} lines: ${picked.length} of ${MAX_LINES}`) : ru ? 'Текста этой песни не нашлось' : 'No lyrics for this song'}
+          {lines === null ? (tx('Ищем текст песни…', 'Looking for the lyrics…')) : lines.length ? (tx('Можно добавить до {0} строчек: {1} из {0}', 'Add up to {0} lines: {1} of {0}', MAX_LINES, picked.length)) : tx('Текста этой песни не нашлось', 'No lyrics for this song')}
         </Text>
         <ScrollView style={{ flex: 1 }}>
           {lines?.map(({ text: l }) => {
@@ -192,9 +193,9 @@ function Card({ track }: { track: Track }): JSX.Element {
           })}
         </ScrollView>
         <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18, marginTop: 8 }}>
-          {igId && Platform.OS === 'ios' ? (ru ? `В сторис нажми «Музыка» и найди эту песню${start ? `, начни с ${start}` : ''}` : `In the story tap Music and find this song${start ? `, start from ${start}` : ''}`) : ru ? `Название песни скопируется. В сторис нажми «Музыка», вставь его${start ? ` и начни с ${start}` : ''}` : `The song name will be copied. In the story tap Music, paste it${start ? ` and start from ${start}` : ''}`}
+          {igId && Platform.OS === 'ios' ? (tx('В сторис нажми «Музыка» и найди эту песню{1}', 'In the story tap Music and find this song{0}', start ? `, start from ${start}` : '', start ? `, начни с ${start}` : '')) : tx('Название песни скопируется. В сторис нажми «Музыка», вставь его{1}', 'The song name will be copied. In the story tap Music, paste it{0}', start ? ` and start from ${start}` : '', start ? ` и начни с ${start}` : '')}
         </Text>
-        {failed && <Text style={{ color: '#ff7a7a', fontSize: 13, textAlign: 'center', marginTop: 8 }}>{ru ? 'Не получилось сделать картинку, попробуй ещё раз' : 'Could not make the picture, try again'}</Text>}
+        {failed && <Text style={{ color: '#ff7a7a', fontSize: 13, textAlign: 'center', marginTop: 8 }}>{tx('Не получилось сделать картинку, попробуй ещё раз', 'Could not make the picture, try again')}</Text>}
         <View style={{ flexDirection: 'row', gap: 10 }}>
           {igId && (
             <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void share(true)} style={[styles.share, { backgroundColor: c.accent }]}>
@@ -204,7 +205,7 @@ function Card({ track }: { track: Track }): JSX.Element {
           )}
           <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void share()} style={[styles.share, { backgroundColor: igId ? c.surface2 : c.accent }]}>
             {busy && !igId ? <ActivityIndicator color={c.onAccent} /> : <Share2 size={19} color={igId ? c.fg : c.onAccent} />}
-            <Text style={{ color: igId ? c.fg : c.onAccent, fontSize: 16, fontWeight: '800' }}>{ru ? 'Поделиться' : 'Share'}</Text>
+            <Text style={{ color: igId ? c.fg : c.onAccent, fontSize: 16, fontWeight: '800' }}>{tx('Поделиться', 'Share')}</Text>
           </TouchableOpacity>
         </View>
       </View>

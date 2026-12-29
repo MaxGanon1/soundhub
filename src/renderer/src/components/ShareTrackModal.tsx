@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useState } from 'react'
 import { Lock, Send, X } from 'lucide-react'
 import { Cover } from './ui'
@@ -21,7 +22,7 @@ export function ShareTrackModal(): JSX.Element | null {
     setSendingTo(peerId)
     try {
       await sendMessage(peerId, { text: note.trim() || undefined, track })
-      toast(ru ? `Трек отправлен → ${name}` : `Sent track to ${name}`, 'success')
+      toast(tx('Трек отправлен → {0}', 'Sent track to {0}', name), 'success')
       setNote('')
       close()
     } catch (e) {
@@ -43,11 +44,11 @@ export function ShareTrackModal(): JSX.Element | null {
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-base font-bold text-fg">
-              {ru ? 'Отправить трек другу' : 'Send track to friend'}
+              {tx('Отправить трек другу', 'Send track to friend')}
             </h3>
             <p className="mt-0.5 flex items-center gap-1 text-[11px] text-emerald-400">
               <Lock size={11} />
-              {ru ? 'Личное сообщение другу' : 'Private message to friend'}
+              {tx('Личное сообщение другу', 'Private message to friend')}
             </p>
           </div>
           <button
@@ -69,7 +70,7 @@ export function ShareTrackModal(): JSX.Element | null {
         <input
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder={ru ? 'Добавить сообщение (необязательно)...' : 'Add a message (optional)...'}
+          placeholder={tx('Добавить сообщение (необязательно)...', 'Add a message (optional)...')}
           maxLength={2000}
           className="field mt-3 h-10 w-full rounded-xl px-3 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent/50"
         />
@@ -77,7 +78,7 @@ export function ShareTrackModal(): JSX.Element | null {
         <div className="mt-4 max-h-60 space-y-1.5 overflow-y-auto">
           {friends.length === 0 ? (
             <p className="py-6 text-center text-xs text-muted">
-              {ru ? 'Добавь друзей во вкладке «Друзья и чат».' : 'Add friends in the Friends & Chat tab first.'}
+              {tx('Добавь друзей во вкладке «Друзья и чат».', 'Add friends in the Friends & Chat tab first.')}
             </p>
           ) : (
             friends.map((f) => (
@@ -106,7 +107,7 @@ export function ShareTrackModal(): JSX.Element | null {
                   className="accent-btn flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold disabled:opacity-40"
                 >
                   <Send size={12} />
-                  {sendingTo === f.profile.id ? '...' : ru ? 'Отправить' : 'Send'}
+                  {sendingTo === f.profile.id ? '...' : tx('Отправить', 'Send')}
                 </button>
               </div>
             ))

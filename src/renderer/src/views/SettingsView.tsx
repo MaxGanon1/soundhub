@@ -1,3 +1,5 @@
+import { AccountCard } from '@renderer/components/AccountCard'
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Bell,
@@ -49,7 +51,7 @@ import { Cover, Toggle } from '@renderer/components/ui'
 import { useTaste } from '@renderer/store/taste'
 import { BadgeList, FramedAvatar } from '@renderer/components/UserBadges'
 import { cx, isMac, plural } from '@renderer/lib/format'
-import { useT } from '@renderer/lib/i18n'
+import { LANGS, useT } from '@renderer/lib/i18n'
 import { playNotificationSound, validateAndEncodeCustomSound } from '@renderer/lib/notifySound'
 import { useImporter } from '@renderer/store/importer'
 import { useLibrary } from '@renderer/store/library'
@@ -176,27 +178,27 @@ function PrivacyCard({ ru }: { ru: boolean }): JSX.Element {
     setBusy(true)
     window.soundhub.social
       .updateProfile(patch)
-      .catch((e: Error) => toast(e.message || (ru ? 'Не удалось сохранить' : 'Could not save'), 'error'))
+      .catch((e: Error) => toast(e.message || (tx('Не удалось сохранить', 'Could not save')), 'error'))
       .finally(() => setBusy(false))
   }
   return (
     <Card
-      title={ru ? 'Приватность' : 'Privacy'}
-      description={profile ? undefined : ru ? 'Войди в аккаунт во вкладке «Друзья и чат», чтобы настроить' : 'Sign in on the Friends & Chat tab to change this'}
+      title={tx('Приватность', 'Privacy')}
+      description={profile ? undefined : tx('Войди в аккаунт во вкладке «Друзья и чат», чтобы настроить', 'Sign in on the Friends & Chat tab to change this')}
     >
       {profile && (
         <div className="-mx-3">
           <Toggle
             checked={!profile.shareActivity}
             onChange={(v) => save({ shareActivity: !v })}
-            label={ru ? 'Скрыть, что я слушаю' : 'Hide what I listen to'}
-            description={ru ? 'Если выключено, друзья видят текущий трек и у вас есть общий микс из лайков обоих' : 'When off, friends see your live track and share a mix made of likes of both'}
+            label={tx('Скрыть, что я слушаю', 'Hide what I listen to')}
+            description={tx('Если выключено, друзья видят текущий трек и у вас есть общий микс из лайков обоих', 'When off, friends see your live track and share a mix made of likes of both')}
           />
           <Toggle
             checked={Boolean(profile.hideWall)}
             onChange={(v) => save({ hideWall: v })}
-            label={ru ? 'Скрыть мою стену' : 'Hide my wall'}
-            description={ru ? 'Записи видишь только ты, другие не смогут писать' : 'Only you see the notes, nobody else can post'}
+            label={tx('Скрыть мою стену', 'Hide my wall')}
+            description={tx('Записи видишь только ты, другие не смогут писать', 'Only you see the notes, nobody else can post')}
           />
         </div>
       )}
@@ -331,7 +333,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
 
   const saveUpdateUrl = async (): Promise<void> => {
     await updateBehavior({ updateUrl: urlDraft.trim() })
-    toast(ru ? 'Адрес сервера обновлений сохранён' : 'Update server URL saved', 'success')
+    toast(tx('Адрес сервера обновлений сохранён', 'Update server URL saved'), 'success')
   }
 
   const handleCheckUpdates = async (): Promise<void> => {
@@ -349,9 +351,9 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
       } else if (res.error) {
         toast(res.error, 'error')
       } else if (res.updateAvailable) {
-        toast(ru ? `Доступна версия v${res.latestVersion}` : `Update v${res.latestVersion} available`, 'success')
+        toast(tx('Доступна версия v{0}', 'Update v{0} available', res.latestVersion), 'success')
       } else {
-        toast(ru ? 'У вас установлена последняя версия' : 'You are up to date', 'success')
+        toast(tx('У вас установлена последняя версия', 'You are up to date'), 'success')
       }
     } catch (e) {
       toast((e as Error).message, 'error')
@@ -360,6 +362,9 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
     }
   }
 
+  // Mac that cannot replace itself (not in Applications): the update is a manual download
+  const macManual = isMac && !autoUpdateState.filePath
+
   const handleInstallUpdate = async (): Promise<void> => {
     if (!updateResult?.manifest) return
     setUpdateBusy(true)
@@ -367,10 +372,10 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
     const res = await window.soundhub.updater.downloadAndInstall(updateResult.manifest)
     setUpdateBusy(false)
     if (!res.ok) {
-      toast(res.error || (ru ? 'Не удалось скачать обновление' : 'Failed to download update'), 'error')
+      toast(res.error || (tx('Не удалось скачать обновление', 'Failed to download update')), 'error')
     } else {
       setUpdateProgress(null)
-      toast(isMac ? (ru ? 'Загрузка открылась в браузере' : 'Download opened in the browser') : ru ? 'Запускаем установщик обновления…' : 'Launching update installer…', 'success')
+      toast(res.opened ? (tx('Загрузка открылась в браузере', 'Download opened in the browser')) : tx('Запускаем установщик обновления…', 'Launching update installer…'), 'success')
     }
   }
 
@@ -396,9 +401,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
       })
       playNotificationSound(encoded.dataUrl)
       toast(
-        ru
-          ? `Звук сохранён: ${encoded.name} (${encoded.duration.toFixed(1)} сек)`
-          : `Sound saved: ${encoded.name}`,
+        tx('Звук сохранён: {0} ({1} сек)', 'Sound saved: {0}', encoded.name, encoded.duration.toFixed(1)),
         'success'
       )
     } catch (e) {
@@ -407,11 +410,11 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
   }
 
   const TABS: { id: SettingsTab; label: string; icon: ReactNode }[] = [
-    { id: 'general', label: ru ? 'Общие' : 'General', icon: <SlidersHorizontal size={15} /> },
-    { id: 'accounts', label: ru ? 'Аккаунты' : 'Accounts', icon: <Users size={15} /> },
-    { id: 'library', label: ru ? 'Музыка и движок' : 'Library & Engine', icon: <HardDrive size={15} /> },
-    { id: 'updates', label: ru ? 'Обновления' : 'Updates', icon: <Sparkles size={15} /> },
-    { id: 'donate', label: ru ? 'Донат' : 'Donate', icon: <Heart size={15} /> }
+    { id: 'general', label: tx('Общие', 'General'), icon: <SlidersHorizontal size={15} /> },
+    { id: 'accounts', label: tx('Аккаунты', 'Accounts'), icon: <Users size={15} /> },
+    { id: 'library', label: tx('Музыка и движок', 'Library & Engine'), icon: <HardDrive size={15} /> },
+    { id: 'updates', label: tx('Обновления', 'Updates'), icon: <Sparkles size={15} /> },
+    { id: 'donate', label: tx('Донат', 'Donate'), icon: <Heart size={15} /> }
   ]
 
   const ctrl = isMac ? '⌘' : 'Ctrl'
@@ -463,12 +466,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
               action={
                 <div className="flex items-center gap-1.5">
                   <Globe size={16} className="mr-1 text-muted" />
-                  {(
-                    [
-                      ['ru', 'Русский'],
-                      ['en', 'English']
-                    ] as const
-                  ).map(([code, label]) => (
+                  {LANGS.map(({ code, name: label }) => (
                     <button
                       key={code}
                       onClick={() => setLang(code)}
@@ -506,36 +504,28 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             </Card>
 
             <Card
-              title={ru ? 'Уведомления и звук (ЛС и поддержка)' : 'Notifications & Sound'}
+              title={tx('Уведомления и звук (ЛС и поддержка)', 'Notifications & Sound')}
               description={
-                ru
-                  ? 'Быстрый фирменный сигнал в стиле Discord при новых сообщениях — можно заменить на свой звук до 3 секунд.'
-                  : 'Discord-style ping for DMs & support — or upload your own sound (up to 3s).'
+                tx('Быстрый фирменный сигнал в стиле Discord при новых сообщениях — можно заменить на свой звук до 3 секунд.', 'Discord-style ping for DMs & support — or upload your own sound (up to 3s).')
               }
             >
               <div className="-mx-3 space-y-1">
                 <Toggle
                   checked={behavior.desktopNotifications !== false}
                   onChange={(v) => void updateBehavior({ desktopNotifications: v })}
-                  label={ru ? (isMac ? 'Уведомления на Mac' : 'Уведомления на ПК (Windows)') : 'Desktop notifications'}
+                  label={isMac ? tx('Уведомления на Mac', 'Desktop notifications') : tx('Уведомления на ПК (Windows)', 'Desktop notifications')}
                   description={
-                    ru
-                      ? 'Показывать системное уведомление при новом ЛС или ответе поддержки'
-                      : 'Show OS toast on incoming DMs or support replies'
+                    tx('Показывать системное уведомление при новом ЛС или ответе поддержки', 'Show OS toast on incoming DMs or support replies')
                   }
                 />
                 <Toggle
                   checked={behavior.notificationSound !== false}
                   onChange={(v) => void updateBehavior({ notificationSound: v })}
-                  label={ru ? 'Звук уведомления' : 'Notification sound'}
+                  label={tx('Звук уведомления', 'Notification sound')}
                   description={
                     behavior.customNotificationSoundName
-                      ? ru
-                        ? `Свой звук: ${behavior.customNotificationSoundName}`
-                        : `Custom: ${behavior.customNotificationSoundName}`
-                      : ru
-                        ? 'Фирменный быстрый пинг SoundHub (в стиле Discord)'
-                        : 'Built-in SoundHub chime'
+                      ? tx('Свой звук: {0}', 'Custom: {0}', behavior.customNotificationSoundName)
+                      : tx('Фирменный быстрый пинг SoundHub (в стиле Discord)', 'Built-in SoundHub chime')
                   }
                 />
               </div>
@@ -545,14 +535,14 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-4 text-xs font-bold transition hover:bg-surface2"
                 >
                   <Volume2 size={14} className="text-accent" />
-                  {ru ? 'Проверить звук' : 'Test sound'}
+                  {tx('Проверить звук', 'Test sound')}
                 </button>
                 <button
                   onClick={() => soundInputRef.current?.click()}
                   className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-4 text-xs font-bold transition hover:bg-surface2"
                 >
                   <Upload size={14} />
-                  {ru ? 'Загрузить свой звук (до 3 сек)' : 'Upload custom (max 3s)'}
+                  {tx('Загрузить свой звук (до 3 сек)', 'Upload custom (max 3s)')}
                 </button>
                 {behavior.customNotificationSound && (
                   <button
@@ -561,25 +551,25 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         customNotificationSound: null,
                         customNotificationSoundName: null
                       })
-                      toast(ru ? 'Возвращён стандартный звук' : 'Reset to default ping', 'info')
+                      toast(tx('Возвращён стандартный звук', 'Reset to default ping'), 'info')
                     }}
                     className="h-9 rounded-full bg-red-500/15 px-3.5 text-xs font-bold text-red-300 hover:bg-red-500/25"
                   >
-                    {ru ? 'Сбросить' : 'Reset'}
+                    {tx('Сбросить', 'Reset')}
                   </button>
                 )}
                 <button
                   onClick={() => {
                     void window.soundhub.app.notify({
                       title: 'SoundHub',
-                      body: ru ? 'Тест уведомления работает!' : 'Notification test works!',
+                      body: tx('Тест уведомления работает!', 'Notification test works!'),
                       navigate: { name: 'settings', tab: 'general' }
                     })
                   }}
                   className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/50 px-3.5 text-xs font-semibold text-muted transition hover:text-fg"
                 >
                   <Bell size={13} />
-                  {ru ? 'Тест уведомления' : 'Test toast'}
+                  {tx('Тест уведомления', 'Test toast')}
                 </button>
                 <input
                   ref={soundInputRef}
@@ -597,9 +587,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             <Card
               title="Discord Rich Presence"
               description={
-                ru
-                  ? 'Показывает в твоём профиле Discord текущий трек, исполнителя, обложку и полоску прогресса.'
-                  : 'Displays your current track, artist, cover art and progress bar in your Discord profile.'
+                tx('Показывает в твоём профиле Discord текущий трек, исполнителя, обложку и полоску прогресса.', 'Displays your current track, artist, cover art and progress bar in your Discord profile.')
               }
               action={
                 <span
@@ -613,16 +601,10 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   )}
                 >
                   {discordStatus.connected
-                    ? ru
-                      ? 'Подключён к Discord'
-                      : 'Connected'
+                    ? tx('Подключён к Discord', 'Connected')
                     : behavior.discordClientId
-                      ? ru
-                        ? 'Discord не запущен'
-                        : 'Waiting for Discord'
-                      : ru
-                        ? 'Укажи Application ID'
-                        : 'Set Application ID'}
+                      ? tx('Discord не запущен', 'Waiting for Discord')
+                      : tx('Укажи Application ID', 'Set Application ID')}
                 </span>
               }
             >
@@ -634,26 +616,26 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     const st = await window.soundhub.discord.getStatus().catch(() => null)
                     if (st) setDiscordStatus(st)
                   }}
-                  label={ru ? 'Включить статус «Слушает SoundHub» в Discord' : 'Enable Discord Rich Presence'}
+                  label={tx('Включить статус «Слушает SoundHub» в Discord', 'Enable Discord Rich Presence')}
                 />
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     value={discordIdDraft}
                     onChange={(e) => setDiscordIdDraft(e.target.value.replace(/\D/g, '').slice(0, 22))}
-                    placeholder={ru ? 'Discord Application ID (17–20 цифр)' : 'Discord Application ID (17–20 digits)'}
+                    placeholder={tx('Discord Application ID (17–20 цифр)', 'Discord Application ID (17–20 digits)')}
                     className="field h-9 min-w-[240px] flex-1 rounded-xl px-3 font-mono text-xs outline-none focus:ring-2 focus:ring-accent/50"
                   />
                   <button
                     onClick={async () => {
                       await updateBehavior({ discordClientId: discordIdDraft.trim(), discordRpc: true })
-                      toast(ru ? 'Discord Application ID сохранён!' : 'Discord Application ID saved!', 'success')
+                      toast(tx('Discord Application ID сохранён!', 'Discord Application ID saved!'), 'success')
                       setTimeout(() => {
                         void window.soundhub.discord.getStatus().then(setDiscordStatus).catch(() => undefined)
                       }, 1200)
                     }}
                     className="accent-btn flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-bold"
                   >
-                    <Save size={13} /> {ru ? 'Сохранить' : 'Save'}
+                    <Save size={13} /> {tx('Сохранить', 'Save')}
                   </button>
                   <button
                     onClick={() =>
@@ -661,13 +643,11 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     }
                     className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-3.5 text-xs font-semibold text-fg transition hover:bg-surface2"
                   >
-                    <ExternalLink size={13} /> {ru ? 'Discord Portal' : 'Discord Portal'}
+                    <ExternalLink size={13} /> {tx('Discord Portal', 'Discord Portal')}
                   </button>
                 </div>
                 <p className="text-[11px] leading-relaxed text-muted">
-                  {ru
-                    ? 'Официальный Discord Application ID SoundHub уже встроен по умолчанию — статус работает сразу из коробки. По желанию можно указать свой ID.'
-                    : 'The official SoundHub Discord Application ID is built in by default so Rich Presence works out of the box. You can optionally enter a custom ID.'}
+                  {tx('Официальный Discord Application ID SoundHub уже встроен по умолчанию — статус работает сразу из коробки. По желанию можно указать свой ID.', 'The official SoundHub Discord Application ID is built in by default so Rich Presence works out of the box. You can optionally enter a custom ID.')}
                 </p>
               </div>
             </Card>
@@ -703,12 +683,11 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
 
         {tab === 'accounts' && (
           <>
+            <AccountCard />
             <Card
               title="YouTube Music"
               description={
-                ru
-                  ? 'Войдите для воспроизведения без ограничений, а также импорта лайков и плейлистов.'
-                  : 'Sign in for smooth playback plus importing your likes and playlists.'
+                tx('Войдите для воспроизведения без ограничений, а также импорта лайков и плейлистов.', 'Sign in for smooth playback plus importing your likes and playlists.')
               }
               action={
                 <span
@@ -718,7 +697,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   )}
                 >
                   {ytReady ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-                  {ytReady ? (ru ? 'Подключён' : 'Connected') : ru ? 'Не авторизован' : 'Not signed in'}
+                  {ytReady ? (tx('Подключён', 'Connected')) : tx('Не авторизован', 'Not signed in')}
                 </span>
               }
             >
@@ -729,13 +708,13 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold disabled:opacity-50"
                 >
                   {ytSigningIn ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
-                  {ru ? 'Войти в YouTube Music' : 'Sign in to YouTube Music'}
+                  {tx('Войти в YouTube Music', 'Sign in to YouTube Music')}
                 </button>
                 <button
                   onClick={() => openLibraryImport('youtube')}
                   className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-xs font-semibold transition hover:bg-surface2"
                 >
-                  <ListMusic size={14} /> {ru ? 'Мои плейлисты и лайки' : 'My playlists & likes'}
+                  <ListMusic size={14} /> {tx('Мои плейлисты и лайки', 'My playlists & likes')}
                 </button>
                 <button
                   onClick={() => void testYtStream()}
@@ -743,14 +722,14 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-xs font-semibold transition hover:bg-surface2 disabled:opacity-40"
                 >
                   {ytTesting ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                  {ru ? 'Проверить' : 'Test stream'}
+                  {tx('Проверить', 'Test stream')}
                 </button>
                 {ytReady && (
                   <button
                     onClick={() => void signOutYt()}
                     className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-xs font-semibold text-fg/80 transition hover:bg-red-500/15 hover:text-red-400"
                   >
-                    <LogOut size={14} /> {ru ? 'Выйти' : 'Sign out'}
+                    <LogOut size={14} /> {tx('Выйти', 'Sign out')}
                   </button>
                 )}
               </div>
@@ -769,14 +748,14 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
               )}
 
               <div className="mt-4 rounded-xl bg-surface2/35 p-3.5">
-                <div className="text-xs font-semibold text-muted">{ru ? 'Источник авторизации' : 'Auth source'}</div>
+                <div className="text-xs font-semibold text-muted">{tx('Источник авторизации', 'Auth source')}</div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {(
                     [
-                      ['session', ru ? 'Окно входа' : 'Sign-in window'],
-                      ['browser', ru ? 'Из браузера' : 'Browser'],
+                      ['session', tx('Окно входа', 'Sign-in window')],
+                      ['browser', tx('Из браузера', 'Browser')],
                       ['file', 'cookies.txt'],
-                      ['none', ru ? 'Выкл' : 'Off']
+                      ['none', tx('Выкл', 'Off')]
                     ] as const
                   ).map(([mode, label]) => (
                     <button
@@ -816,7 +795,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                       onClick={() => void pickCookiesFile()}
                       className="ml-auto flex h-7 items-center gap-1.5 rounded-full bg-surface2/80 px-3 text-xs font-semibold hover:bg-surface2"
                     >
-                      <FileText size={12} /> {ru ? 'Выбрать файл' : 'Choose file'}
+                      <FileText size={12} /> {tx('Выбрать файл', 'Choose file')}
                     </button>
                   )}
                 </div>
@@ -829,9 +808,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             <Card
               title="SoundCloud"
               description={
-                ru
-                  ? 'Войдите для импорта приватных лайков и плейлистов (публичные профили работают и без входа).'
-                  : 'Sign in to import private likes and playlists (public profiles work without signing in).'
+                tx('Войдите для импорта приватных лайков и плейлистов (публичные профили работают и без входа).', 'Sign in to import private likes and playlists (public profiles work without signing in).')
               }
               action={
                 <span
@@ -842,10 +819,8 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 >
                   {scAuth.signedIn ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
                   {scAuth.signedIn
-                    ? (scAuth.user?.username ?? (ru ? 'Подключён' : 'Connected'))
-                    : ru
-                      ? 'Не авторизован'
-                      : 'Not signed in'}
+                    ? (scAuth.user?.username ?? (tx('Подключён', 'Connected')))
+                    : tx('Не авторизован', 'Not signed in')}
                 </span>
               }
             >
@@ -856,31 +831,29 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold disabled:opacity-50"
                 >
                   {scSigningIn ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
-                  {ru ? 'Войти в SoundCloud' : 'Sign in to SoundCloud'}
+                  {tx('Войти в SoundCloud', 'Sign in to SoundCloud')}
                 </button>
                 <button
                   onClick={() => openLibraryImport('soundcloud')}
                   className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-xs font-semibold transition hover:bg-surface2"
                 >
-                  <ListMusic size={14} /> {ru ? 'Мои плейлисты и лайки' : 'My playlists & likes'}
+                  <ListMusic size={14} /> {tx('Мои плейлисты и лайки', 'My playlists & likes')}
                 </button>
                 {scAuth.signedIn && (
                   <button
                     onClick={() => void signOutSc()}
                     className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-xs font-semibold text-fg/80 transition hover:bg-red-500/15 hover:text-red-400"
                   >
-                    <LogOut size={14} /> {ru ? 'Выйти' : 'Sign out'}
+                    <LogOut size={14} /> {tx('Выйти', 'Sign out')}
                   </button>
                 )}
               </div>
             </Card>
 
             <Card
-              title={ru ? 'Spotify' : 'Spotify'}
+              title={tx('Spotify', 'Spotify')}
               description={
-                ru
-                  ? 'Открытые плейлисты переносятся по ссылке и без входа. Вход нужен для любимых треков и закрытых плейлистов. До 1000 треков за раз.'
-                  : 'Public playlists import by link without sign-in. Sign in for Liked Songs and private playlists. Up to 1000 tracks at a time.'
+                tx('Открытые плейлисты переносятся по ссылке и без входа. Вход нужен для любимых треков и закрытых плейлистов. До 1000 треков за раз.', 'Public playlists import by link without sign-in. Sign in for Liked Songs and private playlists. Up to 1000 tracks at a time.')
               }
               action={
                 <span
@@ -889,31 +862,31 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     spOAuth.signedIn ? 'bg-[#1DB954]/15 text-[#1DB954]' : 'bg-fg/10 text-muted'
                   )}
                 >
-                  {spOAuth.signedIn ? (ru ? 'Подключён' : 'Signed in') : ru ? 'Только ссылки' : 'Links only'}
+                  {spOAuth.signedIn ? (tx('Подключён', 'Signed in')) : tx('Только ссылки', 'Links only')}
                 </span>
               }
             >
               {spOAuth.signedIn ? (
                 <div className="flex flex-wrap items-center gap-3 rounded-xl bg-surface2/40 p-3.5">
                   <SourceIcon source="spotify" size={34} />
-                  <div className="min-w-0 flex-1 text-sm font-bold text-fg">{ru ? 'Вход выполнен' : 'Signed in'}</div>
+                  <div className="min-w-0 flex-1 text-sm font-bold text-fg">{tx('Вход выполнен', 'Signed in')}</div>
                   <button
                     onClick={() => setPlaylistsModalOpen(true)}
                     className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold"
                   >
-                    <ListMusic size={14} /> {ru ? 'Мои плейлисты' : 'My playlists'}
+                    <ListMusic size={14} /> {tx('Мои плейлисты', 'My playlists')}
                   </button>
                   <button
                     onClick={() => void importMyLiked()}
                     className="flex h-9 items-center gap-2 rounded-full bg-surface2/70 px-4 text-xs font-semibold hover:bg-surface2"
                   >
-                    {ru ? 'Импорт любимых' : 'Import Liked'}
+                    {tx('Импорт любимых', 'Import Liked')}
                   </button>
                   <button
                     onClick={() => void signOutOAuth()}
                     className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/60 px-3 text-xs font-semibold text-fg/80 hover:bg-red-500/15 hover:text-red-400"
                   >
-                    <LogOut size={13} /> {ru ? 'Выйти' : 'Sign out'}
+                    <LogOut size={13} /> {tx('Выйти', 'Sign out')}
                   </button>
                 </div>
               ) : (
@@ -923,7 +896,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   className="accent-btn flex h-9 items-center gap-2 rounded-full px-5 text-xs font-bold disabled:opacity-50"
                 >
                   {spAuthorizing ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
-                  {ru ? 'Войти в Spotify' : 'Sign in to Spotify'}
+                  {tx('Войти в Spotify', 'Sign in to Spotify')}
                 </button>
               )}
             </Card>
@@ -981,11 +954,9 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             </Card>
 
             <Card
-              title={ru ? 'Офлайн-режим и хранилище' : 'Offline mode & storage'}
+              title={tx('Офлайн-режим и хранилище', 'Offline mode & storage')}
               description={
-                ru
-                  ? `${plural(offlineEntriesCount, 'track')} • ${formatBytes(offlineTotalBytes)}`
-                  : `${plural(offlineEntriesCount, 'track')} • ${formatBytes(offlineTotalBytes)}`
+                tx('{0} • {1}', '{0} • {1}', plural(offlineEntriesCount, 'track'), formatBytes(offlineTotalBytes))
               }
               action={
                 <div className="flex gap-2">
@@ -993,18 +964,18 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     onClick={() => navigate({ name: 'downloads' })}
                     className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold transition hover:bg-surface2"
                   >
-                    <Download size={15} /> {ru ? 'Скачанное' : 'Downloads'}
+                    <Download size={15} /> {tx('Скачанное', 'Downloads')}
                   </button>
                   <button
                     disabled={offlineEntriesCount === 0}
                     onClick={() => {
-                      if (window.confirm(ru ? 'Удалить все скачанные треки?' : 'Delete all downloaded tracks?')) {
+                      if (window.confirm(tx('Удалить все скачанные треки?', 'Delete all downloaded tracks?'))) {
                         void clearOfflineAll()
                       }
                     }}
                     className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold text-fg/80 transition hover:bg-red-500/15 hover:text-red-400 disabled:opacity-40"
                   >
-                    <Trash2 size={15} /> {ru ? 'Очистить' : 'Clear'}
+                    <Trash2 size={15} /> {tx('Очистить', 'Clear')}
                   </button>
                 </div>
               }
@@ -1013,30 +984,26 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 <Toggle
                   checked={offlineSettings.offlineMode}
                   onChange={(v) => void setOfflineSettings({ offlineMode: v })}
-                  label={ru ? 'Офлайн-режим' : 'Offline mode'}
+                  label={tx('Офлайн-режим', 'Offline mode')}
                   description={
-                    ru
-                      ? 'Блокирует онлайн-запросы: играют только скачанные и локальные файлы'
-                      : 'Block online requests: play only downloaded & local tracks'
+                    tx('Блокирует онлайн-запросы: играют только скачанные и локальные файлы', 'Block online requests: play only downloaded & local tracks')
                   }
                 />
                 <Toggle
                   checked={offlineSettings.autoDownloadLikes}
                   onChange={(v) => void setOfflineSettings({ autoDownloadLikes: v })}
-                  label={ru ? 'Автоскачивание лайков' : 'Auto-download likes'}
+                  label={tx('Автоскачивание лайков', 'Auto-download likes')}
                   description={
-                    ru
-                      ? 'Сохранять новые лайкнутые треки на устройство автоматически'
-                      : 'Automatically download newly liked tracks'
+                    tx('Сохранять новые лайкнутые треки на устройство автоматически', 'Automatically download newly liked tracks')
                   }
                 />
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="mr-1 text-xs font-semibold text-muted">{ru ? 'Качество:' : 'Quality:'}</span>
+                <span className="mr-1 text-xs font-semibold text-muted">{tx('Качество:', 'Quality:')}</span>
                 {(
                   [
-                    ['economy', ru ? 'Эконом (128 kbps)' : 'Economy (128 kbps)'],
-                    ['high', ru ? 'Высокое' : 'High']
+                    ['economy', tx('Эконом (128 kbps)', 'Economy (128 kbps)')],
+                    ['high', tx('Высокое', 'High')]
                   ] as ['economy' | 'high', string][]
                 ).map(([q, label]) => (
                   <button
@@ -1056,19 +1023,17 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             </Card>
 
             <Card
-              title={ru ? 'Откуда играет музыка' : 'Where music plays from'}
+              title={tx('Откуда играет музыка', 'Where music plays from')}
               description={
-                ru
-                  ? 'Вместе: берём песню там, где она нашлась. Если выбрать один сервис, песни, которых там нет, пропускаются.'
-                  : 'Both: a song plays from wherever it is found. With one service only, songs it does not have are skipped.'
+                tx('Вместе: берём песню там, где она нашлась. Если выбрать один сервис, песни, которых там нет, пропускаются.', 'Both: a song plays from wherever it is found. With one service only, songs it does not have are skipped.')
               }
             >
               <div className="flex flex-wrap gap-2">
                 {(
                   [
-                    ['auto', ru ? 'Вместе' : 'Both'],
-                    ['soundcloud', ru ? 'Только SoundCloud' : 'SoundCloud only'],
-                    ['youtube', ru ? 'Только YouTube Music' : 'YouTube Music only']
+                    ['auto', tx('Вместе', 'Both')],
+                    ['soundcloud', tx('Только SoundCloud', 'SoundCloud only')],
+                    ['youtube', tx('Только YouTube Music', 'YouTube Music only')]
                   ] as [MatchPreference, string][]
                 ).map(([pref, label]) => (
                   <button
@@ -1088,9 +1053,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             <Card
               title={t('set.engine')}
               description={
-                ru
-                  ? 'Используется для кэширования и воспроизведения YouTube Music, а также как резерв для SoundCloud.'
-                  : 'Powers YouTube Music playback caching and SoundCloud fallback.'
+                tx('Используется для кэширования и воспроизведения YouTube Music, а также как резерв для SoundCloud.', 'Powers YouTube Music playback caching and SoundCloud fallback.')
               }
               action={
                 <div className="flex gap-2">
@@ -1173,20 +1136,12 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 'Fixed silent auto-update relaunch and full feats support.'
               ]
           const statusLabel = updateResult?.updateAvailable
-            ? ru
-              ? `Доступна v${updateResult.latestVersion}`
-              : `v${updateResult.latestVersion} available`
+            ? tx('Доступна v{0}', 'v{0} available', updateResult.latestVersion)
             : updateResult?.error
-              ? ru
-                ? 'Ошибка проверки'
-                : 'Check failed'
+              ? tx('Ошибка проверки', 'Check failed')
               : behavior.updateUrl
-                ? ru
-                  ? 'Актуально'
-                  : 'Up to date'
-                : ru
-                  ? 'Локальная сборка'
-                  : 'Local build'
+                ? tx('Актуально', 'Up to date')
+                : tx('Локальная сборка', 'Local build')
           const statusCls = updateResult?.updateAvailable
             ? 'bg-accent/20 text-accent ring-1 ring-accent/40'
             : updateResult?.error
@@ -1220,9 +1175,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-muted">
-                        {ru
-                          ? `${isMac ? 'macOS' : 'Windows x64'} • YouTube Music, SoundCloud, плейлисты Spotify и локальные файлы`
-                          : `${isMac ? 'macOS' : 'Windows x64'} • YouTube Music, SoundCloud, Spotify playlists & local files`}
+                        {tx('{0} • YouTube Music, SoundCloud, плейлисты Spotify и локальные файлы', '{0} • YouTube Music, SoundCloud, Spotify playlists & local files', isMac ? 'macOS' : 'Windows x64')}
                       </p>
                     </div>
                   </div>
@@ -1233,7 +1186,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                       className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-surface2/70 px-4 text-xs font-semibold text-fg transition hover:bg-surface2"
                     >
                       <ExternalLink size={14} />
-                      {ru ? 'Открыть сайт' : 'Open website'}
+                      {tx('Открыть сайт', 'Open website')}
                     </button>
                     <button
                       onClick={() => void handleCheckUpdates()}
@@ -1241,7 +1194,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                       className="accent-btn flex h-10 shrink-0 items-center gap-2 rounded-full px-5 text-xs font-bold shadow-lg disabled:opacity-50"
                     >
                       {updateChecking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                      {ru ? 'Проверить обновления' : 'Check for updates'}
+                      {tx('Проверить обновления', 'Check for updates')}
                     </button>
                   </div>
                 </div>
@@ -1252,7 +1205,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <div className="text-sm font-bold text-fg">
-                          {ru ? `Доступен SoundHub v${updateResult.latestVersion}` : `SoundHub v${updateResult.latestVersion} is ready`}
+                          {tx('Доступен SoundHub v{0}', 'SoundHub v{0} is ready', updateResult.latestVersion)}
                         </div>
                         {updateResult.manifest.releaseDate && (
                           <div className="mt-0.5 text-xs text-muted">{updateResult.manifest.releaseDate}</div>
@@ -1264,7 +1217,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold disabled:opacity-50"
                       >
                         {updateBusy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                        {isMac ? (ru ? 'Скачать' : 'Download') : ru ? 'Скачать и установить' : 'Download & Install'}
+                        {isMac && !updateResult?.manifest?.pageUrl ? (tx('Скачать', 'Download')) : tx('Скачать и установить', 'Download & Install')}
                       </button>
                     </div>
                     {updateResult.manifest.notes && updateResult.manifest.notes.length > 0 && (
@@ -1279,13 +1232,9 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         <div className="mb-1 flex justify-between text-xs text-muted">
                           <span>
                             {updateProgress.phase === 'verifying'
-                              ? ru
-                                ? 'Проверка SHA-256…'
-                                : 'Verifying SHA-256…'
+                              ? tx('Проверка SHA-256…', 'Verifying SHA-256…')
                               : updateProgress.phase === 'ready'
-                                ? ru
-                                  ? 'Запуск установщика…'
-                                  : 'Launching installer…'
+                                ? tx('Запуск установщика…', 'Launching installer…')
                                 : `${formatBytes(updateProgress.received)}${updateProgress.total ? ` / ${formatBytes(updateProgress.total)}` : ''}`}
                           </span>
                           <span className="tabular-nums">{updateProgress.percent}%</span>
@@ -1306,13 +1255,13 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-bold text-emerald-300">
                         {ru
-                          ? isMac ? `Вышла версия v${autoUpdateState.version}` : `Версия v${autoUpdateState.version} уже скачана и готова`
-                          : isMac ? `Version v${autoUpdateState.version} is out` : `Version v${autoUpdateState.version} is downloaded and ready`}
+                          ? macManual ? `Вышла версия v${autoUpdateState.version}` : `Версия v${autoUpdateState.version} уже скачана и готова`
+                          : macManual ? `Version v${autoUpdateState.version} is out` : `Version v${autoUpdateState.version} is downloaded and ready`}
                       </div>
                       <p className="mt-0.5 text-xs text-fg/80">
                         {ru
-                          ? isMac ? 'Скачай файл и перетащи SoundHub в «Программы» с заменой.' : 'Обновится тихо без мастера установки при перезапуске или автоматически при закрытии приложения.'
-                          : isMac ? 'Download it and drag SoundHub into Applications, replacing the old one.' : 'Installs silently with no wizard on restart or automatically when you close SoundHub.'}
+                          ? macManual ? 'Скачай файл и перетащи SoundHub в «Программы» с заменой.' : 'Обновится тихо без мастера установки при перезапуске или автоматически при закрытии приложения.'
+                          : macManual ? 'Download it and drag SoundHub into Applications, replacing the old one.' : 'Installs silently with no wizard on restart or automatically when you close SoundHub.'}
                       </p>
                     </div>
                     <button
@@ -1320,7 +1269,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                       className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold"
                     >
                       <RefreshCw size={14} />
-                      {isMac ? (ru ? 'Скачать' : 'Download') : ru ? 'Перезапустить' : 'Restart now'}
+                      {macManual ? (tx('Скачать', 'Download')) : tx('Перезапустить', 'Restart now')}
                     </button>
                   </div>
                 )}
@@ -1330,15 +1279,13 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-fg/10 bg-surface2/45 px-4 py-3 text-xs">
                     <Info size={16} className="shrink-0 text-accent" />
                     <div className="min-w-0 flex-1 text-fg/85">
-                      {ru
-                        ? 'Канал онлайн-обновлений ещё не подключён. Укажите ссылку на ваш сайт или latest.json ниже, чтобы проверять новые версии автоматически.'
-                        : 'Online update channel is not connected yet. Add your website or latest.json URL below to enable automatic checks.'}
+                      {tx('Канал онлайн-обновлений ещё не подключён. Укажите ссылку на ваш сайт или latest.json ниже, чтобы проверять новые версии автоматически.', 'Online update channel is not connected yet. Add your website or latest.json URL below to enable automatic checks.')}
                     </div>
                     <button
                       onClick={() => setShowUpdateServer(true)}
                       className="shrink-0 rounded-full bg-surface2/80 px-3 py-1.5 text-[11px] font-bold text-fg transition hover:bg-surface2 hover:text-accent"
                     >
-                      {ru ? 'Указать URL' : 'Set URL'}
+                      {tx('Указать URL', 'Set URL')}
                     </button>
                   </div>
                 )}
@@ -1355,15 +1302,15 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 {updateResult && !updateResult.notConfigured && !updateResult.error && !updateResult.updateAvailable && (
                   <div className="mt-5 flex items-center gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-400">
                     <CheckCircle2 size={16} />
-                    {ru ? `У вас установлена последняя версия (v${appVersion})` : `You are running the latest version (v${appVersion})`}
+                    {tx('У вас установлена последняя версия (v{0})', 'You are running the latest version (v{0})', appVersion)}
                   </div>
                 )}
               </section>
 
               {/* Current Version Highlights */}
               <Card
-                title={ru ? `Что нового в v${appVersion}` : `What's new in v${appVersion}`}
-                description={ru ? 'Ключевые изменения установленного релиза.' : 'Highlights included in your current release.'}
+                title={tx('Что нового в v{0}', 'What\'s new in v{0}', appVersion)}
+                description={tx('Ключевые изменения установленного релиза.', 'Highlights included in your current release.')}
               >
                 <ul className="space-y-2.5">
                   {highlights.map((item, i) => (
@@ -1376,26 +1323,22 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
               </Card>
 
               {/* Auto-check & Collapsible Server URL */}
-              <Card title={ru ? 'Параметры обновлений' : 'Update preferences'}>
+              <Card title={tx('Параметры обновлений', 'Update preferences')}>
                 <div className="-mx-3">
                   <Toggle
                     checked={behavior.autoCheckUpdates}
                     onChange={(v) => void updateBehavior({ autoCheckUpdates: v })}
-                    label={ru ? 'Автопроверка при запуске' : 'Auto-check on startup'}
+                    label={tx('Автопроверка при запуске', 'Auto-check on startup')}
                     description={
-                      ru
-                        ? 'Тихо проверять наличие новой версии при старте приложения'
-                        : 'Silently check for new releases when SoundHub starts'
+                      tx('Тихо проверять наличие новой версии при старте приложения', 'Silently check for new releases when SoundHub starts')
                     }
                   />
-                  {!isMac && <Toggle
+                  {<Toggle
                     checked={behavior.autoInstallUpdates}
                     onChange={(v) => void updateBehavior({ autoInstallUpdates: v })}
-                    label={ru ? 'Автозагрузка и тихая установка (как в Spotify)' : 'Auto-download & silent install (Spotify-style)'}
+                    label={tx('Автозагрузка и тихая установка (как в Spotify)', 'Auto-download & silent install (Spotify-style)')}
                     description={
-                      ru
-                        ? 'Сам скачивает обновления в фоне и тихо ставит их при закрытии или по кнопке «Перезапустить»'
-                        : 'Automatically downloads updates in background and installs silently on exit or restart'
+                      tx('Сам скачивает обновления в фоне и тихо ставит их при закрытии или по кнопке «Перезапустить»', 'Automatically downloads updates in background and installs silently on exit or restart')
                     }
                   />}
                 </div>
@@ -1406,10 +1349,10 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     className="flex w-full items-center justify-between text-left text-xs font-semibold text-muted transition hover:text-fg"
                   >
                     <span>
-                      {ru ? 'Сервер обновлений (дополнительно)' : 'Update server URL (advanced)'}
+                      {tx('Сервер обновлений (дополнительно)', 'Update server URL (advanced)')}
                       {behavior.updateUrl && (
                         <span className="ml-2 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-400">
-                          {ru ? 'Настроен' : 'Configured'}
+                          {tx('Настроен', 'Configured')}
                         </span>
                       )}
                     </span>
@@ -1437,9 +1380,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         </button>
                       </div>
                       <p className="text-[11px] text-muted">
-                        {ru
-                          ? 'Оставьте пустым, если обновляете вручную, либо вставьте ссылку на ваш сайт с файлом latest.json.'
-                          : 'Leave empty for manual updates, or paste the URL of your hosted website with latest.json.'}
+                        {tx('Оставьте пустым, если обновляете вручную, либо вставьте ссылку на ваш сайт с файлом latest.json.', 'Leave empty for manual updates, or paste the URL of your hosted website with latest.json.')}
                       </p>
                     </div>
                   )}
@@ -1459,15 +1400,13 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   <div className="max-w-lg">
                     <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-black text-amber-300">
                       <Heart size={12} fill="currentColor" />
-                      {ru ? 'Поддержать SoundHub' : 'Support SoundHub'}
+                      {tx('Поддержать SoundHub', 'Support SoundHub')}
                     </div>
                     <h2 className="mt-3 text-2xl font-black tracking-tight text-fg">
-                      {ru ? 'Получи уникальную галочку в профиль' : 'Get a unique profile badge'}
+                      {tx('Получи уникальную галочку в профиль', 'Get a unique profile badge')}
                     </h2>
                     <p className="mt-1.5 text-sm leading-relaxed text-fg/80">
-                      {ru
-                        ? 'SoundHub бесплатный и без рекламы. Любой донат помогает развивать проект, а ты получаешь вечную галочку и попадаешь на стену благодарности.'
-                        : 'SoundHub is free and ad-free. Support development to unlock a permanent badge and appear on our Thank You wall.'}
+                      {tx('SoundHub бесплатный и без рекламы. Любой донат помогает развивать проект, а ты получаешь вечную галочку и попадаешь на стену благодарности.', 'SoundHub is free and ad-free. Support development to unlock a permanent badge and appear on our Thank You wall.')}
                     </p>
                   </div>
                 </div>
@@ -1482,7 +1421,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                       <BadgeList badges={['vip']} size="md" ru={ru} />
                       <div>
                         <h3 className="text-lg font-black text-fg">VIP</h3>
-                        <p className="text-xs font-bold text-amber-300">{ru ? 'от $5' : 'from $5'}</p>
+                        <p className="text-xs font-bold text-amber-300">{tx('от $5', 'from $5')}</p>
                       </div>
                     </div>
                     <Zap size={22} className="text-amber-300" />
@@ -1495,7 +1434,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         Твой Ник <BadgeList badges={['vip']} size="sm" ru={ru} />
                       </div>
                       <div className="text-[11px] text-muted">
-                        {ru ? 'Наведи на молнию — покажет статус' : 'Hover badge to see status'}
+                        {tx('Наведи на молнию — покажет статус', 'Hover badge to see status')}
                       </div>
                     </div>
                   </div>
@@ -1503,15 +1442,15 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   <ul className="mt-4 flex-1 space-y-2 text-xs text-fg/85">
                     <li className="flex items-center gap-2">
                       <CheckCircle2 size={14} className="shrink-0 text-amber-300" />
-                      {ru ? 'Круглая молния возле ника везде (профиль, чат, стена)' : 'Round lightning badge next to your name'}
+                      {tx('Круглая молния возле ника везде (профиль, чат, стена)', 'Round lightning badge next to your name')}
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 size={14} className="shrink-0 text-amber-300" />
-                      {ru ? 'Подсказка при наведении на значок' : 'Hover tooltip description'}
+                      {tx('Подсказка при наведении на значок', 'Hover tooltip description')}
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 size={14} className="shrink-0 text-amber-300" />
-                      {ru ? 'Твой профиль на стене «Спасибо за донат»' : 'Featured on Donators Wall'}
+                      {tx('Твой профиль на стене «Спасибо за донат»', 'Featured on Donators Wall')}
                     </li>
                   </ul>
 
@@ -1523,7 +1462,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-300 to-orange-500 text-xs font-black text-black shadow-lg transition hover:brightness-110"
                   >
                     <Zap size={14} fill="currentColor" />
-                    {ru ? 'Оплата • VIP (от $5)' : 'Pay • VIP ($5+)'}
+                    {tx('Оплата • VIP (от $5)', 'Pay • VIP ($5+)')}
                   </button>
                 </section>
 
@@ -1534,7 +1473,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                       <BadgeList badges={['boss']} size="md" ru={ru} />
                       <div>
                         <h3 className="text-lg font-black text-fg">BOSS</h3>
-                        <p className="text-xs font-bold text-red-400">{ru ? 'от $10' : 'from $10'}</p>
+                        <p className="text-xs font-bold text-red-400">{tx('от $10', 'from $10')}</p>
                       </div>
                     </div>
                     <Crown size={22} className="text-red-400" />
@@ -1547,7 +1486,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         Твой Ник <BadgeList badges={['boss']} size="sm" ru={ru} />
                       </div>
                       <div className="text-[11px] text-muted">
-                        {ru ? 'Рамка-корона + красная корона' : 'Crown avatar frame + red crown'}
+                        {tx('Рамка-корона + красная корона', 'Crown avatar frame + red crown')}
                       </div>
                     </div>
                   </div>
@@ -1555,15 +1494,15 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   <ul className="mt-4 flex-1 space-y-2 text-xs text-fg/85">
                     <li className="flex items-center gap-2">
                       <CheckCircle2 size={14} className="shrink-0 text-red-400" />
-                      {ru ? 'Круглая красная корона возле ника с тултипом' : 'Round red crown badge with tooltip'}
+                      {tx('Круглая красная корона возле ника с тултипом', 'Round red crown badge with tooltip')}
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 size={14} className="shrink-0 text-red-400" />
-                      {ru ? 'Уникальная рамка в виде короны для аватарки' : 'Exclusive Crown Frame around your avatar'}
+                      {tx('Уникальная рамка в виде короны для аватарки', 'Exclusive Crown Frame around your avatar')}
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 size={14} className="shrink-0 text-red-400" />
-                      {ru ? 'Топ-место в блоке «Спасибо за донат»' : 'Top spot on Donators Wall'}
+                      {tx('Топ-место в блоке «Спасибо за донат»', 'Top spot on Donators Wall')}
                     </li>
                   </ul>
 
@@ -1575,7 +1514,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-red-500 via-rose-600 to-amber-500 text-xs font-black text-white shadow-lg transition hover:brightness-110"
                   >
                     <Crown size={14} fill="currentColor" />
-                    {ru ? 'Оплата • BOSS (от $10)' : 'Pay • BOSS ($10+)'}
+                    {tx('Оплата • BOSS (от $10)', 'Pay • BOSS ($10+)')}
                   </button>
                 </section>
               </div>
@@ -1585,12 +1524,10 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-base font-black text-fg">
-                      {ru
-                        ? `Оплата криптовалютой — ${payTier === 'boss' ? 'BOSS (от $10)' : 'VIP (от $5)'}`
-                        : `Crypto Payment — ${payTier === 'boss' ? 'BOSS ($10+)' : 'VIP ($5+)'}`}
+                      {tx('Оплата криптовалютой — {1}', 'Crypto Payment — {0}', payTier === 'boss' ? 'BOSS ($10+)' : 'VIP ($5+)', payTier === 'boss' ? 'BOSS (от $10)' : 'VIP (от $5)')}
                     </h3>
                     <p className="text-xs text-muted">
-                      {ru ? 'Выбери удобную сеть и переведи нужную сумму:' : 'Choose a network and copy the wallet address:'}
+                      {tx('Выбери удобную сеть и переведи нужную сумму:', 'Choose a network and copy the wallet address:')}
                     </p>
                   </div>
                   <div className="flex gap-1 rounded-full bg-black/25 p-1">
@@ -1642,7 +1579,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                   <div className="flex items-center gap-2 text-xs font-bold text-muted">
                     <CryptoIcon id={activeNet.id} size={18} />
                     <span>
-                      {ru ? 'Адрес для перевода' : 'Wallet address'} ({activeNet.name}):
+                      {tx('Адрес для перевода', 'Wallet address')} ({activeNet.name}):
                     </span>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -1653,19 +1590,17 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                       onClick={() => {
                         void navigator.clipboard.writeText(activeNet.address)
                         setCopiedAddr(true)
-                        toast(ru ? `Адрес ${activeNet.name} скопирован!` : `${activeNet.name} address copied!`, 'success')
+                        toast(tx('Адрес {0} скопирован!', '{0} address copied!', activeNet.name), 'success')
                         setTimeout(() => setCopiedAddr(false), 2500)
                       }}
                       className="accent-btn flex h-10 shrink-0 items-center gap-1.5 rounded-full px-5 text-xs font-bold"
                     >
                       {copiedAddr ? <Check size={14} /> : <Copy size={14} />}
-                      {copiedAddr ? (ru ? 'Скопировано!' : 'Copied!') : ru ? 'Скопировать' : 'Copy'}
+                      {copiedAddr ? (tx('Скопировано!', 'Copied!')) : tx('Скопировать', 'Copy')}
                     </button>
                   </div>
                   <p className="mt-2.5 text-[11px] leading-relaxed text-amber-200/90">
-                    {ru
-                      ? `Отправляй строго через сеть ${activeNet.sub}. После перевода напиши в чат поддержки свой @username и хэш/скрин транзакции — выдам галочку и добавлю на стену ниже!`
-                      : `Send strictly via ${activeNet.sub}. After transfer, message Support with your @username and tx hash.`}
+                    {tx('Отправляй строго через сеть {0}. После перевода напиши в чат поддержки свой @username и хэш/скрин транзакции — выдам галочку и добавлю на стену ниже!', 'Send strictly via {0}. After transfer, message Support with your @username and tx hash.', activeNet.sub)}
                   </p>
                 </div>
 
@@ -1675,7 +1610,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     className="flex h-9 items-center gap-2 rounded-full bg-surface2/80 px-4 text-xs font-bold text-fg transition hover:bg-surface2"
                   >
                     <Headphones size={14} className="text-accent" />
-                    {ru ? 'Написать в поддержку после оплаты' : 'Message Support after payment'}
+                    {tx('Написать в поддержку после оплаты', 'Message Support after payment')}
                   </button>
                 </div>
               </section>
@@ -1684,18 +1619,16 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
               <section className="rounded-3xl border border-fg/10 bg-surface2/25 p-5">
                 <h3 className="flex items-center gap-2 text-base font-black text-fg">
                   <Heart size={17} className="text-pink-400" fill="currentColor" />
-                  {ru ? 'Спасибо за донат этим людям' : 'Thank you to our supporters'}
+                  {tx('Спасибо за донат этим людям', 'Thank you to our supporters')}
                 </h3>
                 {loadingDonators ? (
                   <div className="flex items-center gap-2 py-6 text-xs text-muted">
                     <Loader2 size={14} className="animate-spin text-accent" />
-                    {ru ? 'Загружаем список…' : 'Loading supporters…'}
+                    {tx('Загружаем список…', 'Loading supporters…')}
                   </div>
                 ) : donators.length === 0 ? (
                   <p className="py-5 text-xs text-muted">
-                    {ru
-                      ? 'Стань первым на стене благодарности SoundHub!'
-                      : 'Be the first on the SoundHub supporter wall!'}
+                    {tx('Стань первым на стене благодарности SoundHub!', 'Be the first on the SoundHub supporter wall!')}
                   </p>
                 ) : (
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -1750,15 +1683,15 @@ function BlockedArtists({ ru }: { ru: boolean }): JSX.Element | null {
   if (!blocked.length) return null
   return (
     <Card
-      title={ru ? 'Артисты, которых не советовать' : 'Artists not recommended'}
-      description={ru ? 'Их нет в волне, миксах и радио. В поиске и твоих плейлистах они остаются. Нажми, чтобы вернуть.' : 'Kept out of the wave, mixes and radio. Search and your playlists still have them. Click to restore.'}
+      title={tx('Артисты, которых не советовать', 'Artists not recommended')}
+      description={tx('Их нет в волне, миксах и радио. В поиске и твоих плейлистах они остаются. Нажми, чтобы вернуть.', 'Kept out of the wave, mixes and radio. Search and your playlists still have them. Click to restore.')}
     >
       <div className="flex flex-wrap gap-2">
         {blocked.map((name) => (
           <button
             key={name}
             onClick={() => useTaste.getState().unblock(name)}
-            aria-label={ru ? `Вернуть: ${name}` : `Restore ${name}`}
+            aria-label={tx('Вернуть: {0}', 'Restore {0}', name)}
             className="flex h-9 items-center gap-2 rounded-full bg-surface2/70 px-4 text-sm font-semibold text-fg transition hover:bg-surface2"
           >
             {name} <span className="text-muted">×</span>
