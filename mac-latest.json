@@ -1,26 +1,30 @@
 {
-  "version": "1.9.4",
+  "version": "1.10.0",
   "releaseDate": "2026-12-29",
   "downloadUrl": "https://soundhubapp.com/#mobile",
   "socialEnabled": true,
-  "arm64Url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.4/SoundHub-1.9.4-mac-arm64.dmg",
-  "arm64Sha256": "9c62ea07ef1ef50986efa23cbdc532087c30435bc5fdd3ab244438641d5c1009",
-  "x64Url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.4/SoundHub-1.9.4-mac-x64.dmg",
-  "x64Sha256": "870c28e11457eba1f35ba7feabc25308227e416d2ca64fe1b691c50e2119c3f9",
+  "arm64Url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.10.0/SoundHub-1.10.0-mac-arm64.dmg",
+  "arm64Sha256": "94ccead7ed6716bc97524dceeb3dea7482f069e7c711b54e230937cc25e4e393",
+  "x64Url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.10.0/SoundHub-1.10.0-mac-x64.dmg",
+  "x64Sha256": "674915e8886f384395231e5e1455ccbf186d2147900d309b740e206636b90902",
   "mac": {
     "arm64": {
-      "url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.4/SoundHub-1.9.4-mac-arm64.zip",
-      "sha256": "41a94a5ff7450689d11dca5aad6a7912afa9ef38248ac7aacbeef8ebe3d679d4",
-      "sizeBytes": 165220824
+      "url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.10.0/SoundHub-1.10.0-mac-arm64.zip",
+      "sha256": "bdba270d7883e62ba94c9e376ce76771f083cc40b6bdfd8477a2c07fca6bb433",
+      "sizeBytes": 165310237
     },
     "x64": {
-      "url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.4/SoundHub-1.9.4-mac-x64.zip",
-      "sha256": "0f1085e1328f57b5103d5d7c4f8ec4b33395f9bc2ac501dd38f0e1c5219e1d69",
-      "sizeBytes": 171203049
+      "url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.10.0/SoundHub-1.10.0-mac-x64.zip",
+      "sha256": "49b4c12c39cc1566eb25710130fd73511f6e5a957b8011fc652d8d27aee323d5",
+      "sizeBytes": 171292468
     }
   },
   "notes": [
-    "SoundHub на Mac теперь обновляется сам: следующие версии ставятся из приложения.",
+    "Пять языков: добавлены украинский, польский и китайский. Язык выбирается в настройках.",
+    "Папки для плейлистов и автоплейлисты «Топ месяца», «Давно не слушал», «Недавно добавленные».",
+    "В чате можно ответить на конкретное сообщение и поставить реакцию.",
+    "Плейлистом можно поделиться ссылкой: по ней его открывают и сохраняют себе.",
+    "В настройках аккаунта: смена пароля, смена почты и новый код восстановления.",
     "В статусе Discord под ником виден исполнитель."
   ]
 }

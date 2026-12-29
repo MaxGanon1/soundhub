@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0d0c10">
 <link rel="icon" type="image/png" href="./icon.png">
 <link rel="stylesheet" href="./fonts/fonts.css">
-<link rel="stylesheet" href="./styles.css?v=20261229">
+<link rel="stylesheet" href="./styles.css?v=20261231">
 <style>
 .new-head{padding-block:clamp(24px,4vh,48px) clamp(40px,6vw,72px)}
 .new-head p{color:var(--soft);font-size:clamp(18px,1.6vw,21px);max-width:30em;margin-top:24px}
@@ -30,7 +30,7 @@
     <a href="./index.html#features" data-en="Features">Возможности</a>
     <a href="./index.html#changelog" data-en="All updates">Все обновления</a>
   </nav>
-  <button id="lang" type="button" aria-label="Switch to English">EN</button>
+  <select id="lang" aria-label="Language"></select>
 </header>
 
 <main>
@@ -42,6 +42,24 @@
     <article class="big">
       <div><small data-en="Mac">Mac</small><h2 data-en="SoundHub is now on macOS">SoundHub теперь на&nbsp;macOS</h2><p data-en="For Macs with M1 and newer and for Intel Macs. Same account: likes, playlists and chats come along. <a href=&quot;./index.html#mac-guide&quot;>How to install</a>">Для Mac на M1 и новее и для Mac с Intel. Аккаунт тот же: лайки, плейлисты и переписки подтянутся сами. <a href="./index.html#mac-guide">Как установить</a></p></div>
       <img src="./media/mac-player.png" alt="" loading="lazy">
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Five languages">Пять языков</h2><p data-en="Russian, English, Ukrainian, Polish and Chinese. Pick the language in settings.">Русский, английский, украинский, польский и китайский. Язык выбирается в настройках.</p></div>
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Folders and auto-playlists">Папки и автоплейлисты</h2><p data-en="Sort playlists into folders. Top of the month, Not played lately and Recently added build themselves.">Раскладывай плейлисты по папкам. «Топ месяца», «Давно не слушал» и «Недавно добавленные» собираются сами.</p></div>
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Replies and reactions in chat">Ответы и реакции в чате</h2><p data-en="Reply to a specific message and add reactions.">Отвечай на конкретное сообщение и ставь реакции.</p></div>
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Playlist by link">Плейлист по ссылке</h2><p data-en="Share a playlist with a link: a friend opens it and saves a copy.">Поделись плейлистом ссылкой: друг откроет его и сохранит себе.</p></div>
+    </article>
+    <article>
+      <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Change password and e-mail">Смена пароля и почты</h2><p data-en="Account settings let you change the password, the e-mail and make a new recovery code.">В настройках аккаунта можно сменить пароль, почту и сделать новый код восстановления.</p></div>
+    </article>
+    <article>
+      <div><small data-en="Android">Android</small><h2 data-en="Sound modes">Режимы звука</h2><p data-en="Slowed + Reverb, Speed up, Bass Boost, Phonk, Vocal and Late Night right in the player.">Slowed + Reverb, Speed up, Bass Boost, Phonk, Vocal и Late Night прямо в плеере.</p></div>
     </article>
     <article>
       <div><small data-en="PC, Mac, phone">ПК, Mac, телефон</small><h2 data-en="Offline mode">Офлайн-режим</h2><p data-en="Download tracks and playlists with covers and lyrics to listen without internet.">Скачивай треки и плейлисты с обложками и текстами, чтобы слушать без интернета.</p></div>
@@ -76,18 +94,17 @@
   <a href="https://t.me/soundhubtg" target="_blank" rel="noopener" data-en="Telegram channel">Канал в Telegram</a>
   <a href="https://t.me/vyshelnabalkon" target="_blank" rel="noopener" data-en="Message the author">Написать автору</a>
 </footer>
+<script src="./i18n-site.js?v=20261231"></script>
 <script>
 // same language choice as the main page
 const els = [...document.querySelectorAll('[data-en]')]
 els.forEach((el) => (el.dataset.ru = el.innerHTML))
-const get = () => { try { return localStorage.getItem('lang') === 'en' ? 'en' : 'ru' } catch { return 'ru' } }
 const show = (lang) => {
   document.documentElement.lang = lang
-  els.forEach((el) => (el.innerHTML = el.dataset[lang]))
-  document.getElementById('lang').textContent = lang === 'ru' ? 'EN' : 'RU'
+  els.forEach((el) => (el.innerHTML = siteT(lang, el.dataset.ru, el.dataset.en)))
 }
-document.getElementById('lang').onclick = () => { const l = get() === 'ru' ? 'en' : 'ru'; try { localStorage.setItem('lang', l) } catch {} show(l) }
-show(get())
+siteLangPicker(document.getElementById('lang'), siteLang(), show)
+show(siteLang())
 </script>
 </body>
 </html>
