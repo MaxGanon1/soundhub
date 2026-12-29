@@ -37,6 +37,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { searchAlbums, searchArtists } from '../lib/catalog'
 import { hapticLight } from '../lib/haptics'
+import { SOUND_MODES, soundModeName } from '../lib/soundFx'
 import { useLibrary } from '../store/library'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
@@ -86,6 +87,8 @@ export function FullPlayerModal(): JSX.Element | null {
   const [mounted, setMounted] = useState(false)
   const [showLyrics, setShowLyrics] = useState(false)
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false)
+  const [soundMenuOpen, setSoundMenuOpen] = useState(false)
+  const soundMode = usePlayer((s) => s.soundMode)
   const [creditsOpen, setCreditsOpen] = useState(false)
   const [creditPhotos, setCreditPhotos] = useState<Record<string, string>>({})
   const [scrubPos, setScrubPos] = useState<number | null>(null)
@@ -494,6 +497,37 @@ export function FullPlayerModal(): JSX.Element | null {
           </View>
 
           {/* Sleep Timer + Speed / Slowed Popover */}
+          {soundMenuOpen && (
+            <View
+              style={[
+                styles.sleepCard,
+                { bottom: Math.max(insets.bottom + 14, 24) + 64, backgroundColor: c.surface2 }
+              ]}
+            >
+              <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600', marginBottom: 8 }}>
+                {ru ? 'Режим звука' : 'Sound mode'}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {SOUND_MODES.map((m) => {
+                  const active = soundMode === m.id
+                  return (
+                    <TouchableOpacity
+                      key={m.id}
+                      onPress={() => {
+                        hapticLight()
+                        void usePlayer.getState().setSoundMode(m.id)
+                      }}
+                      style={[styles.sleepChip, { backgroundColor: active ? c.accent : `${c.fg}14` }]}
+                    >
+                      <Text style={{ color: active ? c.onAccent : c.fg, fontSize: 12, fontWeight: '700' }}>
+                        {m.id === 'off' ? (ru ? 'Обычный' : 'Normal') : soundModeName(m)}
+                      </Text>
+                    </TouchableOpacity>
+                  )
+                })}
+              </View>
+            </View>
+          )}
           {sleepMenuOpen && (
             <View
               style={[
@@ -604,6 +638,7 @@ export function FullPlayerModal(): JSX.Element | null {
             <TouchableOpacity
               onPress={() => {
                 hapticLight()
+                setSoundMenuOpen(false)
                 setSleepMenuOpen((v) => !v)
               }}
               style={styles.toolBtn}
@@ -628,11 +663,15 @@ export function FullPlayerModal(): JSX.Element | null {
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => usePlayer.getState().setActionTrack(track)}
+              onPress={() => {
+                hapticLight()
+                setSleepMenuOpen(false)
+                setSoundMenuOpen((v) => !v)
+              }}
               style={styles.toolBtn}
             >
-              <SlidersHorizontal size={20} color={c.muted} />
-              <Text style={{ color: c.muted, fontSize: 11, fontWeight: '500' }}>{ru ? 'Источник' : 'Source'}</Text>
+              <SlidersHorizontal size={20} color={soundMode !== 'off' ? c.accent : c.muted} />
+              <Text style={{ color: soundMode !== 'off' ? c.accent : c.muted, fontSize: 11, fontWeight: '500' }}>{ru ? 'Звук' : 'Sound'}</Text>
             </TouchableOpacity>
             {signedIn && (
               <TouchableOpacity

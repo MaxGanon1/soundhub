@@ -12,13 +12,19 @@ import {
 } from 'react-native'
 import { hapticLight } from '../lib/haptics'
 import { fetchLyrics } from '../lib/lyrics'
+import { useOffline } from '../store/offline'
 import { usePlayer } from '../store/player'
 import { useColors, useTheme } from '../store/theme'
 import type { LyricsResult, Track } from '../types'
 
 const lyricsCache = new Map<string, Promise<LyricsResult>>()
 
-function fetchLyricsCached(track: Track): Promise<LyricsResult> {
+async function fetchLyricsCached(track: Track): Promise<LyricsResult> {
+  const local = await useOffline.getState().getLocalLyrics(track)
+  if (local) return local
+  if (useOffline.getState().settings.offlineMode) {
+    return { synced: false, lines: [], plain: null, source: 'none' }
+  }
   const key = `${track.artist.toLowerCase()}|${track.title.toLowerCase()}|${Math.round((track.duration || 0) / 5)}`
   const hit = lyricsCache.get(key)
   if (hit) return hit

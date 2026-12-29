@@ -1,5 +1,6 @@
 import TrackPlayer, { Event } from 'react-native-track-player'
 import { HEARTBEAT_MS, publish } from '../store/devices'
+import { useOffline } from '../store/offline'
 import { checkSleepTimer, usePlayer } from '../store/player'
 import { claimPoints } from '../store/social'
 import { useStats } from '../store/stats'
@@ -27,11 +28,12 @@ function tick(): void {
     secondsAt = now
     useStats.getState().addListeningSeconds(track, 10)
   }
-  if (now - pointsAt >= 20_000) {
+  const isOffline = useOffline.getState().settings.offlineMode
+  if (!isOffline && now - pointsAt >= 20_000) {
     pointsAt = now
     claimPoints()
   }
-  if (now - beatAt >= HEARTBEAT_MS) {
+  if (!isOffline && now - beatAt >= HEARTBEAT_MS) {
     beatAt = now
     publish()
   }

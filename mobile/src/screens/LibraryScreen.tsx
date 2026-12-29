@@ -1,4 +1,4 @@
-import { Download, Heart, Plus, X } from 'lucide-react-native'
+import { ArrowDownCircle, Download, Heart, Plus, WifiOff, X } from 'lucide-react-native'
 import React, { useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { tracksWord } from '../components/ArtistAlbumOverlay'
@@ -7,17 +7,27 @@ import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { ServiceImport } from '../components/ServiceImport'
 import { fetchSpotifyCovers, importFromLink, MAX_IMPORT_TRACKS, type ImportResult } from '../lib/importer'
 import { useLibrary } from '../store/library'
+import { useOffline } from '../store/offline'
 import { usePlayer } from '../store/player'
 import { useSpotifyWeb } from '../store/spotifyWeb'
 import { useColors, useTheme } from '../store/theme'
 
-export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {}): JSX.Element {
+export function LibraryScreen({
+  onOpenDrawer,
+  onOpenDownloads
+}: {
+  onOpenDrawer?: () => void
+  onOpenDownloads?: () => void
+} = {}): JSX.Element {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
   const tracksById = useLibrary((s) => s.tracksById)
   const likedIds = useLibrary((s) => s.likedIds)
   const playlists = useLibrary((s) => s.playlists)
   const openDetail = usePlayer((s) => s.openDetail)
+  const downloadedCount = useOffline((s) => Object.keys(s.entries).length)
+  const totalBytes = useOffline((s) => s.totalBytes)
+  const offlineMode = useOffline((s) => s.settings.offlineMode)
 
   const [adding, setAdding] = useState(false)
   const [newPlName, setNewPlName] = useState('')
@@ -168,6 +178,23 @@ export function LibraryScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = 
         ru ? 'Любимые треки' : 'Liked Songs',
         likedCount,
         () => openDetail({ kind: 'collection', collectionType: 'liked', id: 'liked', title: ru ? 'Любимые треки' : 'Liked Songs' })
+      )}
+      {onOpenDownloads && (
+        <TouchableOpacity key="downloads" activeOpacity={0.7} onPress={onOpenDownloads} style={styles.row}>
+          <View style={[styles.liked, { backgroundColor: offlineMode ? '#d97706' : '#0f766e' }]}>
+            {offlineMode ? <WifiOff size={24} color="#fff" /> : <ArrowDownCircle size={26} color="#fff" />}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>
+              {ru ? 'Скачанное' : 'Downloads'}
+            </Text>
+            <Text style={{ color: offlineMode ? '#fbbf24' : c.muted, fontSize: 13, marginTop: 3 }}>
+              {tracksWord(downloadedCount, ru)}
+              {totalBytes > 0 ? ` • ${(totalBytes / (1024 * 1024)).toFixed(1)} MB` : ''}
+              {offlineMode ? (ru ? ' • Офлайн' : ' • Offline') : ''}
+            </Text>
+          </View>
+        </TouchableOpacity>
       )}
       {playlists.map((pl) => {
         const cover = pl.cover || pl.trackIds.map((id) => tracksById[id]?.cover).find(Boolean)

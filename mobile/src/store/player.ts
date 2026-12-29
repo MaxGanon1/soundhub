@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { applySoundMode, applySpeedPitch, soundModeById } from '../lib/soundFx'
 import { fadeTo, loadAndPlayAudio, seekAudio, setAudioPlaying, setAudioRate, unloadAudio } from '../lib/audio'
 import { prefetchNext, takePrefetched } from '../lib/prefetch'
 import { loadQueue, savePlace, saveQueue } from '../lib/resume'
@@ -7,6 +8,7 @@ import { forgetWave, nextWave, prepareWave, takeWave, relatedTo } from '../lib/w
 import { resolveMobileStream } from '../lib/ytmusic'
 import type { MatchCandidate, SharedTrackPayload, Track } from '../types'
 import { useLibrary } from './library'
+import { useOffline } from './offline'
 import { showSnack } from './snack'
 import { useSocial } from './social'
 import { flushStats, useStats } from './stats'
@@ -63,6 +65,8 @@ interface PlayerState {
   sleepTimerEndsAt: number | null
   sleepAfterTrack: boolean
   playbackRate: number
+  /** id from lib/soundFx */
+  soundMode: string
 
   /** Brings back the queue of the last launch, paused where it stopped */
   restore: () => Promise<void>
@@ -80,6 +84,7 @@ interface PlayerState {
   prev: () => Promise<void>
   seek: (seconds: number) => Promise<void>
   setPlaybackRate: (rate: number) => Promise<void>
+  setSoundMode: (id: string) => Promise<void>
   toggleShuffle: () => void
   cycleRepeat: () => void
   toggleRadio: () => void
@@ -175,17 +180,33 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     set({ buffering: true, playing: false, position: resumeAt, duration: track.duration || 0, error: null })
     await unloadAudio()
 
+    const { preferredSource, autoFallback } = useTheme.getState()
+    const offlineState = useOffline.getState()
+    const offlineMode = offlineState.settings.offlineMode
+    let playedLocal = false
+
     try {
-      const { preferredSource, autoFallback } = useTheme.getState()
-      const buffered = forceAlternate || noPrefetch ? null : await takePrefetched(track, preferredSource)
+      const localStream =
+        !forceAlternate && offlineState.entries[track.id]
+          ? await offlineState.getLocalStream(track.id)
+          : null
       if (seq !== loadSeq) return
-      const resolved = buffered ?? (await resolveMobileStream(track, forceAlternate, preferredSource))
+      if (!localStream && offlineMode) {
+        set({ buffering: false, playing: false, error: 'Офлайн-режим: трек не скачан' })
+        showSnack('Офлайн-режим: трек не скачан')
+        return
+      }
+      playedLocal = Boolean(localStream)
+      const buffered =
+        localStream || forceAlternate || noPrefetch ? null : await takePrefetched(track, preferredSource)
+      if (seq !== loadSeq) return
+      const resolved = localStream ?? buffered ?? (await resolveMobileStream(track, forceAlternate, preferredSource))
       if (seq !== loadSeq) return
 
       const enriched: Track = {
         ...track,
         duration: track.duration || resolved.duration || 0,
-        cover: track.cover ?? resolved.cover,
+        cover: localStream?.cover ?? track.cover ?? resolved.cover,
         matchedSource: resolved.matchedTrack?.source ?? track.matchedSource,
         matchedSourceUrl: resolved.matchedTrack?.sourceUrl ?? track.matchedSourceUrl,
         matchedTitle: resolved.matchedTrack?.title ?? track.matchedTitle,
@@ -227,7 +248,8 @@ export const usePlayer = create<PlayerState>()((set, get) => {
             const st = get()
             if (info.playing && info.position > 1 && prefetchedSeq !== seq && st.repeat !== 'one') {
               const ni = nextIndex(st)
-              if (ni !== null && ni !== st.index) {
+              const offNow = useOffline.getState()
+              if (ni !== null && ni !== st.index && !offNow.settings.offlineMode && !offNow.isDownloaded(st.queue[ni].id)) {
                 prefetchedSeq = seq
                 void prefetchNext(st.queue[ni], preferredSource)
               }
@@ -241,6 +263,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
             }
             // Auto-load radio when nearing end of queue
             if (
+              !useOffline.getState().settings.offlineMode &&
               (st.wave
                 ? info.playing && st.index >= st.queue.length - 3
                 : st.autoplayRadio && st.index >= st.queue.length - 1 && info.duration > 15 && info.duration - info.position < 20) &&
@@ -283,6 +306,11 @@ export const usePlayer = create<PlayerState>()((set, get) => {
           },
           onError: () => {
             if (seq !== loadSeq) return
+            if (useOffline.getState().settings.offlineMode || playedLocal) {
+              set({ buffering: false, playing: false, error: 'Не удалось открыть скачанный файл' })
+              showSnack(`Не удалось открыть «${track.title}»`)
+              return
+            }
             // The buffered copy may be broken or the link expired: try the same source again first, from the same second.
             if (refreshed.id !== track.id || Date.now() - refreshed.at > 60_000) {
               refreshed = { id: track.id, at: Date.now() }
@@ -310,7 +338,9 @@ export const usePlayer = create<PlayerState>()((set, get) => {
         }
       )
       if (seq !== loadSeq) return
-      if (!get().feed) void useSocial.getState().syncActivity(true, toShared(enriched))
+      if (!get().feed && !useOffline.getState().settings.offlineMode) {
+        void useSocial.getState().syncActivity(true, toShared(enriched))
+      }
     } catch {
       if (seq !== loadSeq) return
       giveUp(track)
@@ -338,6 +368,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     sleepTimerEndsAt: null,
     sleepAfterTrack: false,
     playbackRate: 1,
+    soundMode: 'off',
 
     playWave: async () => {
       const first = await takeWave()
@@ -430,7 +461,9 @@ export const usePlayer = create<PlayerState>()((set, get) => {
       const nextPlay = !s.playing
       await setAudioPlaying(nextPlay)
       set({ playing: nextPlay })
-      void useSocial.getState().syncActivity(nextPlay, nextPlay ? toShared(s.queue[s.index]) : null)
+      if (!useOffline.getState().settings.offlineMode) {
+        void useSocial.getState().syncActivity(nextPlay, nextPlay ? toShared(s.queue[s.index]) : null)
+      }
     },
 
     next: async () => {
@@ -469,8 +502,19 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     setPlaybackRate: async (rate) => {
       const safe = Math.min(1.4, Math.max(0.65, Number(rate.toFixed(2)) || 1))
-      set({ playbackRate: safe })
+      // a speed picked by hand keeps the normal pitch and ends a slowed / sped up mode
+      const mode = soundModeById(get().soundMode)
+      set({ playbackRate: safe, soundMode: mode.rate !== 1 ? 'off' : mode.id })
       await setAudioRate(safe)
+      if (mode.rate !== 1) await applySoundMode(soundModeById('off'))
+      await applySpeedPitch(safe, 1)
+    },
+
+    setSoundMode: async (id) => {
+      const mode = soundModeById(id)
+      set({ soundMode: mode.id, playbackRate: mode.rate })
+      await setAudioRate(mode.rate)
+      await applySoundMode(mode)
     },
 
     toggleShuffle: () => set((s) => ({ shuffle: !s.shuffle })),
