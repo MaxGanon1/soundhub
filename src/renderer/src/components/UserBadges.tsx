@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { Crown, Gem, Shield, Zap } from 'lucide-react'
 import type { UserBadge } from '@shared/types'
 import { cx } from '@renderer/lib/format'
@@ -251,7 +252,7 @@ export function formatBanUntil(until?: string | null, ru = true): string {
   if (!until) return ''
   const d = new Date(until)
   if (Number.isNaN(d.getTime())) return ''
-  if (d.getUTCFullYear() >= 2090) return ru ? 'навсегда' : 'forever'
+  if (d.getUTCFullYear() >= 2090) return tx('навсегда', 'forever')
   const dd = String(d.getDate()).padStart(2, '0')
   const mm = String(d.getMonth() + 1).padStart(2, '0')
   const yyyy = d.getFullYear()

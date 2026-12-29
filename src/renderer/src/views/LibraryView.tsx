@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useMemo, useState, type ReactNode } from 'react'
 import { FolderPlus, Link2, Play, Plus, RefreshCw, Search } from 'lucide-react'
 import type { SourceId, Track } from '@shared/types'
@@ -152,7 +153,7 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
               <Grid items={shownPlaylists} />
             ) : (
               <p className="py-6 text-sm text-muted">
-                {ru ? 'Плейлистов пока нет. Создай свой или подключи ниже.' : 'No playlists yet. Create one or connect a service below.'}
+                {tx('Плейлистов пока нет. Создай свой или подключи ниже.', 'No playlists yet. Create one or connect a service below.')}
               </p>
             )}
 
@@ -160,7 +161,7 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
             {synced.length > 0 && (
             <div>
                 <h2 className="mb-2 text-lg font-bold text-fg">
-                  {ru ? 'Из YouTube Music и SoundCloud' : 'From YouTube Music & SoundCloud'}
+                  {tx('Из YouTube Music и SoundCloud', 'From YouTube Music & SoundCloud')}
                 </h2>
                 <div className="-mx-3 grid gap-1 [grid-template-columns:repeat(auto-fill,minmax(176px,1fr))]">
                   {synced.map((p) => (
@@ -216,37 +217,37 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
 
             <section>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-fg">{ru ? 'Подключить свои плейлисты' : 'Connect your playlists'}</h2>
+                <h2 className="text-lg font-bold text-fg">{tx('Подключить свои плейлисты', 'Connect your playlists')}</h2>
                 <button
                   onClick={() => void syncPlaylists(false)}
                   disabled={syncing}
                   className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted transition hover:bg-surface2/50 hover:text-fg -mr-3 disabled:opacity-50"
                 >
                   <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
-                  {ru ? 'Синхронизировать' : 'Sync'}
+                  {tx('Синхронизировать', 'Sync')}
                 </button>
               </div>
-              <ConnectRow source="youtube" name="YouTube Music" hint={ru ? 'Войти в аккаунт' : 'Sign in'}>
+              <ConnectRow source="youtube" name="YouTube Music" hint={tx('Войти в аккаунт', 'Sign in')}>
                 <button onClick={() => openLibraryImport('youtube')} className={ROW_BTN}>
-                  {ru ? 'Подключить' : 'Connect'}
+                  {tx('Подключить', 'Connect')}
                 </button>
               </ConnectRow>
-              <ConnectRow source="soundcloud" name="SoundCloud" hint={ru ? 'Войти или указать ник' : 'Sign in or enter a username'}>
+              <ConnectRow source="soundcloud" name="SoundCloud" hint={tx('Войти или указать ник', 'Sign in or enter a username')}>
                 <button onClick={() => openLibraryImport('soundcloud')} className={ROW_BTN}>
-                  {ru ? 'Подключить' : 'Connect'}
+                  {tx('Подключить', 'Connect')}
                 </button>
               </ConnectRow>
               <button onClick={() => openLibraryImport('list')} className={ROW_BTN}>
-                {ru ? 'Перенести из Telegram или VK' : 'Import from Telegram or VK'}
+                {tx('Перенести из Telegram или VK', 'Import from Telegram or VK')}
               </button>
-              <ConnectRow source="spotify" name="Spotify" hint={ru ? 'Импорт по ссылке' : 'Import by link'}>
+              <ConnectRow source="spotify" name="Spotify" hint={tx('Импорт по ссылке', 'Import by link')}>
                 {spSignedIn && (
                   <button onClick={() => openMyPlaylists(true)} className={ROW_BTN}>
-                    {ru ? 'Мои плейлисты' : 'My playlists'}
+                    {tx('Мои плейлисты', 'My playlists')}
                   </button>
                 )}
                 <button onClick={() => openImport(true)} className={ROW_BTN}>
-                  {ru ? 'Импорт' : 'Import'}
+                  {tx('Импорт', 'Import')}
                 </button>
               </ConnectRow>
             </section>

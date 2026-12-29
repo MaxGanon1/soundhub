@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useRef, type PointerEvent, type ReactNode } from 'react'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -81,7 +82,7 @@ export function SidePanel({ children }: { children: ReactNode }): JSX.Element {
       <ResizeHandle
         edge="left"
         width={width}
-        label={lang === 'ru' ? 'Ширина панели' : 'Panel width'}
+        label={tx('Ширина панели', 'Panel width')}
         onResize={setWidth}
         onReset={() => setWidth(PANEL_DEFAULT)}
       />

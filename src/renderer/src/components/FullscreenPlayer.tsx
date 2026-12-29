@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useState } from 'react'
 import {
   Heart,
@@ -99,7 +100,7 @@ export function FullscreenPlayer(): JSX.Element | null {
               showLyrics ? 'bg-white/15 text-white' : 'text-white/70 hover:bg-white/10 hover:text-white'
             )}
           >
-            <Mic2 size={16} /> {noLyrics ? (ru ? 'Текста нет' : 'No lyrics') : t('player.lyrics')}
+            <Mic2 size={16} /> {noLyrics ? (tx('Текста нет', 'No lyrics')) : t('player.lyrics')}
           </button>
           <button
             onClick={() => toggleFullscreen(false)}
@@ -184,7 +185,7 @@ export function FullscreenPlayer(): JSX.Element | null {
           >
             <Cover src={upNext?.cover} seed={upNext?.title} iconSize={16} className="h-12 w-12 shrink-0 rounded-lg" />
             <span className="min-w-0">
-              <span className="block text-[13px] text-white/70">{ru ? 'Дальше' : 'Up next'}</span>
+              <span className="block text-[13px] text-white/70">{tx('Дальше', 'Up next')}</span>
               <span className="block max-w-[22vw] truncate font-semibold group-hover:underline">
                 {upNext ? `${upNext.title}, ${upNext.artist}` : ''}
               </span>

@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useState } from 'react'
 import { ArrowDownCircle, Check, Heart, Layers, Loader2, Pause, Pencil, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react'
 import type { Track } from '@shared/types'
@@ -187,19 +188,15 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
             onClick={() => {
               if (allDownloaded) {
                 void removeTracks(onlineTracks.map((tr) => tr.id))
-                toast(ru ? 'Удалено из скачанного' : 'Removed from downloads', 'info')
+                toast(tx('Удалено из скачанного', 'Removed from downloads'), 'info')
               } else {
                 void downloadTracks(onlineTracks.filter((tr) => !offlineEntries[tr.id]))
               }
             }}
             title={
               allDownloaded
-                ? ru
-                  ? 'Удалить скачанные треки из этого списка'
-                  : 'Remove downloaded tracks from this list'
-                : ru
-                  ? 'Скачать для офлайн-режима'
-                  : 'Download for offline listening'
+                ? tx('Удалить скачанные треки из этого списка', 'Remove downloaded tracks from this list')
+                : tx('Скачать для офлайн-режима', 'Download for offline listening')
             }
             className={cx(
               'flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold transition',
@@ -219,14 +216,10 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
               {activeInCol > 0
                 ? `${downloadedInCol}/${onlineTracks.length}`
                 : allDownloaded
-                  ? ru
-                    ? 'Скачано'
-                    : 'Downloaded'
+                  ? tx('Скачано', 'Downloaded')
                   : downloadedInCol > 0
-                    ? `${ru ? 'Скачать' : 'Download'} (${downloadedInCol}/${onlineTracks.length})`
-                    : ru
-                      ? 'Скачать'
-                      : 'Download'}
+                    ? `${tx('Скачать', 'Download')} (${downloadedInCol}/${onlineTracks.length})`
+                    : tx('Скачать', 'Download')}
             </span>
           </button>
         )}

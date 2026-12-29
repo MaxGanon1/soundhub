@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Moon, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { Toggle } from './ui'
@@ -79,15 +80,15 @@ export function SoundFxPanel(): JSX.Element | null {
       <div className="flex items-center justify-between border-b border-fg/10 px-4 py-3">
         <div className="flex items-center gap-2">
           <SlidersHorizontal size={17} className="text-accent" />
-          <h3 className="text-sm font-black">{ru ? 'Звук, EQ и Эффекты' : 'Sound, EQ & Effects'}</h3>
+          <h3 className="text-sm font-black">{tx('Звук, EQ и Эффекты', 'Sound, EQ & Effects')}</h3>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={resetAll}
-            title={ru ? 'Сбросить всё' : 'Reset'}
+            title={tx('Сбросить всё', 'Reset')}
             className="flex h-7 items-center gap-1 rounded-full bg-surface2/70 px-2.5 text-[11px] font-semibold text-muted hover:bg-surface2 hover:text-fg"
           >
-            <RotateCcw size={12} /> {ru ? 'Сброс' : 'Reset'}
+            <RotateCcw size={12} /> {tx('Сброс', 'Reset')}
           </button>
           <button
             onClick={() => togglePanel(false)}
@@ -102,9 +103,9 @@ export function SoundFxPanel(): JSX.Element | null {
         {/* Master Toggle */}
         <div className="flex items-center justify-between rounded-xl bg-surface2/45 px-3 py-2">
           <div>
-            <div className="text-xs font-bold text-fg">{ru ? 'Включить эквалайзер и эффекты' : 'Enable EQ & Effects'}</div>
+            <div className="text-xs font-bold text-fg">{tx('Включить эквалайзер и эффекты', 'Enable EQ & Effects')}</div>
             <div className="text-[11px] text-muted">
-              {enabled ? (ru ? `Активно (${preset})` : `Active (${preset})`) : ru ? 'Чистый звук без обработки' : 'Bypassed'}
+              {enabled ? (tx('Активно ({0})', 'Active ({0})', preset)) : tx('Чистый звук без обработки', 'Bypassed')}
             </div>
           </div>
           <Toggle checked={enabled} onChange={setEnabled} label="" />
@@ -112,9 +113,9 @@ export function SoundFxPanel(): JSX.Element | null {
 
         <div className="flex items-center justify-between rounded-xl bg-surface2/45 px-3 py-2">
           <div>
-            <div className="text-xs font-bold text-fg">{ru ? 'Одинаковая громкость' : 'Same loudness'}</div>
+            <div className="text-xs font-bold text-fg">{tx('Одинаковая громкость', 'Same loudness')}</div>
             <div className="text-[11px] text-muted">
-              {ru ? 'Громкие песни тише, тихие погромче' : 'Loud songs quieter, quiet ones louder'}
+              {tx('Громкие песни тише, тихие погромче', 'Loud songs quieter, quiet ones louder')}
             </div>
           </div>
           <Toggle checked={leveling} onChange={setLeveling} label="" />
@@ -124,7 +125,7 @@ export function SoundFxPanel(): JSX.Element | null {
         <div>
           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-muted">
             <Sparkles size={12} className="text-accent" />
-            {ru ? 'Пресеты' : 'Presets'}
+            {tx('Пресеты', 'Presets')}
           </div>
           <div className="flex flex-wrap gap-1.5">
             {AUDIO_FX_PRESETS.map((p) => {
@@ -149,7 +150,7 @@ export function SoundFxPanel(): JSX.Element | null {
         <div className="space-y-2.5 rounded-xl border border-fg/10 bg-black/20 p-3">
           <div>
             <div className="mb-1 flex items-center justify-between text-xs">
-              <span className="font-semibold text-fg/90">{ru ? 'Скорость (Slowed / Sped Up)' : 'Speed'}</span>
+              <span className="font-semibold text-fg/90">{tx('Скорость (Slowed / Sped Up)', 'Speed')}</span>
               <span className="font-mono text-[11px] text-accent">{speed.toFixed(2)}×</span>
             </div>
             <input
@@ -162,7 +163,7 @@ export function SoundFxPanel(): JSX.Element | null {
               className="h-1.5 w-full cursor-pointer accent-[rgb(var(--accent))]"
             />
             <div className="mt-1.5 flex items-center justify-between">
-              <span className="text-[11px] text-muted">{ru ? 'Сохранять высоту тона' : 'Preserve pitch'}</span>
+              <span className="text-[11px] text-muted">{tx('Сохранять высоту тона', 'Preserve pitch')}</span>
               <button
                 onClick={() => setPreservesPitch(!preservesPitch)}
                 className={cx(
@@ -170,14 +171,14 @@ export function SoundFxPanel(): JSX.Element | null {
                   preservesPitch ? 'bg-accent/20 text-accent' : 'bg-surface2 text-muted'
                 )}
               >
-                {preservesPitch ? (ru ? 'Вкл' : 'On') : ru ? 'Выкл (винил-эффект)' : 'Off (pitch shift)'}
+                {preservesPitch ? (tx('Вкл', 'On')) : tx('Выкл (винил-эффект)', 'Off (pitch shift)')}
               </button>
             </div>
           </div>
 
           <div>
             <div className="mb-1 flex items-center justify-between text-xs">
-              <span className="font-semibold text-fg/90">{ru ? 'Реверберация (Reverb)' : 'Reverb'}</span>
+              <span className="font-semibold text-fg/90">{tx('Реверберация (Reverb)', 'Reverb')}</span>
               <span className="font-mono text-[11px] text-accent">{Math.round(reverb * 100)}%</span>
             </div>
             <input
@@ -211,7 +212,7 @@ export function SoundFxPanel(): JSX.Element | null {
         {/* 10-band EQ */}
         <div className="rounded-xl border border-fg/10 bg-black/20 p-3">
           <div className="mb-2 text-[11px] font-bold text-muted">
-            {ru ? '10-полосный эквалайзер' : '10-band Equalizer'}
+            {tx('10-полосный эквалайзер', '10-band Equalizer')}
           </div>
           <div className="grid grid-cols-10 gap-1">
             {EQ_BANDS.map((freq, idx) => {
@@ -242,9 +243,9 @@ export function SoundFxPanel(): JSX.Element | null {
         {/* Crossfade */}
         <div className="rounded-xl border border-fg/10 bg-black/20 p-3">
           <div className="mb-1 flex items-center justify-between text-xs">
-            <span className="font-semibold text-fg/90">{ru ? 'Кроссфейд между треками' : 'Crossfade'}</span>
+            <span className="font-semibold text-fg/90">{tx('Кроссфейд между треками', 'Crossfade')}</span>
             <span className="font-mono text-[11px] text-accent">
-              {crossfadeSec > 0 ? `${crossfadeSec} ${ru ? 'сек' : 's'}` : ru ? 'Выкл' : 'Off'}
+              {crossfadeSec > 0 ? `${crossfadeSec} ${tx('сек', 's')}` : tx('Выкл', 'Off')}
             </span>
           </div>
           <input
@@ -263,14 +264,12 @@ export function SoundFxPanel(): JSX.Element | null {
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-fg/90">
               <Moon size={13} className="text-accent" />
-              {ru ? 'Таймер сна' : 'Sleep Timer'}
+              {tx('Таймер сна', 'Sleep Timer')}
             </div>
             {(sleepTimerEndAt || sleepAfterTrack) && (
               <span className="rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-bold text-accent">
                 {sleepAfterTrack
-                  ? ru
-                    ? 'После трека'
-                    : 'End of track'
+                  ? tx('После трека', 'End of track')
                   : sleepTimerEndAt
                     ? fmtLeft(sleepTimerEndAt - now)
                     : ''}
@@ -285,7 +284,7 @@ export function SoundFxPanel(): JSX.Element | null {
                 !sleepTimerEndAt && !sleepAfterTrack ? 'accent-btn' : 'bg-surface2/70 text-fg/80 hover:bg-surface2'
               )}
             >
-              {ru ? 'Выкл' : 'Off'}
+              {tx('Выкл', 'Off')}
             </button>
             <button
               onClick={() => setSleepAfterTrack(!sleepAfterTrack)}
@@ -294,7 +293,7 @@ export function SoundFxPanel(): JSX.Element | null {
                 sleepAfterTrack ? 'accent-btn' : 'bg-surface2/70 text-fg/80 hover:bg-surface2'
               )}
             >
-              {ru ? 'После трека' : 'End track'}
+              {tx('После трека', 'End track')}
             </button>
             {sleepOptions.map((min) => (
               <button
@@ -302,7 +301,7 @@ export function SoundFxPanel(): JSX.Element | null {
                 onClick={() => setSleepMinutes(min)}
                 className="rounded-full bg-surface2/70 px-2.5 py-1 text-[11px] font-bold text-fg/85 transition hover:bg-surface2"
               >
-                {min} {ru ? 'м' : 'm'}
+                {min} {tx('м', 'm')}
               </button>
             ))}
           </div>

@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import {
   AtSign,
@@ -169,7 +170,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
 
   const openPurchase = (item: MarketItem, asGift = false): void => {
     if (!status?.signedIn) {
-      toast(ru ? 'Сначала войди в аккаунт SoundHub Social' : 'Sign in to SoundHub Social first', 'info')
+      toast(tx('Сначала войди в аккаунт SoundHub Social', 'Sign in to SoundHub Social first'), 'info')
       navigate({ name: 'social', tab: 'friends' })
       return
     }
@@ -182,14 +183,14 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
     if (!modalItem) return
     const { item, asGift } = modalItem
     if (item.kind === 'gift' && asGift && !recipientId) {
-      toast(ru ? 'Выбери друга для подарка' : 'Select a friend', 'error')
+      toast(tx('Выбери друга для подарка', 'Select a friend'), 'error')
       return
     }
     if ((item.kind === 'tg_bear' || item.kind === 'tg_nft' || item.kind === 'custom_badge') && noteInput.trim().length < 2) {
       toast(
         item.kind === 'custom_badge'
-          ? ru ? 'Опиши, какой бейдж ты хочешь' : 'Describe your custom badge'
-          : ru ? 'Укажи свой @username в Telegram' : 'Enter your Telegram @username',
+          ? tx('Опиши, какой бейдж ты хочешь', 'Describe your custom badge')
+          : tx('Укажи свой @username в Telegram', 'Enter your Telegram @username'),
         'error'
       )
       return
@@ -214,20 +215,12 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
       }
       toast(
         res.status === 'pending'
-          ? ru
-            ? `Заказ «${item.title}» создан! Скоро выдадим.`
-            : `Order "${item.title}" submitted!`
+          ? tx('Заказ «{0}» создан! Скоро выдадим.', 'Order "{0}" submitted!', item.title)
           : item.kind === 'gift' && asGift
-            ? ru
-              ? `Подарок «${item.title}» отправлен другу!`
-              : `Gift "${item.title}" sent!`
+            ? tx('Подарок «{0}» отправлен другу!', 'Gift "{0}" sent!', item.title)
             : item.kind === 'extra_username'
-              ? ru
-                ? 'Открыт +1 слот юзернейма! Настрой его в своём профиле.'
-                : '+1 username slot unlocked! Edit it in your profile.'
-              : ru
-                ? `Куплено: «${item.title}»!`
-                : `Purchased "${item.title}"!`,
+              ? tx('Открыт +1 слот юзернейма! Настрой его в своём профиле.', '+1 username slot unlocked! Edit it in your profile.')
+              : tx('Куплено: «{0}»!', 'Purchased "{0}"!', item.title),
         'success'
       )
       setModalItem(null)
@@ -247,16 +240,14 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-bold text-amber-200">
               <Coins size={13} />
-              {ru ? '+1 поинт каждые 20 сек прослушивания' : '+1 point every 20s of music'}
+              {tx('+1 поинт каждые 20 сек прослушивания', '+1 point every 20s of music')}
             </div>
             <h1 className="mt-2.5 flex items-center gap-2.5 text-3xl font-black tracking-tight text-fg">
               <ShoppingBag size={28} className="text-amber-300" />
-              {ru ? 'Маркет и подарки' : 'Market & Gifts'}
+              {tx('Маркет и подарки', 'Market & Gifts')}
             </h1>
             <p className="mt-1 max-w-xl text-sm text-fg/75">
-              {ru
-                ? 'Просто слушай музыку — копи поинты, соревнуйся в лидерборде, дари подарки на витрину профиля и забирай редкие награды.'
-                : 'Listen to music, earn points, climb the leaderboard, gift collectibles to friends, and unlock exclusive rewards.'}
+              {tx('Просто слушай музыку — копи поинты, соревнуйся в лидерборде, дари подарки на витрину профиля и забирай редкие награды.', 'Listen to music, earn points, climb the leaderboard, gift collectibles to friends, and unlock exclusive rewards.')}
             </p>
           </div>
 
@@ -264,13 +255,13 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
             <div className="flex items-center gap-3">
               <div className="rounded-2xl border border-amber-400/35 bg-black/35 px-5 py-3 text-right backdrop-blur">
                 <div className="text-[10px] font-bold text-amber-200/80">
-                  {ru ? 'Твой баланс' : 'Your balance'}
+                  {tx('Твой баланс', 'Your balance')}
                 </div>
                 <div className="mt-0.5 flex items-center justify-end gap-1.5 text-2xl font-black tabular-nums text-amber-300">
                   <Coins size={20} /> {balance.toLocaleString('ru-RU')}
                 </div>
                 <div className="text-[11px] text-muted">
-                  {ru ? `Всего заработано: ${earnedTotal.toLocaleString('ru-RU')}` : `Total earned: ${earnedTotal.toLocaleString('en-US')}`}
+                  {tx('Всего заработано: {1}', 'Total earned: {0}', earnedTotal.toLocaleString('en-US'), earnedTotal.toLocaleString('ru-RU'))}
                 </div>
               </div>
             </div>
@@ -279,7 +270,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
               onClick={() => navigate({ name: 'social', tab: 'friends' })}
               className="accent-btn h-11 rounded-full px-6 text-sm font-bold shadow-lg"
             >
-              {ru ? 'Войти, чтобы копить поинты' : 'Sign in to earn points'}
+              {tx('Войти, чтобы копить поинты', 'Sign in to earn points')}
             </button>
           )}
         </div>
@@ -287,9 +278,9 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
         {/* Tabs */}
         <div className="mt-5 flex flex-wrap gap-2">
           {([
-            { id: 'shop', label: ru ? 'Маркет' : 'Shop', icon: <ShoppingBag size={14} /> },
-            { id: 'leaderboard', label: ru ? 'Лидерборд' : 'Leaderboard', icon: <Trophy size={14} /> },
-            { id: 'orders', label: ru ? 'Мои заказы' : 'My orders', icon: <Clock size={14} />, count: orders.filter((o) => o.status === 'pending').length }
+            { id: 'shop', label: tx('Маркет', 'Shop'), icon: <ShoppingBag size={14} /> },
+            { id: 'leaderboard', label: tx('Лидерборд', 'Leaderboard'), icon: <Trophy size={14} /> },
+            { id: 'orders', label: tx('Мои заказы', 'My orders'), icon: <Clock size={14} />, count: orders.filter((o) => o.status === 'pending').length }
           ] as { id: MarketTab; label: string; icon: JSX.Element; count?: number }[]).map((tItem) => (
             <button
               key={tItem.id}
@@ -315,7 +306,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
         <div className="grid place-items-center py-20 text-sm text-muted">
           <div className="flex items-center gap-2">
             <Loader2 size={18} className="animate-spin text-accent" />
-            {ru ? 'Загружаем маркет…' : 'Loading market…'}
+            {tx('Загружаем маркет…', 'Loading market…')}
           </div>
         </div>
       ) : tab === 'shop' ? (
@@ -325,9 +316,9 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
             <div className="mb-3 flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-xl font-black">
                 <Gift size={20} className="text-accent" />
-                {ru ? 'Подарки на витрину профиля' : 'Profile Gifts'}
+                {tx('Подарки на витрину профиля', 'Profile Gifts')}
               </h2>
-              <span className="text-xs text-muted">{giftItems.length} {ru ? 'шт.' : 'items'}</span>
+              <span className="text-xs text-muted">{giftItems.length} {tx('шт.', 'items')}</span>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {giftItems.map((item) => {
@@ -358,7 +349,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                     <div className="flex items-start justify-between gap-2">
                       {soldOut ? (
                         <span className="rounded-full bg-fg/15 px-2.5 py-0.5 text-[10px] font-bold text-muted">
-                          {ru ? `Распродано • 0 / ${maxS}` : `Sold out • 0 / ${maxS}`}
+                          {tx('Распродано • 0 / {0}', 'Sold out • 0 / {0}', maxS)}
                         </span>
                       ) : (
                         <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold ', r.badge)}>
@@ -382,7 +373,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                     {maxS !== null && (
                       <div className="mt-3">
                         <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-muted">
-                          <span>{soldOut ? (ru ? 'Тираж исчерпан' : 'Out of stock') : (ru ? `Осталось ${left} / ${maxS}` : `${left} / ${maxS} left`)}</span>
+                          <span>{soldOut ? (tx('Тираж исчерпан', 'Out of stock')) : (tx('Осталось {0} / {1}', '{0} / {1} left', left, maxS))}</span>
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                           <div
@@ -402,7 +393,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                           disabled
                           className="h-9 flex-1 cursor-not-allowed rounded-full bg-surface2/60 text-xs font-bold text-muted"
                         >
-                          {ru ? 'Распродано' : 'Sold out'}
+                          {tx('Распродано', 'Sold out')}
                         </button>
                       ) : (
                         <>
@@ -415,13 +406,13 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                                 : 'bg-surface2/70 text-muted hover:bg-surface2'
                             )}
                           >
-                            {ru ? 'Себе' : 'Buy for me'}
+                            {tx('Себе', 'Buy for me')}
                           </button>
                           <button
                             onClick={() => openPurchase(item, true)}
                             className="h-9 flex-1 rounded-full border border-fg/15 bg-black/25 text-xs font-bold text-fg transition hover:bg-surface2"
                           >
-                            {ru ? 'Подарить другу' : 'Gift friend'}
+                            {tx('Подарить другу', 'Gift friend')}
                           </button>
                         </>
                       )}
@@ -437,7 +428,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
             <div className="mb-3 flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-xl font-black">
                 <Crown size={20} className="text-amber-300" />
-                {ru ? 'Особые награды и улучшения' : 'Special Rewards'}
+                {tx('Особые награды и улучшения', 'Special Rewards')}
               </h2>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -473,7 +464,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                       <p className="mt-1 text-xs text-muted">{item.description}</p>
                       {item.kind === 'extra_username' && status?.signedIn && (
                         <div className="mt-2 inline-block rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-bold text-cyan-300">
-                          {ru ? `Открыто слотов: ${slots}/4 (всего ${slots + 1}/5)` : `Slots: ${slots}/4`}
+                          {tx('Открыто слотов: {0}/4 (всего {1}/5)', 'Slots: {0}/4', slots, slots + 1)}
                         </div>
                       )}
                     </div>
@@ -487,10 +478,10 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                       )}
                     >
                       {maxedSlots
-                        ? ru ? 'Максимум открыт (5/5)' : 'Max unlocked (5/5)'
+                        ? tx('Максимум открыт (5/5)', 'Max unlocked (5/5)')
                         : alreadyOwned
-                          ? ru ? 'Уже получено ✓' : 'Owned ✓'
-                          : ru ? 'Купить' : 'Buy'}
+                          ? tx('Уже получено ✓', 'Owned ✓')
+                          : tx('Купить', 'Buy')}
                     </button>
                   </div>
                 )
@@ -547,7 +538,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
           <div className="overflow-hidden rounded-2xl border border-fg/10 bg-surface2/25">
             {leaderboard.length === 0 ? (
               <div className="py-16 text-center text-sm text-muted">
-                {ru ? 'Пока никого нет в рейтинге — включи трек и стань первым!' : 'Leaderboard is empty'}
+                {tx('Пока никого нет в рейтинге — включи трек и стань первым!', 'Leaderboard is empty')}
               </div>
             ) : (
               leaderboard.map((entry, i) => {
@@ -584,7 +575,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                         />
                         {isMe && (
                           <span className="rounded bg-accent/20 px-1.5 py-0.5 text-[9px] font-black text-accent">
-                            {ru ? 'ТЫ' : 'YOU'}
+                            {tx('ТЫ', 'YOU')}
                           </span>
                         )}
                       </div>
@@ -598,7 +589,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                         <Coins size={13} /> {entry.pointsBalance.toLocaleString('ru-RU')}
                       </div>
                       <div className="text-[10px] text-muted">
-                        {ru ? `всего: ${entry.pointsEarnedTotal.toLocaleString('ru-RU')}` : `total: ${entry.pointsEarnedTotal.toLocaleString('en-US')}`}
+                        {tx('всего: {1}', 'total: {0}', entry.pointsEarnedTotal.toLocaleString('en-US'), entry.pointsEarnedTotal.toLocaleString('ru-RU'))}
                       </div>
                     </div>
                   </button>
@@ -611,11 +602,11 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
         <section className="space-y-2.5">
           {!status?.signedIn ? (
             <div className="rounded-2xl border border-fg/10 bg-surface2/25 p-10 text-center text-sm text-muted">
-              {ru ? 'Войди в аккаунт SoundHub Social, чтобы видеть свои заказы.' : 'Sign in to view your orders.'}
+              {tx('Войди в аккаунт SoundHub Social, чтобы видеть свои заказы.', 'Sign in to view your orders.')}
             </div>
           ) : orders.length === 0 ? (
             <div className="rounded-2xl border border-fg/10 bg-surface2/25 p-10 text-center text-sm text-muted">
-              {ru ? 'У тебя пока нет покупок в маркете.' : 'No purchases yet.'}
+              {tx('У тебя пока нет покупок в маркете.', 'No purchases yet.')}
             </div>
           ) : (
             orders.map((ord) => (
@@ -644,11 +635,11 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                       )}
                     >
                       {ord.status === 'fulfilled' ? (
-                        <><CheckCircle2 size={11} /> {ru ? 'Выдано' : 'Fulfilled'}</>
+                        <><CheckCircle2 size={11} /> {tx('Выдано', 'Fulfilled')}</>
                       ) : ord.status === 'refunded' ? (
-                        <><Undo2 size={11} /> {ru ? 'Возврат' : 'Refunded'}</>
+                        <><Undo2 size={11} /> {tx('Возврат', 'Refunded')}</>
                       ) : (
-                        <><Clock size={11} /> {ru ? 'Ожидает' : 'Pending'}</>
+                        <><Clock size={11} /> {tx('Ожидает', 'Pending')}</>
                       )}
                     </span>
                   </div>
@@ -661,7 +652,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                 )}
                 {ord.adminNote && (
                   <div className="mt-1.5 rounded-xl border border-accent/25 bg-accent/10 px-3 py-1.5 text-xs text-accent">
-                    {ru ? 'Ответ: ' : 'Note: '}
+                    {tx('Ответ: ', 'Note: ')}
                     {ord.adminNote}
                   </div>
                 )}
@@ -684,12 +675,12 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-lg font-black text-fg">
-                  {modalItem.asGift ? (ru ? 'Подарить другу' : 'Gift a friend') : modalItem.item.title}
+                  {modalItem.asGift ? (tx('Подарить другу', 'Gift a friend')) : modalItem.item.title}
                 </h3>
                 <div className="mt-0.5 flex items-center gap-1.5 text-xs text-amber-300">
                   <Coins size={13} />
-                  {modalItem.item.price.toLocaleString('ru-RU')} {ru ? 'поинтов' : 'pts'}
-                  <span className="text-muted">({ru ? `у тебя ${balance.toLocaleString('ru-RU')}` : `balance ${balance}`})</span>
+                  {modalItem.item.price.toLocaleString('ru-RU')} {tx('поинтов', 'pts')}
+                  <span className="text-muted">({tx('у тебя {1}', 'balance {0}', balance, balance.toLocaleString('ru-RU'))})</span>
                 </div>
               </div>
               <button
@@ -707,11 +698,11 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
             {modalItem.item.kind === 'gift' && modalItem.asGift && (
               <div className="mb-3">
                 <label className="mb-1 block text-xs font-semibold text-muted">
-                  {ru ? 'Выбери друга' : 'Select friend'}
+                  {tx('Выбери друга', 'Select friend')}
                 </label>
                 {friends.length === 0 ? (
                   <div className="rounded-xl bg-black/25 p-3 text-xs text-muted">
-                    {ru ? 'У тебя пока нет друзей — добавь во вкладке «Друзья и чат».' : 'No friends yet.'}
+                    {tx('У тебя пока нет друзей — добавь во вкладке «Друзья и чат».', 'No friends yet.')}
                   </div>
                 ) : (
                   <select
@@ -736,10 +727,10 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
               <div className="mb-4">
                 <label className="mb-1 block text-xs font-semibold text-muted">
                   {modalItem.item.kind === 'tg_bear' || modalItem.item.kind === 'tg_nft'
-                    ? ru ? 'Твой Telegram (@username)' : 'Your Telegram (@username)'
+                    ? tx('Твой Telegram (@username)', 'Your Telegram (@username)')
                     : modalItem.item.kind === 'custom_badge'
-                      ? ru ? 'Опиши, какой бейдж ты хочешь' : 'Describe your desired badge'
-                      : ru ? 'Подпись к подарку (необязательно)' : 'Gift note (optional)'}
+                      ? tx('Опиши, какой бейдж ты хочешь', 'Describe your desired badge')
+                      : tx('Подпись к подарку (необязательно)', 'Gift note (optional)')}
                 </label>
                 <textarea
                   value={noteInput}
@@ -750,8 +741,8 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                     modalItem.item.kind === 'tg_bear' || modalItem.item.kind === 'tg_nft'
                       ? '@username'
                       : modalItem.item.kind === 'custom_badge'
-                        ? ru ? 'Цвет, иконка, название при наведении…' : 'Color, icon, tooltip text…'
-                        : ru ? 'Напиши пару тёплых слов…' : 'Write a short note…'
+                        ? tx('Цвет, иконка, название при наведении…', 'Color, icon, tooltip text…')
+                        : tx('Напиши пару тёплых слов…', 'Write a short note…')
                   }
                   className="field w-full rounded-xl px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/50"
                 />
@@ -764,7 +755,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
               className="accent-btn flex h-11 w-full items-center justify-center gap-2 rounded-full text-sm font-black disabled:opacity-50"
             >
               {buying ? <Loader2 size={16} className="animate-spin" /> : <Coins size={16} />}
-              {ru ? `Подтвердить (${modalItem.item.price.toLocaleString('ru-RU')} pts)` : `Confirm (${modalItem.item.price} pts)`}
+              {tx('Подтвердить ({1} pts)', 'Confirm ({0} pts)', modalItem.item.price, modalItem.item.price.toLocaleString('ru-RU'))}
             </button>
           </div>
         </div>

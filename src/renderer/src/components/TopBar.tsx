@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { ArrowDown, ChevronLeft, ChevronRight, Paintbrush, Search, Users, WifiOff, X } from 'lucide-react'
 import { Logo } from './Logo'
 import { IconButton } from './ui'
@@ -105,7 +106,7 @@ export function TopBar(): JSX.Element {
       {activeJobs > 0 && (
         <button
           onClick={() => navigate({ name: 'downloads' })}
-          title={ru ? 'Открыть очередь загрузки' : 'Open download queue'}
+          title={tx('Открыть очередь загрузки', 'Open download queue')}
           className="no-drag flex h-8 shrink-0 items-center gap-1 rounded-full bg-accent/20 px-2.5 text-xs font-bold tabular-nums text-accent ring-1 ring-accent/40 transition hover:bg-accent/30"
         >
           <ArrowDown size={13} className="animate-bounce" />
@@ -118,15 +119,9 @@ export function TopBar(): JSX.Element {
         title={
           effectiveOffline
             ? !networkOnline && !offlineMode
-              ? ru
-                ? 'Нет подключения к сети (офлайн)'
-                : 'No internet connection (offline)'
-              : ru
-                ? 'Выключить офлайн-режим'
-                : 'Disable offline mode'
-            : ru
-              ? 'Включить офлайн-режим'
-              : 'Enable offline mode'
+              ? tx('Нет подключения к сети (офлайн)', 'No internet connection (offline)')
+              : tx('Выключить офлайн-режим', 'Disable offline mode')
+            : tx('Включить офлайн-режим', 'Enable offline mode')
         }
         className={cx(
           'no-drag flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition',
@@ -136,12 +131,12 @@ export function TopBar(): JSX.Element {
         )}
       >
         <WifiOff size={14} />
-        {effectiveOffline && <span>{ru ? 'Офлайн' : 'Offline'}</span>}
+        {effectiveOffline && <span>{tx('Офлайн', 'Offline')}</span>}
       </button>
 
       <button
         onClick={() => toggleFriends()}
-        title={ru ? 'Друзья слушают' : 'Friend Activity'}
+        title={tx('Друзья слушают', 'Friend Activity')}
         className={cx(
           'no-drag relative grid h-9 w-9 place-items-center rounded-full transition',
           friendsOpen ? 'accent-btn' : 'bg-transparent text-muted hover:text-fg'

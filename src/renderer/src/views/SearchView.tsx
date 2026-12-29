@@ -1,3 +1,5 @@
+import { localeTag } from '@renderer/lib/i18n'
+import { tx } from '@renderer/lib/i18n'
 import { type MouseEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
@@ -420,19 +422,19 @@ export function SearchView(): JSX.Element {
   }
 
   const categories: { id: SearchCategory; label: string; count?: number }[] = [
-    { id: 'all', label: ru ? 'Все' : 'All' },
-    { id: 'tracks', label: ru ? 'Треки' : 'Tracks', count: allTracks.length || undefined },
-    { id: 'artists', label: ru ? 'Исполнители' : 'Artists', count: mergedArtists.length || undefined },
-    { id: 'albums', label: ru ? 'Альбомы' : 'Albums', count: mergedAlbums.length || undefined },
-    { id: 'playlists', label: ru ? 'Плейлисты' : 'Playlists', count: localRes.playlists.length || undefined },
-    { id: 'profiles', label: ru ? 'Профили' : 'Profiles', count: profileResults.length || undefined }
+    { id: 'all', label: tx('Все', 'All') },
+    { id: 'tracks', label: tx('Треки', 'Tracks'), count: allTracks.length || undefined },
+    { id: 'artists', label: tx('Исполнители', 'Artists'), count: mergedArtists.length || undefined },
+    { id: 'albums', label: tx('Альбомы', 'Albums'), count: mergedAlbums.length || undefined },
+    { id: 'playlists', label: tx('Плейлисты', 'Playlists'), count: localRes.playlists.length || undefined },
+    { id: 'profiles', label: tx('Профили', 'Profiles'), count: profileResults.length || undefined }
   ]
 
   const sourceChips: { id: 'all' | 'youtube' | 'soundcloud' | 'local'; label: string }[] = [
-    { id: 'all', label: ru ? 'Все источники' : 'All' },
+    { id: 'all', label: tx('Все источники', 'All') },
     { id: 'youtube', label: 'YT Music' },
     { id: 'soundcloud', label: 'SoundCloud' },
-    { id: 'local', label: ru ? 'Локальные' : 'Local' }
+    { id: 'local', label: tx('Локальные', 'Local') }
   ]
 
   const renderHeroCard = (item: MixedItem): JSX.Element => {
@@ -462,7 +464,7 @@ export function SearchView(): JSX.Element {
             <div className={cx('truncate text-xl font-black leading-tight', isActive && 'text-accent')}>{tr.title}</div>
             <div className="mt-1 flex min-w-0 items-center gap-2 text-sm text-muted">
               <span className="shrink-0 rounded-md bg-fg/10 px-1.5 py-0.5 text-[11px] font-semibold text-fg/80">
-                {ru ? 'Трек' : 'Track'}
+                {tx('Трек', 'Track')}
               </span>
               <span className="text-muted">•</span>
               <ArtistLinks artist={tr.artist} artistId={tr.artistId} className="truncate text-sm text-fg/80" />
@@ -527,10 +529,10 @@ export function SearchView(): JSX.Element {
             <div className="truncate text-xl font-black leading-tight">{item.name}</div>
             <div className="mt-1 flex items-center gap-2 text-sm text-muted">
               <span className="rounded-md bg-fg/10 px-1.5 py-0.5 text-[11px] font-semibold text-fg/80">
-                {ru ? 'Исполнитель' : 'Artist'}
+                {tx('Исполнитель', 'Artist')}
               </span>
               {typeof item.fans === 'number' && item.fans > 0 && (
-                <span>• {item.fans.toLocaleString(ru ? 'ru-RU' : 'en-US')}</span>
+                <span>• {item.fans.toLocaleString(localeTag())}</span>
               )}
             </div>
           </div>
@@ -543,7 +545,7 @@ export function SearchView(): JSX.Element {
               }}
               className="rounded-full border border-fg/20 px-4 py-1.5 text-xs font-bold text-fg transition hover:border-fg/40 hover:bg-fg/10"
             >
-              {ru ? 'Открыть' : 'Open'}
+              {tx('Открыть', 'Open')}
             </button>
             <button
               onClick={(e) => {
@@ -579,7 +581,7 @@ export function SearchView(): JSX.Element {
             <div className="truncate text-xl font-black leading-tight">{title}</div>
             <div className="mt-1 flex items-center gap-2 text-sm text-muted">
               <span className="rounded-md bg-fg/10 px-1.5 py-0.5 text-[11px] font-semibold text-fg/80">
-                {ru ? 'Альбом' : 'Album'}
+                {tx('Альбом', 'Album')}
               </span>
               <span className="truncate">• {sub}</span>
             </div>
@@ -591,7 +593,7 @@ export function SearchView(): JSX.Element {
             }}
             className="rounded-full border border-fg/20 px-4 py-1.5 text-xs font-bold text-fg transition hover:border-fg/40 hover:bg-fg/10"
           >
-            {ru ? 'Открыть' : 'Open'}
+            {tx('Открыть', 'Open')}
           </button>
         </div>
       )
@@ -609,7 +611,7 @@ export function SearchView(): JSX.Element {
             <div className="truncate text-xl font-black leading-tight">{pl.name}</div>
             <div className="mt-1 flex items-center gap-2 text-sm text-muted">
               <span className="rounded-md bg-fg/10 px-1.5 py-0.5 text-[11px] font-semibold text-fg/80">
-                {ru ? 'Плейлист' : 'Playlist'}
+                {tx('Плейлист', 'Playlist')}
               </span>
               <span>• {pl.subtitle}</span>
             </div>
@@ -621,7 +623,7 @@ export function SearchView(): JSX.Element {
             }}
             className="rounded-full border border-fg/20 px-4 py-1.5 text-xs font-bold text-fg transition hover:border-fg/40 hover:bg-fg/10"
           >
-            {ru ? 'Открыть' : 'Open'}
+            {tx('Открыть', 'Open')}
           </button>
         </div>
       )
@@ -648,7 +650,7 @@ export function SearchView(): JSX.Element {
           }}
           className="rounded-full border border-fg/20 px-4 py-1.5 text-xs font-bold text-fg transition hover:border-fg/40 hover:bg-fg/10"
         >
-          {ru ? 'Профиль' : 'Profile'}
+          {tx('Профиль', 'Profile')}
         </button>
       </div>
     )
@@ -700,7 +702,7 @@ export function SearchView(): JSX.Element {
 
           <span className="hidden shrink-0 items-center gap-1.5 rounded-md bg-fg/[0.08] px-2 py-0.5 text-[11px] font-semibold text-fg/75 sm:inline-flex">
             <SourceIcon source={tr.source} size={12} />
-            {ru ? 'Трек' : 'Track'}
+            {tx('Трек', 'Track')}
           </span>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -754,7 +756,7 @@ export function SearchView(): JSX.Element {
             <div className="truncate text-[15px] font-semibold text-fg">{item.name}</div>
           </div>
           <span className="hidden shrink-0 rounded-md bg-fg/[0.08] px-2 py-0.5 text-[11px] font-semibold text-fg/75 sm:inline-flex">
-            {ru ? 'Исполнитель' : 'Artist'}
+            {tx('Исполнитель', 'Artist')}
           </span>
           <button
             onClick={(e) => {
@@ -764,7 +766,7 @@ export function SearchView(): JSX.Element {
             }}
             className="shrink-0 rounded-full border border-fg/20 px-4 py-1 text-xs font-bold text-fg transition hover:border-fg/40 hover:bg-fg/10"
           >
-            {ru ? 'Открыть' : 'Open'}
+            {tx('Открыть', 'Open')}
           </button>
         </div>
       )
@@ -796,7 +798,7 @@ export function SearchView(): JSX.Element {
           </div>
           <span className="hidden shrink-0 items-center gap-1 rounded-md bg-fg/[0.08] px-2 py-0.5 text-[11px] font-semibold text-fg/75 sm:inline-flex">
             <Disc3 size={11} />
-            {ru ? 'Альбом' : 'Album'}
+            {tx('Альбом', 'Album')}
           </span>
           <button
             onClick={(e) => {
@@ -805,7 +807,7 @@ export function SearchView(): JSX.Element {
             }}
             className="shrink-0 rounded-full border border-fg/20 px-4 py-1 text-xs font-bold text-fg transition hover:border-fg/40 hover:bg-fg/10"
           >
-            {ru ? 'Открыть' : 'Open'}
+            {tx('Открыть', 'Open')}
           </button>
         </div>
       )
@@ -826,7 +828,7 @@ export function SearchView(): JSX.Element {
           </div>
           <span className="hidden shrink-0 items-center gap-1 rounded-md bg-fg/[0.08] px-2 py-0.5 text-[11px] font-semibold text-fg/75 sm:inline-flex">
             <ListMusic size={11} />
-            {ru ? 'Плейлист' : 'Playlist'}
+            {tx('Плейлист', 'Playlist')}
           </span>
           <button
             onClick={(e) => {
@@ -835,7 +837,7 @@ export function SearchView(): JSX.Element {
             }}
             className="shrink-0 rounded-full border border-fg/20 px-4 py-1 text-xs font-bold text-fg transition hover:border-fg/40 hover:bg-fg/10"
           >
-            {ru ? 'Открыть' : 'Open'}
+            {tx('Открыть', 'Open')}
           </button>
         </div>
       )
@@ -857,7 +859,7 @@ export function SearchView(): JSX.Element {
           <div className="truncate text-[13px] text-muted">@{pr.username}</div>
         </div>
         <span className="hidden shrink-0 rounded-md bg-fg/[0.08] px-2 py-0.5 text-[11px] font-semibold text-fg/75 sm:inline-flex">
-          {ru ? 'Профиль' : 'Profile'}
+          {tx('Профиль', 'Profile')}
         </span>
         <button
           onClick={(e) => {
@@ -866,7 +868,7 @@ export function SearchView(): JSX.Element {
           }}
           className="shrink-0 rounded-full border border-fg/20 px-4 py-1 text-xs font-bold text-fg transition hover:border-fg/40 hover:bg-fg/10"
         >
-          {ru ? 'Профиль' : 'Profile'}
+          {tx('Профиль', 'Profile')}
         </button>
       </div>
     )
@@ -881,13 +883,13 @@ export function SearchView(): JSX.Element {
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="flex items-center gap-2 text-lg font-bold">
                   <Clock size={17} className="text-muted" />
-                  {ru ? 'Недавние запросы' : 'Recent searches'}
+                  {tx('Недавние запросы', 'Recent searches')}
                 </h2>
                 <button
                   onClick={clearRecentSearches}
                   className="text-xs font-semibold text-muted transition hover:text-fg"
                 >
-                  {ru ? 'Очистить' : 'Clear all'}
+                  {tx('Очистить', 'Clear all')}
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -908,7 +910,7 @@ export function SearchView(): JSX.Element {
                     <button
                       onClick={() => removeRecentSearch(item)}
                       className="grid h-5 w-5 place-items-center rounded-full text-muted hover:bg-fg/15 hover:text-fg"
-                      aria-label={ru ? 'Удалить' : 'Remove'}
+                      aria-label={tx('Удалить', 'Remove')}
                     >
                       <X size={12} />
                     </button>
@@ -1118,7 +1120,7 @@ export function SearchView(): JSX.Element {
                     onClick={() => setCategory('tracks')}
                     className="rounded-full bg-surface2/70 px-4 py-2 text-xs font-bold text-fg transition hover:bg-surface2"
                   >
-                    {ru ? `Показать все треки (${allTracks.length})` : `Show all tracks (${allTracks.length})`}
+                    {tx('Показать все треки ({0})', 'Show all tracks ({0})', allTracks.length)}
                   </button>
                   {ytTracks.length > 0 && filter === 'all' && (
                     <button
@@ -1149,19 +1151,19 @@ export function SearchView(): JSX.Element {
 
           {!directSpotify && category === 'tracks' && (
             <Section
-              title={ru ? `Треки (${allTracks.length})` : `Tracks (${allTracks.length})`}
+              title={tx('Треки ({0})', 'Tracks ({0})', allTracks.length)}
               action={onlineLoading ? <Loader2 size={16} className="animate-spin text-accent" /> : undefined}
             >
               {allTracks.length > 0 ? (
                 <TrackList tracks={allTracks} context={{ name: `Search: ${query}` }} showAlbum={filter === 'local'} showHeader />
               ) : (
-                <div className="py-12 text-center text-sm text-muted">{ru ? 'Треки не найдены' : 'No tracks found'}</div>
+                <div className="py-12 text-center text-sm text-muted">{tx('Треки не найдены', 'No tracks found')}</div>
               )}
             </Section>
           )}
 
           {!directSpotify && category === 'artists' && (
-            <Section title={ru ? `Исполнители (${mergedArtists.length})` : `Artists (${mergedArtists.length})`}>
+            <Section title={tx('Исполнители ({0})', 'Artists ({0})', mergedArtists.length)}>
               {mergedArtists.length > 0 ? (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                   {mergedArtists.map((a) => (
@@ -1185,18 +1187,18 @@ export function SearchView(): JSX.Element {
                         </div>
                       )}
                       <div className="mt-3 w-full truncate text-sm font-bold text-fg">{a.name}</div>
-                      <div className="mt-0.5 text-xs text-muted">{ru ? 'Исполнитель' : 'Artist'}</div>
+                      <div className="mt-0.5 text-xs text-muted">{tx('Исполнитель', 'Artist')}</div>
                     </button>
                   ))}
                 </div>
               ) : (
-                <div className="py-12 text-center text-sm text-muted">{ru ? 'Исполнители не найдены' : 'No artists found'}</div>
+                <div className="py-12 text-center text-sm text-muted">{tx('Исполнители не найдены', 'No artists found')}</div>
               )}
             </Section>
           )}
 
           {!directSpotify && category === 'albums' && (
-            <Section title={ru ? `Альбомы (${mergedAlbums.length})` : `Albums (${mergedAlbums.length})`}>
+            <Section title={tx('Альбомы ({0})', 'Albums ({0})', mergedAlbums.length)}>
               {mergedAlbums.length > 0 ? (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                   {mergedAlbums.map((al) => (
@@ -1224,13 +1226,13 @@ export function SearchView(): JSX.Element {
                   ))}
                 </div>
               ) : (
-                <div className="py-12 text-center text-sm text-muted">{ru ? 'Альбомы не найдены' : 'No albums found'}</div>
+                <div className="py-12 text-center text-sm text-muted">{tx('Альбомы не найдены', 'No albums found')}</div>
               )}
             </Section>
           )}
 
           {!directSpotify && category === 'playlists' && (
-            <Section title={ru ? `Плейлисты (${localRes.playlists.length})` : `Playlists (${localRes.playlists.length})`}>
+            <Section title={tx('Плейлисты ({0})', 'Playlists ({0})', localRes.playlists.length)}>
               {localRes.playlists.length > 0 ? (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                   {localRes.playlists.map((pl) => (
@@ -1240,7 +1242,7 @@ export function SearchView(): JSX.Element {
               ) : (
                 <div className="rounded-2xl border border-fg/10 bg-surface2/25 p-8 text-center">
                   <div className="text-sm text-muted">
-                    {ru ? 'Локальных плейлистов по запросу не найдено.' : 'No matching playlists found.'}
+                    {tx('Локальных плейлистов по запросу не найдено.', 'No matching playlists found.')}
                   </div>
                   <button
                     onClick={() => openImportModal(true)}
@@ -1254,17 +1256,17 @@ export function SearchView(): JSX.Element {
           )}
 
           {!directSpotify && category === 'profiles' && (
-            <Section title={ru ? `Профили (${profileResults.length})` : `Profiles (${profileResults.length})`}>
+            <Section title={tx('Профили ({0})', 'Profiles ({0})', profileResults.length)}>
               {!socialStatus?.signedIn ? (
                 <div className="rounded-2xl border border-fg/10 bg-surface2/25 p-8 text-center">
                   <div className="text-sm text-muted">
-                    {ru ? 'Войди в аккаунт SoundHub Social, чтобы искать профили.' : 'Sign in to SoundHub Social to search profiles.'}
+                    {tx('Войди в аккаунт SoundHub Social, чтобы искать профили.', 'Sign in to SoundHub Social to search profiles.')}
                   </div>
                   <button
                     onClick={() => navigate({ name: 'social', tab: 'friends' })}
                     className="accent-btn mt-4 inline-flex h-9 items-center gap-2 rounded-full px-5 text-xs font-bold"
                   >
-                    {ru ? 'Открыть профили' : 'Open Social'}
+                    {tx('Открыть профили', 'Open Social')}
                   </button>
                 </div>
               ) : profileResults.length > 0 ? (
@@ -1288,7 +1290,7 @@ export function SearchView(): JSX.Element {
                   ))}
                 </div>
               ) : (
-                <div className="py-12 text-center text-sm text-muted">{ru ? 'Профили не найдены' : 'No profiles found'}</div>
+                <div className="py-12 text-center text-sm text-muted">{tx('Профили не найдены', 'No profiles found')}</div>
               )}
             </Section>
           )}

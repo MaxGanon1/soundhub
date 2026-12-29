@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Cover, HScroll, Section } from '@renderer/components/ui'
@@ -10,7 +11,7 @@ export function MoodRow(): JSX.Element {
   const ru = useT().lang === 'ru'
   const navigate = useUI((s) => s.navigate)
   return (
-    <Section title={ru ? 'Под настроение' : 'Moods'}>
+    <Section title={tx('Под настроение', 'Moods')}>
       <HScroll>
         {moods().map((m) => (
           <button
@@ -57,9 +58,9 @@ export function MoodView({ id }: { id: string }): JSX.Element {
       <div className="px-7">
         {failed ? (
           <div className="mt-8 text-[15px] text-muted">
-            {ru ? 'Не получилось загрузить плейлисты.' : 'Could not load the playlists.'}
+            {tx('Не получилось загрузить плейлисты.', 'Could not load the playlists.')}
             <button onClick={() => setAttempt((n) => n + 1)} className="ml-3 rounded-full bg-surface2/70 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-surface2">
-              {ru ? 'Ещё раз' : 'Try again'}
+              {tx('Ещё раз', 'Try again')}
             </button>
           </div>
         ) : !sections ? (

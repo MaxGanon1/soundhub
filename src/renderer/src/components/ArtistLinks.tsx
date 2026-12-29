@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { isPlaceholderArtist } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
 import { useUI } from '@renderer/store/ui'
@@ -74,7 +75,7 @@ export function ArtistLinks({
   if (isPlaceholderArtist(artist)) {
     return (
       <span className={`block min-w-0 truncate text-left ${className}`}>
-        {lang === 'ru' ? 'Исполнитель неизвестен' : 'Unknown artist'}
+        {tx('Исполнитель неизвестен', 'Unknown artist')}
       </span>
     )
   }

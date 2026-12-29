@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import type { MixCardData } from '@shared/types'
 import { cx } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -12,22 +13,22 @@ export function MixArtwork({ mix, size = 'lg' }: { mix: MixCardData; size?: 'sm'
   const artist = mix.seedArtists[0] ?? mix.title
   const label =
     mix.kind === 'friend'
-      ? ru ? 'Общий микс' : 'Mix for two'
+      ? tx('Общий микс', 'Mix for two')
       : mix.kind === 'mood'
-      ? ru ? 'Твой микс' : 'Your mix'
+      ? tx('Твой микс', 'Your mix')
       : mix.kind === 'friday' || mix.kind === 'discover'
-      ? ru ? 'Новое' : 'New'
+      ? tx('Новое', 'New')
       : mix.kind === 'this-is'
-        ? ru ? 'Лучшее' : 'Best of'
+        ? tx('Лучшее', 'Best of')
         : station
-          ? ru ? 'Радио' : 'Radio'
-          : ru ? 'Микс дня' : 'Daily mix'
+          ? tx('Радио', 'Radio')
+          : tx('Микс дня', 'Daily mix')
   const word =
     mix.kind === 'mood' || mix.kind === 'friend'
       ? mix.title
       : mix.kind === 'friday'
-      ? ru ? 'Пт' : 'Fr'
-      : num ?? (mix.kind === 'discover' ? (ru ? 'Открытия недели' : 'Discover weekly') : artist)
+      ? tx('Пт', 'Fr')
+      : num ?? (mix.kind === 'discover' ? (tx('Открытия недели', 'Discover weekly')) : artist)
   const big = word.length <= 2
   // long names shrink so they never run out of the cover
   const longest = Math.max(...word.split(/\s+/).map((w) => w.length))

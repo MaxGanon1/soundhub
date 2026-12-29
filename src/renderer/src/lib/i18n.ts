@@ -2,7 +2,19 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { safeStorage } from './safeStorage'
 
-export type Lang = 'ru' | 'en'
+import uk from './locales/uk'
+import pl from './locales/pl'
+import zh from './locales/zh'
+
+export type Lang = 'ru' | 'en' | 'uk' | 'pl' | 'zh'
+/** Shown in the language picker, each in its own language */
+export const LANGS: { code: Lang; name: string }[] = [
+  { code: 'ru', name: 'Русский' },
+  { code: 'en', name: 'English' },
+  { code: 'uk', name: 'Українська' },
+  { code: 'pl', name: 'Polski' },
+  { code: 'zh', name: '中文' }
+]
 
 const EN = {
   // Nav & TopBar
@@ -540,7 +552,9 @@ const RU: Record<keyof typeof EN, string> = {
 
 export type TranslationKey = keyof typeof EN
 
-const DICT: Record<Lang, Record<TranslationKey, string>> = { en: EN, ru: RU }
+// Languages other than these two fall back to English text by text
+const DICT: Record<Lang, Partial<Record<TranslationKey, string>>> = { en: EN, ru: RU, uk: uk.keys, pl: pl.keys, zh: zh.keys }
+const TEXT: Partial<Record<Lang, Record<string, string>>> = { uk: uk.text, pl: pl.text, zh: zh.text }
 
 // Same texts, but without Windows words on a Mac (userAgent here: format.ts imports this file)
 if (navigator.userAgent.includes('Macintosh')) {
@@ -565,7 +579,8 @@ if (navigator.userAgent.includes('Macintosh')) {
 
 function defaultLang(): Lang {
   try {
-    return navigator.language.toLowerCase().startsWith('ru') ? 'ru' : 'en'
+    const sys = navigator.language.toLowerCase().slice(0, 2)
+    return LANGS.find((l) => l.code === sys)?.code ?? 'en'
   } catch {
     return 'ru'
   }
@@ -606,4 +621,18 @@ export function useT(): {
   const t = (key: TranslationKey, vars?: Record<string, string | number>): string =>
     interpolate(DICT[lang][key] ?? EN[key] ?? key, vars)
   return { t, lang, setLang }
+}
+
+/**
+ * Text written in place as a Russian / English pair. Other languages are looked up by the English text;
+ * a missing translation shows English. {0}, {1} are filled from the extra arguments.
+ */
+const TAGS: Record<Lang, string> = { ru: 'ru-RU', en: 'en-US', uk: 'uk-UA', pl: 'pl-PL', zh: 'zh-CN' }
+/** For dates and numbers */
+export const localeTag = (): string => TAGS[useLocale.getState().lang]
+
+export function tx(ruText: string, enText: string, ...args: unknown[]): string {
+  const lang = useLocale.getState().lang
+  const s = lang === 'ru' ? ruText : lang === 'en' ? enText : (TEXT[lang]?.[enText] ?? enText)
+  return args.length ? s.replace(/\{(\d+)\}/g, (_: string, i: string) => String(args[Number(i)] ?? '')) : s
 }

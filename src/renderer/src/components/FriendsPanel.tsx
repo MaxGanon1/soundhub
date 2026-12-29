@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useMemo } from 'react'
 import { ExternalLink, Lock, MessageCircle, Play, ShieldCheck, Users, X } from 'lucide-react'
 import { Cover, Eq } from './ui'
@@ -58,12 +59,12 @@ export function FriendsPanel(): JSX.Element | null {
       <div className="flex items-center justify-between border-b border-fg/10 px-4 py-3">
         <div className="flex items-center gap-2">
           <Users size={16} className="text-accent" />
-          <span className="text-sm font-bold text-fg">{ru ? 'Друзья слушают' : 'Friend Activity'}</span>
+          <span className="text-sm font-bold text-fg">{tx('Друзья слушают', 'Friend Activity')}</span>
         </div>
         <div className="flex items-center gap-1">
           <button
             onClick={() => navigate({ name: 'social', tab: 'friends' })}
-            title={ru ? 'Открыть центр друзей' : 'Open Social Hub'}
+            title={tx('Открыть центр друзей', 'Open Social Hub')}
             className="grid h-7 w-7 place-items-center rounded-full text-muted transition hover:bg-surface2/60 hover:text-fg"
           >
             <ExternalLink size={14} />
@@ -81,18 +82,16 @@ export function FriendsPanel(): JSX.Element | null {
         {!status?.enabled ? (
           <div className="rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-xs text-amber-200">
             {status?.disabledReason ||
-              (ru ? 'Социальные функции временно отключены на техобслуживание.' : 'Social features are temporarily disabled.')}
+              (tx('Социальные функции временно отключены на техобслуживание.', 'Social features are temporarily disabled.'))}
           </div>
         ) : !status?.signedIn ? (
           <div className="space-y-3 rounded-2xl border border-fg/10 bg-surface2/30 p-4">
             <div className="flex items-center gap-2 text-sm font-bold text-fg">
               <ShieldCheck size={17} className="text-emerald-400" />
-              {ru ? 'Друзья и чат' : 'Friends & Chat'}
+              {tx('Друзья и чат', 'Friends & Chat')}
             </div>
             <p className="text-xs leading-relaxed text-muted">
-              {ru
-                ? 'Смотри, что слушают друзья в реальном времени, и переписывайся со сквозным шифрованием. Вход строго по желанию.'
-                : 'See what your friends are listening to live and chat with end-to-end encryption. Completely optional.'}
+              {tx('Смотри, что слушают друзья в реальном времени, и переписывайся со сквозным шифрованием. Вход строго по желанию.', 'See what your friends are listening to live and chat with end-to-end encryption. Completely optional.')}
             </p>
             <button
               onClick={() => {
@@ -102,19 +101,19 @@ export function FriendsPanel(): JSX.Element | null {
               className="accent-btn flex h-9 w-full items-center justify-center gap-2 rounded-full text-xs font-bold"
             >
               <Lock size={13} />
-              {ru ? 'Войти / Создать профиль' : 'Sign in / Create Profile'}
+              {tx('Войти / Создать профиль', 'Sign in / Create Profile')}
             </button>
           </div>
         ) : sorted.length === 0 ? (
           <div className="space-y-3 rounded-2xl border border-fg/10 bg-surface2/25 p-4 text-center">
             <p className="text-xs text-muted">
-              {ru ? 'У тебя пока нет друзей. Найди их по @username!' : 'No friends yet. Find them by @username!'}
+              {tx('У тебя пока нет друзей. Найди их по @username!', 'No friends yet. Find them by @username!')}
             </p>
             <button
               onClick={() => navigate({ name: 'social', tab: 'friends' })}
               className="accent-btn mx-auto flex h-8 items-center gap-1.5 rounded-full px-4 text-xs font-bold"
             >
-              {ru ? 'Найти друзей' : 'Find Friends'}
+              {tx('Найти друзей', 'Find Friends')}
               {incoming.length > 0 && (
                 <span className="rounded-full bg-black/25 px-1.5 text-[10px]">{incoming.length}</span>
               )}
@@ -168,7 +167,7 @@ export function FriendsPanel(): JSX.Element | null {
                         'relative grid h-8 w-8 shrink-0 place-items-center rounded-full transition hover:bg-surface2',
                         unread > 0 ? 'text-accent' : 'text-muted hover:text-fg'
                       )}
-                      title={ru ? 'Открыть чат' : 'Open chat'}
+                      title={tx('Открыть чат', 'Open chat')}
                     >
                       <MessageCircle size={15} />
                       {unread > 0 && (
@@ -200,7 +199,7 @@ export function FriendsPanel(): JSX.Element | null {
                             name: `${f.profile.displayName} • Live`
                           })
                         }
-                        title={ru ? 'Слушать этот трек' : 'Play track'}
+                        title={tx('Слушать этот трек', 'Play track')}
                         className="accent-btn grid h-7 w-7 shrink-0 place-items-center rounded-full shadow"
                       >
                         <Play size={12} fill="currentColor" className="ml-0.5" />
@@ -209,12 +208,8 @@ export function FriendsPanel(): JSX.Element | null {
                   ) : (
                     <div className="mt-1.5 pl-1 text-[11px] text-muted/75">
                       {f.profile.shareActivity
-                        ? ru
-                          ? 'Сейчас не слушает музыку'
-                          : 'Not playing right now'
-                        : ru
-                          ? 'Статус скрыт'
-                          : 'Activity hidden'}
+                        ? tx('Сейчас не слушает музыку', 'Not playing right now')
+                        : tx('Статус скрыт', 'Activity hidden')}
                     </div>
                   )}
                 </div>
