@@ -1,13 +1,26 @@
 {
-  "version": "1.9.3",
+  "version": "1.9.4",
   "releaseDate": "2026-12-29",
   "downloadUrl": "https://soundhubapp.com/#mobile",
   "socialEnabled": true,
-  "arm64Url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.3/SoundHub-1.9.3-mac-arm64.dmg",
-  "arm64Sha256": "020a4d90d73ddbe3875c549a303ee2d9b2d92957c0d70d95586ddafee5bb89c0",
-  "x64Url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.3/SoundHub-1.9.3-mac-x64.dmg",
-  "x64Sha256": "cf18f68f97a69a6c5db7eced50960873dc17e776f486ae65e7b2ffc42f9f837f",
+  "arm64Url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.4/SoundHub-1.9.4-mac-arm64.dmg",
+  "arm64Sha256": "9c62ea07ef1ef50986efa23cbdc532087c30435bc5fdd3ab244438641d5c1009",
+  "x64Url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.4/SoundHub-1.9.4-mac-x64.dmg",
+  "x64Sha256": "870c28e11457eba1f35ba7feabc25308227e416d2ca64fe1b691c50e2119c3f9",
+  "mac": {
+    "arm64": {
+      "url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.4/SoundHub-1.9.4-mac-arm64.zip",
+      "sha256": "41a94a5ff7450689d11dca5aad6a7912afa9ef38248ac7aacbeef8ebe3d679d4",
+      "sizeBytes": 165220824
+    },
+    "x64": {
+      "url": "https://github.com/MaxGanon1/soundhub/releases/download/mac-v1.9.4/SoundHub-1.9.4-mac-x64.zip",
+      "sha256": "0f1085e1328f57b5103d5d7c4f8ec4b33395f9bc2ac501dd38f0e1c5219e1d69",
+      "sizeBytes": 171203049
+    }
+  },
   "notes": [
-    "Первая версия SoundHub для macOS: для Mac на M1 и новее и для Mac на Intel."
+    "SoundHub на Mac теперь обновляется сам: следующие версии ставятся из приложения.",
+    "В статусе Discord под ником виден исполнитель."
   ]
 }
