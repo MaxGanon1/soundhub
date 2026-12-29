@@ -33,7 +33,8 @@ const player = NativeModules.TrackPlayerModule as
   | undefined
 
 /** The equalizer is Android's own; an iPhone only gets the modes that are a change of speed. */
-export const SOUND_MODES: SoundMode[] = fx ? ALL : ALL.filter((m) => m.id === 'off' || m.rate !== 1)
+// Only Android has the modes; on iPhone the list is just «off», which hides the button
+export const SOUND_MODES: SoundMode[] = fx ? ALL : ALL.slice(0, 1)
 export const soundModeName = (m: SoundMode): string => (fx ? m.name : m.name.replace(' + Reverb', ''))
 
 let current: SoundMode = ALL[0]

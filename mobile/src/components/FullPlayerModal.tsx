@@ -661,17 +661,20 @@ export function FullPlayerModal(): JSX.Element | null {
                   : tx('Темп и сон', 'Speed, sleep')}
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => {
-                hapticLight()
-                setSleepMenuOpen(false)
-                setSoundMenuOpen((v) => !v)
-              }}
-              style={styles.toolBtn}
-            >
-              <SlidersHorizontal size={20} color={soundMode !== 'off' ? c.accent : c.muted} />
-              <Text style={{ color: soundMode !== 'off' ? c.accent : c.muted, fontSize: 11, fontWeight: '500' }}>{tx('Звук', 'Sound')}</Text>
-            </TouchableOpacity>
+            {/* iPhone: changing speed makes the song stutter there, so the sound modes are Android only */}
+            {SOUND_MODES.length > 1 && (
+              <TouchableOpacity  
+                onPress={() => {  
+                  hapticLight()  
+                  setSleepMenuOpen(false)  
+                  setSoundMenuOpen((v) => !v)  
+                }}  
+                style={styles.toolBtn}  
+              >  
+                <SlidersHorizontal size={20} color={soundMode !== 'off' ? c.accent : c.muted} />  
+                <Text style={{ color: soundMode !== 'off' ? c.accent : c.muted, fontSize: 11, fontWeight: '500' }}>{tx('Звук', 'Sound')}</Text>  
+              </TouchableOpacity>  
+            )}
             {signedIn && (
               <TouchableOpacity
                 onPress={() => {
