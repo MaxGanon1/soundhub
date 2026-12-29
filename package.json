@@ -11,7 +11,7 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.json",
     "dist": "electron-vite build && electron-builder --win nsis",
-    "dist:mac": "electron-vite build && electron-builder --mac dmg --arm64 --x64 -c.electronVersion=45.8.2"
+    "dist:mac": "electron-vite build && electron-builder --mac dmg zip --arm64 --x64 -c.electronVersion=45.8.2"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

@@ -34,7 +34,8 @@ import {
   cleanupOldUpdates,
   downloadAndInstallUpdate,
   downloadUpdateFile,
-  launchSilentInstaller
+  launchSilentInstaller,
+  macCanSelfUpdate
 } from './updater'
 import { isSourceUrl, isYouTubeUrl, writeNetscapeCookies, YtDlpService } from './ytdlp'
 import {
@@ -140,8 +141,8 @@ async function runBackgroundAutoUpdate(): Promise<void> {
       setAutoUpdateState({ phase: 'idle' })
       return
     }
-    if (IS_MAC) {
-      // The app is not signed by Apple, so it cannot replace itself: the button opens the download
+    if (IS_MAC && !macCanSelfUpdate(res.manifest)) {
+      // Not in Applications or no zip in the manifest: the button opens the download page
       setAutoUpdateState({ phase: 'ready', version: res.latestVersion, manifest: res.manifest })
       return
     }
@@ -619,6 +620,13 @@ function createWindow(): void {
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
   }
 
+  // Check on a real Mac: swap the app for the given zip and reopen, without a download
+  if (SMOKE && IS_MAC && process.env.SOUNDHUB_SMOKE_APPLY_ZIP) {
+    console.log('[smoke] apply zip:', JSON.stringify(launchSilentInstaller(process.env.SOUNDHUB_SMOKE_APPLY_ZIP, true)))
+    isQuitting = true
+    app.quit()
+    return
+  }
   if (SMOKE) runSmokeTest(mainWindow)
 }
 
@@ -1079,8 +1087,8 @@ function registerIpc(): void {
   })
   ipcMain.handle('updater:state', () => autoUpdateState)
   ipcMain.handle('updater:install-now', async () => {
-    if (IS_MAC && autoUpdateState.manifest) {
-      await shell.openExternal(autoUpdateState.manifest.downloadUrl)
+    if (IS_MAC && autoUpdateState.manifest && !autoUpdateState.filePath) {
+      await shell.openExternal(autoUpdateState.manifest.pageUrl ?? autoUpdateState.manifest.downloadUrl)
       return { ok: true }
     }
     if (autoUpdateState.phase !== 'ready' || !autoUpdateState.filePath) {
@@ -1098,10 +1106,11 @@ function registerIpc(): void {
     return res
   })
   ipcMain.handle('updater:download-install', async (_e, manifest: UpdateManifest) => {
-    if (IS_MAC) {
-      if (!/^https:\/\//i.test(manifest.downloadUrl)) return { ok: false, error: 'Invalid download URL' }
-      await shell.openExternal(manifest.downloadUrl)
-      return { ok: true }
+    if (IS_MAC && !macCanSelfUpdate(manifest)) {
+      const page = manifest.pageUrl ?? manifest.downloadUrl
+      if (!/^https:\/\//i.test(page)) return { ok: false, error: 'Invalid download URL' }
+      await shell.openExternal(page)
+      return { ok: true, opened: true }
     }
     const res = await downloadAndInstallUpdate(manifest, (p) => {
       mainWindow?.webContents.send('updater:progress', p)

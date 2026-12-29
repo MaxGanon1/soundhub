@@ -343,6 +343,8 @@ export interface UpdateManifest {
   version: string
   releaseDate?: string
   downloadUrl: string
+  /** Mac: the page to open when the app cannot replace itself */
+  pageUrl?: string
   sha256?: string
   sizeBytes?: number
   notes?: string[]
@@ -899,7 +901,7 @@ export interface SoundHubApi {
   updater: {
     getVersion(): Promise<string>
     check(customUrl?: string): Promise<UpdateCheckResult>
-    downloadAndInstall(manifest: UpdateManifest): Promise<{ ok: boolean; filePath?: string; error?: string }>
+    downloadAndInstall(manifest: UpdateManifest): Promise<{ ok: boolean; filePath?: string; error?: string; opened?: boolean }>
     onProgress(cb: (p: UpdateDownloadProgress) => void): () => void
     getState(): Promise<AutoUpdateState>
     installNow(): Promise<{ ok: boolean; error?: string }>
