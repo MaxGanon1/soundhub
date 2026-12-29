@@ -44,3 +44,71 @@ if (src !== orig) {
 } else {
   console.log('[patch-rntp] already patched')
 }
+
+// --- Sound modes on Android: the player has to give its audio session id (for the system equalizer)
+// and to change pitch together with speed (slowed / sped up). The library has neither.
+const servicePath = path.join(path.dirname(target), '..', 'service', 'MusicService.kt')
+if (fs.existsSync(servicePath)) {
+  let svc = fs.readFileSync(servicePath, 'utf8')
+  const anchor = '    fun getDurationInSeconds(): Double = player.duration.toSeconds()'
+  if (!svc.includes('soundhubExo') && svc.includes(anchor)) {
+    svc = svc.replace(
+      anchor,
+      `${anchor}
+
+    // soundhub: the ExoPlayer inside the library (a protected field there)
+    private fun soundhubExo(): com.google.android.exoplayer2.ExoPlayer? {
+        var c: Class<*>? = player.javaClass
+        while (c != null) {
+            try {
+                val f = c.getDeclaredField("exoPlayer")
+                f.isAccessible = true
+                return f.get(player) as? com.google.android.exoplayer2.ExoPlayer
+            } catch (e: NoSuchFieldException) {
+                c = c.superclass
+            }
+        }
+        return null
+    }
+
+    @MainThread
+    fun getAudioSessionId(): Int = soundhubExo()?.audioSessionId ?: 0
+
+    @MainThread
+    fun setSpeedAndPitch(speed: Float, pitch: Float) {
+        soundhubExo()?.playbackParameters = com.google.android.exoplayer2.PlaybackParameters(speed, pitch)
+    }`
+    )
+    fs.writeFileSync(servicePath, svc, 'utf8')
+    console.log('[patch-rntp] MusicService.kt: audio session id and pitch')
+  }
+  let mod = fs.readFileSync(target, 'utf8')
+  const modAnchor = '    @ReactMethod\n    fun getDuration(callback: Promise)'
+  const modAnchorCrlf = modAnchor.replace('\n', '\r\n')
+  const found = mod.includes(modAnchor) ? modAnchor : mod.includes(modAnchorCrlf) ? modAnchorCrlf : null
+  if (!mod.includes('fun getAudioSessionId') && found) {
+    mod = mod.replace(
+      found,
+      `    @ReactMethod
+    fun getAudioSessionId(callback: Promise) = scope.launch {
+        if (verifyServiceBoundOrReject(callback)) return@launch
+        try { callback.resolve(musicService.getAudioSessionId()) } catch (e: Exception) { callback.resolve(0) }
+    }
+
+    @ReactMethod
+    fun setSpeedAndPitch(speed: Float, pitch: Float, callback: Promise) = scope.launch {
+        if (verifyServiceBoundOrReject(callback)) return@launch
+        try {
+            musicService.setSpeedAndPitch(speed, pitch)
+            callback.resolve(true)
+        } catch (e: Exception) {
+            callback.resolve(false)
+        }
+    }
+
+${found}`
+    )
+    fs.writeFileSync(target, mod, 'utf8')
+    console.log('[patch-rntp] MusicModule.kt: getAudioSessionId, setSpeedAndPitch')
+  }
+}

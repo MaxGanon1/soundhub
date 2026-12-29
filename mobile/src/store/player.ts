@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { applySoundMode, applySpeedPitch, soundModeById } from '../lib/soundFx'
 import { fadeTo, loadAndPlayAudio, seekAudio, setAudioPlaying, setAudioRate, unloadAudio } from '../lib/audio'
 import { prefetchNext, takePrefetched } from '../lib/prefetch'
 import { loadQueue, savePlace, saveQueue } from '../lib/resume'
@@ -64,6 +65,8 @@ interface PlayerState {
   sleepTimerEndsAt: number | null
   sleepAfterTrack: boolean
   playbackRate: number
+  /** id from lib/soundFx */
+  soundMode: string
 
   /** Brings back the queue of the last launch, paused where it stopped */
   restore: () => Promise<void>
@@ -81,6 +84,7 @@ interface PlayerState {
   prev: () => Promise<void>
   seek: (seconds: number) => Promise<void>
   setPlaybackRate: (rate: number) => Promise<void>
+  setSoundMode: (id: string) => Promise<void>
   toggleShuffle: () => void
   cycleRepeat: () => void
   toggleRadio: () => void
@@ -364,6 +368,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     sleepTimerEndsAt: null,
     sleepAfterTrack: false,
     playbackRate: 1,
+    soundMode: 'off',
 
     playWave: async () => {
       const first = await takeWave()
@@ -497,8 +502,19 @@ export const usePlayer = create<PlayerState>()((set, get) => {
 
     setPlaybackRate: async (rate) => {
       const safe = Math.min(1.4, Math.max(0.65, Number(rate.toFixed(2)) || 1))
-      set({ playbackRate: safe })
+      // a speed picked by hand keeps the normal pitch and ends a slowed / sped up mode
+      const mode = soundModeById(get().soundMode)
+      set({ playbackRate: safe, soundMode: mode.rate !== 1 ? 'off' : mode.id })
       await setAudioRate(safe)
+      if (mode.rate !== 1) await applySoundMode(soundModeById('off'))
+      await applySpeedPitch(safe, 1)
+    },
+
+    setSoundMode: async (id) => {
+      const mode = soundModeById(id)
+      set({ soundMode: mode.id, playbackRate: mode.rate })
+      await setAudioRate(mode.rate)
+      await applySoundMode(mode)
     },
 
     toggleShuffle: () => set((s) => ({ shuffle: !s.shuffle })),
