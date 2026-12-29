@@ -1,3 +1,4 @@
+import { AccountCard } from '../components/AccountCard'
 import { LANGS, tx } from '../lib/i18n'
 import * as Clipboard from 'expo-clipboard'
 import {
@@ -473,6 +474,8 @@ export function SettingsScreen(): JSX.Element {
           ))}
         </View>
       </View>
+
+      <AccountCard />
 
       {/* Privacy */}
       <Text style={[styles.label, { color: c.fg }]}>{tx('Приватность', 'Privacy')}</Text>

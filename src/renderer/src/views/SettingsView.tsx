@@ -1,3 +1,4 @@
+import { AccountCard } from '@renderer/components/AccountCard'
 import { tx } from '@renderer/lib/i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -682,6 +683,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
 
         {tab === 'accounts' && (
           <>
+            <AccountCard />
             <Card
               title="YouTube Music"
               description={

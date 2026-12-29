@@ -1483,6 +1483,10 @@ function registerIpc(): void {
     social.confirmPasswordReset({ email: String(req?.email), code: String(req?.code), password: String(req?.password) })
   )
   ipcMain.handle('social:unlock-recovery', (_e, code: string) => social.unlockWithRecoveryCode(code))
+  ipcMain.handle('social:change-password', (_e, current: string, next: string) => social.changePassword(String(current), String(next)))
+  ipcMain.handle('social:email-change-request', (_e, password: string, email: string) => social.requestEmailChange(String(password), String(email)))
+  ipcMain.handle('social:email-change-confirm', (_e, email: string, code: string) => social.confirmEmailChange(String(email), String(code)))
+  ipcMain.handle('social:new-recovery-code', (_e, password: string) => social.newRecoveryCode(String(password)))
   ipcMain.handle('social:sign-out', () => social.signOut())
   ipcMain.handle(
     'social:update-profile',

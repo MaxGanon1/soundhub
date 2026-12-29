@@ -917,6 +917,12 @@ export interface SoundHubApi {
     signIn(req: { email: string; password: string }): Promise<SocialStatus>
     requestPasswordReset(email: string): Promise<void>
     confirmPasswordReset(req: { email: string; code: string; password: string }): Promise<void>
+    changePassword(current: string, next: string): Promise<void>
+    /** Mails a 6-digit code to the new address; returns the address as saved */
+    requestEmailChange(password: string, email: string): Promise<string>
+    confirmEmailChange(email: string, code: string): Promise<string>
+    /** Makes a new recovery code; the old one stops working */
+    newRecoveryCode(password: string): Promise<string>
     unlockWithRecoveryCode(code: string): Promise<SocialStatus>
     signOut(): Promise<SocialStatus>
     updateProfile(patch: {
