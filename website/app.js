@@ -8,7 +8,8 @@ const calm = systemCalm && store('anim') !== '1'
 document.documentElement.classList.toggle('calm', calm)
 const SOURCE_URL = 'https://maxganon1.github.io/soundhub/altstore-source.json'
 
-let lang = store('lang') === 'en' ? 'en' : 'ru'
+let lang = siteLang()
+const t = (ru, en) => siteT(lang, ru, en)
 let guide = 'sideloadly'
 let allUpdates = false
 let pc = null
@@ -31,7 +32,7 @@ if (os !== 'win') {
 $$('[data-en]').forEach((el) => (el.dataset.ru = el.innerHTML))
 $$('[data-en-label]').forEach((el) => (el.dataset.ruLabel = el.getAttribute('aria-label')))
 
-const size = (b) => `${Math.round(b / 1048576)} ${lang === 'ru' ? 'МБ' : 'MB'}`
+const size = (b) => `${Math.round(b / 1048576)} ${t('МБ', 'MB')}`
 const copyText = (btn, text, done) => {
   const before = btn.textContent
   navigator.clipboard?.writeText(text).then(() => {
@@ -42,19 +43,17 @@ const copyText = (btn, text, done) => {
 
 function render() {
   document.documentElement.lang = lang
-  $('#lang').textContent = lang === 'ru' ? 'EN' : 'RU'
-  $('#lang').setAttribute('aria-label', lang === 'ru' ? 'Switch to English' : 'Переключить на русский')
-  $$('[data-en]').forEach((el) => (el.innerHTML = el.dataset[lang]))
-  $('#anim').textContent = calm ? (lang === 'ru' ? 'Включить анимации' : 'Turn on animations') : (lang === 'ru' ? 'Выключить анимации' : 'Turn off animations')
-  $$('[data-en-label]').forEach((el) => el.setAttribute('aria-label', lang === 'en' ? el.dataset.enLabel : el.dataset.ruLabel))
+  $$('[data-en]').forEach((el) => (el.innerHTML = t(el.dataset.ru, el.dataset.en)))
+  $('#anim').textContent = calm ? t('Включить анимации', 'Turn on animations') : t('Выключить анимации', 'Turn off animations')
+  $$('[data-en-label]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.ruLabel, el.dataset.enLabel)))
 
   if (pc) {
     $$('[data-dl=win]').forEach((a) => (a.href = pc.downloadUrl))
     $('#v-win').textContent = `${pc.version}, ${size(pc.sizeBytes)}`
     const sha = $('#sha')
     sha.hidden = !pc.sha256
-    sha.textContent = lang === 'ru' ? 'Скопировать SHA-256 для Windows' : 'Copy SHA-256 for Windows'
-    sha.onclick = () => copyText(sha, pc.sha256, lang === 'ru' ? 'Скопировано' : 'Copied')
+    sha.textContent = t('Скопировать SHA-256 для Windows', 'Copy SHA-256 for Windows')
+    sha.onclick = () => copyText(sha, pc.sha256, t('Скопировано', 'Copied'))
   }
   if (mobile) {
     $$('[data-dl=android]').forEach((a) => (a.href = mobile.androidUrl))
@@ -67,7 +66,7 @@ function render() {
 }
 
 function renderGuide() {
-  const g = GUIDE[lang]
+  const g = GUIDE[lang] || SITE_GUIDE[lang] || GUIDE.en
   const ipa = $('[data-dl=ios]').href
   $('#steps').innerHTML = g.steps[guide]
     .map(([h, t]) => `<li><h3>${h}</h3><p>${t.replace(/https:[^"]+\.ipa/g, ipa)}</p></li>`).join('')
@@ -96,11 +95,7 @@ function renderHistory() {
   }))
 }
 
-$('#lang').onclick = () => {
-  lang = lang === 'ru' ? 'en' : 'ru'
-  store('lang', lang)
-  render()
-}
+siteLangPicker($('#lang'), lang, (l) => { lang = l; render() })
 $$('#guide-tabs button').forEach((b) => (b.onclick = () => { guide = b.dataset.guide; renderGuide() }))
 
 $('#all-updates').onclick = () => { allUpdates = true; $('#all-updates').hidden = true; renderHistory() }
