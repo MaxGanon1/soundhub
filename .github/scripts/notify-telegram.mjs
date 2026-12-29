@@ -264,7 +264,7 @@ async function sendTelegramPictures(token, channelId, pictures, tag, inlineKeybo
     ? `🚀 <b>SoundHub ${version} для macOS</b>`
     : tag.startsWith('mobile-v')
       ? `📱 <b>SoundHub ${version} на iPhone и Android</b>`
-      : `🚀 <b>SoundHub ${version} для Windows</b>`;
+      : `🚀 <b>SoundHub ${version} для Windows и Mac</b>`;
   const caption = `${title}\n\n${linksText(inlineKeyboard)}`;
   const form = new FormData();
   form.set('chat_id', channelId);
