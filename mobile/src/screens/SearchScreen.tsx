@@ -1,3 +1,4 @@
+import { openSharedPlaylist, shareIdFromLink } from '../lib/shareLink'
 import { tx } from '../lib/i18n'
 import { Disc3, Heart, Play, Search, User, X } from 'lucide-react-native'
 import React, { useMemo, useState } from 'react'
@@ -145,6 +146,12 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
         <TextInput
           value={query}
           onChangeText={(txt) => {
+            // a pasted playlist link opens the playlist instead of searching for the address
+            if (shareIdFromLink(txt)) {
+              setQuery('')
+              void openSharedPlaylist(txt)
+              return
+            }
             setQuery(txt)
             if (!txt.trim()) {
               setSearched(false)

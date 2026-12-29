@@ -1,6 +1,6 @@
 import { tx } from '../lib/i18n'
-import { ArrowLeft, Blend, Check, Headphones, KeyRound, Lock, MessageCircle, Play, Search, Send, Shield, UserPlus } from 'lucide-react-native'
-import React, { useEffect, useState } from 'react'
+import { ArrowLeft, Blend, Check, Headphones, KeyRound, Lock, MessageCircle, Play, Reply, Search, Send, Shield, UserPlus, X } from 'lucide-react-native'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
@@ -20,7 +20,7 @@ import { loadFriendTaste, useFriendMix } from '../store/friendMix'
 import { useCurrentTrack, usePlayer } from '../store/player'
 import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
-import type { SocialProfile, Track } from '../types'
+import { REACTIONS, type ChatMessage, type SocialProfile, type Track } from '../types'
 
 export function SocialScreen(): JSX.Element {
   const c = useColors()
@@ -58,6 +58,23 @@ export function SocialScreen(): JSX.Element {
   const [searchQ, setSearchQ] = useState('')
   const [searchRes, setSearchRes] = useState<SocialProfile[]>([])
   const [msgText, setMsgText] = useState('')
+  /** The message being answered, and the message whose long-press menu is open */
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
+  const [menuFor, setMenuFor] = useState<string | null>(null)
+  const chatScroll = useRef<ScrollView>(null)
+  /** Where each message sits in the list, to jump to the quoted one */
+  const msgY = useRef<Record<string, number>>({})
+  useEffect(() => {
+    setReplyTo(null)
+    setMenuFor(null)
+    msgY.current = {}
+  }, [activePeerId])
+  const snippet = (m: ChatMessage): string =>
+    !m.decrypted ? tx('Сообщение', 'Message') : m.text || (m.track ? `${m.track.artist}, ${m.track.title}` : '')
+  const react = (id: string, emoji: string): void => {
+    setMenuFor(null)
+    void useSocial.getState().setReaction(id, emoji).catch((e) => appAlert(tx('Ошибка', 'Error'), (e as Error).message))
+  }
 
   useEffect(() => {
     if (activePeerId) setTab('chat')
@@ -537,20 +554,54 @@ export function SocialScreen(): JSX.Element {
                 <FramedAvatar src={activeFriend.profile.avatarData} name={activeFriend.profile.displayName} size={34} badges={activeFriend.profile.badges} ringColor={activeFriend.profile.profileAccent} />
                 <Text style={{ color: c.fg, fontSize: 17, fontWeight: '600' }}>{activeFriend.profile.displayName}</Text>
               </TouchableOpacity>
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
+              <ScrollView ref={chatScroll} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
                 {activeMsgs.map((m) => {
                   const mine = m.senderId === me.id
+                  const orig = m.replyTo ? activeMsgs.find((x) => x.id === m.replyTo) : undefined
+                  const reactions = Object.entries(m.reactions ?? {})
                   return (
                     <View
                       key={m.id}
-                      style={[
-                        styles.bubble,
-                        {
-                          alignSelf: mine ? 'flex-end' : 'flex-start',
-                          backgroundColor: mine ? c.accent : c.surface2
-                        }
-                      ]}
+                      onLayout={(e) => { msgY.current[m.id] = e.nativeEvent.layout.y }}
+                      style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '78%', alignItems: mine ? 'flex-end' : 'flex-start' }}
                     >
+                    {menuFor === m.id && (
+                      <View style={[styles.msgMenu, { backgroundColor: c.surface2, borderColor: c.border }]}>
+                        {REACTIONS.map((e) => (
+                          <TouchableOpacity key={e} onPress={() => react(m.id, e)} hitSlop={6}>
+                            <Text style={{ fontSize: 22 }}>{e}</Text>
+                          </TouchableOpacity>
+                        ))}
+                        <TouchableOpacity
+                          onPress={() => { setMenuFor(null); setReplyTo(m) }}
+                          hitSlop={6}
+                          accessibilityLabel={tx('Ответить', 'Reply')}
+                        >
+                          <Reply size={22} color={c.fg} />
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      delayLongPress={250}
+                      onLongPress={() => setMenuFor(menuFor === m.id ? null : m.id)}
+                      onPress={() => menuFor && setMenuFor(null)}
+                      style={[styles.bubble, { maxWidth: '100%', backgroundColor: mine ? c.accent : c.surface2 }]}
+                    >
+                      {m.replyTo && m.decrypted && (
+                        <TouchableOpacity
+                          disabled={!orig}
+                          onPress={() => chatScroll.current?.scrollTo({ y: Math.max(0, (msgY.current[m.replyTo!] ?? 0) - 40), animated: true })}
+                          style={{ borderLeftWidth: 2, borderLeftColor: mine ? c.onAccent : c.fg, paddingLeft: 8, marginBottom: 6, opacity: 0.85 }}
+                        >
+                          <Text numberOfLines={1} style={{ color: mine ? c.onAccent : c.fg, fontSize: 12, fontWeight: '700' }}>
+                            {orig ? (orig.senderId === me.id ? tx('Ты', 'You') : activeFriend.profile.displayName) : tx('Ответ', 'Reply')}
+                          </Text>
+                          <Text numberOfLines={1} style={{ color: mine ? c.onAccent : c.muted, fontSize: 12 }}>
+                            {orig ? snippet(orig) : tx('Сообщение не загружено или удалено', 'Message not loaded or deleted')}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                       {!m.decrypted ? (
                         <Text style={{ color: c.muted, fontStyle: 'italic', fontSize: 12 }}>🔒 Encrypted</Text>
                       ) : (
@@ -580,6 +631,21 @@ export function SocialScreen(): JSX.Element {
                           {m.text && <Text style={{ color: mine ? c.onAccent : c.fg, fontSize: 15, lineHeight: 20 }}>{m.text}</Text>}
                         </>
                       )}
+                    </TouchableOpacity>
+                    {reactions.length > 0 && (
+                      <View style={{ flexDirection: 'row', gap: 4, marginTop: 3 }}>
+                        {reactions.map(([uid, e]) => (
+                          <TouchableOpacity
+                            key={uid}
+                            disabled={uid !== me.id}
+                            onPress={() => react(m.id, e)}
+                            style={[styles.reaction, { backgroundColor: uid === me.id ? c.accent + '66' : c.surface2 }]}
+                          >
+                            <Text style={{ fontSize: 14 }}>{e}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
                     </View>
                   )
                 })}
@@ -591,6 +657,21 @@ export function SocialScreen(): JSX.Element {
                   </Text>
                 </View>
               ) : (
+                <>
+                {replyTo && (
+                  <View style={[styles.replyBar, { backgroundColor: c.surface2 }]}>
+                    <Reply size={16} color={c.accent} />
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={1} style={{ color: c.fg, fontSize: 12, fontWeight: '700' }}>
+                        {tx('Ответ для {0}', 'Reply to {0}', replyTo.senderId === me.id ? tx('себя', 'yourself') : activeFriend.profile.displayName)}
+                      </Text>
+                      <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>{snippet(replyTo)}</Text>
+                    </View>
+                    <TouchableOpacity onPress={() => setReplyTo(null)} hitSlop={10} accessibilityLabel={tx('Отменить ответ', 'Cancel reply')}>
+                      <X size={18} color={c.muted} />
+                    </TouchableOpacity>
+                  </View>
+                )}
                 <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 8 }}>
                   <TextInput
                     value={msgText}
@@ -604,7 +685,9 @@ export function SocialScreen(): JSX.Element {
                       if (!msgText.trim() && !currentTrack) return
                       const text = msgText.trim() || undefined
                       setMsgText('')
-                      await useSocial.getState().sendMessage(activeFriend.profile.id, { text }).catch((e) => {
+                      const reply = replyTo?.id
+                      setReplyTo(null)
+                      await useSocial.getState().sendMessage(activeFriend.profile.id, { text, replyTo: reply }).catch((e) => {
                         appAlert('Ошибка', (e as Error).message)
                       })
                     }}
@@ -613,6 +696,7 @@ export function SocialScreen(): JSX.Element {
                     <Send size={16} color={c.onAccent} />
                   </TouchableOpacity>
                 </View>
+                </>
               )}
             </View>
           )}
@@ -797,6 +881,9 @@ const styles = StyleSheet.create({
   },
   person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   bubble: { maxWidth: '78%', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 9 },
+  msgMenu: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99, borderWidth: 1, marginBottom: 4 },
+  reaction: { borderRadius: 99, paddingHorizontal: 8, paddingVertical: 3 },
+  replyBar: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, marginTop: 6 },
   trackCard: {
     flexDirection: 'row',
     alignItems: 'center',

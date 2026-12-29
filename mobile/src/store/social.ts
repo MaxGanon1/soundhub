@@ -54,7 +54,8 @@ interface SocialState {
   setStatus: (s: SocialStatus) => void
   openChat: (peerId: string | null) => Promise<void>
   loadSupportMessages: () => Promise<void>
-  sendMessage: (peerId: string, payload: { text?: string; track?: SharedTrackPayload }) => Promise<void>
+  sendMessage: (peerId: string, payload: { text?: string; track?: SharedTrackPayload; replyTo?: string }) => Promise<void>
+  setReaction: (messageId: string, emoji: string) => Promise<void>
   deleteMessage: (peerId: string, msgId: string) => Promise<void>
   syncActivity: (isPlaying: boolean, track: SharedTrackPayload | null) => Promise<void>
   setRecoveryCodeModal: (code: string | null) => void
@@ -114,6 +115,21 @@ export function claimPoints(): void {
       }
     })
     .catch(() => undefined)
+}
+
+/** Sets or clears one person's reaction in whichever loaded chat holds the message */
+function withReaction(all: Record<string, ChatMessage[]>, messageId: string, userId: string, emoji: string): Record<string, ChatMessage[]> {
+  for (const [peer, list] of Object.entries(all)) {
+    const i = list.findIndex((m) => m.id === messageId)
+    if (i < 0) continue
+    const reactions = { ...list[i].reactions }
+    if (emoji) reactions[userId] = emoji
+    else delete reactions[userId]
+    const next = list.slice()
+    next[i] = { ...list[i], reactions }
+    return { ...all, [peer]: next }
+  }
+  return all
 }
 
 export const useSocial = create<SocialState>()((set, get) => ({
@@ -197,6 +213,8 @@ export const useSocial = create<SocialState>()((set, get) => ({
           if (th.notificationSound) void playMobileNotifySound(th.customSoundUri)
           void notifySupportMessage(title, ev.message.body, Boolean(s.status?.isAdmin))
         }
+      } else if (ev.type === 'reaction') {
+        set((st) => ({ messagesByPeer: withReaction(st.messagesByPeer, ev.messageId, ev.userId, ev.emoji) }))
       } else if (ev.type === 'message-deleted') {
         set((st) => ({
           messagesByPeer: {
@@ -331,6 +349,20 @@ export const useSocial = create<SocialState>()((set, get) => ({
     })
   },
 
+  setReaction: async (messageId, emoji) => {
+    const me = get().status?.profile?.id
+    if (!me) return
+    const before = Object.values(get().messagesByPeer).flat().find((m) => m.id === messageId)?.reactions?.[me] ?? ''
+    // tapping the same emoji again takes it back
+    const next = before === emoji ? '' : emoji
+    set((st) => ({ messagesByPeer: withReaction(st.messagesByPeer, messageId, me, next) }))
+    try {
+      await mobileSocial.setReaction(messageId, next)
+    } catch (e) {
+      set((st) => ({ messagesByPeer: withReaction(st.messagesByPeer, messageId, me, before) }))
+      throw e
+    }
+  },
   deleteMessage: async (peerId, msgId) => {
     await mobileSocial.deleteMessage(msgId)
     set((st) => ({
@@ -462,7 +494,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
             const pTracks: Track[] = (rp.tracks ?? []).map((t) => ({ ...t, addedAt: Date.now() }))
             if (pTracks.length) lib.rememberTracks(pTracks)
             if (at >= 0) {
-              nextPlaylists[at] = { ...nextPlaylists[at], name: rp.name, cover: rp.cover ?? nextPlaylists[at].cover, updatedAt: rp.updatedAt!, trackIds: pTracks.map((t) => t.id) }
+              nextPlaylists[at] = { ...nextPlaylists[at], name: rp.name, cover: rp.cover ?? nextPlaylists[at].cover, folder: rp.folder === undefined ? nextPlaylists[at].folder : rp.folder || undefined, updatedAt: rp.updatedAt!, trackIds: pTracks.map((t) => t.id) }
               changedPl = true
               continue
             }
@@ -470,6 +502,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
               id: rp.id,
               name: rp.name,
               cover: rp.cover ?? pTracks[0]?.cover,
+              folder: rp.folder || undefined,
               createdAt: rp.updatedAt || Date.now(),
               updatedAt: rp.updatedAt || Date.now(),
               trackIds: pTracks.map((t) => t.id)
@@ -500,6 +533,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
           id: p.id,
           name: p.name,
           cover: p.cover,
+          folder: p.folder ?? '',
           updatedAt: p.updatedAt || Date.now(),
           tracks: p.trackIds
             .map((id) => fresh.tracksById[id])

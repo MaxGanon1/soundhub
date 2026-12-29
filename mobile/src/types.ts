@@ -28,6 +28,10 @@ export interface Playlist {
   id: string
   name: string
   cover?: string
+  /** Id of the link this playlist was shared by; sharing again refreshes the same link. Stays on this device. */
+  shareId?: string
+  /** Folder the playlist is shown in. A folder is only this label: it exists while some playlist carries it. */
+  folder?: string
   createdAt: number
   updatedAt: number
   trackIds: string[]
@@ -108,6 +112,8 @@ export interface SyncedPlaylistPayload {
   id: string
   name: string
   cover?: string
+  /** '' means "in no folder"; a device that does not know folders sends nothing, and then the folder is kept */
+  folder?: string
   tracks: SharedTrackPayload[]
   updatedAt: number
 }
@@ -442,9 +448,16 @@ export interface ChatMessage {
   recipientId: string
   text?: string
   track?: SharedTrackPayload
+  /** Id of the message this one answers */
+  replyTo?: string
+  /** Who reacted with what: user id -> emoji */
+  reactions?: Record<string, string>
   createdAt: string
   decrypted: boolean
 }
+
+/** The only reactions the server accepts */
+export const REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👍'] as const
 
 export interface SocialStatus {
   configured: boolean
@@ -483,6 +496,8 @@ export type SocialEvent =
   | { type: 'device'; device: PlaybackDevice; self: boolean }
   | { type: 'message'; message: ChatMessage }
   | { type: 'message-deleted'; messageId: string; peerId: string }
+  /** An empty emoji means the reaction was taken back */
+  | { type: 'reaction'; messageId: string; userId: string; emoji: string }
   | { type: 'support-message'; message: SupportMessage }
   | { type: 'activity'; activity: ListeningActivity }
   | { type: 'friends-changed' }

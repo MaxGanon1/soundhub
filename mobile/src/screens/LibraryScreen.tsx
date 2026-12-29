@@ -1,17 +1,49 @@
 import { tx } from '../lib/i18n'
-import { ArrowDownCircle, Download, Heart, Plus, WifiOff, X } from 'lucide-react-native'
-import React, { useState } from 'react'
+import { ArrowDownCircle, ChevronDown, ChevronRight, Clock, Download, Flame, Folder, Heart, Plus, Sparkles, WifiOff, X } from 'lucide-react-native'
+import React, { useMemo, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { tracksWord } from '../components/ArtistAlbumOverlay'
 import { Cover } from '../components/Cover'
 import { DrawerAvatarButton } from '../components/DrawerAvatarButton'
 import { ServiceImport } from '../components/ServiceImport'
+import { AUTO_IDS, forgotten, recentlyAdded, topMonth, type AutoId } from '../lib/autoPlaylists'
+import { monthKey } from '../lib/recap'
 import { fetchSpotifyCovers, importFromLink, MAX_IMPORT_TRACKS, type ImportResult } from '../lib/importer'
 import { useLibrary } from '../store/library'
 import { useOffline } from '../store/offline'
 import { usePlayer } from '../store/player'
+import { allMonths } from '../store/recap'
+import { useStats } from '../store/stats'
 import { useSpotifyWeb } from '../store/spotifyWeb'
 import { useColors, useTheme } from '../store/theme'
+import type { Playlist, Track } from '../types'
+
+const autoName = (id: AutoId): string =>
+  id === 'auto:top-month' ? tx('Топ месяца', 'Top of the month') : id === 'auto:forgotten' ? tx('Давно не слушал', 'Not played lately') : tx('Недавно добавленные', 'Recently added')
+
+/** Counted from what the stores hold right now; nothing is saved. */
+function autoTracks(id: AutoId): Track[] {
+  const lib = useLibrary.getState()
+  if (id === 'auto:top-month') {
+    // this phone plus the account's other devices
+    const sum = new Map<string, { track: Track; plays: number; seconds: number }>()
+    for (const months of allMonths())
+      for (const r of Object.values(months[monthKey()]?.tracks ?? {})) {
+        const row = sum.get(r.track.id) ?? { track: lib.tracksById[r.track.id] ?? (r.track as Track), plays: 0, seconds: 0 }
+        row.plays += r.plays
+        row.seconds += r.seconds
+        sum.set(r.track.id, row)
+      }
+    return topMonth([...sum.values()])
+  }
+  const liked = lib.likedIds.map((tid) => lib.tracksById[tid]).filter((t): t is Track => Boolean(t))
+  if (id === 'auto:forgotten') {
+    const plays = useStats.getState().trackPlays
+    return forgotten(liked, (tid) => plays[tid]?.lastPlayedAt ?? 0)
+  }
+  const inPlaylists = lib.playlists.flatMap((p) => p.trackIds.map((tid) => lib.tracksById[tid])).filter((t): t is Track => Boolean(t))
+  return recentlyAdded([...liked, ...inPlaylists])
+}
 
 export function LibraryScreen({
   onOpenDrawer,
@@ -31,6 +63,11 @@ export function LibraryScreen({
   const offlineMode = useOffline((s) => s.settings.offlineMode)
 
   const [adding, setAdding] = useState(false)
+  /** Folders the user folded */
+  const [closed, setClosed] = useState<Record<string, boolean>>({})
+  const folderNames = [...new Set(playlists.map((p) => p.folder).filter((f): f is string => Boolean(f)))].sort((a, b) => a.localeCompare(b))
+  // counts for the rows; the songs are counted again when a list is opened
+  const autos = useMemo(() => AUTO_IDS.map((id) => ({ id, tracks: autoTracks(id) })).filter((a) => a.tracks.length), [likedIds, playlists, tracksById])
   const [newPlName, setNewPlName] = useState('')
   const [linkInput, setLinkInput] = useState('')
   const [importing, setImporting] = useState(false)
@@ -109,6 +146,13 @@ export function LibraryScreen({
       </View>
     </TouchableOpacity>
   )
+
+  const playlistRow = (pl: Playlist): JSX.Element => {
+    const cover = pl.cover || pl.trackIds.map((id) => tracksById[id]?.cover).find(Boolean)
+    return row(pl.id, <Cover uri={cover} size={64} />, pl.name, pl.trackIds.length, () =>
+      openDetail({ kind: 'collection', collectionType: 'playlist', id: pl.id, title: pl.name, cover })
+    )
+  }
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -197,12 +241,43 @@ export function LibraryScreen({
           </View>
         </TouchableOpacity>
       )}
-      {playlists.map((pl) => {
-        const cover = pl.cover || pl.trackIds.map((id) => tracksById[id]?.cover).find(Boolean)
-        return row(pl.id, <Cover uri={cover} size={64} />, pl.name, pl.trackIds.length, () =>
-          openDetail({ kind: 'collection', collectionType: 'playlist', id: pl.id, title: pl.name, cover })
+      {playlists.filter((pl) => !pl.folder).map(playlistRow)}
+      {folderNames.map((f) => {
+        const inside = playlists.filter((pl) => pl.folder === f)
+        return (
+          <View key={`folder:${f}`}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              accessibilityState={{ expanded: !closed[f] }}
+              onPress={() => setClosed((s) => ({ ...s, [f]: !s[f] }))}
+              style={styles.folder}
+            >
+              {closed[f] ? <ChevronRight size={18} color={c.muted} /> : <ChevronDown size={18} color={c.muted} />}
+              <Folder size={18} color={c.muted} />
+              <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '700', flexShrink: 1 }}>{f}</Text>
+              <Text style={{ color: c.muted, fontSize: 13 }}>{inside.length}</Text>
+            </TouchableOpacity>
+            {!closed[f] && inside.map(playlistRow)}
+          </View>
         )
       })}
+      {autos.length > 0 && (
+        <>
+          <Text style={{ color: c.fg, fontSize: 16, fontWeight: '700', marginTop: 18, marginBottom: 4 }}>{tx('Автоплейлисты', 'Auto-playlists')}</Text>
+          {autos.map(({ id, tracks }) => {
+            const Icon = id === 'auto:top-month' ? Flame : id === 'auto:forgotten' ? Clock : Sparkles
+            return row(
+              id,
+              <View style={[styles.liked, { backgroundColor: c.surface2 }]}>
+                <Icon size={24} color={c.accent} />
+              </View>,
+              autoName(id),
+              tracks.length,
+              () => openDetail({ kind: 'collection', collectionType: 'custom', id, title: autoName(id), tracks: autoTracks(id) })
+            )
+          })}
+        </>
+      )}
       {playlists.length === 0 && !adding && (
         <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, marginTop: 14 }}>
           {tx('Плейлистов пока нет. Нажми «+», чтобы создать свой или перенести из Spotify, YouTube Music или SoundCloud.', 'No playlists yet. Tap “+” to create one or import from Spotify, YouTube Music or SoundCloud.')}
@@ -218,6 +293,7 @@ const styles = StyleSheet.create({
   heading: { flex: 1, fontSize: 24, fontWeight: '700', letterSpacing: -0.4 },
   plus: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
+  folder: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 14, paddingBottom: 4 },
   liked: { width: 64, height: 64, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   panel: { borderRadius: 10, padding: 16, marginBottom: 14 },
   label: { fontSize: 15, fontWeight: '600', marginBottom: 10 },

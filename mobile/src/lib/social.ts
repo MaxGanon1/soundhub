@@ -35,6 +35,7 @@ import type {
   UserBadge
 } from '../types'
 import type { FriendTaste } from './friendMix'
+import { cleanSharedPlaylist, cleanSharedTracks, type SharedPlaylist } from './sharedPlaylist'
 import {
   decryptDirectPayload,
   decryptPrivateKeyBackup,
@@ -508,6 +509,12 @@ class MobileSocialService {
         const peerId = old.sender_id === myId ? old.recipient_id : old.sender_id
         this.emit({ type: 'message-deleted', messageId: old.id, peerId: peerId ?? '' })
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, (payload) => {
+        const row = payload.new as { message_id?: string; user_id?: string; emoji?: string } | undefined
+        // my own change is already on the screen
+        if (!row?.message_id || !row.user_id || row.user_id === myId) return
+        this.emit({ type: 'reaction', messageId: row.message_id, userId: row.user_id, emoji: row.emoji ?? '' })
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'listening_activity' }, (payload) => {
         const row = payload.new as any
         if (!row?.user_id || row.user_id === myId) return
@@ -604,6 +611,7 @@ class MobileSocialService {
       recipientId: row.recipient_id,
       text: dec?.text,
       track: dec?.track,
+      replyTo: dec?.replyTo,
       createdAt: row.created_at,
       decrypted: Boolean(dec)
     }
@@ -1410,12 +1418,12 @@ class MobileSocialService {
       .limit(limit)
     if (error) throw new Error(error.message)
     const rows = (data ?? []).reverse()
-    return Promise.all(rows.map((r: any) => this.decryptRow(r)))
+    return this.attachReactions(await Promise.all(rows.map((r: any) => this.decryptRow(r))))
   }
 
   async sendMessage(
     peerUserId: string,
-    payload: { text?: string; track?: SharedTrackPayload }
+    payload: { text?: string; track?: SharedTrackPayload; replyTo?: string }
   ): Promise<ChatMessage> {
     const userId = this.vault?.userId
     if (!userId || !this.vault?.privateKeyJwk || !this.profile?.publicKeyJwk) {
@@ -1451,9 +1459,37 @@ class MobileSocialService {
       recipientId: peerUserId,
       text: payload.text?.trim(),
       track: payload.track,
+      replyTo: payload.replyTo,
       createdAt: data.created_at,
       decrypted: true
     }
+  }
+
+  /** Reactions of the given messages, attached in place. A failure only means no reactions are shown. */
+  private async attachReactions(msgs: ChatMessage[]): Promise<ChatMessage[]> {
+    if (!msgs.length) return msgs
+    const { data } = await this.client
+      .from('message_reactions')
+      .select('message_id, user_id, emoji')
+      .in('message_id', msgs.map((x) => x.id))
+    const byId = new Map(msgs.map((x) => [x.id, x]))
+    for (const r of (data ?? []) as { message_id: string; user_id: string; emoji: string }[]) {
+      const msg = byId.get(r.message_id)
+      if (msg && r.emoji) msg.reactions = { ...msg.reactions, [r.user_id]: r.emoji }
+    }
+    return msgs
+  }
+
+  /** One reaction per person per message; an empty emoji takes it back. */
+  async setReaction(messageId: string, emoji: string): Promise<void> {
+    const userId = this.vault?.userId
+    if (!userId) return
+    await this.ensureFreshSession()
+    const client = this.client
+    const { error } = await client
+      .from('message_reactions')
+      .upsert({ message_id: messageId, user_id: userId, emoji }, { onConflict: 'message_id,user_id' })
+    if (error) throw new Error(error.message)
   }
 
   async deleteMessage(messageId: string): Promise<void> {
@@ -1506,6 +1542,30 @@ class MobileSocialService {
     if (error) throw new Error(error.message)
     this.libPushedKey = key
     this.libSeenAt = saved?.updated_at ?? ''
+  }
+
+  /** Playlist by link: makes a link, or refreshes this user's own one. Returns the link id. */
+  async sharePlaylist(req: { shareId?: string; name: string; cover?: string; tracks: SharedTrackPayload[] }): Promise<string> {
+    if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    await this.ensureFreshSession()
+    const tracks = cleanSharedTracks(req.tracks)
+    if (!tracks.length) throw new Error('В плейлисте нет песен, которыми можно поделиться')
+    const cover = req.cover && /^https:\/\//i.test(req.cover) ? req.cover : tracks.find((t) => t.cover)?.cover
+    const { data, error } = await this.client.rpc('share_playlist', {
+      p_id: req.shareId ?? null,
+      p_name: req.name.slice(0, 120),
+      p_cover: cover ?? null,
+      p_tracks: tracks
+    })
+    if (error || typeof data !== 'string') throw new Error(error?.message || 'Не удалось создать ссылку')
+    return data
+  }
+
+  /** Anyone with the link may read it, signed in or not. */
+  async getSharedPlaylist(id: string): Promise<SharedPlaylist | null> {
+    const { data, error } = await this.client.rpc('get_shared_playlist', { p_id: id.slice(0, 40) })
+    if (error) throw new Error('Не удалось открыть плейлист. Проверь интернет и попробуй ещё раз.')
+    return cleanSharedPlaylist(data)
   }
 
   /** With onlyIfChanged, returns null when likes are the same as on the previous check. */
