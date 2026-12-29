@@ -2,6 +2,7 @@ package com.soundhub.soundfx
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.PresetReverb
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -17,6 +18,7 @@ class SoundFxModule : Module() {
   private var eq: Equalizer? = null
   private var bass: BassBoost? = null
   private var reverb: PresetReverb? = null
+  private var loud: LoudnessEnhancer? = null
 
   // The app describes the curve at these frequencies; each band of the phone takes the nearest point
   private val points = doubleArrayOf(60.0, 230.0, 910.0, 3600.0, 14000.0)
@@ -25,7 +27,8 @@ class SoundFxModule : Module() {
     try { eq?.release() } catch (_: Throwable) {}
     try { bass?.release() } catch (_: Throwable) {}
     try { reverb?.release() } catch (_: Throwable) {}
-    eq = null; bass = null; reverb = null
+    try { loud?.release() } catch (_: Throwable) {}
+    eq = null; bass = null; reverb = null; loud = null
   }
 
   override fun definition() = ModuleDefinition {
@@ -33,8 +36,8 @@ class SoundFxModule : Module() {
 
     OnDestroy { release() }
 
-    /** eqDb: 5 values in dB; bassLevel 0..1; reverbLevel 0..1. Returns e.g. "eq5 bass reverb". */
-    Function("apply") { sessionId: Int, eqDb: List<Double>, bassLevel: Double, reverbLevel: Double ->
+    /** eqDb: 5 values in dB; bassLevel 0..1; reverbLevel 0..1; gainDb makes up for the volume the effects take away. Returns e.g. "eq5 bass reverb". */
+    Function("apply") { sessionId: Int, eqDb: List<Double>, bassLevel: Double, reverbLevel: Double, gainDb: Double ->
       if (sessionId <= 0) return@Function "no-session"
       if (sessionId != session) { release(); session = sessionId }
       val on = mutableListOf<String>()
@@ -74,6 +77,14 @@ class SoundFxModule : Module() {
         r.enabled = reverbLevel >= 0.01
         on.add("reverb")
       } catch (t: Throwable) { on.add("reverb-fail:${t.javaClass.simpleName}") }
+
+      // Android turns the song down when effects are on; this brings it back up
+      try {
+        val l = loud ?: LoudnessEnhancer(sessionId).also { loud = it }
+        l.setTargetGain((gainDb.coerceIn(0.0, 12.0) * 100).toInt())
+        l.enabled = gainDb > 0.05
+        on.add("gain")
+      } catch (t: Throwable) { on.add("gain-fail:${t.javaClass.simpleName}") }
 
       return@Function on.joinToString(" ")
     }
