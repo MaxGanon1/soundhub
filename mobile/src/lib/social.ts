@@ -35,6 +35,7 @@ import type {
   UserBadge
 } from '../types'
 import type { FriendTaste } from './friendMix'
+import { cleanSharedPlaylist, cleanSharedTracks, type SharedPlaylist } from './sharedPlaylist'
 import {
   decryptDirectPayload,
   decryptPrivateKeyBackup,
@@ -508,6 +509,12 @@ class MobileSocialService {
         const peerId = old.sender_id === myId ? old.recipient_id : old.sender_id
         this.emit({ type: 'message-deleted', messageId: old.id, peerId: peerId ?? '' })
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, (payload) => {
+        const row = payload.new as { message_id?: string; user_id?: string; emoji?: string } | undefined
+        // my own change is already on the screen
+        if (!row?.message_id || !row.user_id || row.user_id === myId) return
+        this.emit({ type: 'reaction', messageId: row.message_id, userId: row.user_id, emoji: row.emoji ?? '' })
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'listening_activity' }, (payload) => {
         const row = payload.new as any
         if (!row?.user_id || row.user_id === myId) return
@@ -604,6 +611,7 @@ class MobileSocialService {
       recipientId: row.recipient_id,
       text: dec?.text,
       track: dec?.track,
+      replyTo: dec?.replyTo,
       createdAt: row.created_at,
       decrypted: Boolean(dec)
     }
@@ -890,6 +898,89 @@ class MobileSocialService {
     this.emit({ type: 'status-changed', status })
     void this.unlockBackupInBackground(data.user.id, password, loadedProfile, bk)
     return status
+  }
+
+  /** Account settings ask for the current password again: an unlocked device alone must not be enough. */
+  private async checkPassword(password: string): Promise<void> {
+    const email = this.vault?.email
+    if (!email) throw new Error('Сначала войди в аккаунт')
+    // A separate client: signing in on the main one would replace the live session
+    const probe = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    })
+    const { error } = await probe.auth.signInWithPassword({ email, password })
+    if (error) throw new Error(/invalid/i.test(error.message) ? 'Текущий пароль не подходит' : translateAuthError(error.message))
+    await probe.auth.signOut({ scope: 'local' }).catch(() => undefined)
+  }
+
+  /** New password. The chat key copy on the server is locked with the password, so it is locked again with the new one. */
+  async changePassword(current: string, next: string): Promise<void> {
+    await this.ensureFreshSession()
+    const client = this.client
+    const userId = this.vault?.userId
+    if (next.length < 8) throw new Error('Пароль должен быть не короче 8 символов')
+    await this.checkPassword(current)
+    const key = this.vault?.privateKeyJwk
+    // Lock the key first: if this fails the old password still works everywhere
+    const backup = key ? await encryptPrivateKeyBackup(key, next) : null
+    const { error } = await client.auth.updateUser({ password: next })
+    if (error) throw new Error(translateAuthError(error.message))
+    if (backup) {
+      const { error: bkErr } = await client
+        .from('user_key_backups')
+        .update({ encrypted_jwk: backup.encryptedJwk, iv: backup.iv, salt: backup.salt, iterations: backup.iterations })
+        .eq('user_id', userId)
+      if (bkErr) throw new Error('Пароль сменён, но ключ переписки не сохранился. Создай новый код восстановления в настройках.')
+    }
+  }
+
+  /** New sign-in e-mail, step 1: after the password check the server mails a 6-digit code to the new address. */
+  async requestEmailChange(password: string, emailRaw: string): Promise<string> {
+    await this.ensureFreshSession()
+    const client = this.client
+    const email = emailRaw.trim().toLowerCase()
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Введи почту')
+    if (email === this.vault?.email) throw new Error('Это уже твоя почта')
+    await this.checkPassword(password)
+    const { data: taken } = await client.rpc('email_registered', { p_email: email })
+    if (taken) throw new Error('Эта почта уже занята')
+    const { error } = await client.auth.updateUser({ email })
+    if (error) throw new Error(translateAuthError(error.message))
+    return email
+  }
+
+  /** Step 2: the code from that mail. Only now the address changes. */
+  async confirmEmailChange(emailRaw: string, code: string): Promise<string> {
+    await this.ensureFreshSession()
+    const client = this.client
+    const email = emailRaw.trim().toLowerCase()
+    const { data, error } = await client.auth.verifyOtp({ email, token: code.replace(/\D/g, ''), type: 'email_change' })
+    if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'Код не подошёл или устарел' : translateAuthError(error.message))
+    // The server answers with a fresh session; keep it, the old tokens may stop working
+    const tokens = data.session
+      ? { accessToken: data.session.access_token, refreshToken: data.session.refresh_token, expiresAt: data.session.expires_at }
+      : {}
+    if (this.vault) await this.saveVault({ ...this.vault, ...tokens, email })
+    this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+    return email
+  }
+
+  /** The old recovery code is not kept anywhere, so "show it again" means making a new one. The old one stops working. */
+  async newRecoveryCode(password: string): Promise<string> {
+    await this.ensureFreshSession()
+    const client = this.client
+    const userId = this.vault?.userId
+    const key = this.vault?.privateKeyJwk
+    if (!key) throw new Error('Сначала открой переписку: введи старый код восстановления')
+    await this.checkPassword(password)
+    const code = generateRecoveryCode()
+    const rec = await encryptPrivateKeyBackup(key, normalizeRecoveryCode(code))
+    const { error } = await client
+      .from('user_key_backups')
+      .update({ recovery_encrypted_jwk: rec.encryptedJwk, recovery_iv: rec.iv, recovery_salt: rec.salt })
+      .eq('user_id', userId)
+    if (error) throw new Error('Не удалось сохранить новый код. Старый код всё ещё работает.')
+    return code
   }
 
   async unlockWithRecoveryCode(code: string): Promise<SocialStatus> {
@@ -1327,12 +1418,12 @@ class MobileSocialService {
       .limit(limit)
     if (error) throw new Error(error.message)
     const rows = (data ?? []).reverse()
-    return Promise.all(rows.map((r: any) => this.decryptRow(r)))
+    return this.attachReactions(await Promise.all(rows.map((r: any) => this.decryptRow(r))))
   }
 
   async sendMessage(
     peerUserId: string,
-    payload: { text?: string; track?: SharedTrackPayload }
+    payload: { text?: string; track?: SharedTrackPayload; replyTo?: string }
   ): Promise<ChatMessage> {
     const userId = this.vault?.userId
     if (!userId || !this.vault?.privateKeyJwk || !this.profile?.publicKeyJwk) {
@@ -1368,9 +1459,37 @@ class MobileSocialService {
       recipientId: peerUserId,
       text: payload.text?.trim(),
       track: payload.track,
+      replyTo: payload.replyTo,
       createdAt: data.created_at,
       decrypted: true
     }
+  }
+
+  /** Reactions of the given messages, attached in place. A failure only means no reactions are shown. */
+  private async attachReactions(msgs: ChatMessage[]): Promise<ChatMessage[]> {
+    if (!msgs.length) return msgs
+    const { data } = await this.client
+      .from('message_reactions')
+      .select('message_id, user_id, emoji')
+      .in('message_id', msgs.map((x) => x.id))
+    const byId = new Map(msgs.map((x) => [x.id, x]))
+    for (const r of (data ?? []) as { message_id: string; user_id: string; emoji: string }[]) {
+      const msg = byId.get(r.message_id)
+      if (msg && r.emoji) msg.reactions = { ...msg.reactions, [r.user_id]: r.emoji }
+    }
+    return msgs
+  }
+
+  /** One reaction per person per message; an empty emoji takes it back. */
+  async setReaction(messageId: string, emoji: string): Promise<void> {
+    const userId = this.vault?.userId
+    if (!userId) return
+    await this.ensureFreshSession()
+    const client = this.client
+    const { error } = await client
+      .from('message_reactions')
+      .upsert({ message_id: messageId, user_id: userId, emoji }, { onConflict: 'message_id,user_id' })
+    if (error) throw new Error(error.message)
   }
 
   async deleteMessage(messageId: string): Promise<void> {
@@ -1423,6 +1542,30 @@ class MobileSocialService {
     if (error) throw new Error(error.message)
     this.libPushedKey = key
     this.libSeenAt = saved?.updated_at ?? ''
+  }
+
+  /** Playlist by link: makes a link, or refreshes this user's own one. Returns the link id. */
+  async sharePlaylist(req: { shareId?: string; name: string; cover?: string; tracks: SharedTrackPayload[] }): Promise<string> {
+    if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    await this.ensureFreshSession()
+    const tracks = cleanSharedTracks(req.tracks)
+    if (!tracks.length) throw new Error('В плейлисте нет песен, которыми можно поделиться')
+    const cover = req.cover && /^https:\/\//i.test(req.cover) ? req.cover : tracks.find((t) => t.cover)?.cover
+    const { data, error } = await this.client.rpc('share_playlist', {
+      p_id: req.shareId ?? null,
+      p_name: req.name.slice(0, 120),
+      p_cover: cover ?? null,
+      p_tracks: tracks
+    })
+    if (error || typeof data !== 'string') throw new Error(error?.message || 'Не удалось создать ссылку')
+    return data
+  }
+
+  /** Anyone with the link may read it, signed in or not. */
+  async getSharedPlaylist(id: string): Promise<SharedPlaylist | null> {
+    const { data, error } = await this.client.rpc('get_shared_playlist', { p_id: id.slice(0, 40) })
+    if (error) throw new Error('Не удалось открыть плейлист. Проверь интернет и попробуй ещё раз.')
+    return cleanSharedPlaylist(data)
   }
 
   /** With onlyIfChanged, returns null when likes are the same as on the previous check. */

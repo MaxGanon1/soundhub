@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { Check, Loader2, RefreshCw, Search, X } from 'lucide-react'
 import type { MatchCandidate } from '@shared/types'
@@ -108,7 +109,7 @@ export function MatchPickerModal(): JSX.Element | null {
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {(
             [
-              ['all', lang === 'ru' ? 'Все' : 'All'],
+              ['all', tx('Все', 'All')],
               ['youtube', 'YouTube'],
               ['soundcloud', 'SoundCloud']
             ] as const

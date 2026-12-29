@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -233,8 +234,8 @@ export function UserProfileView({
       setCropDraft(null)
       toast(
         mode === 'avatar'
-          ? ru ? 'Аватарка обновлена (EXIF удалены)' : 'Avatar updated'
-          : ru ? 'Баннер обновлён' : 'Banner updated',
+          ? tx('Аватарка обновлена (EXIF удалены)', 'Avatar updated')
+          : tx('Баннер обновлён', 'Banner updated'),
         'success'
       )
     } catch (e) {
@@ -250,7 +251,7 @@ export function UserProfileView({
       const prof = await window.soundhub.social.updateProfile({ bannerData: null })
       if (status) setStatus({ ...status, profile: prof })
       setData((prev) => (prev ? { ...prev, profile: prof } : prev))
-      toast(ru ? 'Баннер сброшен на градиент' : 'Banner reset to gradient', 'info')
+      toast(tx('Баннер сброшен на градиент', 'Banner reset to gradient'), 'info')
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -272,7 +273,7 @@ export function UserProfileView({
       if (status) setStatus({ ...status, profile: prof })
       setData((prev) => (prev ? { ...prev, profile: prof } : prev))
       setEditing(false)
-      toast(ru ? 'Профиль сохранён!' : 'Profile saved!', 'success')
+      toast(tx('Профиль сохранён!', 'Profile saved!'), 'success')
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -300,7 +301,7 @@ export function UserProfileView({
       .slice(0, 8)
       .map(([name, info]) => ({ name, cover: info.cover, id: info.id }))
     if (!top.length) {
-      toast(ru ? 'Сначала лайкни пару треков' : 'Like a few tracks first', 'info')
+      toast(tx('Сначала лайкни пару треков', 'Like a few tracks first'), 'info')
       return
     }
     const merged: FavoriteArtist[] = [...draftFavs]
@@ -312,7 +313,7 @@ export function UserProfileView({
       merged.push(a)
     }
     setDraftFavs(merged)
-    toast(ru ? 'Подтянули исполнителей из твоих лайков' : 'Pulled top artists from likes', 'success')
+    toast(tx('Подтянули исполнителей из твоих лайков', 'Pulled top artists from likes'), 'success')
   }
 
   const handleArtistSearch = async (): Promise<void> => {
@@ -353,7 +354,7 @@ export function UserProfileView({
     const name = a.name.trim()
     if (!name) return
     if (draftFavs.length >= 8) {
-      toast(ru ? 'Максимум 8 любимых исполнителей' : 'Max 8 favorite artists', 'info')
+      toast(tx('Максимум 8 любимых исполнителей', 'Max 8 favorite artists'), 'info')
       return
     }
     if (draftFavs.some((x) => x.name.toLowerCase() === name.toLowerCase())) return
@@ -391,7 +392,7 @@ export function UserProfileView({
       <div className="grid flex-1 place-items-center py-20 text-sm text-muted">
         <div className="flex items-center gap-2">
           <Loader2 size={18} className="animate-spin text-accent" />
-          {ru ? 'Загружаем профиль…' : 'Loading profile…'}
+          {tx('Загружаем профиль…', 'Loading profile…')}
         </div>
       </div>
     )
@@ -428,7 +429,7 @@ export function UserProfileView({
               onClick={onBack}
               className="absolute left-4 top-4 flex h-9 items-center gap-1.5 rounded-full bg-black/45 px-3.5 text-xs font-bold text-white backdrop-blur transition hover:bg-black/65"
             >
-              <ArrowLeft size={14} /> {ru ? 'Назад' : 'Back'}
+              <ArrowLeft size={14} /> {tx('Назад', 'Back')}
             </button>
           )}
           {isSelf && (
@@ -437,12 +438,12 @@ export function UserProfileView({
                 onClick={() => bannerInputRef.current?.click()}
                 className="flex h-8 items-center gap-1.5 rounded-full bg-black/50 px-3 text-[11px] font-bold text-white backdrop-blur transition hover:bg-black/70"
               >
-                <ImagePlus size={13} /> {ru ? 'Свой баннер' : 'Banner'}
+                <ImagePlus size={13} /> {tx('Свой баннер', 'Banner')}
               </button>
               {profile.bannerData && (
                 <button
                   onClick={() => void handleRemoveBanner()}
-                  title={ru ? 'Убрать картинку баннера' : 'Remove banner'}
+                  title={tx('Убрать картинку баннера', 'Remove banner')}
                   className="grid h-8 w-8 place-items-center rounded-full bg-black/50 text-white backdrop-blur transition hover:bg-red-500/70"
                 >
                   <X size={13} />
@@ -476,7 +477,7 @@ export function UserProfileView({
                 <>
                   <button
                     onClick={() => avatarInputRef.current?.click()}
-                    title={ru ? 'Загрузить и обрезать аватарку' : 'Upload & crop avatar'}
+                    title={tx('Загрузить и обрезать аватарку', 'Upload & crop avatar')}
                     className="absolute -right-1 bottom-0 z-10 grid h-8 w-8 place-items-center rounded-full bg-surface2 text-fg ring-[3px] ring-surface transition hover:brightness-125"
                   >
                     <Camera size={14} />
@@ -508,19 +509,19 @@ export function UserProfileView({
                   >
                     <Palette size={14} />
                     {editing
-                      ? ru ? 'Закрыть редактор' : 'Close editor'
-                      : ru ? 'Украсить / Редактировать' : 'Customize / Edit'}
+                      ? tx('Закрыть редактор', 'Close editor')
+                      : tx('Украсить / Редактировать', 'Customize / Edit')}
                   </button>
                   <button
                     onClick={async () => {
                       await syncRecap().catch(() => undefined) // the last minutes of listening go to the account first
                       const next = await window.soundhub.social.signOut()
                       setStatus(next)
-                      toast(ru ? 'Вы вышли из аккаунта' : 'Signed out', 'info')
+                      toast(tx('Вы вышли из аккаунта', 'Signed out'), 'info')
                     }}
                     className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted transition hover:bg-surface2/50 hover:text-fg"
                   >
-                    {ru ? 'Выйти' : 'Sign out'}
+                    {tx('Выйти', 'Sign out')}
                   </button>
                 </>
               ) : (
@@ -532,7 +533,7 @@ export function UserProfileView({
                       style={{ backgroundColor: accentColor }}
                       className="flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-bold text-black shadow transition hover:brightness-110"
                     >
-                      <MessageCircle size={14} /> {ru ? 'Написать' : 'Message'}
+                      <MessageCircle size={14} /> {tx('Написать', 'Message')}
                     </button>
                   )}
                   {!isFriend && !isPending && (
@@ -541,19 +542,19 @@ export function UserProfileView({
                         try {
                           await window.soundhub.social.sendFriendRequest(profile.id)
                           await refreshFriends()
-                          toast(ru ? 'Заявка отправлена!' : 'Request sent!', 'success')
+                          toast(tx('Заявка отправлена!', 'Request sent!'), 'success')
                         } catch (e) {
                           toast((e as Error).message, 'error')
                         }
                       }}
                       className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/80 px-4 text-xs font-bold text-fg hover:bg-surface2"
                     >
-                      <UserPlus size={14} /> {ru ? 'Добавить в друзья' : 'Add friend'}
+                      <UserPlus size={14} /> {tx('Добавить в друзья', 'Add friend')}
                     </button>
                   )}
                   {isPending && (
                     <span className="rounded-full bg-surface2/60 px-3.5 py-2 text-xs text-muted">
-                      {ru ? 'Заявка отправлена' : 'Pending'}
+                      {tx('Заявка отправлена', 'Pending')}
                     </span>
                   )}
                 </>
@@ -586,7 +587,7 @@ export function UserProfileView({
                 type="button"
                 onClick={() => {
                   void navigator.clipboard.writeText(`@${profile.username}`)
-                  toast(ru ? `Скопировано: @${profile.username}` : `Copied @${profile.username}`, 'success')
+                  toast(tx('Скопировано: @{0}', 'Copied @{0}', profile.username), 'success')
                 }}
                 className="transition hover:text-fg"
               >
@@ -596,10 +597,10 @@ export function UserProfileView({
                 <button
                   key={alias}
                   type="button"
-                  title={ru ? 'Скопировать дополнительный юзернейм' : 'Copy alias'}
+                  title={tx('Скопировать дополнительный юзернейм', 'Copy alias')}
                   onClick={() => {
                     void navigator.clipboard.writeText(`@${alias}`)
-                    toast(ru ? `Скопировано: @${alias}` : `Copied @${alias}`, 'success')
+                    toast(tx('Скопировано: @{0}', 'Copied @{0}', alias), 'success')
                   }}
                   className="transition hover:text-fg"
                 >
@@ -609,11 +610,11 @@ export function UserProfileView({
             </div>
             {profileBannedSelf && (
               <div className="mt-3 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
-                <b>{ru ? 'Профиль и комментарии временно ограничены' : 'Profile & comments restricted'}</b>{' '}
-                ({ru ? 'до' : 'until'} {formatBanUntil(profile.profileBanUntil, ru)}).
-                {profile.profileBanReason ? ` ${ru ? 'Причина' : 'Reason'}: ${profile.profileBanReason}.` : ''}{' '}
+                <b>{tx('Профиль и комментарии временно ограничены', 'Profile & comments restricted')}</b>{' '}
+                ({tx('до', 'until')} {formatBanUntil(profile.profileBanUntil, ru)}).
+                {profile.profileBanReason ? ` ${tx('Причина', 'Reason')}: ${profile.profileBanReason}.` : ''}{' '}
                 <span className="text-red-200/80">
-                  {ru ? 'Плеер и музыка работают без ограничений.' : 'Music playback is unaffected.'}
+                  {tx('Плеер и музыка работают без ограничений.', 'Music playback is unaffected.')}
                 </span>
               </div>
             )}
@@ -633,7 +634,7 @@ export function UserProfileView({
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-400">
-                    <Eq paused={false} /> {ru ? 'Сейчас слушает' : 'Listening now'}
+                    <Eq paused={false} /> {tx('Сейчас слушает', 'Listening now')}
                   </div>
                   <div className="truncate text-xs font-bold text-fg">
                     {liveTrack.artist} — {liveTrack.title}
@@ -661,13 +662,13 @@ export function UserProfileView({
         <section className="mx-6 space-y-5 rounded-xl bg-surface2/30 p-6">
           <h3 className="flex items-center gap-2 text-base font-black text-fg">
             <Palette size={17} style={{ color: accentColor }} />
-            {ru ? 'Оформление профиля' : 'Customize Profile'}
+            {tx('Оформление профиля', 'Customize Profile')}
           </h3>
 
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-muted">
-                {ru ? 'Отображаемое имя' : 'Display name'}
+                {tx('Отображаемое имя', 'Display name')}
               </label>
               <input
                 value={draftName}
@@ -678,13 +679,13 @@ export function UserProfileView({
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-muted">
-                {ru ? 'Статус / Настроение (до 80 символов)' : 'Status / Mood (max 80)'}
+                {tx('Статус / Настроение (до 80 символов)', 'Status / Mood (max 80)')}
               </label>
               <input
                 value={draftStatus}
                 onChange={(e) => setDraftStatus(e.target.value)}
                 maxLength={80}
-                placeholder={ru ? 'Например, на вайбе / в ночной смене' : 'e.g. Late night vibes'}
+                placeholder={tx('Например, на вайбе / в ночной смене', 'e.g. Late night vibes')}
                 className="field h-10 w-full rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-accent/50"
               />
             </div>
@@ -692,7 +693,7 @@ export function UserProfileView({
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-muted">
-              {ru ? 'Био (о себе, до 160 символов)' : 'Bio (max 160)'}
+              {tx('Био (о себе, до 160 символов)', 'Bio (max 160)')}
             </label>
             <textarea
               value={draftBio}
@@ -706,7 +707,7 @@ export function UserProfileView({
           {/* Banner Presets */}
           <div>
             <div className="mb-2 text-xs font-semibold text-muted">
-              {ru ? 'Градиент шапки' : 'Banner gradient'}
+              {tx('Градиент шапки', 'Banner gradient')}
             </div>
             <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
               {BANNER_PRESETS.map((p) => (
@@ -727,7 +728,7 @@ export function UserProfileView({
           {/* Accent Color */}
           <div>
             <div className="mb-2 text-xs font-semibold text-muted">
-              {ru ? 'Цвет акцента профиля' : 'Profile accent color'}
+              {tx('Цвет акцента профиля', 'Profile accent color')}
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
               {PROFILE_ACCENTS.map((col) => (
@@ -759,14 +760,14 @@ export function UserProfileView({
           <div className="rounded-2xl border border-fg/10 bg-black/20 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-bold text-muted">
-                {ru ? `Любимые исполнители (${draftFavs.length}/8)` : `Favorite Artists (${draftFavs.length}/8)`}
+                {tx('Любимые исполнители ({0}/8)', 'Favorite Artists ({0}/8)', draftFavs.length)}
               </div>
               <button
                 type="button"
                 onClick={pullTopArtistsFromLibrary}
                 className="flex items-center gap-1 rounded-full bg-surface2/80 px-3 py-1 text-[11px] font-bold text-accent hover:bg-surface2"
               >
-                <Sparkles size={11} /> {ru ? 'Из моих лайков' : 'From my likes'}
+                <Sparkles size={11} /> {tx('Из моих лайков', 'From my likes')}
               </button>
             </div>
 
@@ -782,7 +783,7 @@ export function UserProfileView({
                       void handleArtistSearch()
                     }
                   }}
-                  placeholder={ru ? 'Найти исполнителя или ввести имя…' : 'Search or type artist name…'}
+                  placeholder={tx('Найти исполнителя или ввести имя…', 'Search or type artist name…')}
                   className="field h-9 w-full rounded-xl pl-8 pr-3 text-xs outline-none"
                 />
               </div>
@@ -792,7 +793,7 @@ export function UserProfileView({
                 onClick={() => void handleArtistSearch()}
                 className="rounded-full bg-surface2 px-3.5 text-xs font-bold text-fg hover:bg-surface2/80 disabled:opacity-40"
               >
-                {searchingArtist ? '...' : ru ? 'Найти' : 'Search'}
+                {searchingArtist ? '...' : tx('Найти', 'Search')}
               </button>
               <button
                 type="button"
@@ -804,7 +805,7 @@ export function UserProfileView({
                 style={{ backgroundColor: accentColor }}
                 className="flex items-center gap-1 rounded-full px-3.5 text-xs font-bold text-black disabled:opacity-40"
               >
-                <Plus size={13} /> {ru ? 'Добавить' : 'Add'}
+                <Plus size={13} /> {tx('Добавить', 'Add')}
               </button>
             </div>
 
@@ -854,16 +855,14 @@ export function UserProfileView({
             <div className="rounded-2xl border border-cyan-400/25 bg-black/20 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-bold text-cyan-300">
-                  {ru
-                    ? `Мои доп. юзернеймы (${(profile.extraUsernames ?? []).length}/${status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0})`
-                    : `My Extra Usernames (${(profile.extraUsernames ?? []).length}/${status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0})`}
+                  {tx('Мои доп. юзернеймы ({0}/{1})', 'My Extra Usernames ({0}/{1})', (profile.extraUsernames ?? []).length, status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0)}
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate({ name: 'market', tab: 'shop' })}
                   className="text-[11px] font-semibold text-accent hover:underline"
                 >
-                  {ru ? 'Купить +1 в Маркете' : 'Buy +1 in Market'}
+                  {tx('Купить +1 в Маркете', 'Buy +1 in Market')}
                 </button>
               </div>
               <div className="mt-2.5 flex flex-wrap gap-2">
@@ -905,7 +904,7 @@ export function UserProfileView({
                   <input
                     value={myAliasDraft}
                     onChange={(e) => setMyAliasDraft(e.target.value)}
-                    placeholder={ru ? 'Новый @username (3–24 симв.)' : 'New @username'}
+                    placeholder={tx('Новый @username (3–24 симв.)', 'New @username')}
                     className="field h-9 flex-1 rounded-xl px-3 font-mono text-xs outline-none"
                   />
                   <button
@@ -922,7 +921,7 @@ export function UserProfileView({
                         setData((prev) => (prev ? { ...prev, profile: { ...prev.profile, extraUsernames: next } } : prev))
                         if (status) setStatus({ ...status, profile: { ...status.profile!, extraUsernames: next } })
                         setMyAliasDraft('')
-                        toast(ru ? `Добавлен @${clean}!` : `Added @${clean}!`, 'success')
+                        toast(tx('Добавлен @{0}!', 'Added @{0}!', clean), 'success')
                       } catch (e) {
                         toast((e as Error).message, 'error')
                       } finally {
@@ -931,7 +930,7 @@ export function UserProfileView({
                     }}
                     className="accent-btn flex h-9 items-center gap-1 rounded-full px-4 text-xs font-bold disabled:opacity-40"
                   >
-                    <Plus size={13} /> {ru ? 'Добавить' : 'Add'}
+                    <Plus size={13} /> {tx('Добавить', 'Add')}
                   </button>
                 </div>
               )}
@@ -946,13 +945,13 @@ export function UserProfileView({
               className="flex h-10 items-center gap-2 rounded-full px-6 text-xs font-black text-black shadow-lg disabled:opacity-40"
             >
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              {ru ? 'Сохранить изменения' : 'Save changes'}
+              {tx('Сохранить изменения', 'Save changes')}
             </button>
             <button
               onClick={() => setEditing(false)}
               className="h-10 rounded-full bg-surface2/60 px-5 text-xs font-semibold text-fg hover:bg-surface2"
             >
-              {ru ? 'Отмена' : 'Cancel'}
+              {tx('Отмена', 'Cancel')}
             </button>
           </div>
         </section>
@@ -968,7 +967,7 @@ export function UserProfileView({
       {(data.gifts ?? []).length > 0 && (
         <section>
           <h3 className="mb-3 text-lg font-bold text-fg">
-            {ru ? 'Подарки' : 'Gifts'} <span className="font-medium text-muted">{(data.gifts ?? []).length}</span>
+            {tx('Подарки', 'Gifts')} <span className="font-medium text-muted">{(data.gifts ?? []).length}</span>
           </h3>
           <div className={(data.gifts ?? []).length > 4 ? 'grid grid-cols-3 gap-2' : 'space-y-1'}>
             {(data.gifts ?? []).map((g) => {
@@ -976,9 +975,9 @@ export function UserProfileView({
               const isEq = Boolean(g.isEquipped || (profile.equippedGiftId && profile.equippedGiftId === g.id))
               const fromUser = Boolean(g.senderUsername && g.senderId !== g.ownerId)
               const meta = [
-                g.serialNumber && `№${g.serialNumber}${g.maxSupply ? ` ${ru ? 'из' : 'of'} ${g.maxSupply}` : ''}`,
-                fromUser && `${ru ? 'от' : 'from'} @${g.senderUsername}`,
-                isEq && (ru ? 'надет' : 'worn')
+                g.serialNumber && `№${g.serialNumber}${g.maxSupply ? ` ${tx('из', 'of')} ${g.maxSupply}` : ''}`,
+                fromUser && `${tx('от', 'from')} @${g.senderUsername}`,
+                isEq && (tx('надет', 'worn'))
               ]
                 .filter(Boolean)
                 .join(', ')
@@ -1024,8 +1023,8 @@ export function UserProfileView({
           ? `#${selectedGift.serialNumber ?? 1} из ${selectedGift.maxSupply}`
           : `#${selectedGift.serialNumber ?? 1}`
         const supplyLabel = selectedGift.maxSupply
-          ? (ru ? `Лимитированный (${selectedGift.maxSupply} шт.)` : `Limited (${selectedGift.maxSupply})`)
-          : (ru ? 'Обычный тираж' : 'Open edition')
+          ? (tx('Лимитированный ({0} шт.)', 'Limited ({0})', selectedGift.maxSupply))
+          : (tx('Обычный тираж', 'Open edition'))
         return (
           <div
             onClick={() => !equippingGift && setSelectedGift(null)}
@@ -1057,26 +1056,26 @@ export function UserProfileView({
               </div>
               <div className="mt-4 space-y-2 rounded-2xl border border-fg/10 bg-black/30 p-3.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">{ru ? 'От кого:' : 'From:'}</span>
+                  <span className="text-muted">{tx('От кого:', 'From:')}</span>
                   <span className="font-bold text-accent">
                     {selectedGift.senderUsername && selectedGift.senderId !== selectedGift.ownerId
                       ? `@${selectedGift.senderUsername}`
-                      : ru ? 'Маркет SoundHub' : 'SoundHub Market'}
+                      : tx('Маркет SoundHub', 'SoundHub Market')}
                   </span>
                 </div>
                 {dateLabel && (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted">{ru ? 'Получен:' : 'Received:'}</span>
+                    <span className="text-muted">{tx('Получен:', 'Received:')}</span>
                     <span className="font-bold text-fg">{dateLabel}</span>
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">{ru ? 'Тираж:' : 'Edition:'}</span>
+                  <span className="text-muted">{tx('Тираж:', 'Edition:')}</span>
                   <span className="font-bold text-fg">{supplyLabel}</span>
                 </div>
                 {selectedGift.note && (
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-muted">{ru ? 'Подпись:' : 'Note:'}</span>
+                    <span className="text-muted">{tx('Подпись:', 'Note:')}</span>
                     <span className="text-right font-semibold italic text-fg/90">«{selectedGift.note}»</span>
                   </div>
                 )}
@@ -1122,7 +1121,7 @@ export function UserProfileView({
                         })
                       }
                       setSelectedGift(null)
-                      toast(res.equipped ? (ru ? 'Подарок надет возле ника!' : 'Gift equipped!') : (ru ? 'Подарок снят' : 'Gift unequipped'), 'success')
+                      toast(res.equipped ? (tx('Подарок надет возле ника!', 'Gift equipped!')) : (tx('Подарок снят', 'Gift unequipped')), 'success')
                     } catch (e) {
                       toast((e as Error).message, 'error')
                     } finally {
@@ -1137,9 +1136,9 @@ export function UserProfileView({
                   {equippingGift ? (
                     <Loader2 size={16} className="animate-spin" />
                   ) : isEq ? (
-                    ru ? 'Снять с ника' : 'Remove badge'
+                    tx('Снять с ника', 'Remove badge')
                   ) : (
-                    ru ? 'Надеть возле ника' : 'Equip next to name'
+                    tx('Надеть возле ника', 'Equip next to name')
                   )}
                 </button>
               )}
@@ -1151,7 +1150,7 @@ export function UserProfileView({
       {/* Favorite Artists Showcase */}
       {favs.length > 0 && (
         <section>
-          <h3 className="mb-2 text-lg font-bold text-fg">{ru ? 'Любимые исполнители' : 'Favorite Artists'}</h3>
+          <h3 className="mb-2 text-lg font-bold text-fg">{tx('Любимые исполнители', 'Favorite Artists')}</h3>
           {favs.map((ar) => (
             <button
               key={ar.name}
@@ -1169,7 +1168,7 @@ export function UserProfileView({
       {/* Profile Wall Comments */}
       {(isSelf || !profile.hideWall) && <section className="min-w-0 lg:order-1">
         <h3 className="mb-3 text-lg font-bold text-fg">
-          {ru ? 'Стена' : 'Wall'}
+          {tx('Стена', 'Wall')}
           {data.comments.length > 0 && <span className="font-medium text-muted"> {data.comments.length}</span>}
         </h3>
 
@@ -1186,15 +1185,15 @@ export function UserProfileView({
             maxLength={500}
             placeholder={
               isSelf
-                ? ru ? 'Написать заметку на своей стене' : 'Post a note on your wall'
-                : ru ? `Написать на стене у ${profile.displayName}` : `Write on ${profile.displayName}'s wall`
+                ? tx('Написать заметку на своей стене', 'Post a note on your wall')
+                : tx('Написать на стене у {0}', 'Write on {0}\'s wall', profile.displayName)
             }
             className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
           />
           <button
             disabled={postingComment || !commentText.trim()}
             onClick={() => void handlePostComment()}
-            aria-label={ru ? 'Отправить' : 'Send'}
+            aria-label={tx('Отправить', 'Send')}
             className={cx(
               'grid h-8 w-8 shrink-0 place-items-center rounded-full transition',
               commentText.trim() ? 'accent-btn' : 'text-muted'
@@ -1207,9 +1206,7 @@ export function UserProfileView({
         <div className="mt-4 space-y-2.5">
           {data.comments.length === 0 ? (
             <p className="text-sm text-muted">
-              {ru
-                ? 'Пока никто ничего не написал.'
-                : 'Nothing here yet.'}
+              {tx('Пока никто ничего не написал.', 'Nothing here yet.')}
             </p>
           ) : (
             data.comments.map((cm) => {
@@ -1255,7 +1252,7 @@ export function UserProfileView({
                   {canDelete && (
                     <button
                       onClick={() => void handleDeleteComment(cm)}
-                      title={ru ? 'Удалить комментарий' : 'Delete comment'}
+                      title={tx('Удалить комментарий', 'Delete comment')}
                       className="text-muted opacity-0 transition hover:text-red-400 group-hover:opacity-100"
                     >
                       <Trash2 size={14} />

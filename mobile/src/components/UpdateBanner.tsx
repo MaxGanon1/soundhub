@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { Download, Sparkles, X } from 'lucide-react-native'
 import React from 'react'
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -20,29 +21,17 @@ export function UpdateBanner(): JSX.Element | null {
 
   const title =
     status === 'downloading'
-      ? ru
-        ? `Загрузка v${latestVersion}… ${progress}%`
-        : `Downloading v${latestVersion}… ${progress}%`
+      ? tx('Загрузка v{0}… {1}%', 'Downloading v{0}… {1}%', latestVersion, progress)
       : status === 'ready'
-        ? ru
-          ? `Обновление v${latestVersion} готово`
-          : `Update v${latestVersion} ready`
-        : ru
-          ? `Доступна v${latestVersion}`
-          : `Update v${latestVersion} available`
+        ? tx('Обновление v{0} готово', 'Update v{0} ready', latestVersion)
+        : tx('Доступна v{0}', 'Update v{0} available', latestVersion)
 
   const btnLabel =
     status === 'ready'
-      ? ru
-        ? 'Установить'
-        : 'Install'
+      ? tx('Установить', 'Install')
       : isAndroid
-        ? ru
-          ? 'Скачать'
-          : 'Download'
-        : ru
-          ? 'Обновить'
-          : 'Update'
+        ? tx('Скачать', 'Download')
+        : tx('Обновить', 'Update')
 
   const onAction = (): void => {
     if (status === 'ready' || !isAndroid) {

@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useState } from 'react'
 import { Download, Heart, Loader2, RefreshCw, X } from 'lucide-react'
 import type { SpotifyUserPlaylist } from '@shared/types'
@@ -56,9 +57,9 @@ export function SpotifyPlaylistsModal(): JSX.Element | null {
           <div className="flex items-center gap-3">
             <SourceIcon source="spotify" size={34} />
             <div>
-              <h2 className="text-xl font-bold">{ru ? 'Мои плейлисты Spotify' : 'My Spotify Playlists'}</h2>
+              <h2 className="text-xl font-bold">{tx('Мои плейлисты Spotify', 'My Spotify Playlists')}</h2>
               <p className="text-xs text-muted">
-                {ru ? 'Только импорт списков (аудио играет через YouTube / SoundCloud)' : 'Playlist import only (audio plays via YouTube / SoundCloud)'}
+                {tx('Только импорт списков (аудио играет через YouTube / SoundCloud)', 'Playlist import only (audio plays via YouTube / SoundCloud)')}
               </p>
             </div>
           </div>
@@ -96,14 +97,14 @@ export function SpotifyPlaylistsModal(): JSX.Element | null {
             <Heart size={20} fill="currentColor" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="font-bold">{ru ? 'Любимые треки Spotify' : 'Spotify Liked Songs'}</div>
+            <div className="font-bold">{tx('Любимые треки Spotify', 'Spotify Liked Songs')}</div>
             <div className="text-xs text-fg/70">
-              {ru ? 'Импортировать до 1000 треков в «Любимые» SoundHub' : 'Import up to 1000 liked tracks into SoundHub'}
+              {tx('Импортировать до 1000 треков в «Любимые» SoundHub', 'Import up to 1000 liked tracks into SoundHub')}
             </div>
           </div>
           <span className="flex h-9 items-center gap-1.5 rounded-full bg-black/25 px-4 text-xs font-bold">
             {busyId === 'liked' ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-            {ru ? 'Импорт' : 'Import'}
+            {tx('Импорт', 'Import')}
           </span>
         </button>
 
@@ -111,13 +112,13 @@ export function SpotifyPlaylistsModal(): JSX.Element | null {
           {loading ? (
             <div className="flex flex-col items-center justify-center py-12 text-sm text-muted">
               <Loader2 size={24} className="mb-2 animate-spin text-accent" />
-              {ru ? 'Загрузка плейлистов…' : 'Loading playlists…'}
+              {tx('Загрузка плейлистов…', 'Loading playlists…')}
             </div>
           ) : error ? (
             <div className="rounded-2xl border border-red-400/25 bg-red-400/10 p-4 text-sm text-red-200">{error}</div>
           ) : playlists.length === 0 ? (
             <div className="py-12 text-center text-sm text-muted">
-              {ru ? 'Плейлисты не найдены.' : 'No playlists found.'}
+              {tx('Плейлисты не найдены.', 'No playlists found.')}
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -145,7 +146,7 @@ export function SpotifyPlaylistsModal(): JSX.Element | null {
                     className="accent-btn flex h-8 shrink-0 items-center gap-1.5 rounded-full px-4 text-xs font-bold disabled:opacity-50"
                   >
                     {busyId === p.id ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-                    {ru ? 'Импорт' : 'Import'}
+                    {tx('Импорт', 'Import')}
                   </button>
                 </div>
               ))}

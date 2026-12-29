@@ -1,3 +1,5 @@
+import { localeTag } from '@renderer/lib/i18n'
+import { tx } from '@renderer/lib/i18n'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   Ban,
@@ -17,6 +19,8 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Reply,
+  SmilePlus,
   Trash2,
   UserCheck,
   UserMinus,
@@ -24,7 +28,7 @@ import {
   X,
   Blend
 } from 'lucide-react'
-import type { ChatMessage, SocialProfile } from '@shared/types'
+import { REACTIONS, type ChatMessage, type SocialProfile } from '@shared/types'
 import { Cover } from '@renderer/components/ui'
 import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from '@renderer/components/UserBadges'
 import { UserProfileView } from '@renderer/components/UserProfileView'
@@ -70,18 +74,18 @@ function daysAgo(iso: string): number {
 
 function fmtDay(iso: string, ru: boolean): string {
   const ago = daysAgo(iso)
-  if (ago <= 0) return ru ? 'Сегодня' : 'Today'
-  if (ago === 1) return ru ? 'Вчера' : 'Yesterday'
-  return new Date(iso).toLocaleDateString(ru ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'long' })
+  if (ago <= 0) return tx('Сегодня', 'Today')
+  if (ago === 1) return tx('Вчера', 'Yesterday')
+  return new Date(iso).toLocaleDateString(localeTag(), { day: 'numeric', month: 'long' })
 }
 
 /** Compact stamp for the conversation list: time, "yesterday", weekday, date. */
 function fmtListTime(iso: string, ru: boolean): string {
   const ago = daysAgo(iso)
   if (ago <= 0) return fmtMsgTime(iso)
-  if (ago === 1) return ru ? 'вчера' : 'yesterday'
+  if (ago === 1) return tx('вчера', 'yesterday')
   return new Date(iso).toLocaleDateString(
-    ru ? 'ru-RU' : 'en-US',
+    localeTag(),
     ago < 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }
   )
 }
@@ -131,6 +135,7 @@ export function SocialView({
     openChat,
     loadSupportMessages,
     sendMessage,
+    setReaction,
     deleteMessage,
     setStatus,
     setRecoveryCodeModal
@@ -171,6 +176,20 @@ export function SocialView({
   const [sending, setSending] = useState(false)
   const sendingRef = useRef(false)
   const chatEndRef = useRef<HTMLDivElement>(null)
+  /** The message being answered, and the message whose reaction picker is open */
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
+  const [reactFor, setReactFor] = useState<string | null>(null)
+  useEffect(() => {
+    setReplyTo(null)
+    setReactFor(null)
+  }, [activePeerId])
+  /** First line of a message for quotes */
+  const snippet = (m: ChatMessage): string =>
+    !m.decrypted ? tx('Сообщение', 'Message') : m.text || (m.track ? `${m.track.artist}, ${m.track.title}` : '')
+  const react = (id: string, emoji: string): void => {
+    setReactFor(null)
+    void setReaction(id, emoji).catch((e: Error) => toast(e.message, 'error'))
+  }
 
   // Last message per friend, for the conversation list
   const [previews, setPreviews] = useState<Record<string, ChatMessage>>({})
@@ -271,7 +290,7 @@ export function SocialView({
     try {
       const next = await window.soundhub.social.setServerConfig({ url: srvUrl, anonKey: srvKey })
       setStatus(next)
-      toast(ru ? 'Сервер Supabase сохранён' : 'Supabase server saved', 'success')
+      toast(tx('Сервер Supabase сохранён', 'Supabase server saved'), 'success')
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -288,11 +307,11 @@ export function SocialView({
         setResetCode('')
         setReset('code')
       } else {
-        if (resetCode.length !== 6) throw new Error(ru ? 'Впиши 6 цифр из письма' : 'Enter the 6 digits from the email')
+        if (resetCode.length !== 6) throw new Error(tx('Впиши 6 цифр из письма', 'Enter the 6 digits from the email'))
         await window.soundhub.social.confirmPasswordReset({ email, code: resetCode, password })
         setPassword('')
         setReset(null)
-        toast(ru ? 'Пароль изменён. Теперь войди с новым паролем.' : 'Password changed. Sign in with the new one.', 'success')
+        toast(tx('Пароль изменён. Теперь войди с новым паролем.', 'Password changed. Sign in with the new one.'), 'success')
       }
     } catch (e) {
       toast((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'error')
@@ -307,7 +326,7 @@ export function SocialView({
       if (authMode === 'login') {
         const next = await window.soundhub.social.signIn({ email, password })
         setStatus(next)
-        toast(ru ? 'Добро пожаловать в SoundHub Social!' : 'Signed in!', 'success')
+        toast(tx('Добро пожаловать в SoundHub Social!', 'Signed in!'), 'success')
       } else {
         const { status: next, recoveryCode } = await window.soundhub.social.signUp({
           email,
@@ -335,7 +354,7 @@ export function SocialView({
       const next = await window.soundhub.social.unlockWithRecoveryCode(unlockInput)
       setStatus(next)
       setUnlockInput('')
-      toast(ru ? 'Ключ шифрования разблокирован' : 'Encryption key unlocked', 'success')
+      toast(tx('Ключ шифрования разблокирован', 'Encryption key unlocked'), 'success')
       if (activePeerId) await openChat(activePeerId)
     } catch (e) {
       toast((e as Error).message, 'error')
@@ -350,14 +369,15 @@ export function SocialView({
     const text = msgText.trim()
     const track = attachCurrentTrack && currentTrack ? toSharedTrack(currentTrack) ?? undefined : undefined
     if (attachCurrentTrack && !track) {
-      toast(ru ? 'Сейчас нет онлайн-трека для отправки' : 'No online track playing to share', 'info')
+      toast(tx('Сейчас нет онлайн-трека для отправки', 'No online track playing to share'), 'info')
       return
     }
     if (!text && !track) return
     sendingRef.current = true
     setSending(true)
     try {
-      await sendMessage(peerId, { text: text || undefined, track })
+      await sendMessage(peerId, { text: text || undefined, track, replyTo: replyTo?.id })
+      setReplyTo(null)
       // whatever was typed meanwhile stays
       setDrafts((d) => ((d[peerId] ?? '').trim() === text ? { ...d, [peerId]: '' } : d))
     } catch (e) {
@@ -387,13 +407,11 @@ export function SocialView({
         <div className="rounded-3xl border border-amber-400/25 bg-amber-400/10 p-8 text-center">
           <ShieldAlert size={40} className="mx-auto text-amber-300" />
           <h1 className="mt-4 text-2xl font-black text-fg">
-            {ru ? 'Социальные функции временно на паузе' : 'Social features paused'}
+            {tx('Социальные функции временно на паузе', 'Social features paused')}
           </h1>
           <p className="mt-2 text-sm text-amber-200/90">
             {status.disabledReason ||
-              (ru
-                ? 'Мы временно отключили чат и профили для безопасности. Музыка, плейлисты и радио работают как обычно.'
-                : 'Chat and profiles are temporarily paused for maintenance. Music playback works normally.')}
+              (tx('Мы временно отключили чат и профили для безопасности. Музыка, плейлисты и радио работают как обычно.', 'Chat and profiles are temporarily paused for maintenance. Music playback works normally.'))}
           </p>
         </div>
       </div>
@@ -412,15 +430,13 @@ export function SocialView({
             <div>
               <h1 className="text-2xl font-black tracking-tight text-fg">SoundHub Social</h1>
               <p className="text-xs text-muted">
-                {`${ru ? 'Сквозное шифрование' : 'End-to-End Encrypted'} • ${isMac ? 'macOS Keychain' : 'Windows DPAPI'} • Supabase Free`}
+                {`${tx('Сквозное шифрование', 'End-to-End Encrypted')} • ${isMac ? 'macOS Keychain' : 'Windows DPAPI'} • Supabase Free`}
               </p>
             </div>
           </div>
 
           <p className="mt-4 text-sm leading-relaxed text-fg/80">
-            {ru
-              ? 'Клиент профилей, друзей и зашифрованного чата уже готов. Осталось подключить твой бесплатный проект Supabase (введи Project URL и публичный anon key — секретный service_role НЕ нужен).'
-              : 'The profiles, friends, and encrypted chat client is ready. Connect your free Supabase project using its Project URL and public anon key (never paste service_role).'}
+            {tx('Клиент профилей, друзей и зашифрованного чата уже готов. Осталось подключить твой бесплатный проект Supabase (введи Project URL и публичный anon key — секретный service_role НЕ нужен).', 'The profiles, friends, and encrypted chat client is ready. Connect your free Supabase project using its Project URL and public anon key (never paste service_role).')}
           </p>
 
           <div className="mt-5 space-y-3">
@@ -450,13 +466,11 @@ export function SocialView({
               className="accent-btn flex h-10 w-full items-center justify-center gap-2 rounded-full text-sm font-bold disabled:opacity-40"
             >
               {savingSrv ? <Loader2 size={16} className="animate-spin" /> : <Save size={15} />}
-              {ru ? 'Подключить сервер' : 'Connect server'}
+              {tx('Подключить сервер', 'Connect server')}
             </button>
           </div>
           <p className="mt-4 text-[11px] text-muted">
-            {ru
-              ? 'SQL-скрипт схемы с RLS и лимитами лежит в supabase/schema.sql. Также эти ключи будут вшиты в релиз v1.3.0 после настройки.'
-              : 'The hardened SQL schema is in supabase/schema.sql.'}
+            {tx('SQL-скрипт схемы с RLS и лимитами лежит в supabase/schema.sql. Также эти ключи будут вшиты в релиз v1.3.0 после настройки.', 'The hardened SQL schema is in supabase/schema.sql.')}
           </p>
         </div>
       </div>
@@ -476,7 +490,7 @@ export function SocialView({
               <h1 className="text-xl font-black tracking-tight text-fg">SoundHub Social</h1>
               <p className="flex items-center gap-1 text-[11px] text-emerald-400">
                 <ShieldCheck size={12} />
-                {ru ? 'Сквозное шифрование (AES-256-GCM)' : 'End-to-End Encrypted (AES-256-GCM)'}
+                {tx('Сквозное шифрование (AES-256-GCM)', 'End-to-End Encrypted (AES-256-GCM)')}
               </p>
             </div>
           </div>
@@ -494,7 +508,7 @@ export function SocialView({
                   authMode === m ? 'bg-surface2 text-fg shadow' : 'text-muted hover:text-fg'
                 )}
               >
-                {m === 'login' ? (ru ? 'Вход' : 'Sign In') : ru ? 'Регистрация' : 'Create Account'}
+                {m === 'login' ? (tx('Вход', 'Sign In')) : tx('Регистрация', 'Create Account')}
               </button>
             ))}
           </div>
@@ -503,12 +517,8 @@ export function SocialView({
             <div className="mt-5 space-y-3">
               <p className="text-xs leading-relaxed text-muted">
                 {reset === 'email'
-                  ? ru
-                    ? 'Впиши почту аккаунта — пришлём на неё код из 6 цифр.'
-                    : 'Enter your account email and we will send a 6-digit code.'
-                  : ru
-                    ? `Код отправлен на ${email.trim()}. Впиши его и новый пароль.`
-                    : `We sent a code to ${email.trim()}. Enter it and a new password.`}
+                  ? tx('Впиши почту аккаунта — пришлём на неё код из 6 цифр.', 'Enter your account email and we will send a 6-digit code.')
+                  : tx('Код отправлен на {0}. Впиши его и новый пароль.', 'We sent a code to {0}. Enter it and a new password.', email.trim())}
               </p>
               {reset === 'email' ? (
                 <input
@@ -527,7 +537,7 @@ export function SocialView({
                     value={resetCode}
                     onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     inputMode="numeric"
-                    placeholder={ru ? 'Код из письма' : 'Code from the email'}
+                    placeholder={tx('Код из письма', 'Code from the email')}
                     className="field h-10 w-full rounded-xl px-3 text-center font-mono text-lg tracking-[0.4em] outline-none focus:ring-2 focus:ring-accent/50"
                   />
                   <input
@@ -537,7 +547,7 @@ export function SocialView({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') void handleReset()
                     }}
-                    placeholder={ru ? 'Новый пароль (минимум 8 символов)' : 'New password (min 8 chars)'}
+                    placeholder={tx('Новый пароль (минимум 8 символов)', 'New password (min 8 chars)')}
                     className="field h-10 w-full rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-accent/50"
                   />
                 </>
@@ -548,7 +558,7 @@ export function SocialView({
                 className="accent-btn flex h-10 w-full items-center justify-center gap-2 rounded-full text-sm font-bold disabled:opacity-40"
               >
                 {authBusy && <Loader2 size={15} className="animate-spin" />}
-                {reset === 'email' ? (ru ? 'Получить код' : 'Send code') : ru ? 'Сменить пароль' : 'Change password'}
+                {reset === 'email' ? (tx('Получить код', 'Send code')) : tx('Сменить пароль', 'Change password')}
               </button>
               <button
                 onClick={() => {
@@ -557,7 +567,7 @@ export function SocialView({
                 }}
                 className="w-full text-center text-xs font-semibold text-muted hover:text-fg"
               >
-                {ru ? 'Назад ко входу' : 'Back to sign in'}
+                {tx('Назад ко входу', 'Back to sign in')}
               </button>
             </div>
           ) : (
@@ -567,14 +577,14 @@ export function SocialView({
                 <input
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder={ru ? 'Имя (например, Макс)' : 'Display name'}
+                  placeholder={tx('Имя (например, Макс)', 'Display name')}
                   maxLength={40}
                   className="field h-10 w-full rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-accent/50"
                 />
                 <input
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder={ru ? 'Никнейм (@username, латиница/цифры/_)' : 'Username (a-z, 0-9, _)'}
+                  placeholder={tx('Никнейм (@username, латиница/цифры/_)', 'Username (a-z, 0-9, _)')}
                   maxLength={24}
                   spellCheck={false}
                   className="field h-10 w-full rounded-xl px-3 font-mono text-sm outline-none focus:ring-2 focus:ring-accent/50"
@@ -595,7 +605,7 @@ export function SocialView({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleAuth()
               }}
-              placeholder={ru ? 'Пароль (минимум 8 символов)' : 'Password (min 8 chars)'}
+              placeholder={tx('Пароль (минимум 8 символов)', 'Password (min 8 chars)')}
               className="field h-10 w-full rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-accent/50"
             />
             <button
@@ -604,23 +614,21 @@ export function SocialView({
               className="accent-btn flex h-10 w-full items-center justify-center gap-2 rounded-full text-sm font-bold disabled:opacity-40"
             >
               {authBusy && <Loader2 size={15} className="animate-spin" />}
-              {authMode === 'login' ? (ru ? 'Войти' : 'Sign In') : ru ? 'Создать профиль и ключи' : 'Create Profile & Keys'}
+              {authMode === 'login' ? (tx('Войти', 'Sign In')) : tx('Создать профиль и ключи', 'Create Profile & Keys')}
             </button>
             {authMode === 'login' && (
               <button
                 onClick={() => setReset('email')}
                 className="w-full text-center text-xs font-semibold text-muted hover:text-fg"
               >
-                {ru ? 'Забыли пароль?' : 'Forgot password?'}
+                {tx('Забыли пароль?', 'Forgot password?')}
               </button>
             )}
           </div>
           )}
 
           <p className="mt-4 text-[11px] leading-relaxed text-muted">
-            {ru
-              ? `Ключи шифрования создаются прямо на твоём ${isMac ? 'Mac и хранятся в Связке ключей' : 'ПК и хранятся в защищённом хранилище Windows (DPAPI)'}. Переписки зашифрованы.`
-              : `Encryption keys are generated locally and protected by ${isMac ? 'the macOS Keychain' : 'Windows DPAPI'}. Your messages are encrypted.`}
+            {tx('Ключи шифрования создаются прямо на твоём {1}. Переписки зашифрованы.', 'Encryption keys are generated locally and protected by {0}. Your messages are encrypted.', isMac ? 'the macOS Keychain' : 'Windows DPAPI', isMac ? 'Mac и хранятся в Связке ключей' : 'ПК и хранятся в защищённом хранилище Windows (DPAPI)')}
           </p>
         </div>
       </div>
@@ -642,9 +650,9 @@ export function SocialView({
   const lastOf = (peerId: string): string => lastMessage(peerId)?.createdAt ?? ''
   const previewText = (m: ChatMessage): string => {
     const body = !m.decrypted
-      ? ru ? 'сообщение' : 'message'
+      ? tx('сообщение', 'message')
       : m.text || (m.track ? `${m.track.artist}, ${m.track.title}` : '')
-    return m.senderId === me.id ? `${ru ? 'Ты' : 'You'}: ${body}` : body
+    return m.senderId === me.id ? `${tx('Ты', 'You')}: ${body}` : body
   }
 
   const handleSendSupport = async (): Promise<void> => {
@@ -672,10 +680,10 @@ export function SocialView({
       <div className="flex shrink-0 items-center gap-6 border-b border-fg/10 px-6">
         {(
           [
-            ['chat', ru ? 'Чат' : 'Chat', totalUnread],
-            ['friends', ru ? 'Друзья' : 'Friends', incoming.length],
-            ['profile', ru ? 'Профиль' : 'Profile', 0],
-            ['support', ru ? 'Поддержка' : 'Support', unreadSupport]
+            ['chat', tx('Чат', 'Chat'), totalUnread],
+            ['friends', tx('Друзья', 'Friends'), incoming.length],
+            ['profile', tx('Профиль', 'Profile'), 0],
+            ['support', tx('Поддержка', 'Support'), unreadSupport]
           ] as const
         ).map(([id, label, badge]) => (
           <button
@@ -705,9 +713,7 @@ export function SocialView({
         <div className="mx-6 mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-3.5 text-xs">
           <KeyRound size={18} className="shrink-0 text-amber-300" />
           <div className="min-w-0 flex-1 text-amber-100">
-            {ru
-              ? 'Ключ шифрования заблокирован (например, после смены пароля). Введи свой код восстановления, чтобы читать и отправлять сообщения.'
-              : 'Your encryption key is locked. Enter your recovery code to decrypt and send messages.'}
+            {tx('Ключ шифрования заблокирован (например, после смены пароля). Введи свой код восстановления, чтобы читать и отправлять сообщения.', 'Your encryption key is locked. Enter your recovery code to decrypt and send messages.')}
           </div>
           <div className="flex items-center gap-2">
             <input
@@ -721,7 +727,7 @@ export function SocialView({
               onClick={() => void handleUnlock()}
               className="accent-btn h-8 rounded-full px-3.5 text-xs font-bold"
             >
-              {ru ? 'Открыть' : 'Unlock'}
+              {tx('Открыть', 'Unlock')}
             </button>
           </div>
         </div>
@@ -734,7 +740,7 @@ export function SocialView({
           <div className="w-[clamp(220px,25%,300px)] shrink-0 overflow-y-auto overflow-x-hidden border-r border-fg/10 p-2.5">
             {friends.length === 0 ? (
               <div className="p-3 text-center text-xs text-muted">
-                {ru ? 'Сначала добавь друзей во вкладке «Друзья».' : 'Add friends first in the Friends tab.'}
+                {tx('Сначала добавь друзей во вкладке «Друзья».', 'Add friends first in the Friends tab.')}
               </div>
             ) : (
               [...friends]
@@ -778,7 +784,7 @@ export function SocialView({
                         />
                       </div>
                       <div className="mt-0.5 truncate text-[13px] text-muted">
-                        {last ? previewText(last) : live ? (ru ? `слушает «${f.activity?.trackTitle}»` : `listening to ${f.activity?.trackTitle}`) : `@${f.profile.username}`}
+                        {last ? previewText(last) : live ? (tx('слушает «{0}»', 'listening to {0}', f.activity?.trackTitle)) : `@${f.profile.username}`}
                       </div>
                     </div>
                     <span className="flex shrink-0 flex-col items-end gap-1 self-start pt-[13px]">
@@ -799,7 +805,7 @@ export function SocialView({
           <div className="flex min-w-0 flex-1 flex-col">
             {!activeFriend ? (
               <div className="grid flex-1 place-items-center text-sm text-muted">
-                {ru ? 'Выбери, кому написать' : 'Select a friend to start an encrypted chat'}
+                {tx('Выбери, кому написать', 'Select a friend to start an encrypted chat')}
               </div>
             ) : (
               <>
@@ -832,13 +838,13 @@ export function SocialView({
                       </div>
                       <div className="mt-0.5 truncate text-[13px] text-muted">
                         {activeFriend.activity?.isPlaying && activeFriend.activity.trackTitle
-                          ? `${ru ? 'слушает' : 'listening to'} «${activeFriend.activity.trackTitle}»`
+                          ? `${tx('слушает', 'listening to')} «${activeFriend.activity.trackTitle}»`
                           : `@${activeFriend.profile.username}`}
                       </div>
                     </div>
                   </div>
                   <span
-                    title={ru ? 'Переписка зашифрована, читаете только вы двое' : 'End-to-end encrypted'}
+                    title={tx('Переписка зашифрована, читаете только вы двое', 'End-to-end encrypted')}
                     className="shrink-0 text-muted"
                   >
                     <Lock size={16} />
@@ -849,11 +855,11 @@ export function SocialView({
                   {loadingMessages && activeMessages.length === 0 ? (
                     <div className="flex items-center gap-2 text-sm text-muted">
                       <Loader2 size={14} className="animate-spin" />
-                      {ru ? 'Загружаем переписку…' : 'Loading messages…'}
+                      {tx('Загружаем переписку…', 'Loading messages…')}
                     </div>
                   ) : activeMessages.length === 0 ? (
                     <div className="py-12 text-center text-sm text-muted">
-                      {ru ? 'Сообщений пока нет. Напиши привет или скинь трек.' : 'No messages yet. Say hi or share a track.'}
+                      {tx('Сообщений пока нет. Напиши привет или скинь трек.', 'No messages yet. Say hi or share a track.')}
                     </div>
                   ) : (
                     activeMessages.map((m, i) => {
@@ -872,33 +878,82 @@ export function SocialView({
                             </div>
                           )}
                           <div
+                            id={`msg-${m.id}`}
                             title={fmtMsgTime(m.createdAt)}
                             className={cx(
-                              'group flex items-center gap-2',
+                              'group flex items-center gap-2 rounded-[18px] transition-colors duration-700',
                               mine ? 'justify-end' : 'justify-start',
                               !newDay && (groupStart ? 'mt-3.5' : 'mt-1')
                             )}
                           >
-                            {mine && (
-                              <button
-                                onClick={() => void deleteMessage(activeFriend.profile.id, m.id)}
-                                title={ru ? 'Удалить сообщение' : 'Delete message'}
-                                className="text-muted opacity-0 transition hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            )}
                             <div
                               className={cx(
-                                'max-w-[min(74%,460px)] rounded-[16px] text-[15px] text-fg',
+                                'flex shrink-0 items-center gap-1.5 text-muted transition focus-within:opacity-100 group-hover:opacity-100',
+                                reactFor === m.id ? 'opacity-100' : 'opacity-0',
+                                !mine && 'order-last'
+                              )}
+                            >
+                              {reactFor === m.id ? (
+                                REACTIONS.map((e) => (
+                                  <button key={e} onClick={() => react(m.id, e)} className="text-lg leading-none transition hover:scale-125">
+                                    {e}
+                                  </button>
+                                ))
+                              ) : (
+                                <>
+                                  {mine && (
+                                    <button
+                                      onClick={() => void deleteMessage(activeFriend.profile.id, m.id)}
+                                      title={tx('Удалить сообщение', 'Delete message')}
+                                      className="hover:text-red-400"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  )}
+                                  <button onClick={() => setReactFor(m.id)} title={tx('Реакция', 'React')} className="hover:text-fg">
+                                    <SmilePlus size={15} />
+                                  </button>
+                                  <button onClick={() => setReplyTo(m)} title={tx('Ответить', 'Reply')} className="hover:text-fg">
+                                    <Reply size={15} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                            <div className={cx('flex min-w-0 max-w-[min(74%,460px)] flex-col', mine ? 'items-end' : 'items-start')}>
+                            <div
+                              className={cx(
+                                'max-w-full rounded-[16px] text-[15px] text-fg',
                                 m.track && m.decrypted ? 'p-2' : 'px-3.5 py-2',
                                 mine ? 'bg-accent/40' : 'bg-surface2/70'
                               )}
                             >
+                              {m.replyTo && m.decrypted && (() => {
+                                const orig = activeMessages.find((x) => x.id === m.replyTo)
+                                return (
+                                  <button
+                                    disabled={!orig}
+                                    onClick={() => {
+                                      const el = document.getElementById(`msg-${m.replyTo}`)
+                                      if (!el) return
+                                      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                                      el.classList.add('bg-fg/10')
+                                      setTimeout(() => el.classList.remove('bg-fg/10'), 1200)
+                                    }}
+                                    className={cx('mb-1.5 block w-full max-w-[300px] border-l-2 border-fg/50 pl-2 text-left text-[13px] leading-tight', m.track && 'mx-1.5 mt-1')}
+                                  >
+                                    <span className="block font-semibold">
+                                      {orig ? (orig.senderId === me.id ? tx('Ты', 'You') : activeFriend.profile.displayName) : tx('Ответ', 'Reply')}
+                                    </span>
+                                    <span className="block truncate text-fg/70">
+                                      {orig ? snippet(orig) : tx('Сообщение не загружено или удалено', 'Message not loaded or deleted')}
+                                    </span>
+                                  </button>
+                                )
+                              })()}
                               {!m.decrypted ? (
                                 <span className="flex items-center gap-1.5 text-sm text-muted">
                                   <Lock size={13} />
-                                  {ru ? 'Не удалось расшифровать' : 'Could not decrypt'}
+                                  {tx('Не удалось расшифровать', 'Could not decrypt')}
                                 </span>
                               ) : (
                                 <>
@@ -915,11 +970,11 @@ export function SocialView({
                                         <div className="truncate text-[13px] text-fg/75">{m.track.artist}</div>
                                       </div>
                                       <button
-                                        aria-label={ru ? 'Слушать' : 'Play'}
+                                        aria-label={tx('Слушать', 'Play')}
                                         onClick={() => {
                                           const tr = sharedPayloadToTrack(m.track!)
                                           usePlayer.getState().playQueue([tr], 0, {
-                                            name: ru ? `Из чата с ${activeFriend.profile.displayName}` : `From ${activeFriend.profile.displayName}`
+                                            name: tx('Из чата с {0}', 'From {0}', activeFriend.profile.displayName)
                                           })
                                         }}
                                         className="mr-1.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-fg text-canvas transition hover:scale-105"
@@ -941,6 +996,22 @@ export function SocialView({
                                 </>
                               )}
                             </div>
+                            {m.reactions && Object.keys(m.reactions).length > 0 && (
+                              <div className="mt-1 flex gap-1">
+                                {Object.entries(m.reactions).map(([uid, e]) => (
+                                  <button
+                                    key={uid}
+                                    disabled={uid !== me.id}
+                                    onClick={() => react(m.id, e)}
+                                    title={uid === me.id ? tx('Убрать реакцию', 'Remove reaction') : activeFriend.profile.displayName}
+                                    className={cx('rounded-full px-2 py-0.5 text-sm leading-none', uid === me.id ? 'bg-accent/40 hover:bg-accent/60' : 'bg-surface2')}
+                                  >
+                                    {e}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            </div>
                           </div>
                           {trackOnly && time && (
                             <div className={cx('mt-1 px-1 text-xs tabular-nums text-muted', mine && 'text-right')}>{time}</div>
@@ -955,26 +1026,37 @@ export function SocialView({
                 {/* Composer */}
                 {chatBannedSelf ? (
                   <div className="border-t border-red-500/25 bg-red-500/10 px-5 py-3 text-xs text-red-200">
-                    <b>{ru ? 'Отправка сообщений ограничена' : 'Messaging restricted'}</b>{' '}
-                    ({ru ? 'до' : 'until'} {formatBanUntil(me.chatBanUntil, ru)}).
-                    {me.chatBanReason ? ` ${ru ? 'Причина' : 'Reason'}: ${me.chatBanReason}.` : ''}{' '}
+                    <b>{tx('Отправка сообщений ограничена', 'Messaging restricted')}</b>{' '}
+                    ({tx('до', 'until')} {formatBanUntil(me.chatBanUntil, ru)}).
+                    {me.chatBanReason ? ` ${tx('Причина', 'Reason')}: ${me.chatBanReason}.` : ''}{' '}
                     <span className="opacity-80">
-                      {ru ? 'Музыкальный плеер работает как обычно.' : 'Playback is unaffected.'}
+                      {tx('Музыкальный плеер работает как обычно.', 'Playback is unaffected.')}
                     </span>
                   </div>
                 ) : (
+                <>
+                {replyTo && (
+                  <div className="mx-6 mb-2 flex shrink-0 items-center gap-3 rounded-2xl bg-surface2/60 py-2 pl-4 pr-2">
+                    <Reply size={16} className="shrink-0 text-accent" />
+                    <div className="min-w-0 flex-1 text-[13px] leading-tight">
+                      <div className="font-semibold text-fg">
+                        {tx('Ответ для {0}', 'Reply to {0}', replyTo.senderId === me.id ? tx('себя', 'yourself') : activeFriend.profile.displayName)}
+                      </div>
+                      <div className="truncate text-muted">{snippet(replyTo)}</div>
+                    </div>
+                    <button onClick={() => setReplyTo(null)} aria-label={tx('Отменить ответ', 'Cancel reply')} className="grid h-8 w-8 place-items-center rounded-full text-muted hover:text-fg">
+                      <X size={16} />
+                    </button>
+                  </div>
+                )}
                 <div className="field mx-6 mb-5 flex h-12 shrink-0 items-center gap-1.5 rounded-full px-1.5 focus-within:ring-2 focus-within:ring-accent/50">
                   <button
                     disabled={sending || !currentTrack}
                     onClick={() => void handleSend(true)}
                     title={
                       currentTrack
-                        ? ru
-                          ? `Прикрепить: ${currentTrack.artist} — ${currentTrack.title}`
-                          : `Share: ${currentTrack.artist} — ${currentTrack.title}`
-                        : ru
-                          ? 'Включи трек, чтобы отправить его'
-                          : 'Play a track to share'
+                        ? tx('Прикрепить: {0} — {1}', 'Share: {0} — {1}', currentTrack.artist, currentTrack.title)
+                        : tx('Включи трек, чтобы отправить его', 'Play a track to share')
                     }
                     className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-fg/75 transition hover:text-fg disabled:opacity-40"
                   >
@@ -990,7 +1072,7 @@ export function SocialView({
                       }
                     }}
                     maxLength={2000}
-                    placeholder={ru ? 'Сообщение' : 'Message'}
+                    placeholder={tx('Сообщение', 'Message')}
                     className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted"
                   />
                   <button
@@ -1001,6 +1083,7 @@ export function SocialView({
                     <Send size={16} />
                   </button>
                 </div>
+                </>
                 )}
               </>
             )}
@@ -1014,7 +1097,7 @@ export function SocialView({
           {/* Title + user search */}
           <section>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="text-3xl font-bold tracking-tight text-fg">{ru ? 'Друзья' : 'Friends'}</h1>
+              <h1 className="text-3xl font-bold tracking-tight text-fg">{tx('Друзья', 'Friends')}</h1>
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
@@ -1029,12 +1112,12 @@ export function SocialView({
                     setUserQuery(e.target.value)
                     if (!e.target.value) setSearchResults([])
                   }}
-                  placeholder={ru ? 'Найти по @username' : 'Find by @username'}
+                  placeholder={tx('Найти по @username', 'Find by @username')}
                   className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-sm outline-none placeholder:text-muted"
                 />
                 {userQuery.trim().length >= 2 && (
                   <button disabled={searching} className="accent-btn h-8 rounded-full px-3.5 text-[13px] font-semibold disabled:opacity-50">
-                    {searching ? <Loader2 size={14} className="animate-spin" /> : ru ? 'Найти' : 'Search'}
+                    {searching ? <Loader2 size={14} className="animate-spin" /> : tx('Найти', 'Search')}
                   </button>
                 )}
               </form>
@@ -1077,15 +1160,15 @@ export function SocialView({
                         </div>
                       </button>
                       {isFriend ? (
-                        <span className="text-xs font-semibold text-emerald-400">{ru ? 'Уже в друзьях' : 'Friends'}</span>
+                        <span className="text-xs font-semibold text-emerald-400">{tx('Уже в друзьях', 'Friends')}</span>
                       ) : isPending ? (
-                        <span className="text-xs text-muted">{ru ? 'Заявка отправлена' : 'Pending'}</span>
+                        <span className="text-xs text-muted">{tx('Заявка отправлена', 'Pending')}</span>
                       ) : (
                         <button
                           onClick={async () => {
                             try {
                               await window.soundhub.social.sendFriendRequest(u.id)
-                              toast(ru ? `Заявка отправлена → @${u.username}` : `Request sent to @${u.username}`, 'success')
+                              toast(tx('Заявка отправлена → @{0}', 'Request sent to @{0}', u.username), 'success')
                               await refreshFriends()
                             } catch (e) {
                               toast((e as Error).message, 'error')
@@ -1093,7 +1176,7 @@ export function SocialView({
                           }}
                           className="accent-btn flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold"
                         >
-                          <UserPlus size={13} /> {ru ? 'Добавить' : 'Add'}
+                          <UserPlus size={13} /> {tx('Добавить', 'Add')}
                         </button>
                       )}
                     </div>
@@ -1107,7 +1190,7 @@ export function SocialView({
           {incoming.length > 0 && (
             <section>
               <h2 className="text-lg font-bold text-fg">
-                {ru ? 'Хотят добавить тебя' : 'Friend requests'}
+                {tx('Хотят добавить тебя', 'Friend requests')}
               </h2>
               <div className="mt-1">
                 {incoming.map((r) => (
@@ -1129,7 +1212,7 @@ export function SocialView({
                       onClick={() => void window.soundhub.social.acceptFriendRequest(r.friendshipId).then(refreshFriends)}
                       className="accent-btn flex h-8 items-center gap-1 rounded-full px-3 text-xs font-bold"
                     >
-                      <UserCheck size={13} /> {ru ? 'Принять' : 'Accept'}
+                      <UserCheck size={13} /> {tx('Принять', 'Accept')}
                     </button>
                     <button
                       onClick={() => void window.soundhub.social.removeFriendship(r.friendshipId).then(refreshFriends)}
@@ -1147,7 +1230,7 @@ export function SocialView({
           <section className="!mt-4">
             {friends.length === 0 ? (
               <p className="py-4 text-sm text-muted">
-                {ru ? 'Пока никого. Найди друзей по юзернейму справа сверху.' : 'No friends yet — search above.'}
+                {tx('Пока никого. Найди друзей по юзернейму справа сверху.', 'No friends yet — search above.')}
               </p>
             ) : (
               <div>
@@ -1197,14 +1280,14 @@ export function SocialView({
                                 usePlayer.getState().playQueue([live], 0, { name: `${f.profile.displayName} • Live` })
                               }
                               className="ml-2 grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-surface2 text-fg transition hover:brightness-125"
-                              title={ru ? 'Включить трек друга' : 'Play track'}
+                              title={tx('Включить трек друга', 'Play track')}
                             >
                               <Play size={14} fill="currentColor" className="ml-0.5" />
                             </button>
                           </>
                         ) : (
                           <span className="truncate text-[13px] text-muted">
-                            {ru ? 'сейчас ничего не слушает' : 'not listening right now'}
+                            {tx('сейчас ничего не слушает', 'not listening right now')}
                           </span>
                         )}
                       </div>
@@ -1213,7 +1296,7 @@ export function SocialView({
                         title={friendNote(tastes[f.profile.id], f.profile.displayName, ru)}
                         className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface2/60 px-4 text-[13px] font-semibold text-fg transition hover:bg-surface2"
                       >
-                        <Blend size={15} /> {ru ? 'Микс' : 'Mix'}
+                        <Blend size={15} /> {tx('Микс', 'Mix')}
                         {tastes[f.profile.id]?.match !== undefined && <span className="tabular-nums text-accent">{tastes[f.profile.id].match}%</span>}
                       </button>
                       <button
@@ -1223,7 +1306,7 @@ export function SocialView({
                         }}
                         className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-surface2/60 px-4 text-[13px] font-semibold text-fg transition hover:bg-surface2"
                       >
-                        <MessageCircle size={15} /> {ru ? 'Чат' : 'Chat'}
+                        <MessageCircle size={15} /> {tx('Чат', 'Chat')}
                       </button>
                       <div className="relative shrink-0">
                         <button
@@ -1231,7 +1314,7 @@ export function SocialView({
                             e.stopPropagation()
                             setMenuFor((v) => (v === f.friendshipId ? null : f.friendshipId))
                           }}
-                          aria-label={ru ? 'Ещё' : 'More'}
+                          aria-label={tx('Ещё', 'More')}
                           aria-expanded={menuFor === f.friendshipId}
                           className="grid h-9 w-9 place-items-center rounded-full text-muted transition hover:bg-surface2/60 hover:text-fg"
                         >
@@ -1243,13 +1326,13 @@ export function SocialView({
                               onClick={() => void window.soundhub.social.removeFriendship(f.friendshipId).then(refreshFriends)}
                               className="flex h-9 w-full items-center gap-2.5 rounded px-3 text-left text-[13px] font-medium text-fg hover:bg-fg/10"
                             >
-                              <UserMinus size={15} /> {ru ? 'Удалить из друзей' : 'Unfriend'}
+                              <UserMinus size={15} /> {tx('Удалить из друзей', 'Unfriend')}
                             </button>
                             <button
                               onClick={() => void window.soundhub.social.blockUser(f.profile.id).then(refreshFriends)}
                               className="flex h-9 w-full items-center gap-2.5 rounded px-3 text-left text-[13px] font-medium text-red-400 hover:bg-fg/10"
                             >
-                              <Ban size={15} /> {ru ? 'Заблокировать' : 'Block'}
+                              <Ban size={15} /> {tx('Заблокировать', 'Block')}
                             </button>
                           </div>
                         )}
@@ -1265,7 +1348,7 @@ export function SocialView({
           {outgoing.length > 0 && (
             <section>
               <h2 className="text-lg font-bold text-fg">
-                {ru ? 'Отправленные заявки' : 'Outgoing requests'}
+                {tx('Отправленные заявки', 'Outgoing requests')}
               </h2>
               <div className="mt-1">
                 {outgoing.map((r) => (
@@ -1273,13 +1356,13 @@ export function SocialView({
                     <Avatar src={r.profile.avatarData} name={r.profile.displayName} size={40} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[15px] font-semibold text-fg">{r.profile.displayName}</div>
-                      <div className="mt-0.5 truncate text-[13px] text-muted">{ru ? 'ждём ответа' : 'waiting for a reply'}</div>
+                      <div className="mt-0.5 truncate text-[13px] text-muted">{tx('ждём ответа', 'waiting for a reply')}</div>
                     </div>
                     <button
                       onClick={() => void window.soundhub.social.removeFriendship(r.friendshipId).then(refreshFriends)}
                       className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted transition hover:bg-surface2/50 hover:text-fg -mr-3"
                     >
-                      {ru ? 'Отменить' : 'Cancel'}
+                      {tx('Отменить', 'Cancel')}
                     </button>
                   </div>
                 ))}
@@ -1291,7 +1374,7 @@ export function SocialView({
           {blocked.length > 0 && (
             <section>
               <h2 className="text-lg font-bold text-fg">
-                {ru ? 'Чёрный список' : 'Blocked users'}
+                {tx('Чёрный список', 'Blocked users')}
               </h2>
               <div className="mt-1">
                 {blocked.map((u) => (
@@ -1301,7 +1384,7 @@ export function SocialView({
                       onClick={() => void window.soundhub.social.unblockUser(u.id).then(refreshFriends)}
                       className="text-accent hover:underline"
                     >
-                      {ru ? 'Разблокировать' : 'Unblock'}
+                      {tx('Разблокировать', 'Unblock')}
                     </button>
                   </div>
                 ))}
@@ -1334,18 +1417,16 @@ export function SocialView({
             <div className="mx-auto my-auto max-w-md rounded-3xl border border-amber-400/25 bg-surface2/30 p-7 text-center">
               <Shield size={36} className="mx-auto text-amber-300" />
               <h2 className="mt-3 text-lg font-black text-fg">
-                {ru ? 'Ты администратор поддержки' : 'You are the Support admin'}
+                {tx('Ты администратор поддержки', 'You are the Support admin')}
               </h2>
               <p className="mt-1.5 text-xs text-muted">
-                {ru
-                  ? 'Все входящие обращения пользователей находятся во вкладке «Поддержка» в Админ-панели.'
-                  : 'All incoming support tickets are in the Admin Panel.'}
+                {tx('Все входящие обращения пользователей находятся во вкладке «Поддержка» в Админ-панели.', 'All incoming support tickets are in the Admin Panel.')}
               </p>
               <button
                 onClick={() => navigate({ name: 'admin', tab: 'support' })}
                 className="accent-btn mt-4 inline-flex h-10 items-center gap-2 rounded-full px-6 text-xs font-bold"
               >
-                <Headphones size={14} /> {ru ? 'Открыть обращения' : 'Open tickets'}
+                <Headphones size={14} /> {tx('Открыть обращения', 'Open tickets')}
               </button>
             </div>
           ) : (
@@ -1356,12 +1437,10 @@ export function SocialView({
                 </div>
                 <div>
                   <div className="text-sm font-black text-fg">
-                    {ru ? 'Поддержка SoundHub' : 'SoundHub Support'}
+                    {tx('Поддержка SoundHub', 'SoundHub Support')}
                   </div>
                   <div className="text-[11px] text-muted">
-                    {ru
-                      ? 'Прямой приватный чат с поддержкой — баги, донат, вопросы'
-                      : 'Private chat with SoundHub Support'}
+                    {tx('Прямой приватный чат с поддержкой — баги, донат, вопросы', 'Private chat with SoundHub Support')}
                   </div>
                 </div>
               </div>
@@ -1369,9 +1448,7 @@ export function SocialView({
               <div className="flex-1 space-y-2.5 overflow-y-auto px-6 py-4">
                 {supportMessages.length === 0 ? (
                   <div className="py-12 text-center text-xs text-muted">
-                    {ru
-                      ? 'Напиши сюда по любому вопросу — баг, идея или подтверждение доната (VIP / BOSS).'
-                      : 'Write here about bugs, ideas, or donation verification (VIP / BOSS).'}
+                    {tx('Напиши сюда по любому вопросу — баг, идея или подтверждение доната (VIP / BOSS).', 'Write here about bugs, ideas, or donation verification (VIP / BOSS).')}
                   </div>
                 ) : (
                   supportMessages.map((m) => (
@@ -1389,7 +1466,7 @@ export function SocialView({
                       >
                         {m.isFromAdmin && (
                           <div className="mb-0.5 text-[10px] font-bold text-amber-300">
-                            {ru ? 'Поддержка SoundHub' : 'SoundHub Support'}
+                            {tx('Поддержка SoundHub', 'SoundHub Support')}
                           </div>
                         )}
                         <p className="whitespace-pre-wrap break-words leading-snug">{m.body}</p>
@@ -1405,8 +1482,8 @@ export function SocialView({
 
               {chatBannedSelf ? (
                 <div className="border-t border-red-500/25 bg-red-500/10 px-6 py-3 text-xs text-red-200">
-                  <b>{ru ? 'Отправка сообщений ограничена' : 'Messaging restricted'}</b>{' '}
-                  ({ru ? 'до' : 'until'} {formatBanUntil(me.chatBanUntil, ru)}).
+                  <b>{tx('Отправка сообщений ограничена', 'Messaging restricted')}</b>{' '}
+                  ({tx('до', 'until')} {formatBanUntil(me.chatBanUntil, ru)}).
                 </div>
               ) : (
                 <div className="flex gap-2 border-t border-fg/10 px-5 py-3">
@@ -1420,7 +1497,7 @@ export function SocialView({
                       }
                     }}
                     maxLength={2000}
-                    placeholder={ru ? 'Написать в поддержку SoundHub…' : 'Message SoundHub Support…'}
+                    placeholder={tx('Написать в поддержку SoundHub…', 'Message SoundHub Support…')}
                     className="field h-10 flex-1 rounded-full px-4 text-sm outline-none focus:ring-2 focus:ring-accent/50"
                   />
                   <button
@@ -1444,13 +1521,11 @@ export function SocialView({
             <div className="flex items-center gap-2.5 text-amber-300">
               <KeyRound size={22} />
               <h2 className="text-lg font-black text-fg">
-                {ru ? 'Сохрани код восстановления!' : 'Save your recovery code!'}
+                {tx('Сохрани код восстановления!', 'Save your recovery code!')}
               </h2>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-fg/80">
-              {ru
-                ? 'Этот код нужен для расшифровки старых переписок, если ты забудешь пароль или войдёшь на новом ПК. Он показывается только один раз.'
-                : 'Use this code to restore your encrypted chat history if you ever reset your password or switch PCs. Shown only once.'}
+              {tx('Этот код нужен для расшифровки старых переписок, если ты забудешь пароль или войдёшь на новом ПК. Он показывается только один раз.', 'Use this code to restore your encrypted chat history if you ever reset your password or switch PCs. Shown only once.')}
             </p>
             <div className="mt-4 flex items-center gap-2 rounded-2xl border border-amber-400/30 bg-black/40 p-3.5">
               <code className="flex-1 select-all text-center font-mono text-sm font-bold tracking-wider text-amber-200">
@@ -1460,7 +1535,7 @@ export function SocialView({
                 onClick={() => {
                   void navigator.clipboard.writeText(recoveryCodeModal)
                   setCopiedRecovery(true)
-                  toast(ru ? 'Код скопирован' : 'Copied', 'success')
+                  toast(tx('Код скопирован', 'Copied'), 'success')
                 }}
                 className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface2 hover:text-accent"
               >
@@ -1474,14 +1549,14 @@ export function SocialView({
                 onChange={(e) => setSavedRecoveryAck(e.target.checked)}
                 className="accent-emerald-500"
               />
-              {ru ? 'Я сохранил(а) этот код в надёжном месте' : 'I have saved this code safely'}
+              {tx('Я сохранил(а) этот код в надёжном месте', 'I have saved this code safely')}
             </label>
             <button
               disabled={!savedRecoveryAck}
               onClick={() => setRecoveryCodeModal(null)}
               className="accent-btn mt-4 h-10 w-full rounded-full text-sm font-bold disabled:opacity-40"
             >
-              {ru ? 'Готово' : 'Done'}
+              {tx('Готово', 'Done')}
             </button>
           </div>
         </div>

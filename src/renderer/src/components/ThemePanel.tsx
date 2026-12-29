@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { Check, Palette, RotateCcw, Sparkles, X } from 'lucide-react'
 import { Slider, Toggle } from './ui'
 import { rgbCss } from '@renderer/lib/colors'
@@ -200,44 +201,44 @@ export function ThemePanel(): JSX.Element {
             <Toggle
               checked={smoothMotion}
               onChange={setSmoothMotion}
-              label={ru ? 'Плавные анимации' : 'Smooth animations'}
-              description={ru ? 'Плавные переходы панелей, кнопок и прокрутка текста' : 'Fluid transitions for panels, buttons & lyrics scroll'}
+              label={tx('Плавные анимации', 'Smooth animations')}
+              description={tx('Плавные переходы панелей, кнопок и прокрутка текста', 'Fluid transitions for panels, buttons & lyrics scroll')}
             />
             <Toggle
               checked={animatedAmbient}
               onChange={setAnimatedAmbient}
-              label={ru ? 'Живой фоновый градиент' : 'Animated ambient drift'}
-              description={ru ? 'Медленное «дыхание» цветовых пятен на фоне' : 'Slow drifting movement of background glow blobs'}
+              label={tx('Живой фоновый градиент', 'Animated ambient drift')}
+              description={tx('Медленное «дыхание» цветовых пятен на фоне', 'Slow drifting movement of background glow blobs')}
             />
             <Toggle
               checked={lyricsBlur}
               onChange={setLyricsBlur}
-              label={ru ? 'Фокус-размытие текста' : 'Lyrics focus blur'}
-              description={ru ? 'Лёгкое размытие неактивных строк как в Apple Music' : 'Soft blur on inactive lyric lines like Apple Music'}
+              label={tx('Фокус-размытие текста', 'Lyrics focus blur')}
+              description={tx('Лёгкое размытие неактивных строк как в Apple Music', 'Soft blur on inactive lyric lines like Apple Music')}
             />
             <Toggle
               checked={coverPulse}
               onChange={setCoverPulse}
-              label={ru ? 'Пульсация обложки' : 'Playing cover glow'}
-              description={ru ? 'Мягкое свечение обложки во время воспроизведения' : 'Subtle pulsing accent glow while a track plays'}
+              label={tx('Пульсация обложки', 'Playing cover glow')}
+              description={tx('Мягкое свечение обложки во время воспроизведения', 'Subtle pulsing accent glow while a track plays')}
             />
             <Toggle
               checked={snowEffect}
               onChange={setSnowEffect}
-              label={ru ? 'Новогодний снег ❄️' : 'New Year snow ❄️'}
-              description={ru ? 'Лёгкий праздничный снегопад поверх интерфейса' : 'Gentle festive snowfall overlay across the app'}
+              label={tx('Новогодний снег ❄️', 'New Year snow ❄️')}
+              description={tx('Лёгкий праздничный снегопад поверх интерфейса', 'Gentle festive snowfall overlay across the app')}
             />
             <Toggle
               checked={waveEffect}
               onChange={(v) => useTheme.getState().setWaveEffect(v)}
-              label={ru ? 'Живая «Моя волна»' : 'Living My wave'}
-              description={ru ? 'Шар на главной пульсирует под музыку. Выключи, если компьютер слабый' : 'The orb on Home pulses with the music. Turn off on a slow computer'}
+              label={tx('Живая «Моя волна»', 'Living My wave')}
+              description={tx('Шар на главной пульсирует под музыку. Выключи, если компьютер слабый', 'The orb on Home pulses with the music. Turn off on a slow computer')}
             />
             <Toggle
               checked={launchEffects}
               onChange={setLaunchEffects}
-              label={ru ? 'Эффекты при запуске' : 'Launch effects'}
-              description={ru ? 'Логотип в цвете акцента с анимацией при входе' : 'Accent-tinted animated logo splash on startup'}
+              label={tx('Эффекты при запуске', 'Launch effects')}
+              description={tx('Логотип в цвете акцента с анимацией при входе', 'Accent-tinted animated logo splash on startup')}
             />
           </div>
 
@@ -255,14 +256,14 @@ export function ThemePanel(): JSX.Element {
 
           <div className="mt-1 rounded-xl px-0 py-2">
             <div className="mb-2 flex items-center justify-between text-sm">
-              <span className="font-medium text-fg">{ru ? 'Сила размытия фона' : 'Ambient blur strength'}</span>
+              <span className="font-medium text-fg">{tx('Сила размытия фона', 'Ambient blur strength')}</span>
               <span className="rounded-md bg-surface2/60 px-1.5 py-0.5 text-xs tabular-nums text-muted">{blurStrength}px</span>
             </div>
             <Slider
               value={blurStrength - 20}
               max={120}
               onChange={(v) => setBlurStrength(v + 20)}
-              label={ru ? 'Сила размытия фона' : 'Ambient blur strength'}
+              label={tx('Сила размытия фона', 'Ambient blur strength')}
             />
           </div>
 

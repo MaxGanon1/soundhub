@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { Layers, Music, Pause, Play } from 'lucide-react'
 import { Cover } from './ui'
 import { SourceIcon } from './SourceIcon'
@@ -65,7 +66,7 @@ export function CollectionCard({ c, fluid }: { c: Collection; fluid?: boolean })
       <div className={cx('mt-3 truncate font-semibold', isCtx && 'text-accent', round && 'text-center')}>{c.name}</div>
       <div className={cx('mt-0.5 flex items-center gap-1.5 text-sm text-muted', round && 'justify-center')}>
         {!round && (c.source === 'mixed' ? <Layers size={14} className="shrink-0" /> : <SourceIcon source={c.source} size={14} className="shrink-0" />)}
-        <span className="truncate">{round ? (lang === 'ru' ? 'Артист' : 'Artist') : c.kind === 'playlist' && c.tracks.length === 0 ? (lang === 'ru' ? 'пока пусто' : 'empty') : c.subtitle}</span>
+        <span className="truncate">{round ? (tx('Артист', 'Artist')) : c.kind === 'playlist' && c.tracks.length === 0 ? (tx('пока пусто', 'empty')) : c.subtitle}</span>
       </div>
     </div>
   )

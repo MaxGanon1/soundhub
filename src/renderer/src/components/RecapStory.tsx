@@ -1,3 +1,5 @@
+import { localeTag } from '@renderer/lib/i18n'
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Play, X } from 'lucide-react'
@@ -31,12 +33,12 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
       body: (
         <>
           <p className="text-2xl font-bold">{title}</p>
-          <p className={cx(DISPLAY, 'mt-6 text-[clamp(72px,15vw,190px)] leading-none')}>{minutes.toLocaleString(ru ? 'ru-RU' : 'en-US')}</p>
-          <p className="mt-5 text-2xl font-bold">{ru ? `${form(minutes, 'минута', 'минуты', 'минут')} музыки` : 'minutes of music'}</p>
+          <p className={cx(DISPLAY, 'mt-6 text-[clamp(72px,15vw,190px)] leading-none')}>{minutes.toLocaleString(localeTag())}</p>
+          <p className="mt-5 text-2xl font-bold">{tx('{0} музыки', 'minutes of music', form(minutes, 'минута', 'минуты', 'минут'))}</p>
           <p className="mt-3 text-lg">
-            {hours >= 2 && (ru ? `Это ${hours} ${form(hours, 'час', 'часа', 'часов')} подряд. ` : `That is ${hours} hours in a row. `)}
+            {hours >= 2 && (tx('Это {0} {1} подряд. ', 'That is {0} hours in a row. ', hours, form(hours, 'час', 'часа', 'часов')))}
             {isRunning(r.period) &&
-              (ru ? `${periodName(r.period, true)} ещё идёт, так что это не конец.` : `${periodName(r.period, false)} is not over yet.`)}
+              (tx('{1} ещё идёт, так что это не конец.', '{0} is not over yet.', periodName(r.period, false), periodName(r.period, true)))}
           </p>
         </>
       )
@@ -48,9 +50,9 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
         <div className="flex flex-wrap items-center gap-12">
           <Cover src={photo ?? top.cover} seed={top.name} iconSize={70} className="h-[min(44vh,380px)] w-[min(44vh,380px)] shrink-0 rounded-full" />
           <div className="min-w-0 flex-1">
-            <p className="text-2xl font-bold">{ru ? (year ? 'Исполнитель года' : 'Исполнитель месяца') : year ? 'Artist of the year' : 'Artist of the month'}</p>
+            <p className="text-2xl font-bold">{year ? tx('Исполнитель года', 'Artist of the year') : tx('Исполнитель месяца', 'Artist of the month')}</p>
             <p className={cx(DISPLAY, 'mt-4 break-words text-[clamp(40px,6vw,84px)] leading-[1.05]')}>{top.name}</p>
-            {top.seconds >= 60 && <p className="mt-4 text-xl">{ru ? `${minutesText(top.seconds, true)} вместе` : `${minutesText(top.seconds, false)} together`}</p>}
+            {top.seconds >= 60 && <p className="mt-4 text-xl">{tx('{1} вместе', '{0} together', minutesText(top.seconds, false), minutesText(top.seconds, true))}</p>}
           </div>
         </div>
       )
@@ -61,9 +63,9 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
       body: (
         <>
           <div className="flex items-center justify-between gap-6">
-            <p className={cx(DISPLAY, 'text-[clamp(32px,4.4vw,56px)] leading-tight')}>{ru ? (year ? 'Треки года' : 'Треки месяца') : 'Top songs'}</p>
+            <p className={cx(DISPLAY, 'text-[clamp(32px,4.4vw,56px)] leading-tight')}>{year ? tx('Треки года', 'Top songs') : tx('Треки месяца', 'Top songs')}</p>
             <button onClick={() => playTop()} className="flex h-12 shrink-0 items-center gap-2 rounded-full bg-white px-6 font-bold text-black transition hover:scale-105">
-              <Play size={17} fill="currentColor" /> {ru ? 'Включить' : 'Play'}
+              <Play size={17} fill="currentColor" /> {tx('Включить', 'Play')}
             </button>
           </div>
           <div className="mt-6">
@@ -87,7 +89,7 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
       fg: '#2a0714',
       body: (
         <>
-          <p className={cx(DISPLAY, 'text-[clamp(32px,4.4vw,56px)] leading-tight')}>{ru ? 'Кого слушали чаще всего' : 'Top artists'}</p>
+          <p className={cx(DISPLAY, 'text-[clamp(32px,4.4vw,56px)] leading-tight')}>{tx('Кого слушали чаще всего', 'Top artists')}</p>
           <div className="mt-7 space-y-4">
             {r.artists.map((a, i) => (
               <div key={a.name} className="flex items-center gap-5">
@@ -109,12 +111,12 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
       fg: '#001a17',
       body: (
         <>
-          <p className="text-2xl font-bold">{ru ? 'Самый музыкальный день' : 'Your most musical day'}</p>
+          <p className="text-2xl font-bold">{tx('Самый музыкальный день', 'Your most musical day')}</p>
           <p className={cx(DISPLAY, 'mt-6 text-[clamp(48px,9vw,120px)] leading-none')}>{dayName(r.bestDay.date, ru)}</p>
           <p className="mt-6 text-2xl font-bold">{minutesText(r.bestDay.seconds, ru)}</p>
           {r.activeDays > 1 && (
             <p className="mt-3 text-lg">
-              {ru ? `А всего музыка играла ${r.activeDays} ${form(r.activeDays, 'день', 'дня', 'дней')}.` : `Music was playing on ${r.activeDays} days.`}
+              {tx('А всего музыка играла {0} {1}.', 'Music was playing on {0} days.', r.activeDays, form(r.activeDays, 'день', 'дня', 'дней'))}
             </p>
           )}
         </>
@@ -135,7 +137,7 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
             </div>
           )}
           <div className="mt-7 grid grid-cols-2 gap-8">
-            {([[ru ? 'Исполнители' : 'Artists', r.artists.map((a) => a.name)], [ru ? 'Треки' : 'Songs', r.tracks.map((t) => t.track.title)]] as const).map(
+            {([[tx('Исполнители', 'Artists'), r.artists.map((a) => a.name)], [tx('Треки', 'Songs'), r.tracks.map((t) => t.track.title)]] as const).map(
               ([head, names]) => (
                 <div key={head} className="min-w-0">
                   <p className="mb-2 text-[15px] text-white/60">{head}</p>
@@ -197,14 +199,14 @@ function RecapStory({ period, onClose }: { period: string; onClose: () => void }
             <span className="block h-1 rounded-full bg-current" style={{ opacity: n <= i ? 1 : 0.25 }} />
           </button>
         ))}
-        <button aria-label={ru ? 'Закрыть' : 'Close'} onClick={onClose} className="ml-3 grid h-10 w-10 place-items-center rounded-full transition hover:bg-black/15">
+        <button aria-label={tx('Закрыть', 'Close')} onClick={onClose} className="ml-3 grid h-10 w-10 place-items-center rounded-full transition hover:bg-black/15">
           <X size={24} />
         </button>
       </div>
       <div className="flex min-h-0 flex-1 items-center gap-4 px-6 pb-10">
-        <button aria-label={ru ? 'Назад' : 'Back'} disabled={i === 0} onClick={() => step(-1)} className={arrow}><ChevronLeft size={30} /></button>
+        <button aria-label={tx('Назад', 'Back')} disabled={i === 0} onClick={() => step(-1)} className={arrow}><ChevronLeft size={30} /></button>
         <div key={i} className="mx-auto max-h-full w-full max-w-[1000px] animate-fade-in overflow-y-auto overflow-x-hidden px-4">{s.body}</div>
-        <button aria-label={ru ? 'Дальше' : 'Next'} disabled={i === last} onClick={() => step(1)} className={arrow}><ChevronRight size={30} /></button>
+        <button aria-label={tx('Дальше', 'Next')} disabled={i === last} onClick={() => step(1)} className={arrow}><ChevronRight size={30} /></button>
       </div>
     </div>,
     document.body
@@ -220,9 +222,9 @@ export function RecapList(): JSX.Element {
   useEffect(() => void syncRecap(), [])
   return (
     <section className="mt-6">
-      <h2 className="mb-3 text-lg font-bold text-fg">{ru ? 'Итоги' : 'Recaps'}</h2>
+      <h2 className="mb-3 text-lg font-bold text-fg">{tx('Итоги', 'Recaps')}</h2>
       {periods.length === 0 ? (
-        <p className="text-[15px] text-muted">{ru ? 'Появятся, когда наберётся хотя бы 10 минут музыки.' : 'They show up after 10 minutes of music.'}</p>
+        <p className="text-[15px] text-muted">{tx('Появятся, когда наберётся хотя бы 10 минут музыки.', 'They show up after 10 minutes of music.')}</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           {periods.map((p, i) => (
@@ -252,7 +254,7 @@ export function RecapBanner(): JSX.Element | null {
     <>
       <button onClick={() => setOpen(true)} className="mt-4 flex w-full items-center justify-between gap-4 rounded-xl bg-[#ff5b2e] px-6 py-4 text-left text-[#160500] transition hover:brightness-110">
         <span className={cx(DISPLAY, 'text-2xl')}>{recapTitle(period, ru)}</span>
-        <span className="flex shrink-0 items-center gap-1 text-[15px] font-bold">{ru ? 'Смотреть' : 'Open'} <ChevronRight size={18} /></span>
+        <span className="flex shrink-0 items-center gap-1 text-[15px] font-bold">{tx('Смотреть', 'Open')} <ChevronRight size={18} /></span>
       </button>
       {open && <RecapStory period={period} onClose={() => setOpen(false)} />}
     </>

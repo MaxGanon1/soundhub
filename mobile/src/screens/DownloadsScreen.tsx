@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { AlertCircle, ArrowDownCircle, Play, RotateCcw, Shuffle, Trash2, WifiOff, X } from 'lucide-react-native'
 import React, { useMemo } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native'
@@ -44,11 +45,11 @@ export function DownloadsScreen(): JSX.Element {
 
   const confirmClear = (): void => {
     appAlert(
-      ru ? 'Очистить скачанное?' : 'Clear downloads?',
-      ru ? 'Все сохранённые офлайн-треки, обложки и тексты будут удалены с телефона.' : 'All downloaded tracks, covers and cached lyrics will be deleted from this device.',
+      tx('Очистить скачанное?', 'Clear downloads?'),
+      tx('Все сохранённые офлайн-треки, обложки и тексты будут удалены с телефона.', 'All downloaded tracks, covers and cached lyrics will be deleted from this device.'),
       [
-        { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
-        { text: ru ? 'Удалить' : 'Delete', style: 'destructive', onPress: () => void useOffline.getState().clearAll() }
+        { text: tx('Отмена', 'Cancel'), style: 'cancel' },
+        { text: tx('Удалить', 'Delete'), style: 'destructive', onPress: () => void useOffline.getState().clearAll() }
       ]
     )
   }
@@ -62,7 +63,7 @@ export function DownloadsScreen(): JSX.Element {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: c.fg, fontSize: 22, fontWeight: '900' }}>
-            {ru ? 'Скачанное' : 'Downloads'}
+            {tx('Скачанное', 'Downloads')}
           </Text>
           <Text style={{ color: c.muted, fontSize: 13, marginTop: 4 }}>
             {tracksWord(tracks.length, ru)} • {fmtBytes(totalBytes)}
@@ -73,7 +74,7 @@ export function DownloadsScreen(): JSX.Element {
             disabled={!tracks.length}
             onPress={() => playAll(true)}
             style={[styles.iconCircle, { backgroundColor: c.surface2, opacity: tracks.length ? 1 : 0.4 }]}
-            accessibilityLabel={ru ? 'Перемешать' : 'Shuffle'}
+            accessibilityLabel={tx('Перемешать', 'Shuffle')}
           >
             <Shuffle size={18} color={c.fg} />
           </TouchableOpacity>
@@ -81,7 +82,7 @@ export function DownloadsScreen(): JSX.Element {
             disabled={!tracks.length}
             onPress={() => playAll(false)}
             style={[styles.iconCircle, { backgroundColor: c.accent, opacity: tracks.length ? 1 : 0.4 }]}
-            accessibilityLabel={ru ? 'Слушать' : 'Play'}
+            accessibilityLabel={tx('Слушать', 'Play')}
           >
             <Play size={18} color={c.onAccent} fill={c.onAccent} style={{ marginLeft: 2 }} />
           </TouchableOpacity>
@@ -93,12 +94,10 @@ export function DownloadsScreen(): JSX.Element {
         <View style={styles.rowBetween}>
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Text style={{ color: c.fg, fontSize: 15, fontWeight: '700' }}>
-              {ru ? 'Офлайн-режим' : 'Offline mode'}
+              {tx('Офлайн-режим', 'Offline mode')}
             </Text>
             <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-              {ru
-                ? 'Не обращаться к сети: играют только скачанные треки и кэш текстов'
-                : 'Block online requests: play downloaded tracks and cached lyrics only'}
+              {tx('Не обращаться к сети: играют только скачанные треки и кэш текстов', 'Block online requests: play downloaded tracks and cached lyrics only')}
             </Text>
           </View>
           <Switch
@@ -113,12 +112,10 @@ export function DownloadsScreen(): JSX.Element {
         <View style={styles.rowBetween}>
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Text style={{ color: c.fg, fontSize: 15, fontWeight: '700' }}>
-              {ru ? 'Автоскачивание лайков' : 'Auto-download likes'}
+              {tx('Автоскачивание лайков', 'Auto-download likes')}
             </Text>
             <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-              {ru
-                ? 'Сохранять новые любимые треки на телефон автоматически'
-                : 'Automatically save newly liked tracks for offline playback'}
+              {tx('Сохранять новые любимые треки на телефон автоматически', 'Automatically save newly liked tracks for offline playback')}
             </Text>
           </View>
           <Switch
@@ -131,13 +128,13 @@ export function DownloadsScreen(): JSX.Element {
         <View style={[styles.sep, { backgroundColor: c.border }]} />
 
         <Text style={{ color: c.fg, fontSize: 14, fontWeight: '700', marginBottom: 8 }}>
-          {ru ? 'Качество загрузки' : 'Download quality'}
+          {tx('Качество загрузки', 'Download quality')}
         </Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {(
             [
-              ['economy', ru ? 'Эконом (128 kbps)' : 'Economy (128 kbps)'],
-              ['high', ru ? 'Высокое' : 'High']
+              ['economy', tx('Эконом (128 kbps)', 'Economy (128 kbps)')],
+              ['high', tx('Высокое', 'High')]
             ] as [OfflineQuality, string][]
           ).map(([q, label]) => {
             const active = settings.quality === q
@@ -165,7 +162,7 @@ export function DownloadsScreen(): JSX.Element {
         >
           <Trash2 size={15} color="#f87171" />
           <Text style={{ color: '#f87171', fontSize: 13, fontWeight: '700' }}>
-            {ru ? 'Очистить всё' : 'Clear all'}
+            {tx('Очистить всё', 'Clear all')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -175,7 +172,7 @@ export function DownloadsScreen(): JSX.Element {
         <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
           <View style={[styles.rowBetween, { marginBottom: 10, gap: 8 }]}>
             <Text style={{ color: c.fg, fontSize: 16, fontWeight: '800', flex: 1 }}>
-              {ru ? 'Очередь загрузки' : 'Download queue'} ({queue.length})
+              {tx('Очередь загрузки', 'Download queue')} ({queue.length})
             </Text>
             {queue.some((j) => j.status === 'error') && (
               <TouchableOpacity
@@ -184,7 +181,7 @@ export function DownloadsScreen(): JSX.Element {
               >
                 <RotateCcw size={13} color={c.accent} />
                 <Text style={{ color: c.accent, fontSize: 12, fontWeight: '700' }}>
-                  {ru ? 'Повторить ошибки' : 'Retry failed'}
+                  {tx('Повторить ошибки', 'Retry failed')}
                 </Text>
               </TouchableOpacity>
             )}
@@ -194,7 +191,7 @@ export function DownloadsScreen(): JSX.Element {
             >
               <X size={13} color={c.fg} />
               <Text style={{ color: c.fg, fontSize: 12, fontWeight: '700' }}>
-                {ru ? 'Отменить все' : 'Cancel all'}
+                {tx('Отменить все', 'Cancel all')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -208,10 +205,10 @@ export function DownloadsScreen(): JSX.Element {
                   </Text>
                   <Text numberOfLines={1} style={{ color: job.status === 'error' ? '#f87171' : c.muted, fontSize: 12 }}>
                     {job.status === 'error'
-                      ? job.error || (ru ? 'Ошибка загрузки' : 'Download failed')
+                      ? job.error || (tx('Ошибка загрузки', 'Download failed'))
                       : job.status === 'downloading'
-                        ? ru ? 'Скачивается…' : 'Downloading…'
-                        : ru ? 'В очереди' : 'Queued'}
+                        ? tx('Скачивается…', 'Downloading…')
+                        : tx('В очереди', 'Queued')}
                   </Text>
                 </View>
                 {job.status === 'downloading' && <ActivityIndicator size="small" color={c.accent} />}
@@ -241,7 +238,7 @@ export function DownloadsScreen(): JSX.Element {
 
       {/* Downloaded Tracks */}
       <Text style={[styles.sectionTitle, { color: c.fg }]}>
-        {ru ? 'Треки на устройстве' : 'Saved on device'}
+        {tx('Треки на устройстве', 'Saved on device')}
       </Text>
       {tracks.length > 0 ? (
         <View style={{ gap: 2 }}>
@@ -259,12 +256,10 @@ export function DownloadsScreen(): JSX.Element {
         <View style={[styles.emptyCard, { backgroundColor: c.surface, borderColor: c.border }]}>
           <ArrowDownCircle size={32} color={c.muted} />
           <Text style={{ color: c.fg, fontSize: 15, fontWeight: '700', marginTop: 8 }}>
-            {ru ? 'Пока ничего не скачано' : 'Nothing downloaded yet'}
+            {tx('Пока ничего не скачано', 'Nothing downloaded yet')}
           </Text>
           <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center', marginTop: 4, lineHeight: 19 }}>
-            {ru
-              ? 'Открой меню трека (⋮) → «Скачать офлайн» или нажми иконку загрузки в плейлисте.'
-              : 'Open a track menu (⋮) → Download offline, or tap the download button in a playlist.'}
+            {tx('Открой меню трека (⋮) → «Скачать офлайн» или нажми иконку загрузки в плейлисте.', 'Open a track menu (⋮) → Download offline, or tap the download button in a playlist.')}
           </Text>
         </View>
       )}

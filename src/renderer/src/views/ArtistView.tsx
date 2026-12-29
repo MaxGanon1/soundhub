@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Heart, Loader2, Pause, Play, Radio, Shuffle } from 'lucide-react'
 import type { AlbumSummary, ArtistProfile, ArtistTopTracks, Track } from '@shared/types'
@@ -255,9 +256,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
 
   const listeners = extra.monthlyListeners
   const listenersText = listeners
-    ? ru
-      ? `${fmtCount(listeners)} слушателей за месяц`
-      : `${fmtCount(listeners)} monthly listeners`
+    ? tx('{0} слушателей за месяц', '{0} monthly listeners', fmtCount(listeners))
     : meta?.fans
       ? t('artist.fans', { n: meta.fans.toLocaleString() })
       : ''
@@ -284,14 +283,14 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
     return albums.length ? [albums[0], ...rest].slice(0, 12) : []
   }, [albums, discTab])
   const kindName = (a: AlbumSummary): string =>
-    a.kind === 'single' ? (ru ? 'Сингл' : 'Single') : a.kind === 'ep' ? 'EP' : ru ? 'Альбом' : 'Album'
+    a.kind === 'single' ? (tx('Сингл', 'Single')) : a.kind === 'ep' ? 'EP' : tx('Альбом', 'Album')
   const openAlbum = (a: AlbumSummary): void => navigate({ name: 'online-album', albumId: a.id, title: a.name })
 
   const tabs: ArtistTab[] = matchingLocal.length > 0 ? ['youtube', 'soundcloud', 'local'] : ['youtube', 'soundcloud']
   const discTabs: { id: DiscTab; label: string }[] = [
-    { id: 'popular', label: ru ? 'Популярные релизы' : 'Popular releases' },
-    ...(albums.some((a) => a.kind === 'album') ? [{ id: 'album' as const, label: ru ? 'Альбомы' : 'Albums' }] : []),
-    ...(albums.some((a) => a.kind !== 'album') ? [{ id: 'single' as const, label: ru ? 'Синглы и EP' : 'Singles & EPs' }] : [])
+    { id: 'popular', label: tx('Популярные релизы', 'Popular releases') },
+    ...(albums.some((a) => a.kind === 'album') ? [{ id: 'album' as const, label: tx('Альбомы', 'Albums') }] : []),
+    ...(albums.some((a) => a.kind !== 'album') ? [{ id: 'single' as const, label: tx('Синглы и EP', 'Singles & EPs') }] : [])
   ]
 
   const playAll = (): void =>
@@ -363,7 +362,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
           {latest && (
             <button
               onClick={() => openAlbum(latest)}
-              title={`${ru ? 'Последний релиз' : 'Latest release'}: ${latest.name}`}
+              title={`${tx('Последний релиз', 'Latest release')}: ${latest.name}`}
               className="h-12 w-10 overflow-hidden rounded-lg p-0.5 ring-2 ring-fg/40 transition hover:scale-105 hover:ring-fg/80"
             >
               <Cover src={latest.cover} seed={latest.name} iconSize={16} className="h-full w-full rounded-md" />
@@ -437,7 +436,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
                   onClick={() => setExpanded((v) => !v)}
                   className="mt-2 h-9 px-1 text-sm font-bold text-muted transition hover:text-fg"
                 >
-                  {expanded ? (ru ? 'Свернуть' : 'Show less') : ru ? 'Ещё' : 'Show more'}
+                  {expanded ? (tx('Свернуть', 'Show less')) : tx('Ещё', 'Show more')}
                 </button>
               )}
             </>
@@ -453,7 +452,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
         {(likedTracks.length > 0 || latest) && (
           <div className="grid gap-x-8 lg:grid-cols-2">
             {likedTracks.length > 0 && (
-              <Section title={ru ? 'Тебе понравилось' : 'Liked by you'}>
+              <Section title={tx('Тебе понравилось', 'Liked by you')}>
                 <button
                   onClick={() => setLikedOpen((v) => !v)}
                   aria-expanded={likedOpen}
@@ -467,17 +466,17 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">
-                      {ru ? `Любимых треков: ${likedTracks.length}` : `Liked tracks: ${likedTracks.length}`}
+                      {tx('Любимых треков: {0}', 'Liked tracks: {0}', likedTracks.length)}
                     </span>
                     <span className="mt-0.5 block truncate text-sm text-muted">
-                      {likedOpen ? (ru ? 'Скрыть список' : 'Hide list') : likedTracks.slice(0, 3).map((tr) => tr.title).join(', ')}
+                      {likedOpen ? (tx('Скрыть список', 'Hide list')) : likedTracks.slice(0, 3).map((tr) => tr.title).join(', ')}
                     </span>
                   </span>
                 </button>
               </Section>
             )}
             {latest && (
-              <Section title={ru ? 'Последний релиз' : 'Latest release'}>
+              <Section title={tx('Последний релиз', 'Latest release')}>
                 <button
                   onClick={() => openAlbum(latest)}
                   className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-4 rounded-xl p-3 text-left transition hover:bg-surface2/50"
@@ -498,14 +497,14 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
           <div className="-mx-3 mt-2">
             <TrackList
               tracks={likedTracks}
-              context={{ name: `${displayName} • ${ru ? 'Любимые' : 'Liked'}` }}
+              context={{ name: `${displayName} • ${tx('Любимые', 'Liked')}` }}
               showAlbum={false}
             />
           </div>
         )}
 
         {albums.length > 0 && (
-          <Section title={ru ? 'Музыка' : 'Discography'}>
+          <Section title={tx('Музыка', 'Discography')}>
             <div className="mb-2 flex flex-wrap gap-2">
               {discTabs.map((d) => (
                 <button
@@ -526,7 +525,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
                 <Tile
                   key={a.id}
                   title={a.name}
-                  sub={[a === latest ? (ru ? 'Последний релиз' : 'Latest release') : a.year, kindName(a)].filter(Boolean).join(' • ')}
+                  sub={[a === latest ? (tx('Последний релиз', 'Latest release')) : a.year, kindName(a)].filter(Boolean).join(' • ')}
                   onClick={() => openAlbum(a)}
                   art={<Cover src={a.cover} seed={a.name} iconSize={36} className="h-full w-full" />}
                 />
@@ -536,19 +535,19 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
         )}
 
         {ytTracks && ytTracks.length > 0 && (
-          <Section title={ru ? `${displayName} и не только` : `Featuring ${displayName}`}>
+          <Section title={tx('{0} и не только', 'Featuring {0}', displayName)}>
             <HScroll>
               <Tile
                 play
-                title={ru ? `Лучшее: ${displayName}` : `Best of ${displayName}`}
-                sub={ru ? 'Самые популярные треки подряд' : 'The most popular tracks in a row'}
+                title={tx('Лучшее: {0}', 'Best of {0}', displayName)}
+                sub={tx('Самые популярные треки подряд', 'The most popular tracks in a row')}
                 onClick={() => usePlayer.getState().playQueue(ytTracks, 0, { name: `${displayName} (${SOURCES.youtube.label})` })}
                 art={
                   <>
                     <Cover src={heroCover} seed={displayName} className="h-full w-full" />
                     <span className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
                     <span className="absolute bottom-3 left-3 right-14 text-white">
-                      <span className="block text-xs font-semibold">{ru ? 'Лучшее' : 'Best of'}</span>
+                      <span className="block text-xs font-semibold">{tx('Лучшее', 'Best of')}</span>
                       <span className="line-clamp-2 text-lg font-black leading-tight">{displayName}</span>
                     </span>
                   </>
@@ -556,11 +555,11 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
               />
               <Tile
                 play
-                title={ru ? `${displayName}: радио` : `${displayName} radio`}
+                title={tx('{0}: радио', '{0} radio', displayName)}
                 sub={
                   related.length
-                    ? `${related.slice(0, 3).map((a) => a.name).join(', ')}${ru ? ' и другие' : ' and more'}`
-                    : ru ? 'Похожая музыка без остановки' : 'Similar music, non-stop'
+                    ? `${related.slice(0, 3).map((a) => a.name).join(', ')}${tx(' и другие', ' and more')}`
+                    : tx('Похожая музыка без остановки', 'Similar music, non-stop')
                 }
                 onClick={startRadio}
                 art={
@@ -569,7 +568,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
                     {related[0] && <Cover src={related[0].cover} seed={related[0].name} className="absolute -left-5 top-[26%] h-[42%] w-[42%] rounded-full" />}
                     {related[1] && <Cover src={related[1].cover} seed={related[1].name} className="absolute -right-5 top-[26%] h-[42%] w-[42%] rounded-full" />}
                     <Cover src={heroCover} seed={displayName} className="absolute left-[21%] top-[15%] h-[58%] w-[58%] rounded-full shadow-xl" />
-                    <span className="absolute bottom-2.5 left-3 right-14 truncate text-lg font-black">{ru ? 'Радио' : 'Radio'}</span>
+                    <span className="absolute bottom-2.5 left-3 right-14 truncate text-lg font-black">{tx('Радио', 'Radio')}</span>
                   </span>
                 }
               />
@@ -578,7 +577,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
         )}
 
         {videos.length > 0 && (
-          <Section title={ru ? 'Клипы' : 'Music videos'}>
+          <Section title={tx('Клипы', 'Music videos')}>
             <HScroll>
               {videos.map((v, i) => (
                 <Tile
@@ -586,8 +585,8 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
                   wide
                   play
                   title={v.title}
-                  sub={v.playCount ? `${fmtCount(v.playCount)} ${ru ? 'просмотров' : 'views'}` : v.artist}
-                  onClick={() => usePlayer.getState().playQueue(videos, i, { name: `${displayName} • ${ru ? 'Клипы' : 'Videos'}` })}
+                  sub={v.playCount ? `${fmtCount(v.playCount)} ${tx('просмотров', 'views')}` : v.artist}
+                  onClick={() => usePlayer.getState().playQueue(videos, i, { name: `${displayName} • ${tx('Клипы', 'Videos')}` })}
                   art={<Cover src={v.cover} seed={v.title} iconSize={36} className="h-full w-full" />}
                 />
               ))}
@@ -596,7 +595,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
         )}
 
         {featTracks.length > 0 && (
-          <Section title={ru ? 'Фиты и совместные треки' : 'Features & Collabs'}>
+          <Section title={tx('Фиты и совместные треки', 'Features & Collabs')}>
             <HScroll>
               {featTracks.map((tr, i) => (
                 <Tile
@@ -604,7 +603,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
                   play
                   title={tr.title}
                   sub={tr.artist}
-                  onClick={() => usePlayer.getState().playQueue(featTracks, i, { name: `${displayName} • ${ru ? 'Фиты' : 'Features'}` })}
+                  onClick={() => usePlayer.getState().playQueue(featTracks, i, { name: `${displayName} • ${tx('Фиты', 'Features')}` })}
                   art={<Cover src={tr.cover} seed={tr.title} iconSize={36} className="h-full w-full" />}
                 />
               ))}
@@ -613,7 +612,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
         )}
 
         {related.length > 0 && (
-          <Section title={ru ? 'Поклонникам также нравится' : 'Fans also like'}>
+          <Section title={tx('Поклонникам также нравится', 'Fans also like')}>
             <HScroll>
               {related.map((a) => (
                 <Tile
@@ -630,7 +629,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
         )}
 
         {extra.about && (
-          <Section title={ru ? 'Об исполнителе' : 'About'}>
+          <Section title={tx('Об исполнителе', 'About')}>
             <button
               onClick={() => setAboutOpen((v) => !v)}
               aria-expanded={aboutOpen}

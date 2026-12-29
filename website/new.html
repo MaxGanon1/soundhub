@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0d0c10">
 <link rel="icon" type="image/png" href="./icon.png">
 <link rel="stylesheet" href="./fonts/fonts.css">
-<link rel="stylesheet" href="./styles.css?v=20261229">
+<link rel="stylesheet" href="./styles.css?v=20261230">
 <style>
 .new-head{padding-block:clamp(24px,4vh,48px) clamp(40px,6vw,72px)}
 .new-head p{color:var(--soft);font-size:clamp(18px,1.6vw,21px);max-width:30em;margin-top:24px}
@@ -30,7 +30,7 @@
     <a href="./index.html#features" data-en="Features">Возможности</a>
     <a href="./index.html#changelog" data-en="All updates">Все обновления</a>
   </nav>
-  <button id="lang" type="button" aria-label="Switch to English">EN</button>
+  <select id="lang" aria-label="Language"></select>
 </header>
 
 <main>
@@ -76,18 +76,17 @@
   <a href="https://t.me/soundhubtg" target="_blank" rel="noopener" data-en="Telegram channel">Канал в Telegram</a>
   <a href="https://t.me/vyshelnabalkon" target="_blank" rel="noopener" data-en="Message the author">Написать автору</a>
 </footer>
+<script src="./i18n-site.js?v=20261230"></script>
 <script>
 // same language choice as the main page
 const els = [...document.querySelectorAll('[data-en]')]
 els.forEach((el) => (el.dataset.ru = el.innerHTML))
-const get = () => { try { return localStorage.getItem('lang') === 'en' ? 'en' : 'ru' } catch { return 'ru' } }
 const show = (lang) => {
   document.documentElement.lang = lang
-  els.forEach((el) => (el.innerHTML = el.dataset[lang]))
-  document.getElementById('lang').textContent = lang === 'ru' ? 'EN' : 'RU'
+  els.forEach((el) => (el.innerHTML = siteT(lang, el.dataset.ru, el.dataset.en)))
 }
-document.getElementById('lang').onclick = () => { const l = get() === 'ru' ? 'en' : 'ru'; try { localStorage.setItem('lang', l) } catch {} show(l) }
-show(get())
+siteLangPicker(document.getElementById('lang'), siteLang(), show)
+show(siteLang())
 </script>
 </body>
 </html>

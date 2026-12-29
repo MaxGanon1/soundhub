@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowDownCircle,
@@ -137,11 +138,11 @@ export function ContextMenu(): JSX.Element | null {
       </Item>
       {socialSignedIn && tr.source !== 'local' && (
         <Item icon={<Send size={15} />} onClick={done(() => useSocial.getState().openShareTrack(tr))}>
-          {ru ? 'Отправить другу в чат' : 'Send to friend'}
+          {tx('Отправить другу в чат', 'Send to friend')}
         </Item>
       )}
       <Item icon={<ImageIcon size={16} />} onClick={done(() => useUI.setState({ storyTrack: tr }))}>
-        {ru ? 'Карточка для сторис' : 'Story card'}
+        {tx('Карточка для сторис', 'Story card')}
       </Item>
       <Item icon={<ListStart size={16} />} onClick={done(() => { usePlayer.getState().playNext([tr]); toast(t('toast.playNext')) })}>
         {t('menu.playNext')}
@@ -226,20 +227,20 @@ export function ContextMenu(): JSX.Element | null {
           icon={<Ban size={16} />}
           onClick={done(() => {
             usePlayer.getState().blockArtist(mainArtist(tr))
-            toast(ru ? `${mainArtist(tr)} больше не попадёт в рекомендации. Вернуть можно в настройках` : `${mainArtist(tr)} will not be recommended. Undo in settings`)
+            toast(tx('{0} больше не попадёт в рекомендации. Вернуть можно в настройках', '{0} will not be recommended. Undo in settings', mainArtist(tr)))
           })}
         >
-          {ru ? 'Не советовать артиста' : "Don't recommend artist"}
+          {tx('Не советовать артиста', 'Don\'t recommend artist')}
         </Item>
       )}
       {tr.source !== 'local' && (
         offlineEntries[tr.id] ? (
           <Item icon={<Trash2 size={16} />} onClick={done(() => void useOffline.getState().removeTrack(tr.id))}>
-            {ru ? 'Удалить из скачанного' : 'Remove from downloads'}
+            {tx('Удалить из скачанного', 'Remove from downloads')}
           </Item>
         ) : (
           <Item icon={<ArrowDownCircle size={16} />} onClick={done(() => void useOffline.getState().downloadTracks([tr]))}>
-            {ru ? 'Скачать офлайн' : 'Download offline'}
+            {tx('Скачать офлайн', 'Download offline')}
           </Item>
         )
       )}

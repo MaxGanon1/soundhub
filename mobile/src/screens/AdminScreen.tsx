@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import {
   CheckCircle2,
   Coins,
@@ -158,7 +159,7 @@ export function AdminScreen(): JSX.Element {
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
         <Shield size={40} color="#f87171" />
         <Text style={{ color: c.fg, fontSize: 18, fontWeight: '900', marginTop: 10 }}>
-          {ru ? 'Доступ ограничен' : 'Access Denied'}
+          {tx('Доступ ограничен', 'Access Denied')}
         </Text>
       </View>
     )
@@ -169,14 +170,14 @@ export function AdminScreen(): JSX.Element {
 
   return (
     <View style={styles.root}>
-      <Text style={[styles.heading, { color: c.fg }]}>{ru ? 'Админка' : 'Admin'}</Text>
+      <Text style={[styles.heading, { color: c.fg }]}>{tx('Админка', 'Admin')}</Text>
 
       <View style={[styles.seg, { backgroundColor: c.surface2 }]}>
         {([
-          ['users', ru ? 'Юзеры' : 'Users', Users],
-          ['market', ru ? 'Маркет' : 'Market', ShoppingBag],
-          ['support', ru ? 'Саппорт' : 'Support', Headphones],
-          ['donators', ru ? 'Донаты' : 'Donators', Gift]
+          ['users', tx('Юзеры', 'Users'), Users],
+          ['market', tx('Маркет', 'Market'), ShoppingBag],
+          ['support', tx('Саппорт', 'Support'), Headphones],
+          ['donators', tx('Донаты', 'Donators'), Gift]
         ] as const).map(([id, label, Icon]) => (
           <TouchableOpacity
             key={id}
@@ -196,7 +197,7 @@ export function AdminScreen(): JSX.Element {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Crown size={15} color="#fbbf24" />
               <Text style={{ color: c.fg, fontWeight: '900', fontSize: 14 }}>
-                {ru ? `Мои юзернеймы (${1 + myExtras.length}/5)` : `My usernames (${1 + myExtras.length}/5)`}
+                {tx('Мои юзернеймы ({0}/5)', 'My usernames ({0}/5)', 1 + myExtras.length)}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -251,7 +252,7 @@ export function AdminScreen(): JSX.Element {
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder={ru ? 'Поиск юзера…' : 'Search user…'}
+              placeholder={tx('Поиск юзера…', 'Search user…')}
               placeholderTextColor={c.muted}
               style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
             />
@@ -377,7 +378,7 @@ export function AdminScreen(): JSX.Element {
                     <TextInput
                       value={banReason}
                       onChangeText={setBanReason}
-                      placeholder={ru ? 'Причина' : 'Reason'}
+                      placeholder={tx('Причина', 'Reason')}
                       placeholderTextColor={c.muted}
                       style={[styles.input, { marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
                     />

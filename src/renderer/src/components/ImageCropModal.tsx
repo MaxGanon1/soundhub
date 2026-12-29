@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Loader2, Move, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { BossCrownSvg } from './UserBadges'
@@ -133,18 +134,12 @@ export function ImageCropModal({
           <div>
             <h2 className="text-lg font-black text-fg">
               {mode === 'avatar'
-                ? ru
-                  ? 'Редактор аватарки'
-                  : 'Crop Avatar'
-                : ru
-                  ? 'Редактор баннера'
-                  : 'Crop Banner'}
+                ? tx('Редактор аватарки', 'Crop Avatar')
+                : tx('Редактор баннера', 'Crop Banner')}
             </h2>
             <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
               <Move size={12} />
-              {ru
-                ? 'Перетаскивай фото мышкой и масштабируй колёсиком или ползунком'
-                : 'Drag to position and zoom with wheel or slider'}
+              {tx('Перетаскивай фото мышкой и масштабируй колёсиком или ползунком', 'Drag to position and zoom with wheel or slider')}
             </p>
           </div>
           <button
@@ -229,7 +224,7 @@ export function ImageCropModal({
               setZoom(1)
               setOffset({ x: 0, y: 0 })
             }}
-            title={ru ? 'Сбросить позицию' : 'Reset'}
+            title={tx('Сбросить позицию', 'Reset')}
             className="grid h-7 w-7 place-items-center rounded-full bg-surface2/70 text-muted hover:text-fg"
           >
             <RotateCcw size={13} />
@@ -242,7 +237,7 @@ export function ImageCropModal({
             onClick={onCancel}
             className="h-9 rounded-full bg-surface2/60 px-5 text-xs font-semibold text-fg hover:bg-surface2"
           >
-            {ru ? 'Отмена' : 'Cancel'}
+            {tx('Отмена', 'Cancel')}
           </button>
           <button
             type="button"
@@ -251,7 +246,7 @@ export function ImageCropModal({
             className="accent-btn flex h-9 items-center gap-2 rounded-full px-6 text-xs font-black disabled:opacity-40"
           >
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-            {ru ? 'Сохранить' : 'Apply'}
+            {tx('Сохранить', 'Apply')}
           </button>
         </div>
       </div>

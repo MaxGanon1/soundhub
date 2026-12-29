@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownWideNarrow, CopyMinus, ListChecks, ListPlus, Plus, Search, Trash2, X } from 'lucide-react'
 import type { Track } from '@shared/types'
@@ -92,33 +93,33 @@ export function useListTools(id: string, tracks: Track[], kind: 'liked' | 'playl
     const target = plId ?? lib.createPlaylist(undefined, ids)
     if (plId) lib.addToPlaylist(plId, ids)
     const name = useLibrary.getState().playlists.find((p) => p.id === target)?.name ?? ''
-    toast(ru ? `Добавлено в «${name}»: ${ids.length}` : `Added to ${name}: ${ids.length}`, 'success')
+    toast(tx('Добавлено в «{0}»: {1}', 'Added to {0}: {1}', name, ids.length), 'success')
     reset()
   }
 
   const tools = picked ? (
     <div className="sticky top-0 z-20 mx-4 mb-3 flex items-center gap-2 rounded-2xl bg-surface2 px-4 py-2.5 shadow-xl shadow-black/30">
-      <button onClick={reset} aria-label={ru ? 'Отмена' : 'Cancel'} className="grid h-8 w-8 place-items-center rounded-full text-muted transition hover:text-fg">
+      <button onClick={reset} aria-label={tx('Отмена', 'Cancel')} className="grid h-8 w-8 place-items-center rounded-full text-muted transition hover:text-fg">
         <X size={18} />
       </button>
       <span className="mr-auto text-sm font-semibold">
         {repeatsOnly
-          ? ru ? `Повторы. Лишние копии отмечены: ${chosen.length}` : `Repeats. Extra copies selected: ${chosen.length}`
-          : ru ? `Выбрано: ${chosen.length}` : `Selected: ${chosen.length}`}
+          ? tx('Повторы. Лишние копии отмечены: {0}', 'Repeats. Extra copies selected: {0}', chosen.length)
+          : tx('Выбрано: {0}', 'Selected: {0}', chosen.length)}
       </span>
       {!repeatsOnly && (
         <button onClick={() => setPicked(chosen.length === rows.length ? new Set() : new Set(rows))} className={BTN}>
-          {chosen.length === rows.length ? (ru ? 'Снять все' : 'Clear') : ru ? 'Выбрать все' : 'Select all'}
+          {chosen.length === rows.length ? (tx('Снять все', 'Clear')) : tx('Выбрать все', 'Select all')}
         </button>
       )}
       <div className="relative">
         <button disabled={!chosen.length} onClick={() => setAdding((v) => !v)} className={BTN}>
-          <ListPlus size={16} /> {ru ? 'В плейлист' : 'Add to playlist'}
+          <ListPlus size={16} /> {tx('В плейлист', 'Add to playlist')}
         </button>
         {adding && (
           <div className="panel-strong absolute right-0 top-11 z-30 max-h-80 w-64 overflow-y-auto p-1.5 shadow-2xl shadow-black/60" style={{ borderRadius: 14 }}>
             <button onClick={() => addTo()} className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold transition hover:bg-surface2">
-              <Plus size={16} /> {ru ? 'Новый плейлист' : 'New playlist'}
+              <Plus size={16} /> {tx('Новый плейлист', 'New playlist')}
             </button>
             {playlists.filter((p) => p.id !== id).map((p) => (
               <button key={p.id} onClick={() => addTo(p.id)} className="block w-full truncate rounded-lg px-3 py-2 text-left text-sm transition hover:bg-surface2">
@@ -130,7 +131,7 @@ export function useListTools(id: string, tracks: Track[], kind: 'liked' | 'playl
       </div>
       {kind !== 'other' && (
         <button disabled={!chosen.length} onClick={remove} className={`${BTN} hover:!text-red-400`}>
-          <Trash2 size={16} /> {ru ? 'Удалить' : 'Remove'}
+          <Trash2 size={16} /> {tx('Удалить', 'Remove')}
         </button>
       )}
     </div>
@@ -141,26 +142,26 @@ export function useListTools(id: string, tracks: Track[], kind: 'liked' | 'playl
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={ru ? 'Поиск в этом списке' : 'Search this list'}
+          placeholder={tx('Поиск в этом списке', 'Search this list')}
           className="min-w-0 flex-1 bg-transparent text-sm text-fg outline-none placeholder:text-muted"
         />
         {query && (
-          <button onClick={() => setQuery('')} aria-label={ru ? 'Очистить' : 'Clear'}>
+          <button onClick={() => setQuery('')} aria-label={tx('Очистить', 'Clear')}>
             <X size={14} />
           </button>
         )}
       </label>
       <label className={BTN}>
         <ArrowDownWideNarrow size={16} className="text-muted" />
-        <select value={sort} onChange={(e) => setSort(e.target.value as SortMode)} aria-label={ru ? 'Сортировка' : 'Sort'} className="cursor-pointer bg-transparent font-semibold outline-none [&>option]:bg-surface [&>option]:text-fg">
-          <option value="default">{kind === 'liked' ? (ru ? 'Сначала новые' : 'Newest first') : ru ? 'По порядку' : 'Own order'}</option>
-          <option value="reverse">{kind === 'liked' ? (ru ? 'Сначала старые' : 'Oldest first') : ru ? 'С конца' : 'From the end'}</option>
-          <option value="title">{ru ? 'По названию' : 'By title'}</option>
-          <option value="artist">{ru ? 'По артисту' : 'By artist'}</option>
+        <select value={sort} onChange={(e) => setSort(e.target.value as SortMode)} aria-label={tx('Сортировка', 'Sort')} className="cursor-pointer bg-transparent font-semibold outline-none [&>option]:bg-surface [&>option]:text-fg">
+          <option value="default">{kind === 'liked' ? (tx('Сначала новые', 'Newest first')) : tx('По порядку', 'Own order')}</option>
+          <option value="reverse">{kind === 'liked' ? (tx('Сначала старые', 'Oldest first')) : tx('С конца', 'From the end')}</option>
+          <option value="title">{tx('По названию', 'By title')}</option>
+          <option value="artist">{tx('По артисту', 'By artist')}</option>
         </select>
       </label>
       <button onClick={() => setPicked(new Set())} disabled={!tracks.length} className={BTN}>
-        <ListChecks size={16} className="text-muted" /> {ru ? 'Выбрать' : 'Select'}
+        <ListChecks size={16} className="text-muted" /> {tx('Выбрать', 'Select')}
       </button>
       {extra > 0 && (
         <button
@@ -170,7 +171,7 @@ export function useListTools(id: string, tracks: Track[], kind: 'liked' | 'playl
           }}
           className={BTN}
         >
-          <CopyMinus size={16} className="text-muted" /> {ru ? `Повторы: ${extra}` : `Repeats: ${extra}`}
+          <CopyMinus size={16} className="text-muted" /> {tx('Повторы: {0}', 'Repeats: {0}', extra)}
         </button>
       )}
     </div>

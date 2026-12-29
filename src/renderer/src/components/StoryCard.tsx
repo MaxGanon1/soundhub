@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Copy, Download, X } from 'lucide-react'
 import type { Track } from '@shared/types'
@@ -169,7 +170,7 @@ function Card({ track }: { track: Track }): JSX.Element {
   }, [track, picked])
 
   const picture = (): Promise<Blob> => new Promise((resolve, reject) => ref.current?.toBlob((b) => (b ? resolve(b) : reject(new Error('empty'))), 'image/png'))
-  const failed = (): void => toast(ru ? 'Не получилось сделать картинку' : 'Could not make the picture', 'error')
+  const failed = (): void => toast(tx('Не получилось сделать картинку', 'Could not make the picture'), 'error')
   const save = async (): Promise<void> => {
     const url = URL.createObjectURL(await picture())
     const a = document.createElement('a')
@@ -180,7 +181,7 @@ function Card({ track }: { track: Track }): JSX.Element {
   }
   const copy = async (): Promise<void> => {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': await picture() })])
-    toast(ru ? 'Картинка скопирована' : 'Picture copied', 'success')
+    toast(tx('Картинка скопирована', 'Picture copied'), 'success')
   }
 
   return (
@@ -189,13 +190,13 @@ function Card({ track }: { track: Track }): JSX.Element {
         <canvas ref={ref} width={W} height={H} className="h-full w-auto shrink-0 rounded-2xl" />
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-start justify-between gap-3">
-            <h2 className="text-xl font-bold">{ru ? 'Карточка для сторис' : 'Story card'}</h2>
-            <button onClick={close} aria-label={ru ? 'Закрыть' : 'Close'} className="grid h-8 w-8 place-items-center rounded-full text-muted hover:text-fg">
+            <h2 className="text-xl font-bold">{tx('Карточка для сторис', 'Story card')}</h2>
+            <button onClick={close} aria-label={tx('Закрыть', 'Close')} className="grid h-8 w-8 place-items-center rounded-full text-muted hover:text-fg">
               <X size={18} />
             </button>
           </div>
           <p className="mt-2 text-sm text-muted">
-            {lines === null ? (ru ? 'Ищем текст песни…' : 'Looking for the lyrics…') : lines.length ? (ru ? `Можно добавить до ${MAX_LINES} строчек: ${picked.length} из ${MAX_LINES}` : `Add up to ${MAX_LINES} lines: ${picked.length} of ${MAX_LINES}`) : ru ? 'Текста этой песни не нашлось' : 'No lyrics for this song'}
+            {lines === null ? (tx('Ищем текст песни…', 'Looking for the lyrics…')) : lines.length ? (tx('Можно добавить до {0} строчек: {1} из {0}', 'Add up to {0} lines: {1} of {0}', MAX_LINES, picked.length)) : tx('Текста этой песни не нашлось', 'No lyrics for this song')}
           </p>
           <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
             {lines?.map(({ text: l }) => {
@@ -207,13 +208,13 @@ function Card({ track }: { track: Track }): JSX.Element {
               )
             })}
           </div>
-          {start && <p className="mt-3 text-sm text-muted">{ru ? `В сторис добавь эту песню с ${start}, там начинается первая строчка` : `Add the song to the story from ${start}, where the first line starts`}</p>}
+          {start && <p className="mt-3 text-sm text-muted">{tx('В сторис добавь эту песню с {0}, там начинается первая строчка', 'Add the song to the story from {0}, where the first line starts', start)}</p>}
           <div className="mt-4 flex gap-2">
             <button onClick={() => void save().catch(failed)} className="accent-btn flex h-11 flex-1 items-center justify-center gap-2 rounded-full text-sm font-bold">
-              <Download size={16} /> {ru ? 'Сохранить' : 'Save'}
+              <Download size={16} /> {tx('Сохранить', 'Save')}
             </button>
             <button onClick={() => void copy().catch(failed)} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-surface2 text-sm font-bold transition hover:brightness-125">
-              <Copy size={16} /> {ru ? 'Скопировать' : 'Copy'}
+              <Copy size={16} /> {tx('Скопировать', 'Copy')}
             </button>
           </div>
         </div>

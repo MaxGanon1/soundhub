@@ -2,7 +2,8 @@
   "expo": {
     "name": "SoundHub",
     "slug": "soundhub-mobile",
-    "version": "1.8.5",
+    "scheme": "soundhub",
+    "version": "1.9.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -25,7 +26,7 @@
     },
     "android": {
       "package": "com.soundhub.mobile",
-      "versionCode": 19,
+      "versionCode": 20,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#a855f7"

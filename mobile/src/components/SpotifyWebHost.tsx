@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { X } from 'lucide-react-native'
 import React, { useEffect, useState } from 'react'
 import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -82,8 +83,8 @@ export function SpotifyWebHost(): JSX.Element {
         <SafeAreaProvider>
           <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
             <View style={styles.head}>
-              <Text style={{ flex: 1, color: c.fg, fontSize: 17, fontWeight: '700' }}>{ru ? 'Вход в Spotify' : 'Sign in to Spotify'}</Text>
-              <TouchableOpacity accessibilityLabel={ru ? 'Закрыть' : 'Close'} hitSlop={12} onPress={() => useSpotifyWeb.setState({ loginOpen: false })}>
+              <Text style={{ flex: 1, color: c.fg, fontSize: 17, fontWeight: '700' }}>{tx('Вход в Spotify', 'Sign in to Spotify')}</Text>
+              <TouchableOpacity accessibilityLabel={tx('Закрыть', 'Close')} hitSlop={12} onPress={() => useSpotifyWeb.setState({ loginOpen: false })}>
                 <X size={24} color={c.fg} />
               </TouchableOpacity>
             </View>

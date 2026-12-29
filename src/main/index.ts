@@ -186,6 +186,17 @@ function sendMediaKey(action: MediaKeyAction): void {
   mainWindow?.webContents.send('player:media-key', action)
 }
 
+/** A soundhub:// link given to the app before its window could take it */
+let pendingLink: string | null = null
+
+/** Windows hands the link over as a command-line argument */
+function openLinkFrom(argv: string[]): void {
+  const url = argv.find((a) => /^soundhub:\/\//i.test(a))
+  if (!url) return
+  pendingLink = url.slice(0, 300)
+  mainWindow?.webContents.send('app:open-link', pendingLink)
+}
+
 function showMainWindow(): void {
   if (!mainWindow) return
   if (mainWindow.isMinimized()) mainWindow.restore()
@@ -1483,6 +1494,10 @@ function registerIpc(): void {
     social.confirmPasswordReset({ email: String(req?.email), code: String(req?.code), password: String(req?.password) })
   )
   ipcMain.handle('social:unlock-recovery', (_e, code: string) => social.unlockWithRecoveryCode(code))
+  ipcMain.handle('social:change-password', (_e, current: string, next: string) => social.changePassword(String(current), String(next)))
+  ipcMain.handle('social:email-change-request', (_e, password: string, email: string) => social.requestEmailChange(String(password), String(email)))
+  ipcMain.handle('social:email-change-confirm', (_e, email: string, code: string) => social.confirmEmailChange(String(email), String(code)))
+  ipcMain.handle('social:new-recovery-code', (_e, password: string) => social.newRecoveryCode(String(password)))
   ipcMain.handle('social:sign-out', () => social.signOut())
   ipcMain.handle(
     'social:update-profile',
@@ -1535,8 +1550,16 @@ function registerIpc(): void {
       social.sendMessage(peerUserId, payload)
   )
   ipcMain.handle('social:delete-message', (_e, messageId: string) => social.deleteMessage(messageId))
+  ipcMain.handle('social:set-reaction', (_e, messageId: string, emoji: string) => social.setReaction(String(messageId), String(emoji)))
   ipcMain.handle('social:library-pull', () => social.pullLibrarySync())
   ipcMain.handle('social:library-push', (_e, payload) => social.pushLibrarySync(payload))
+  ipcMain.handle('social:share-playlist', (_e, req) => social.sharePlaylist(req))
+  ipcMain.handle('social:shared-playlist', (_e, id: string) => social.getSharedPlaylist(String(id)))
+  ipcMain.handle('app:take-pending-link', () => {
+    const url = pendingLink
+    pendingLink = null
+    return url
+  })
   ipcMain.handle('social:likes-get', (_e, onlyIfChanged?: boolean) => social.getAccountLikes(onlyIfChanged === true))
   ipcMain.handle('social:likes-set', (_e, track, liked: boolean) => social.setAccountLike(track, liked))
   ipcMain.handle('social:friend-mix', (_e, peerId: string) => social.friendMix(peerId))
@@ -1807,7 +1830,13 @@ function runSmokeTest(win: BrowserWindow): void {
 if (!app.requestSingleInstanceLock() && !SMOKE) {
   app.quit()
 } else {
-  app.on('second-instance', showMainWindow)
+  app.on('second-instance', (_e, argv) => {
+    showMainWindow()
+    openLinkFrom(argv)
+  })
+  // ponytail: Windows only; the Mac build needs the scheme in its Info.plist, add `protocols` to the build config when Mac gets this
+  if (!IS_MAC && app.isPackaged && !SMOKE) app.setAsDefaultProtocolClient('soundhub')
+  openLinkFrom(process.argv)
   app.on('before-quit', () => {
     isQuitting = true
     if (!SMOKE && !silentInstallLaunched && autoUpdateState.phase === 'ready' && autoUpdateState.filePath) {

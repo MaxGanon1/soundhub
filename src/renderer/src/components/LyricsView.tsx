@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Mic2, Minus, Music2, Plus, RotateCcw } from 'lucide-react'
 import type { LyricsResult, Track } from '@shared/types'
@@ -228,14 +229,14 @@ export function LyricsView({ track, variant = 'sidebar' , onMissing }: { track: 
           <div className="flex items-center gap-1 rounded-full bg-surface2/50 px-1.5 py-0.5 normal-case tracking-normal">
             <button
               onClick={() => setOffset((o) => Number((o - 0.5).toFixed(1)))}
-              title={ru ? 'Текст позже (-0.5с)' : 'Shift lyrics earlier (-0.5s)'}
+              title={tx('Текст позже (-0.5с)', 'Shift lyrics earlier (-0.5s)')}
               className="grid h-5 w-5 place-items-center rounded-full hover:bg-surface2 hover:text-fg"
             >
               <Minus size={11} />
             </button>
             <button
               onClick={() => setOffset(0)}
-              title={ru ? 'Сбросить смещение' : 'Reset sync offset'}
+              title={tx('Сбросить смещение', 'Reset sync offset')}
               className="flex items-center gap-1 px-1 font-mono text-[10px] tabular-nums hover:text-fg"
             >
               {offset > 0 ? `+${offset.toFixed(1)}s` : `${offset.toFixed(1)}s`}
@@ -243,7 +244,7 @@ export function LyricsView({ track, variant = 'sidebar' , onMissing }: { track: 
             </button>
             <button
               onClick={() => setOffset((o) => Number((o + 0.5).toFixed(1)))}
-              title={ru ? 'Текст раньше (+0.5с)' : 'Shift lyrics later (+0.5s)'}
+              title={tx('Текст раньше (+0.5с)', 'Shift lyrics later (+0.5s)')}
               className="grid h-5 w-5 place-items-center rounded-full hover:bg-surface2 hover:text-fg"
             >
               <Plus size={11} />

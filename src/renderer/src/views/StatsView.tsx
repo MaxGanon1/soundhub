@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { useMemo } from 'react'
 import { ChevronRight, Play } from 'lucide-react'
 import { RecapList } from '@renderer/components/RecapStory'
@@ -12,10 +13,10 @@ import { toast, useUI } from '@renderer/store/ui'
 
 function fmtDuration(sec: number, ru: boolean): string {
   const totalMin = Math.floor(sec / 60)
-  if (totalMin < 60) return ru ? `${totalMin} мин` : `${totalMin} min`
+  if (totalMin < 60) return tx('{0} мин', '{0} min', totalMin)
   const h = Math.floor(totalMin / 60)
   const m = totalMin % 60
-  return ru ? `${h} ч ${m} мин` : `${h}h ${m}m`
+  return tx('{0} ч {1} мин', '{0}h {1}m', h, m)
 }
 
 function dayKey(d: Date): string {
@@ -45,7 +46,7 @@ export function StatsView(): JSX.Element {
       const d = new Date()
       d.setDate(d.getDate() - i)
       const k = dayKey(d)
-      out.push({ key: k, label: (ru ? namesRu : namesEn)[d.getDay()], seconds: dailySeconds[k] ?? 0 })
+      out.push({ key: k, label: tx(namesRu[d.getDay()], namesEn[d.getDay()]), seconds: dailySeconds[k] ?? 0 })
     }
     return out
   }, [dailySeconds, ru])
@@ -86,23 +87,23 @@ export function StatsView(): JSX.Element {
   const totalMin = Math.floor(totalSeconds / 60)
   const big: [number, string][] =
     totalMin >= 60
-      ? [[Math.floor(totalMin / 60), ru ? 'ч' : 'h'], [totalMin % 60, ru ? 'мин' : 'min']]
-      : [[totalMin, ru ? 'мин' : 'min']]
+      ? [[Math.floor(totalMin / 60), tx('ч', 'h')], [totalMin % 60, tx('мин', 'min')]]
+      : [[totalMin, tx('мин', 'min')]]
 
   return (
     <div className="px-6 py-5 pb-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight text-fg">{ru ? 'Статистика' : 'Listening Stats'}</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-fg">{tx('Статистика', 'Listening Stats')}</h1>
         {(totalPlays > 0 || totalSeconds > 0) && (
           <button
             onClick={() => {
-              if (!window.confirm(ru ? 'Сбросить статистику этого ПК? Итоги месяца и года тоже обнулятся.' : 'Reset stats on this PC? Monthly and yearly recaps are cleared too.')) return
+              if (!window.confirm(tx('Сбросить статистику этого ПК? Итоги месяца и года тоже обнулятся.', 'Reset stats on this PC? Monthly and yearly recaps are cleared too.'))) return
               useStats.getState().clearStats()
-              toast(ru ? 'Статистика сброшена' : 'Stats reset', 'info')
+              toast(tx('Статистика сброшена', 'Stats reset'), 'info')
             }}
             className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted transition hover:bg-surface2/50 hover:text-fg"
           >
-            {ru ? 'Сбросить' : 'Reset'}
+            {tx('Сбросить', 'Reset')}
           </button>
         )}
       </div>
@@ -120,21 +121,19 @@ export function StatsView(): JSX.Element {
             ))}
           </div>
           <p className="mt-3 text-[15px] text-fg">
-            {ru ? `наслушано на этом ${isMac ? 'Mac' : 'ПК'}, включено ` : `listened on this ${isMac ? 'Mac' : 'PC'}, `}
+            {tx('наслушано на этом {1}, включено ', 'listened on this {0}, ', isMac ? 'Mac' : 'PC', isMac ? 'Mac' : 'ПК')}
             <b className="whitespace-nowrap font-bold">{plural(totalPlays, 'track')}</b>
           </p>
           <button
             onClick={() => navigate({ name: 'market', tab: 'shop' })}
             className="mt-2 flex items-center gap-1 text-sm font-medium text-amber-300/90 transition hover:text-amber-200"
           >
-            {ru
-              ? `Заработано поинтов: ${pointsEarnedTotal.toLocaleString('ru-RU')}`
-              : `Points earned: ${pointsEarnedTotal.toLocaleString('en-US')}`}
+            {tx('Заработано поинтов: {1}', 'Points earned: {0}', pointsEarnedTotal.toLocaleString('en-US'), pointsEarnedTotal.toLocaleString('ru-RU'))}
             <ChevronRight size={16} />
           </button>
         </div>
 
-        <div className="flex items-end gap-3" aria-label={ru ? 'Активность за 7 дней' : 'Last 7 days'}>
+        <div className="flex items-end gap-3" aria-label={tx('Активность за 7 дней', 'Last 7 days')}>
           {weekBars.map((b, i) => {
             const isToday = i === weekBars.length - 1
             return (
@@ -161,7 +160,7 @@ export function StatsView(): JSX.Element {
       <div className="mt-11 grid gap-x-14 gap-y-9 lg:grid-cols-2">
         {topArtists.length > 0 && (
           <section className="min-w-0">
-            <h2 className="mb-2 text-lg font-bold text-fg">{ru ? 'Топ исполнителей' : 'Top Artists'}</h2>
+            <h2 className="mb-2 text-lg font-bold text-fg">{tx('Топ исполнителей', 'Top Artists')}</h2>
             {topArtists.map((a, idx) => (
               <button
                 key={`${a.name}-${idx}`}
@@ -177,7 +176,7 @@ export function StatsView(): JSX.Element {
                       {a.seconds >= 60
                         ? fmtDuration(a.seconds, ru)
                         : topSeconds > 0
-                          ? ru ? '< 1 мин' : '< 1 min'
+                          ? tx('< 1 мин', '< 1 min')
                           : plural(a.plays, 'play')}
                     </span>
                   </span>
@@ -197,12 +196,12 @@ export function StatsView(): JSX.Element {
 
         {topTracks.length > 0 && (
           <section className="min-w-0">
-            <h2 className="mb-2 text-lg font-bold text-fg">{ru ? 'Топ треков' : 'Top Tracks'}</h2>
+            <h2 className="mb-2 text-lg font-bold text-fg">{tx('Топ треков', 'Top Tracks')}</h2>
             {topTracks.map(({ track, plays }, idx) => (
               <button
                 key={track.id}
                 onClick={() =>
-                  usePlayer.getState().playQueue(topTracks.map((x) => x.track), idx, { name: ru ? 'Топ треков' : 'Top Tracks' })
+                  usePlayer.getState().playQueue(topTracks.map((x) => x.track), idx, { name: tx('Топ треков', 'Top Tracks') })
                 }
                 onContextMenu={(e) => {
                   e.preventDefault()
@@ -218,7 +217,7 @@ export function StatsView(): JSX.Element {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-fg">{track.title}</span>
                   <span className="block truncate text-[13px] text-muted">
-                    {isPlaceholderArtist(track.artist) ? (ru ? 'Исполнитель неизвестен' : 'Unknown artist') : track.artist}
+                    {isPlaceholderArtist(track.artist) ? (tx('Исполнитель неизвестен', 'Unknown artist')) : track.artist}
                   </span>
                 </span>
                 <span className="shrink-0 text-[13px] text-muted">{plural(plays, 'play')}</span>

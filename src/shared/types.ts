@@ -1,3 +1,5 @@
+import type { SharedPlaylist } from './sharedPlaylist'
+export type { SharedPlaylist }
 import type { FriendTaste } from './friendMix'
 import type { MonthStats } from './recap'
 export type SourceId = 'spotify' | 'youtube' | 'soundcloud' | 'local'
@@ -63,6 +65,10 @@ export interface Playlist {
   description?: string
   cover?: string
   sourceUrl?: string
+  /** Id of the link this playlist was shared by; sharing again refreshes the same link. Stays on this device. */
+  shareId?: string
+  /** Folder the playlist is shown in. A folder is only this label: it exists while some playlist carries it. */
+  folder?: string
   createdAt: number
   updatedAt: number
   trackIds: string[]
@@ -695,6 +701,8 @@ export interface SyncedPlaylistPayload {
   id: string
   name: string
   cover?: string
+  /** '' means "in no folder"; a device that does not know folders sends nothing, and then the folder is kept */
+  folder?: string
   tracks: SharedTrackPayload[]
   updatedAt: number
 }
@@ -713,9 +721,16 @@ export interface ChatMessage {
   recipientId: string
   text?: string
   track?: SharedTrackPayload
+  /** Id of the message this one answers */
+  replyTo?: string
+  /** Who reacted with what: user id -> emoji */
+  reactions?: Record<string, string>
   createdAt: string
   decrypted: boolean
 }
+
+/** The only reactions the server accepts */
+export const REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👍'] as const
 
 export interface SocialStatus {
   configured: boolean
@@ -754,6 +769,8 @@ export type SocialEvent =
   | { type: 'device'; device: PlaybackDevice; self: boolean }
   | { type: 'message'; message: ChatMessage }
   | { type: 'message-deleted'; messageId: string; peerId: string }
+  /** An empty emoji means the reaction was taken back */
+  | { type: 'reaction'; messageId: string; userId: string; emoji: string }
   | { type: 'support-message'; message: SupportMessage }
   | { type: 'activity'; activity: ListeningActivity }
   | { type: 'friends-changed' }
@@ -896,6 +913,9 @@ export interface SoundHubApi {
     setSettings(patch: Partial<AppBehaviorSettings>): Promise<AppBehaviorSettings>
     notify(payload: DesktopNotificationPayload): Promise<void>
     onNavigate(cb: (target: { name: string; tab?: string; peerId?: string }) => void): () => void
+    /** A soundhub:// link the app was opened with (now or before the window was ready) */
+    onOpenLink(cb: (url: string) => void): () => void
+    takePendingLink(): Promise<string | null>
     onMediaKey(cb: (action: MediaKeyAction) => void): () => void
   }
   updater: {
@@ -917,6 +937,12 @@ export interface SoundHubApi {
     signIn(req: { email: string; password: string }): Promise<SocialStatus>
     requestPasswordReset(email: string): Promise<void>
     confirmPasswordReset(req: { email: string; code: string; password: string }): Promise<void>
+    changePassword(current: string, next: string): Promise<void>
+    /** Mails a 6-digit code to the new address; returns the address as saved */
+    requestEmailChange(password: string, email: string): Promise<string>
+    confirmEmailChange(email: string, code: string): Promise<string>
+    /** Makes a new recovery code; the old one stops working */
+    newRecoveryCode(password: string): Promise<string>
     unlockWithRecoveryCode(code: string): Promise<SocialStatus>
     signOut(): Promise<SocialStatus>
     updateProfile(patch: {
@@ -948,10 +974,16 @@ export interface SoundHubApi {
     unblockUser(userId: string): Promise<void>
     updateActivity(act: { isPlaying: boolean; track?: SharedTrackPayload | null }): Promise<void>
     getMessages(peerUserId: string, limit?: number): Promise<ChatMessage[]>
-    sendMessage(peerUserId: string, payload: { text?: string; track?: SharedTrackPayload }): Promise<ChatMessage>
+    sendMessage(peerUserId: string, payload: { text?: string; track?: SharedTrackPayload; replyTo?: string }): Promise<ChatMessage>
+    /** Pass an empty string to take the reaction back */
+    setReaction(messageId: string, emoji: string): Promise<void>
     deleteMessage(messageId: string): Promise<void>
     pullLibrarySync(): Promise<SyncedLibraryPayload | null>
     pushLibrarySync(payload: SyncedLibraryPayload): Promise<void>
+    /** Makes or refreshes the link of a playlist; returns the link id */
+    sharePlaylist(req: { shareId?: string; name: string; cover?: string; tracks: SharedTrackPayload[] }): Promise<string>
+    /** null when no playlist has this link */
+    getSharedPlaylist(id: string): Promise<SharedPlaylist | null>
     getAccountLikes(onlyIfChanged?: boolean): Promise<SharedTrackPayload[] | null>
     setAccountLike(track: SharedTrackPayload, liked: boolean): Promise<void>
     bulkUpsertAccountLikes(tracks: SharedTrackPayload[]): Promise<void>

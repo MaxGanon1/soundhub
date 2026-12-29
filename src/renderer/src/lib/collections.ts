@@ -12,6 +12,10 @@ export interface Collection {
   source: SourceId | 'mixed'
   tracks: Track[]
   updatedAt: number
+  /** Folder label of a playlist */
+  folder?: string
+  /** Made by the app (top of the month and so on): cannot be renamed, deleted, pinned or edited */
+  auto?: boolean
 }
 
 export interface CollectionIndex {
@@ -111,7 +115,8 @@ export function buildCollections(
       cover: p.cover ?? ts.find((t) => t.cover)?.cover,
       source: sourceOf(ts),
       tracks: ts,
-      updatedAt: p.updatedAt
+      updatedAt: p.updatedAt,
+      folder: p.folder
     }
   })
 

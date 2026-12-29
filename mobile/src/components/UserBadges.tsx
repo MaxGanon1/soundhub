@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { Crown, Gem, Shield, Zap } from 'lucide-react-native'
 import React from 'react'
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -109,7 +110,7 @@ export function BadgeList({
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       {uniq.map((b) => {
         const meta = BADGE_META[b]
-        const tip = ru ? meta.tipRu : meta.tipEn
+        const tip = tx(meta.tipRu, meta.tipEn)
         return (
           <TouchableOpacity
             key={b}
@@ -118,7 +119,7 @@ export function BadgeList({
               appAlert(
                 meta.title,
                 tip.split(' — ')[1] ?? tip,
-                [{ text: ru ? 'Понятно' : 'OK' }],
+                [{ text: tx('Понятно', 'OK') }],
                 <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: meta.bg, borderWidth: 3, borderColor: meta.ring, alignItems: 'center', justifyContent: 'center' }}>
                   <BadgeIcon badge={b} size={42} />
                 </View>
@@ -239,7 +240,7 @@ export function formatBanUntil(until?: string | null, ru = true): string {
   if (!until) return ''
   const d = new Date(until)
   if (Number.isNaN(d.getTime())) return ''
-  if (d.getUTCFullYear() >= 2090) return ru ? 'навсегда' : 'forever'
+  if (d.getUTCFullYear() >= 2090) return tx('навсегда', 'forever')
   const dd = String(d.getDate()).padStart(2, '0')
   const mm = String(d.getMonth() + 1).padStart(2, '0')
   const hh = String(d.getHours()).padStart(2, '0')

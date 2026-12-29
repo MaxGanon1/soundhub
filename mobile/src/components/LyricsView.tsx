@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { Minus, Plus, RotateCcw } from 'lucide-react-native'
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -185,7 +186,7 @@ export function LyricsView({ track }: { track: Track }): JSX.Element {
     return (
       <View style={styles.center}>
         <Text style={{ color: c.muted, fontSize: 15, fontWeight: '600' }}>
-          {ru ? 'Инструментальный трек' : 'Instrumental track'}
+          {tx('Инструментальный трек', 'Instrumental track')}
         </Text>
       </View>
     )
@@ -195,7 +196,7 @@ export function LyricsView({ track }: { track: Track }): JSX.Element {
     return (
       <View style={styles.center}>
         <Text style={{ color: c.muted, fontSize: 14 }}>
-          {ru ? 'Текст песни не найден' : 'No lyrics found'}
+          {tx('Текст песни не найден', 'No lyrics found')}
         </Text>
       </View>
     )

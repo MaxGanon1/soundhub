@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { ArrowDownCircle, Image as ImageIcon, Ban, Check, Disc3, Heart, ListPlus, ListStart, Music2, Plus, Repeat, Send, Trash2, User, X } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Image, Modal, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
@@ -129,7 +130,7 @@ export function TrackActionSheet(): JSX.Element | null {
               {matches ? (
                 <View style={{ gap: 6, marginTop: 8 }}>
                   <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', marginBottom: 4 }}>
-                    {ru ? 'Выбери версию песни' : 'Pick a version'}
+                    {tx('Выбери версию песни', 'Pick a version')}
                   </Text>
                   {matches.map((m) => (
                     <TouchableOpacity
@@ -151,7 +152,7 @@ export function TrackActionSheet(): JSX.Element | null {
                     </TouchableOpacity>
                   ))}
                   <TouchableOpacity onPress={() => setMatches(null)} style={styles.item}>
-                    <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'Назад' : 'Back'}</Text>
+                    <Text style={{ color: c.muted, fontSize: 13 }}>{tx('Назад', 'Back')}</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -165,7 +166,7 @@ export function TrackActionSheet(): JSX.Element | null {
                   >
                     <Heart size={19} color={liked ? c.accent : c.fg} fill={liked ? c.accent : 'none'} />
                     <Text style={[styles.itemText, { color: c.fg }]}>
-                      {liked ? (ru ? 'Убрать из любимых' : 'Remove from Liked') : ru ? 'Добавить в любимые' : 'Like track'}
+                      {liked ? (tx('Убрать из любимых', 'Remove from Liked')) : tx('Добавить в любимые', 'Like track')}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -186,10 +187,10 @@ export function TrackActionSheet(): JSX.Element | null {
                     )}
                     <Text style={[styles.itemText, { color: downloaded ? '#f87171' : c.fg }]}>
                       {downloaded
-                        ? ru ? 'Удалить из скачанного' : 'Remove from downloads'
+                        ? tx('Удалить из скачанного', 'Remove from downloads')
                         : offlineJobStatus === 'queued' || offlineJobStatus === 'downloading'
-                          ? ru ? 'Отменить скачивание' : 'Cancel download'
-                          : ru ? 'Скачать офлайн' : 'Download offline'}
+                          ? tx('Отменить скачивание', 'Cancel download')
+                          : tx('Скачать офлайн', 'Download offline')}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -203,7 +204,7 @@ export function TrackActionSheet(): JSX.Element | null {
                   >
                     <User size={19} color={c.fg} />
                     <Text style={[styles.itemText, { color: c.fg }]}>
-                      {ru ? 'Перейти к исполнителю' : 'Go to artist'}
+                      {tx('Перейти к исполнителю', 'Go to artist')}
                     </Text>
                   </TouchableOpacity>
                   {track.album ? (
@@ -225,7 +226,7 @@ export function TrackActionSheet(): JSX.Element | null {
                     >
                       <Disc3 size={19} color={c.fg} />
                       <Text style={[styles.itemText, { color: c.fg }]}>
-                        {ru ? 'Перейти к альбому' : 'Go to album'}
+                        {tx('Перейти к альбому', 'Go to album')}
                       </Text>
                     </TouchableOpacity>
                   ) : null}
@@ -238,17 +239,17 @@ export function TrackActionSheet(): JSX.Element | null {
                   >
                     <ListStart size={19} color={c.fg} />
                     <Text style={[styles.itemText, { color: c.fg }]}>
-                      {ru ? 'Включить следующим' : 'Play next'}
+                      {tx('Включить следующим', 'Play next')}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.item} onPress={() => void loadMatches()}>
                     <Repeat size={19} color={c.fg} />
                     <Text style={[styles.itemText, { color: c.fg }]}>
                       {loadingMatch
-                        ? ru ? 'Ищем версии…' : 'Searching versions…'
+                        ? tx('Ищем версии…', 'Searching versions…')
                         : only !== 'auto'
-                          ? ru ? 'Выбрать другую версию' : 'Pick another version'
-                          : ru ? 'Переключить версию (YT Music ↔ SoundCloud)' : 'Switch version (YT Music ↔ SoundCloud)'}
+                          ? tx('Выбрать другую версию', 'Pick another version')
+                          : tx('Переключить версию (YT Music ↔ SoundCloud)', 'Switch version (YT Music ↔ SoundCloud)')}
                     </Text>
                   </TouchableOpacity>
                   {signedIn && (
@@ -261,7 +262,7 @@ export function TrackActionSheet(): JSX.Element | null {
                     >
                       <Send size={19} color={c.accent} />
                       <Text style={[styles.itemText, { color: c.fg }]}>
-                        {ru ? 'Отправить другу в чат' : 'Send to friend'}
+                        {tx('Отправить другу в чат', 'Send to friend')}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -273,14 +274,14 @@ export function TrackActionSheet(): JSX.Element | null {
                     }}
                   >
                     <ImageIcon size={19} color={c.fg} />
-                    <Text style={[styles.itemText, { color: c.fg }]}>{ru ? 'Карточка для сторис' : 'Story card'}</Text>
+                    <Text style={[styles.itemText, { color: c.fg }]}>{tx('Карточка для сторис', 'Story card')}</Text>
                   </TouchableOpacity>
                   {mainArtist(track) ? (
                     <TouchableOpacity
                       style={styles.item}
                       onPress={() => {
                         const name = mainArtist(track)
-                        const text = ru ? `${name} больше не попадёт в рекомендации` : `${name} will not be recommended`
+                        const text = tx('{0} больше не попадёт в рекомендации', '{0} will not be recommended', name)
                         usePlayer.getState().blockArtist(name)
                         usePlayer.getState().setNotice(text)
                         setTimeout(() => usePlayer.getState().error === text && usePlayer.getState().setNotice(null), 3000)
@@ -288,7 +289,7 @@ export function TrackActionSheet(): JSX.Element | null {
                       }}
                     >
                       <Ban size={19} color={c.fg} />
-                      <Text style={[styles.itemText, { color: c.fg }]}>{ru ? 'Не советовать артиста' : "Don't recommend artist"}</Text>
+                      <Text style={[styles.itemText, { color: c.fg }]}>{tx('Не советовать артиста', 'Don\'t recommend artist')}</Text>
                     </TouchableOpacity>
                   ) : null}
                   {playlists.map((pl) => {
@@ -315,7 +316,7 @@ export function TrackActionSheet(): JSX.Element | null {
                         value={newPlName}
                         onChangeText={setNewPlName}
                         autoFocus
-                        placeholder={ru ? 'Название плейлиста…' : 'Playlist name…'}
+                        placeholder={tx('Название плейлиста…', 'Playlist name…')}
                         placeholderTextColor={c.muted}
                         style={{
                           flex: 1,
@@ -343,7 +344,7 @@ export function TrackActionSheet(): JSX.Element | null {
                     <TouchableOpacity style={styles.item} onPress={() => setCreatingPl(true)}>
                       <Plus size={19} color={c.accent} />
                       <Text style={[styles.itemText, { color: c.accent, fontWeight: '700' }]}>
-                        {ru ? 'Создать новый плейлист' : 'New playlist'}
+                        {tx('Создать новый плейлист', 'New playlist')}
                       </Text>
                     </TouchableOpacity>
                   )}

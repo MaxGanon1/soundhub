@@ -1,3 +1,4 @@
+import { tx } from '@renderer/lib/i18n'
 import { Laptop, Pause, Play, SkipBack, SkipForward, Smartphone, X } from 'lucide-react'
 import { fmtTime } from '@renderer/lib/format'
 import { useLocale } from '@renderer/lib/i18n'
@@ -14,13 +15,13 @@ export function OtherDeviceBar(): JSX.Element | null {
   if (!d) return null
   const t = d.tracks[0]
   const Icon = d.platform === 'desktop' ? Laptop : Smartphone
-  const name = d.platform === 'desktop' ? (ru ? 'другой ПК' : 'another PC') : d.platform === 'ios' ? 'iPhone' : 'Android'
+  const name = d.platform === 'desktop' ? (tx('другой ПК', 'another PC')) : d.platform === 'ios' ? 'iPhone' : 'Android'
   const status =
     noReply === d.deviceId
-      ? ru ? `Не отвечает: ${name}` : `${name} is not responding`
+      ? tx('Не отвечает: {0}', '{0} is not responding', name)
       : d.isPlaying
-        ? ru ? `Играет: ${name}` : `Playing on ${name}`
-        : ru ? `На паузе: ${name}` : `Paused on ${name}`
+        ? tx('Играет: {0}', 'Playing on {0}', name)
+        : tx('На паузе: {0}', 'Paused on {0}', name)
   const pos = devicePosition(d)
   const pct = t.duration ? Math.min(100, (pos / t.duration) * 100) : 0
   return (
@@ -40,25 +41,25 @@ export function OtherDeviceBar(): JSX.Element | null {
         {fmtTime(pos)}
         {t.duration ? ` / ${fmtTime(t.duration)}` : ''}
       </span>
-      <button className={ICON_BTN} aria-label={ru ? 'Предыдущий' : 'Previous'} onClick={() => sendCommand(d, 'prev')}>
+      <button className={ICON_BTN} aria-label={tx('Предыдущий', 'Previous')} onClick={() => sendCommand(d, 'prev')}>
         <SkipBack size={17} fill="currentColor" />
       </button>
       <button
         className="accent-btn grid h-9 w-9 shrink-0 place-items-center rounded-full"
-        aria-label={d.isPlaying ? (ru ? 'Пауза на другом устройстве' : 'Pause other device') : ru ? 'Играть на другом устройстве' : 'Resume other device'}
+        aria-label={d.isPlaying ? (tx('Пауза на другом устройстве', 'Pause other device')) : tx('Играть на другом устройстве', 'Resume other device')}
         onClick={() => sendCommand(d, d.isPlaying ? 'pause' : 'play')}
       >
         {d.isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" className="ml-0.5" />}
       </button>
-      <button className={ICON_BTN} aria-label={ru ? 'Следующий' : 'Next'} onClick={() => sendCommand(d, 'next')}>
+      <button className={ICON_BTN} aria-label={tx('Следующий', 'Next')} onClick={() => sendCommand(d, 'next')}>
         <SkipForward size={17} fill="currentColor" />
       </button>
       <button onClick={() => continueHere(d)} className="ml-2 h-8 shrink-0 rounded-full bg-fg/10 px-4 text-[13px] font-bold transition hover:bg-fg/20">
-        {ru ? 'Слушать здесь' : 'Play here'}
+        {tx('Слушать здесь', 'Play here')}
       </button>
       <button
         onClick={() => useDevices.setState({ dismissed: `${d.deviceId}:${t.id}` })}
-        aria-label={ru ? 'Скрыть' : 'Hide'}
+        aria-label={tx('Скрыть', 'Hide')}
         className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted transition hover:text-fg"
       >
         <X size={16} />

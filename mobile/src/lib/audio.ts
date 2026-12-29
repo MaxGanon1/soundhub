@@ -1,3 +1,4 @@
+import { applySoundMode } from './soundFx'
 import TrackPlayer, {
   AppKilledPlaybackBehavior,
   Capability,
@@ -220,6 +221,7 @@ export async function loadAndPlayAudio(
     }
   }
   await TrackPlayer.play()
+  void applySoundMode()
 }
 
 export async function setAudioRate(rate: number): Promise<void> {

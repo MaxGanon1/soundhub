@@ -1,5 +1,8 @@
+import { useSocial } from '../store/social'
+import { isSharedId, saveSharedCopy, sharePlaylistLink } from '../lib/shareLink'
+import { tx } from '../lib/i18n'
 import { LinearGradient } from 'expo-linear-gradient'
-import { ArrowDownCircle, ArrowLeft, Heart, MoreHorizontal, Pause, Pencil, Play, Shuffle, Trash2 } from 'lucide-react-native'
+import { ArrowDownCircle, ArrowLeft, Heart, Link2, ListPlus, MoreHorizontal, Pause, Pencil, Play, Shuffle, Trash2 } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { type NativeScrollEvent, type NativeSyntheticEvent, ActivityIndicator, Animated, BackHandler, Dimensions, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -35,7 +38,7 @@ function fmtDuration(sec?: number): string {
 
 /** "1 трек", "3 трека", "12 треков" */
 export function tracksWord(n: number, ru: boolean): string {
-  if (!ru) return `${n} ${n === 1 ? 'track' : 'tracks'}`
+  if (!ru) return n === 1 ? tx('1 трек', '1 track') : tx('{0} треков', '{0} tracks', n)
   const d = n % 100 > 10 && n % 100 < 20 ? 5 : n % 10
   return `${n} ${d === 1 ? 'трек' : d >= 2 && d <= 4 ? 'трека' : 'треков'}`
 }
@@ -58,6 +61,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
   const offlineQueue = useOffline((s) => s.queue)
 
   const [stack, setStack] = useState<DetailTarget[]>([])
+  const signedInSocial = useSocial((s) => Boolean(s.status?.signedIn))
   const [artistData, setArtistData] = useState<ArtistProfile | null>(null)
   const [artistTop, setArtistTop] = useState<ArtistTop | null>(null)
   const [albumData, setAlbumData] = useState<OnlineAlbum | null>(null)
@@ -186,8 +190,8 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
             if (res.artists.length) {
               const label =
                 active.collectionType === 'station'
-                  ? `${res.artists.slice(0, 3).join(', ')} ${ru ? 'и другие' : 'and more'}`
-                  : `${res.artists.slice(0, 3).join(', ')} ${ru ? 'и не только' : 'and more'}`
+                  ? `${res.artists.slice(0, 3).join(', ')} ${tx('и другие', 'and more')}`
+                  : `${res.artists.slice(0, 3).join(', ')} ${tx('и не только', 'and more')}`
               setColSubtitle(label)
             }
           })
@@ -224,6 +228,8 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
   const taste = useFriendMix((s) => s.byId[(active?.kind === 'collection' && active.friendId) || ''])
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
+  /** Folder label typed in edit mode; empty means no folder */
+  const [folder, setFolder] = useState('')
   // hundreds of rows at once make opening slow: more appear while scrolling
   const [limit, setLimit] = useState(PAGE)
   const page = useRef<ScrollView>(null)
@@ -286,7 +292,13 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
 
   const allTracks = active?.kind === 'album' ? albumData?.tracks ?? [] : liveCollectionTracks
   const shownTracks = active?.kind === 'album' || editing ? allTracks : list.shown
-  const plName = playlists.find((p) => p.id === (active?.kind === 'collection' ? active.id : ''))?.name
+  const pl = playlists.find((p) => p.id === (active?.kind === 'collection' ? active.id : ''))
+  const plName = pl?.name
+  const folderNames = [...new Set(playlists.map((p) => p.folder).filter((f): f is string => Boolean(f)))].sort()
+  // only a real change is saved: saving bumps the playlist's date and sends it to the other devices
+  const saveFolder = (to = folder): void => {
+    if (pl && (to.trim() || undefined) !== pl.folder) useLibrary.getState().setPlaylistFolder(pl.id, to)
+  }
 
   const heroCover =
     active?.kind === 'artist'
@@ -296,7 +308,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
         : colCover || active?.cover || shownTracks[0]?.cover
 
   const topBarTitle = discOpen
-    ? ru ? 'Релизы' : 'Releases'
+    ? tx('Релизы', 'Releases')
     : active?.kind === 'artist'
       ? artistData?.name || active.name
       : active?.kind === 'album'
@@ -362,11 +374,11 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
         <Heart size={78} color="#fff" fill="#fff" />
       </View>
     ) : col?.collectionType === 'custom' && lead ? (
-      <MixArtwork size={ART} label={ru ? 'Лучшее' : 'Best of'} word={lead} color={tint} cover={heroCover} />
+      <MixArtwork size={ART} label={tx('Лучшее', 'Best of')} word={lead} color={tint} cover={heroCover} />
     ) : col?.collectionType === 'mix' || col?.collectionType === 'station' ? (
       <MixArtwork
         size={ART}
-        label={col.friendId ? (ru ? 'Общий микс' : 'Mix for two') : col.moodId ? (ru ? 'Твой микс' : 'Your mix') : col.collectionType === 'mix' ? (ru ? 'Микс дня' : 'Daily mix') : ru ? 'Радио' : 'Radio'}
+        label={col.friendId ? (tx('Общий микс', 'Mix for two')) : col.moodId ? (tx('Твой микс', 'Your mix')) : col.collectionType === 'mix' ? (tx('Микс дня', 'Daily mix')) : tx('Радио', 'Radio')}
         word={(!col.friendId && col.collectionType === 'mix' && /\d+$/.exec(col.title)?.[0]) || lead || col.title}
         color={tint}
         cover={heroCover}
@@ -384,9 +396,9 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
         <ScrollView contentContainerStyle={{ paddingTop: topPad + 12, paddingHorizontal: 16, paddingBottom: 28, gap: 14 }}>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {([
-              ['all', ru ? 'Все' : 'All'],
-              ['album', ru ? 'Альбомы' : 'Albums'],
-              ['single', ru ? 'Синглы и EP' : 'Singles & EPs']
+              ['all', tx('Все', 'All')],
+              ['album', tx('Альбомы', 'Albums')],
+              ['single', tx('Синглы и EP', 'Singles & EPs')]
             ] as [DiscFilter, string][]).map(([id, label]) => (
               <TouchableOpacity key={id} onPress={() => setDiscFilter(id)} style={[styles.pill, { backgroundColor: discFilter === id ? c.fg : c.surface2 }]}>
                 <Text style={{ color: discFilter === id ? c.bg : c.fg, fontSize: 13, fontWeight: '600' }}>{label}</Text>
@@ -440,7 +452,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                   kind: 'collection',
                   collectionType: 'custom',
                   id: `liked-by-${active.name}`,
-                  title: ru ? 'Тебе понравилось' : 'Liked by you',
+                  title: tx('Тебе понравилось', 'Liked by you'),
                   subtitle: artistData?.name || active.name,
                   tracks: likedByArtist,
                   cover: heroCover
@@ -463,11 +475,41 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                     onChangeText={setName}
                     onEndEditing={() => useLibrary.getState().renamePlaylist(col.id, name)}
                     returnKeyType="done"
-                    accessibilityLabel={ru ? 'Название плейлиста' : 'Playlist name'}
+                    accessibilityLabel={tx('Название плейлиста', 'Playlist name')}
                     style={[styles.title, { color: c.fg, lineHeight: undefined, paddingVertical: 6, borderBottomWidth: 2, borderBottomColor: c.accent }]}
                   />
                 ) : (
                   <Text style={[styles.title, { color: c.fg }]}>{active.kind === 'album' ? albumData?.name || active.title : plName || active.title}</Text>
+                )}
+                {editing && col && (
+                  <View style={{ marginTop: 12, gap: 8 }}>
+                    <TextInput
+                      value={folder}
+                      onChangeText={(v) => setFolder(v.slice(0, 60))}
+                      onEndEditing={() => saveFolder()}
+                      returnKeyType="done"
+                      placeholder={tx('Папка (пусто, если без папки)', 'Folder (empty for none)')}
+                      placeholderTextColor={c.muted}
+                      accessibilityLabel={tx('Папка', 'Folder')}
+                      style={{ color: c.fg, fontSize: 15, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.border }}
+                    />
+                    {folderNames.length > 0 && (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {folderNames.map((f) => (
+                          <TouchableOpacity
+                            key={f}
+                            onPress={() => {
+                              setFolder(f)
+                              saveFolder(f)
+                            }}
+                            style={[styles.pill, { backgroundColor: f === folder.trim() ? c.accent : c.surface2 }]}
+                          >
+                            <Text style={{ color: f === folder.trim() ? c.onAccent : c.fg, fontWeight: '600' }}>{f}</Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
+                  </View>
                 )}
                 {active.kind === 'album' ? (
                   <TouchableOpacity hitSlop={8} onPress={() => pushArtist(albumData?.artist || active.artist || '')}>
@@ -481,25 +523,48 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
               </LinearGradient>
               <View style={styles.actions}>
                 <Text style={{ color: c.muted, fontSize: 13, flex: 1 }}>
-                  {[active.kind === 'album' && (ru ? 'Альбом' : 'Album'), active.kind === 'album' && albumData?.year, shownTracks.length > 0 && tracksWord(shownTracks.length, ru)]
+                  {[active.kind === 'album' && (tx('Альбом', 'Album')), active.kind === 'album' && albumData?.year, shownTracks.length > 0 && tracksWord(shownTracks.length, ru)]
                     .filter(Boolean)
                     .join(' • ')}
                 </Text>
                 {col?.collectionType === 'playlist' && (
                   <TouchableOpacity
-                    accessibilityLabel={editing ? (ru ? 'Готово' : 'Done') : ru ? 'Изменить плейлист' : 'Edit playlist'}
+                    accessibilityLabel={editing ? (tx('Готово', 'Done')) : tx('Изменить название и папку', 'Edit name and folder')}
                     onPress={() => {
-                      if (editing) useLibrary.getState().renamePlaylist(col.id, name)
-                      else setName(plName || active.title || '')
+                      if (editing) {
+                        useLibrary.getState().renamePlaylist(col.id, name)
+                        saveFolder()
+                      } else {
+                        setName(plName || active.title || '')
+                        setFolder(pl?.folder ?? '')
+                      }
                       setEditing(!editing)
                     }}
                     style={editing ? [styles.pill, { backgroundColor: c.accent }] : styles.icon}
                   >
-                    {editing ? <Text style={{ color: c.onAccent, fontWeight: '800' }}>{ru ? 'Готово' : 'Done'}</Text> : <Pencil size={20} color={c.muted} />}
+                    {editing ? <Text style={{ color: c.onAccent, fontWeight: '800' }}>{tx('Готово', 'Done')}</Text> : <Pencil size={20} color={c.muted} />}
+                  </TouchableOpacity>
+                )}
+                {col?.collectionType === 'custom' && isSharedId(col.id) && shownTracks.length > 0 && (
+                  <TouchableOpacity
+                    accessibilityLabel={tx('Сохранить себе', 'Save to my library')}
+                    onPress={() => {
+                      saveSharedCopy(active.title || 'Playlist', shownTracks, col.cover)
+                      showSnack(tx('Плейлист сохранён в медиатеку', 'Playlist saved to your library'))
+                    }}
+                    style={[styles.pill, { backgroundColor: c.accent, flexDirection: 'row', gap: 6 }]}
+                  >
+                    <ListPlus size={16} color={c.onAccent} />
+                    <Text style={{ color: c.onAccent, fontWeight: '800' }}>{tx('Сохранить себе', 'Save to my library')}</Text>
+                  </TouchableOpacity>
+                )}
+                {col?.collectionType === 'playlist' && !editing && signedInSocial && (
+                  <TouchableOpacity accessibilityLabel={tx('Поделиться ссылкой', 'Share a link')} onPress={() => void sharePlaylistLink(col.id)} style={styles.icon}>
+                    <Link2 size={20} color={c.muted} />
                   </TouchableOpacity>
                 )}
                 {col?.collectionType === 'playlist' && !editing && (
-                  <TouchableOpacity accessibilityLabel={ru ? 'Удалить плейлист' : 'Delete playlist'} onPress={deletePlaylist} style={styles.icon}>
+                  <TouchableOpacity accessibilityLabel={tx('Удалить плейлист', 'Delete playlist')} onPress={deletePlaylist} style={styles.icon}>
                     <Trash2 size={21} color={c.muted} />
                   </TouchableOpacity>
                 )}
@@ -511,20 +576,20 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                   const allDownloaded = downloadedInCol === shownTracks.length
                   return (
                     <TouchableOpacity
-                      accessibilityLabel={ru ? 'Скачать офлайн' : 'Download offline'}
+                      accessibilityLabel={tx('Скачать офлайн', 'Download offline')}
                       onPress={() => {
                         if (allDownloaded) {
                           appAlert(
-                            ru ? 'Удалить из скачанного?' : 'Remove from downloads?',
-                            ru ? 'Удалить скачанные файлы этого списка с устройства?' : 'Remove downloaded files for this list from this device?',
+                            tx('Удалить из скачанного?', 'Remove from downloads?'),
+                            tx('Удалить скачанные файлы этого списка с устройства?', 'Remove downloaded files for this list from this device?'),
                             [
-                              { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
+                              { text: tx('Отмена', 'Cancel'), style: 'cancel' },
                               {
-                                text: ru ? 'Удалить' : 'Remove',
+                                text: tx('Удалить', 'Remove'),
                                 style: 'destructive',
                                 onPress: () => {
                                   void useOffline.getState().removeTracks(shownTracks.map((tr) => tr.id))
-                                  showSnack(ru ? 'Удалено из скачанного' : 'Removed from downloads')
+                                  showSnack(tx('Удалено из скачанного', 'Removed from downloads'))
                                 }
                               }
                             ]
@@ -543,11 +608,11 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                     </TouchableOpacity>
                   )
                 })()}
-                <TouchableOpacity accessibilityLabel={ru ? 'Перемешать' : 'Shuffle'} disabled={!shownTracks.length} onPress={() => playTracks(shownTracks, 0, true)} style={styles.icon}>
+                <TouchableOpacity accessibilityLabel={tx('Перемешать', 'Shuffle')} disabled={!shownTracks.length} onPress={() => playTracks(shownTracks, 0, true)} style={styles.icon}>
                   <Shuffle size={24} color={c.fg} />
                 </TouchableOpacity>
                 <TouchableOpacity
-                  accessibilityLabel={live ? (ru ? 'Пауза' : 'Pause') : ru ? 'Слушать' : 'Play'}
+                  accessibilityLabel={live ? (tx('Пауза', 'Pause')) : tx('Слушать', 'Play')}
                   disabled={!shownTracks.length}
                   onPress={() => (live ? void usePlayer.getState().toggle() : playTracks(shownTracks))}
                   style={[styles.play, { backgroundColor: c.accent, opacity: shownTracks.length ? 1 : 0.4 }]}
@@ -563,12 +628,12 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
               ) : editing && col ? (
                 <PlaylistEditor id={col.id} tracks={allTracks.slice(0, limit)} scroll={scroll} />
               ) : allTracks.length > 0 && shownTracks.length === 0 ? (
-                <Text style={{ color: c.muted, fontSize: 14, paddingHorizontal: 16, marginTop: 16 }}>{ru ? 'Ничего не нашлось.' : 'Nothing found.'}</Text>
+                <Text style={{ color: c.muted, fontSize: 14, paddingHorizontal: 16, marginTop: 16 }}>{tx('Ничего не нашлось.', 'Nothing found.')}</Text>
               ) : shownTracks.length === 0 ? (
                 <Text style={{ color: c.muted, fontSize: 14, paddingHorizontal: 16, marginTop: 16 }}>
                   {col?.friendId ? '' : col?.collectionType === 'liked'
-                    ? ru ? 'Нажми на сердечко у трека, и он появится здесь.' : 'Tap the heart on a track and it will appear here.'
-                    : ru ? 'Здесь пока нет треков.' : 'No tracks here yet.'}
+                    ? tx('Нажми на сердечко у трека, и он появится здесь.', 'Tap the heart on a track and it will appear here.')
+                    : tx('Здесь пока нет треков.', 'No tracks here yet.')}
                 </Text>
               ) : (
                 <View style={{ paddingHorizontal: 16 }}>
@@ -600,7 +665,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                           <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>{tr.artist}</Text>
                         </View>
                         <Text style={{ color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>{fmtDuration(tr.duration)}</Text>
-                        <TouchableOpacity accessibilityLabel={ru ? 'Действия' : 'More'} hitSlop={12} onPress={() => usePlayer.getState().setActionTrack(tr)} style={{ padding: 4 }}>
+                        <TouchableOpacity accessibilityLabel={tx('Действия', 'More')} hitSlop={12} onPress={() => usePlayer.getState().setActionTrack(tr)} style={{ padding: 4 }}>
                           <MoreHorizontal size={20} color={c.muted} />
                         </TouchableOpacity>
                       </TouchableOpacity>
@@ -618,7 +683,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
       {/* The bar with the name fades in once the big title has scrolled away. */}
       <View pointerEvents="box-none" style={[styles.bar, { height: topPad, paddingTop: insets.top }]}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, opacity: barOpacity }]} />
-        <TouchableOpacity accessibilityLabel={ru ? 'Назад' : 'Back'} hitSlop={10} onPress={handleBack} style={[styles.back, isArtist && { backgroundColor: 'rgba(0,0,0,0.45)' }]}>
+        <TouchableOpacity accessibilityLabel={tx('Назад', 'Back')} hitSlop={10} onPress={handleBack} style={[styles.back, isArtist && { backgroundColor: 'rgba(0,0,0,0.45)' }]}>
           <ArrowLeft size={21} color={isArtist ? '#fff' : c.fg} />
         </TouchableOpacity>
         <Animated.Text numberOfLines={1} style={[styles.barTitle, { color: c.fg, opacity: barOpacity }]}>{topBarTitle}</Animated.Text>
