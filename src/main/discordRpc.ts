@@ -222,6 +222,7 @@ export class DiscordRpcService {
       const cover = unwrapHttpsCover(payload.coverUrl)
       const act: Record<string, unknown> = {
         type: 2, // Listening
+        status_display_type: 1, // show the artist under the name instead of "SoundHub"
         details: payload.title.slice(0, 128),
         state: (payload.artist || 'SoundHub').slice(0, 128),
         assets: {
