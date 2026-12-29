@@ -1,3 +1,4 @@
+import { tx } from './tx'
 import { mixLists, shuffle } from './taste'
 import type { SharedTrackPayload, Track } from './types'
 
@@ -28,8 +29,8 @@ const cap = (s: string): string => s.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCa
 /** One line under the title: the percentage and the artists in common, or why there is no mix. */
 export function friendNote(taste: FriendTaste | undefined, name: string, ru: boolean): string {
   if (!taste) return ''
-  if (taste.hidden) return ru ? 'Микса нет: кто-то из вас скрыл, что слушает. Это меняется в настройках приватности' : 'No mix: one of you hides what they listen to. See privacy settings'
-  if (taste.few) return taste.mine ? (ru ? 'Лайкни хотя бы 5 песен, и микс появится' : 'Like at least 5 songs to get the mix') : ru ? `${name} пока почти ничего не лайкает` : `${name} has too few likes yet`
+  if (taste.hidden) return tx('Микса нет: кто-то из вас скрыл, что слушает. Это меняется в настройках приватности', 'No mix: one of you hides what they listen to. See privacy settings')
+  if (taste.few) return taste.mine ? (tx('Лайкни хотя бы 5 песен, и микс появится', 'Like at least 5 songs to get the mix')) : tx('{0} пока почти ничего не лайкает', '{0} has too few likes yet', name)
   const both = (taste.common ?? []).slice(0, 3).map(cap).join(', ')
-  return `${ru ? 'Совпадение' : 'Match'} ${taste.match}%${both ? ` · ${ru ? 'оба слушаете' : 'you both like'} ${both}` : ''}`
+  return `${tx('Совпадение', 'Match')} ${taste.match}%${both ? ` · ${tx('оба слушаете', 'you both like')} ${both}` : ''}`
 }

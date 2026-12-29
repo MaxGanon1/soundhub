@@ -139,7 +139,7 @@ export function SoundFxPanel(): JSX.Element | null {
                     active ? 'accent-btn shadow' : 'bg-surface2/70 text-fg/85 hover:bg-surface2'
                   )}
                 >
-                  {ru ? p.labelRu : p.labelEn}
+                  {tx(p.labelRu, p.labelEn)}
                 </button>
               )
             })}

@@ -1,3 +1,5 @@
+import { tx } from '../lib/i18n'
+import { localeTag } from '../lib/i18n'
 import { Trash2 } from 'lucide-react-native'
 import React, { useMemo } from 'react'
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -13,10 +15,10 @@ import { useColors, useTheme } from '../store/theme'
 
 function fmtDuration(sec: number, ru: boolean): string {
   const totalMin = Math.floor(sec / 60)
-  if (totalMin < 60) return ru ? `${totalMin} мин` : `${totalMin} min`
+  if (totalMin < 60) return tx('{0} мин', '{0} min', totalMin)
   const h = Math.floor(totalMin / 60)
   const m = totalMin % 60
-  return ru ? `${h} ч ${m} мин` : `${h}h ${m}m`
+  return tx('{0} ч {1} мин', '{0}h {1}m', h, m)
 }
 
 function dayKey(d: Date): string {
@@ -48,7 +50,7 @@ export function StatsScreen(): JSX.Element {
       const k = dayKey(d)
       out.push({
         key: k,
-        label: (ru ? namesRu : namesEn)[d.getDay()],
+        label: tx(namesRu[d.getDay()], namesEn[d.getDay()]),
         seconds: dailySeconds[k] ?? 0
       })
     }
@@ -89,15 +91,15 @@ export function StatsScreen(): JSX.Element {
   return (
     <ScrollView style={styles.root} contentContainerStyle={{ paddingBottom: 28 }}>
       <Text style={[styles.big, { color: c.fg }]}>{fmtDuration(totalSeconds, ru)}</Text>
-      <Text style={{ color: c.muted, fontSize: 15, marginTop: 2 }}>{ru ? 'музыки прослушано' : 'of music played'}</Text>
+      <Text style={{ color: c.muted, fontSize: 15, marginTop: 2 }}>{tx('музыки прослушано', 'of music played')}</Text>
       <View style={[styles.facts, { borderColor: c.border }]}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.factVal, { color: c.fg }]}>{totalPlays.toLocaleString(ru ? 'ru-RU' : 'en-US')}</Text>
-          <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'включений' : 'plays'}</Text>
+          <Text style={[styles.factVal, { color: c.fg }]}>{totalPlays.toLocaleString(localeTag())}</Text>
+          <Text style={{ color: c.muted, fontSize: 13 }}>{tx('включений', 'plays')}</Text>
         </View>
         <TouchableOpacity style={{ flex: 1 }} activeOpacity={0.7} onPress={() => useSocial.getState().requestNavMarket('shop')}>
           <Text style={[styles.factVal, { color: '#fbbf24' }]}>{pointsEarnedTotal.toLocaleString('ru-RU')}</Text>
-          <Text style={{ color: c.muted, fontSize: 13 }}>{ru ? 'поинтов получено' : 'points earned'}</Text>
+          <Text style={{ color: c.muted, fontSize: 13 }}>{tx('поинтов получено', 'points earned')}</Text>
         </TouchableOpacity>
       </View>
       <RecapList />
@@ -118,7 +120,7 @@ export function StatsScreen(): JSX.Element {
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <Text style={[styles.secTitle, { color: c.fg }]}>
-            {ru ? 'Минуты за неделю' : 'Minutes this week'}
+            {tx('Минуты за неделю', 'Minutes this week')}
           </Text>
         </View>
         <View style={styles.chartRow}>
@@ -154,7 +156,7 @@ export function StatsScreen(): JSX.Element {
       {topArtists.length > 0 && (
         <View style={styles.card}>
           <Text style={[styles.secTitle, { color: c.fg, marginBottom: 10 }]}>
-            {ru ? 'Чаще всего слушаешь' : 'Your top artists'}
+            {tx('Чаще всего слушаешь', 'Your top artists')}
           </Text>
           <View style={{ gap: 8 }}>
             {topArtists.map((a, idx) => (
@@ -168,7 +170,7 @@ export function StatsScreen(): JSX.Element {
                 <Text style={{ color: c.muted, fontSize: 13 }}>
                   {a.seconds >= 60
                     ? fmtDuration(a.seconds, ru)
-                    : `${a.plays} ${ru ? 'вкл.' : 'plays'}`}
+                    : `${a.plays} ${tx('вкл.', 'plays')}`}
                 </Text>
               </View>
             ))}
@@ -180,7 +182,7 @@ export function StatsScreen(): JSX.Element {
       {topTracks.length > 0 && (
         <View style={{ marginTop: 8 }}>
           <Text style={[styles.secTitle, { color: c.fg, marginBottom: 8 }]}>
-            {ru ? 'Любимое на повторе' : 'On repeat'}
+            {tx('Любимое на повторе', 'On repeat')}
           </Text>
           <View style={{ gap: 2 }}>
             {topTracks.map((st, idx) => (
@@ -206,11 +208,11 @@ export function StatsScreen(): JSX.Element {
         <TouchableOpacity
           onPress={() =>
             appAlert(
-              ru ? 'Сбросить статистику?' : 'Reset stats?',
-              ru ? 'Статистика этого телефона очистится, вместе с ней обнулятся и итоги месяца и года. Поинты останутся.' : 'Stats on this phone are cleared, monthly and yearly recaps too. Points stay.',
+              tx('Сбросить статистику?', 'Reset stats?'),
+              tx('Статистика этого телефона очистится, вместе с ней обнулятся и итоги месяца и года. Поинты останутся.', 'Stats on this phone are cleared, monthly and yearly recaps too. Points stay.'),
               [
-                { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
-                { text: ru ? 'Сбросить' : 'Reset', style: 'destructive', onPress: () => useStats.getState().clearStats() }
+                { text: tx('Отмена', 'Cancel'), style: 'cancel' },
+                { text: tx('Сбросить', 'Reset'), style: 'destructive', onPress: () => useStats.getState().clearStats() }
               ]
             )
           }
@@ -218,7 +220,7 @@ export function StatsScreen(): JSX.Element {
         >
           <Trash2 size={14} color={c.muted} />
           <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700' }}>
-            {ru ? 'Сбросить локальную статистику' : 'Reset local stats'}
+            {tx('Сбросить локальную статистику', 'Reset local stats')}
           </Text>
         </TouchableOpacity>
       )}

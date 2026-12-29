@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { setTx } from '@shared/tx'
 import { persist } from 'zustand/middleware'
 import { safeStorage } from './safeStorage'
 
@@ -636,3 +637,6 @@ export function tx(ruText: string, enText: string, ...args: unknown[]): string {
   const s = lang === 'ru' ? ruText : lang === 'en' ? enText : (TEXT[lang]?.[enText] ?? enText)
   return args.length ? s.replace(/\{(\d+)\}/g, (_: string, i: string) => String(args[Number(i)] ?? '')) : s
 }
+
+// Shared code (recap, friend mix) speaks through the same translator
+setTx(tx, localeTag)

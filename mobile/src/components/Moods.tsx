@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import React, { useEffect, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { loadMood, moodById, moods, type MoodPlaylist, type MoodSection } from '../lib/moods'
@@ -11,17 +12,17 @@ export function MoodRow(): JSX.Element {
   const ru = useTheme((s) => s.lang) === 'ru'
   return (
     <>
-      <Text style={[styles.title, { color: c.fg, marginTop: 26 }]}>{ru ? 'Под настроение' : 'Moods'}</Text>
+      <Text style={[styles.title, { color: c.fg, marginTop: 26 }]}>{tx('Под настроение', 'Moods')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.row}>
         {moods().map((m) => (
           <TouchableOpacity
             key={m.id}
             activeOpacity={0.8}
             accessibilityRole="button"
-            onPress={() => usePlayer.getState().openDetail({ kind: 'mood', id: m.id, title: ru ? m.ru : m.en })}
+            onPress={() => usePlayer.getState().openDetail({ kind: 'mood', id: m.id, title: tx(m.ru, m.en) })}
             style={[styles.tile, { backgroundColor: m.color }]}
           >
-            <Text numberOfLines={2} style={styles.tileText}>{ru ? m.ru : m.en}</Text>
+            <Text numberOfLines={2} style={styles.tileText}>{tx(m.ru, m.en)}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
@@ -54,13 +55,13 @@ export function MoodPage({ id, topPad, onOpen }: { id: string; topPad: number; o
   return (
     <>
       <View style={{ backgroundColor: color, paddingTop: topPad + 44, paddingHorizontal: 16, paddingBottom: 18 }}>
-        <Text style={{ color: '#111', fontSize: 34, lineHeight: 38, fontWeight: '900', letterSpacing: -0.8 }}>{ru ? mood?.ru : mood?.en}</Text>
+        <Text style={{ color: '#111', fontSize: 34, lineHeight: 38, fontWeight: '900', letterSpacing: -0.8 }}>{tx(mood?.ru ?? '', mood?.en ?? '')}</Text>
       </View>
       {failed ? (
         <View style={{ padding: 16, gap: 14, alignItems: 'flex-start' }}>
-          <Text style={{ color: c.muted, fontSize: 15 }}>{ru ? 'Не получилось загрузить плейлисты.' : 'Could not load the playlists.'}</Text>
+          <Text style={{ color: c.muted, fontSize: 15 }}>{tx('Не получилось загрузить плейлисты.', 'Could not load the playlists.')}</Text>
           <TouchableOpacity onPress={() => setAttempt((n) => n + 1)} style={[styles.again, { backgroundColor: c.surface2 }]}>
-            <Text style={{ color: c.fg, fontSize: 14, fontWeight: '700' }}>{ru ? 'Ещё раз' : 'Try again'}</Text>
+            <Text style={{ color: c.fg, fontSize: 14, fontWeight: '700' }}>{tx('Ещё раз', 'Try again')}</Text>
           </TouchableOpacity>
         </View>
       ) : !sections ? (

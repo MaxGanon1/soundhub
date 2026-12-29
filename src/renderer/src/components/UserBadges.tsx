@@ -111,7 +111,7 @@ export function BadgeList({
     <span className={cx('inline-flex shrink-0 items-center gap-1 align-middle', className)}>
       {uniq.map((b) => {
         const meta = BADGE_META[b]
-        const tip = ru ? meta.tipRu : meta.tipEn
+        const tip = tx(meta.tipRu, meta.tipEn)
         return (
           <span
             key={b}

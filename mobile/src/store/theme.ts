@@ -63,10 +63,23 @@ export const THEME_PRESETS: Record<ThemePresetId, { name: string; tokens: ThemeT
 
 export const ACCENT_COLORS = ['#1ed760', '#ff7a1a', '#a855f7', '#22d3ee', '#f472b6', '#facc15']
 
+export type Lang = 'ru' | 'en' | 'uk' | 'pl' | 'zh'
+const LANG_CODES: Lang[] = ['ru', 'en', 'uk', 'pl', 'zh']
+/** The phone's language if the app has it, otherwise English. Only for a fresh install: a saved choice wins. */
+function systemLang(): Lang {
+  try {
+    const sys = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().slice(0, 2) as Lang
+    return LANG_CODES.includes(sys) ? sys : 'en'
+  } catch {
+    return 'en'
+  }
+}
+
+
 interface ThemeState {
   preset: ThemePresetId
   accent: string
-  lang: 'ru' | 'en'
+  lang: Lang
   ambientGradient: boolean
   preferredSource: PreferredAudioSource
   autoFallback: boolean
@@ -87,7 +100,7 @@ interface ThemeState {
   crossfadeSec: number
   setPreset: (p: ThemePresetId) => void
   setAccent: (c: string) => void
-  setLang: (l: 'ru' | 'en') => void
+  setLang: (l: Lang) => void
   setAmbientGradient: (v: boolean) => void
   setPreferredSource: (s: PreferredAudioSource) => void
   setAutoFallback: (v: boolean) => void
@@ -109,7 +122,7 @@ export const useTheme = create<ThemeState>()(
     (set) => ({
       preset: 'ambient-glass',
       accent: '#a855f7',
-      lang: 'ru',
+      lang: systemLang(),
       ambientGradient: true,
       preferredSource: 'auto',
       autoFallback: true,

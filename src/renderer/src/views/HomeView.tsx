@@ -422,7 +422,7 @@ export function HomeView(): JSX.Element {
           id: `mood-${m.id}`,
           kind: 'mood',
           mood: m.id,
-          title: ru ? m.ru : m.en,
+          title: tx(m.ru, m.en),
           subtitle: tx('Твои артисты и похожие', 'Your artists and similar'),
           color: m.color,
           cover: a && getArtistCover(a.name, a.cover),

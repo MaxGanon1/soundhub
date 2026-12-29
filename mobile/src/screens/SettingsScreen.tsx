@@ -1,3 +1,4 @@
+import { LANGS, tx } from '../lib/i18n'
 import * as Clipboard from 'expo-clipboard'
 import {
   ArrowDownCircle,
@@ -121,7 +122,7 @@ export function SettingsScreen(): JSX.Element {
       .then(() => {
         if (patch.shareActivity === false) void mobileSocial.updateActivity(false, null).catch(() => undefined)
       })
-      .catch((e: Error) => appAlert('SoundHub', e.message || (ru ? 'Не удалось сохранить' : 'Could not save')))
+      .catch((e: Error) => appAlert('SoundHub', e.message || (tx('Не удалось сохранить', 'Could not save'))))
   }
   const lastSyncedAt = useSocial((s) => s.lastSyncedAt)
   const likedCount = useLibrary((s) => s.likedIds.length)
@@ -158,17 +159,17 @@ export function SettingsScreen(): JSX.Element {
 
   const updateSummary =
     updStatus === 'checking'
-      ? ru ? 'Проверяем обновления…' : 'Checking for updates…'
+      ? tx('Проверяем обновления…', 'Checking for updates…')
       : updStatus === 'up-to-date'
-        ? ru ? `Установлена последняя версия (v${MOBILE_VERSION})` : `Up to date (v${MOBILE_VERSION})`
+        ? tx('Установлена последняя версия (v{0})', 'Up to date (v{0})', MOBILE_VERSION)
         : updStatus === 'downloading'
-          ? ru ? `Загрузка v${updVersion}: ${updProgress}%` : `Downloading v${updVersion}: ${updProgress}%`
+          ? tx('Загрузка v{0}: {1}%', 'Downloading v{0}: {1}%', updVersion, updProgress)
           : updStatus === 'ready'
-            ? ru ? `Обновление v${updVersion} скачано и готово к установке` : `Update v${updVersion} ready to install`
+            ? tx('Обновление v{0} скачано и готово к установке', 'Update v{0} ready to install', updVersion)
             : updStatus === 'available'
-              ? ru ? `Доступна новая версия v${updVersion}` : `New version v${updVersion} available`
+              ? tx('Доступна новая версия v{0}', 'New version v{0} available', updVersion)
               : updStatus === 'error'
-                ? updError || (ru ? 'Не удалось проверить обновления' : 'Could not check updates')
+                ? updError || (tx('Не удалось проверить обновления', 'Could not check updates'))
                 : null
 
   return (
@@ -181,7 +182,7 @@ export function SettingsScreen(): JSX.Element {
           style={[styles.langBtn, { height: 38, backgroundColor: section === 'settings' ? c.surface : 'transparent' }]}
         >
           <Text style={{ color: section === 'settings' ? c.fg : c.muted, fontWeight: '800', fontSize: 13 }}>
-            {ru ? 'Настройки' : 'Settings'}
+            {tx('Настройки', 'Settings')}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -190,7 +191,7 @@ export function SettingsScreen(): JSX.Element {
         >
           <Heart size={14} color={section === 'donate' ? '#f472b6' : c.muted} fill={section === 'donate' ? '#f472b6' : 'none'} />
           <Text style={{ color: section === 'donate' ? c.fg : c.muted, fontWeight: '800', fontSize: 13 }}>
-            {ru ? 'Донат' : 'Donate'}
+            {tx('Донат', 'Donate')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -206,20 +207,20 @@ export function SettingsScreen(): JSX.Element {
                   <BadgeList badges={['vip']} size="md" ru={ru} />
                   <View>
                     <Text style={{ color: c.fg, fontSize: 18, fontWeight: '900' }}>VIP</Text>
-                    <Text style={{ color: '#fbbf24', fontSize: 12, fontWeight: '700' }}>{ru ? 'от $5' : 'from $5'}</Text>
+                    <Text style={{ color: '#fbbf24', fontSize: 12, fontWeight: '700' }}>{tx('от $5', 'from $5')}</Text>
                   </View>
                 </View>
                 <Zap size={20} color="#fbbf24" />
               </View>
               <Text style={{ color: c.muted, fontSize: 12 }}>
-                {ru ? 'Круглая молния возле ника (нажми/наведи для описания) + место на стене «Спасибо за донат».' : 'Round lightning badge + featured on Donators Wall.'}
+                {tx('Круглая молния возле ника (нажми/наведи для описания) + место на стене «Спасибо за донат».', 'Round lightning badge + featured on Donators Wall.')}
               </Text>
               <TouchableOpacity
                 onPress={() => setPayTier('vip')}
                 style={[styles.langBtn, { backgroundColor: '#f59e0b', flexDirection: 'row', gap: 6 }]}
               >
                 <Zap size={14} color={c.onAccent} fill={c.onAccent} />
-                <Text style={{ color: c.onAccent, fontWeight: '900' }}>{ru ? 'Оплата • VIP (от $5)' : 'Pay • VIP ($5+)'}</Text>
+                <Text style={{ color: c.onAccent, fontWeight: '900' }}>{tx('Оплата • VIP (от $5)', 'Pay • VIP ($5+)')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -233,27 +234,27 @@ export function SettingsScreen(): JSX.Element {
                       <Text style={{ color: c.fg, fontSize: 18, fontWeight: '900' }}>BOSS</Text>
                       <BadgeList badges={['boss']} size="sm" ru={ru} />
                     </View>
-                    <Text style={{ color: '#f87171', fontSize: 12, fontWeight: '700' }}>{ru ? 'от $10' : 'from $10'}</Text>
+                    <Text style={{ color: '#f87171', fontSize: 12, fontWeight: '700' }}>{tx('от $10', 'from $10')}</Text>
                   </View>
                 </View>
                 <Crown size={20} color="#f87171" />
               </View>
               <Text style={{ color: c.muted, fontSize: 12 }}>
-                {ru ? 'Круглая красная корона возле ника + рамка-корона для аватарки + топ на стене благодарности.' : 'Red crown badge + Crown Avatar Frame + top wall spot.'}
+                {tx('Круглая красная корона возле ника + рамка-корона для аватарки + топ на стене благодарности.', 'Red crown badge + Crown Avatar Frame + top wall spot.')}
               </Text>
               <TouchableOpacity
                 onPress={() => setPayTier('boss')}
                 style={[styles.langBtn, { backgroundColor: '#dc2626', flexDirection: 'row', gap: 6 }]}
               >
                 <Crown size={14} color="#fff" fill="#fff" />
-                <Text style={{ color: '#fff', fontWeight: '900' }}>{ru ? 'Оплата • BOSS (от $10)' : 'Pay • BOSS ($10+)'}</Text>
+                <Text style={{ color: '#fff', fontWeight: '900' }}>{tx('Оплата • BOSS (от $10)', 'Pay • BOSS ($10+)')}</Text>
               </TouchableOpacity>
             </View>
 
             {/* Crypto Selector */}
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.accent + '55', gap: 10 }]}>
               <Text style={{ color: c.fg, fontSize: 15, fontWeight: '900' }}>
-                {ru ? `Оплата — ${payTier === 'boss' ? 'BOSS (от $10)' : 'VIP (от $5)'}` : `Payment — ${payTier.toUpperCase()}`}
+                {tx('Оплата — {1}', 'Payment — {0}', payTier.toUpperCase(), payTier === 'boss' ? 'BOSS (от $10)' : 'VIP (от $5)')}
               </Text>
               <View style={{ gap: 8 }}>
                 {CRYPTO_NETS.map((net) => {
@@ -297,7 +298,7 @@ export function SettingsScreen(): JSX.Element {
                 >
                   {copiedAddr ? <Check size={15} color={c.onAccent} /> : <Copy size={15} color={c.onAccent} />}
                   <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 13 }}>
-                    {copiedAddr ? (ru ? 'Скопировано!' : 'Copied!') : ru ? 'Скопировать адрес' : 'Copy address'}
+                    {copiedAddr ? (tx('Скопировано!', 'Copied!')) : tx('Скопировать адрес', 'Copy address')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -308,7 +309,7 @@ export function SettingsScreen(): JSX.Element {
               >
                 <Headphones size={14} color={c.accent} />
                 <Text style={{ color: c.fg, fontWeight: '700', fontSize: 12 }}>
-                  {ru ? 'Написать в поддержку после оплаты' : 'Message Support after payment'}
+                  {tx('Написать в поддержку после оплаты', 'Message Support after payment')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -316,11 +317,11 @@ export function SettingsScreen(): JSX.Element {
             {/* Thank You Wall */}
             <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 10 }]}>
               <Text style={{ color: c.fg, fontSize: 15, fontWeight: '900' }}>
-                {ru ? 'Спасибо за донат этим людям ❤️' : 'Thank you to our supporters ❤️'}
+                {tx('Спасибо за донат этим людям ❤️', 'Thank you to our supporters ❤️')}
               </Text>
               {donators.length === 0 ? (
                 <Text style={{ color: c.muted, fontSize: 12 }}>
-                  {ru ? 'Стань первым на стене благодарности!' : 'Be the first on the wall!'}
+                  {tx('Стань первым на стене благодарности!', 'Be the first on the wall!')}
                 </Text>
               ) : (
                 donators.map((d) => (
@@ -350,7 +351,7 @@ export function SettingsScreen(): JSX.Element {
         <>
 
       {/* 1. Cloud Sync with Desktop */}
-      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Синхронизация с ПК' : 'PC cloud sync'}</Text>
+      <Text style={[styles.label, { color: c.fg }]}>{tx('Синхронизация с ПК', 'PC cloud sync')}</Text>
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
         <View style={styles.rowBetween}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
@@ -359,16 +360,12 @@ export function SettingsScreen(): JSX.Element {
               <Text style={{ color: c.fg, fontWeight: '700', fontSize: 15 }}>
                 {socialStatus?.signedIn
                   ? `@${socialStatus.profile?.username}`
-                  : ru ? 'Не выполнен вход' : 'Not signed in'}
+                  : tx('Не выполнен вход', 'Not signed in')}
               </Text>
               <Text style={{ color: c.muted, fontSize: 12 }}>
                 {socialStatus?.signedIn
-                  ? ru
-                    ? `Лайков: ${likedCount} • Плейлистов: ${plCount}${lastSyncedAt ? ` • в ${lastSyncedAt}` : ''}`
-                    : `Likes: ${likedCount} • Playlists: ${plCount}${lastSyncedAt ? ` • ${lastSyncedAt}` : ''}`
-                  : ru
-                    ? 'Войди во вкладке «Друзья», чтобы подтянуть лайки с ПК'
-                    : 'Sign in on Friends tab to sync PC likes'}
+                  ? tx('Лайков: {0} • Плейлистов: {1}{3}', 'Likes: {0} • Playlists: {1}{2}', likedCount, plCount, lastSyncedAt ? ` • ${lastSyncedAt}` : '', lastSyncedAt ? ` • в ${lastSyncedAt}` : '')
+                  : tx('Войди во вкладке «Друзья», чтобы подтянуть лайки с ПК', 'Sign in on Friends tab to sync PC likes')}
               </Text>
             </View>
           </View>
@@ -389,7 +386,7 @@ export function SettingsScreen(): JSX.Element {
       </View>
 
       {/* Offline Mode & Storage */}
-      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Офлайн-режим и хранилище' : 'Offline mode & storage'}</Text>
+      <Text style={[styles.label, { color: c.fg }]}>{tx('Офлайн-режим и хранилище', 'Offline mode & storage')}</Text>
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 12 }]}>
         <View style={styles.rowBetween}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
@@ -400,7 +397,7 @@ export function SettingsScreen(): JSX.Element {
             )}
             <View style={{ flex: 1 }}>
               <Text style={{ color: c.fg, fontWeight: '700', fontSize: 15 }}>
-                {ru ? `Скачано: ${offlineCount}` : `Downloaded: ${offlineCount}`}
+                {tx('Скачано: {0}', 'Downloaded: {0}', offlineCount)}
               </Text>
               <Text style={{ color: c.muted, fontSize: 12 }}>
                 {(offlineBytes / (1024 * 1024)).toFixed(1)} MB
@@ -411,12 +408,12 @@ export function SettingsScreen(): JSX.Element {
             disabled={offlineCount === 0}
             onPress={() =>
               appAlert(
-                ru ? 'Очистить скачанное?' : 'Clear downloads?',
-                ru ? 'Удалить все скачанные треки с устройства?' : 'Delete all downloaded tracks from this device?',
+                tx('Очистить скачанное?', 'Clear downloads?'),
+                tx('Удалить все скачанные треки с устройства?', 'Delete all downloaded tracks from this device?'),
                 [
-                  { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
+                  { text: tx('Отмена', 'Cancel'), style: 'cancel' },
                   {
-                    text: ru ? 'Удалить' : 'Delete',
+                    text: tx('Удалить', 'Delete'),
                     style: 'destructive',
                     onPress: () => void useOffline.getState().clearAll()
                   }
@@ -431,9 +428,9 @@ export function SettingsScreen(): JSX.Element {
 
         <View style={styles.rowBetween}>
           <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Офлайн-режим' : 'Offline mode'}</Text>
+            <Text style={{ color: c.fg, fontSize: 14 }}>{tx('Офлайн-режим', 'Offline mode')}</Text>
             <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-              {ru ? 'Блокирует онлайн-запросы: играют только скачанные треки' : 'Block online requests: play downloaded tracks only'}
+              {tx('Блокирует онлайн-запросы: играют только скачанные треки', 'Block online requests: play downloaded tracks only')}
             </Text>
           </View>
           <Switch
@@ -445,9 +442,9 @@ export function SettingsScreen(): JSX.Element {
 
         <View style={styles.rowBetween}>
           <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Автоскачивание лайков' : 'Auto-download likes'}</Text>
+            <Text style={{ color: c.fg, fontSize: 14 }}>{tx('Автоскачивание лайков', 'Auto-download likes')}</Text>
             <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-              {ru ? 'Сохранять новые любимые треки автоматически' : 'Automatically download newly liked tracks'}
+              {tx('Сохранять новые любимые треки автоматически', 'Automatically download newly liked tracks')}
             </Text>
           </View>
           <Switch
@@ -460,8 +457,8 @@ export function SettingsScreen(): JSX.Element {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {(
             [
-              ['economy', ru ? 'Эконом (128 kbps)' : 'Economy (128 kbps)'],
-              ['high', ru ? 'Высокое' : 'High']
+              ['economy', tx('Эконом (128 kbps)', 'Economy (128 kbps)')],
+              ['high', tx('Высокое', 'High')]
             ] as [OfflineQuality, string][]
           ).map(([q, label]) => (
             <TouchableOpacity
@@ -478,15 +475,15 @@ export function SettingsScreen(): JSX.Element {
       </View>
 
       {/* Privacy */}
-      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Приватность' : 'Privacy'}</Text>
+      <Text style={[styles.label, { color: c.fg }]}>{tx('Приватность', 'Privacy')}</Text>
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 14 }]}>
         {socialStatus?.profile ? (
           <>
             <View style={styles.rowBetween}>
               <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Скрыть, что я слушаю' : 'Hide what I listen to'}</Text>
+                <Text style={{ color: c.fg, fontSize: 14 }}>{tx('Скрыть, что я слушаю', 'Hide what I listen to')}</Text>
                 <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-                  {ru ? 'Если выключено, друзья видят текущий трек и у вас есть общий микс из лайков обоих' : 'When off, friends see your live track and share a mix made of likes of both'}
+                  {tx('Если выключено, друзья видят текущий трек и у вас есть общий микс из лайков обоих', 'When off, friends see your live track and share a mix made of likes of both')}
                 </Text>
               </View>
               <Switch
@@ -497,9 +494,9 @@ export function SettingsScreen(): JSX.Element {
             </View>
             <View style={styles.rowBetween}>
               <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Скрыть мою стену' : 'Hide my wall'}</Text>
+                <Text style={{ color: c.fg, fontSize: 14 }}>{tx('Скрыть мою стену', 'Hide my wall')}</Text>
                 <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-                  {ru ? 'Записи видишь только ты, другие не смогут писать' : 'Only you see the notes, nobody else can post'}
+                  {tx('Записи видишь только ты, другие не смогут писать', 'Only you see the notes, nobody else can post')}
                 </Text>
               </View>
               <Switch
@@ -511,24 +508,24 @@ export function SettingsScreen(): JSX.Element {
           </>
         ) : (
           <Text style={{ color: c.muted, fontSize: 13 }}>
-            {ru ? 'Войди во вкладке «Друзья», чтобы настроить' : 'Sign in on the Friends tab to change this'}
+            {tx('Войди во вкладке «Друзья», чтобы настроить', 'Sign in on the Friends tab to change this')}
           </Text>
         )}
       </View>
 
       {/* 2. Playback */}
-      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Воспроизведение' : 'Playback'}</Text>
+      <Text style={[styles.label, { color: c.fg }]}>{tx('Воспроизведение', 'Playback')}</Text>
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 14 }]}>
         <View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
             <Sliders size={14} color={c.muted} />
             <Text style={{ color: c.fg, fontWeight: '700', fontSize: 14 }}>
-              {ru ? 'Откуда играет музыка' : 'Where music plays from'}
+              {tx('Откуда играет музыка', 'Where music plays from')}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {([
-              ['auto', ru ? 'Вместе' : 'Both'],
+              ['auto', tx('Вместе', 'Both')],
               ['soundcloud', 'SoundCloud'],
               ['youtube', 'YT Music']
             ] as [PreferredAudioSource, string][]).map(([id, label]) => (
@@ -548,21 +545,21 @@ export function SettingsScreen(): JSX.Element {
           </View>
           <Text style={{ color: c.muted, fontSize: 12, marginTop: 8 }}>
             {preferredSource === 'auto'
-              ? ru ? 'Берём песню там, где она нашлась' : 'A song plays from wherever it is found'
-              : ru ? `Только ${preferredSource === 'youtube' ? 'YT Music' : 'SoundCloud'}. Песни, которых там нет, пропускаются` : `Only ${preferredSource === 'youtube' ? 'YT Music' : 'SoundCloud'}. Songs it does not have are skipped`}
+              ? tx('Берём песню там, где она нашлась', 'A song plays from wherever it is found')
+              : tx('Только {0}. Песни, которых там нет, пропускаются', 'Only {0}. Songs it does not have are skipped', preferredSource === 'youtube' ? 'YT Music' : 'SoundCloud')}
           </Text>
         </View>
 
         <View style={styles.rowBetween}>
           <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Одинаковая громкость песен' : 'Same loudness for all songs'}</Text>
-            <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{ru ? 'Громкие песни играют тише. Работает со следующей песни' : 'Loud songs play quieter. Applies from the next song'}</Text>
+            <Text style={{ color: c.fg, fontSize: 14 }}>{tx('Одинаковая громкость песен', 'Same loudness for all songs')}</Text>
+            <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{tx('Громкие песни играют тише. Работает со следующей песни', 'Loud songs play quieter. Applies from the next song')}</Text>
           </View>
           <Switch value={leveling} trackColor={{ true: c.accent }} onValueChange={(v) => useTheme.getState().setLeveling(v)} />
         </View>
 
         <View style={{ gap: 8 }}>
-          <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Плавный переход между песнями' : 'Smooth change of songs'}</Text>
+          <Text style={{ color: c.fg, fontSize: 14 }}>{tx('Плавный переход между песнями', 'Smooth change of songs')}</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {[0, 3, 6, 9].map((sec) => (
               <TouchableOpacity
@@ -572,7 +569,7 @@ export function SettingsScreen(): JSX.Element {
                 style={[styles.langBtn, { backgroundColor: crossfadeSec === sec ? c.accent : c.surface2 }]}
               >
                 <Text style={{ color: crossfadeSec === sec ? c.onAccent : c.fg, fontWeight: '700', fontSize: 12 }}>
-                  {sec === 0 ? (ru ? 'Выкл' : 'Off') : `${sec} ${ru ? 'с' : 's'}`}
+                  {sec === 0 ? (tx('Выкл', 'Off')) : `${sec} ${tx('с', 's')}`}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -581,13 +578,13 @@ export function SettingsScreen(): JSX.Element {
 
         {blocked.length > 0 && (
           <View style={{ gap: 8 }}>
-            <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Артисты, которых не советовать' : 'Artists not recommended'}</Text>
-            <Text style={{ color: c.muted, fontSize: 12 }}>{ru ? 'Нажми, чтобы вернуть' : 'Tap to restore'}</Text>
+            <Text style={{ color: c.fg, fontSize: 14 }}>{tx('Артисты, которых не советовать', 'Artists not recommended')}</Text>
+            <Text style={{ color: c.muted, fontSize: 12 }}>{tx('Нажми, чтобы вернуть', 'Tap to restore')}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {blocked.map((name) => (
                 <TouchableOpacity
                   key={name}
-                  accessibilityLabel={ru ? `Вернуть: ${name}` : `Restore ${name}`}
+                  accessibilityLabel={tx('Вернуть: {0}', 'Restore {0}', name)}
                   onPress={() => useTaste.getState().unblock(name)}
                   style={{ height: 40, paddingHorizontal: 15, borderRadius: 20, justifyContent: 'center', backgroundColor: c.surface2 }}
                 >
@@ -600,7 +597,7 @@ export function SettingsScreen(): JSX.Element {
 
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
-            {ru ? 'Авто-радио в конце очереди' : 'Autoplay radio'}
+            {tx('Авто-радио в конце очереди', 'Autoplay radio')}
           </Text>
           <Switch
             value={autoplayRadio}
@@ -611,7 +608,7 @@ export function SettingsScreen(): JSX.Element {
 
         {preferredSource === 'auto' && <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
-            {ru ? 'Автопереключение YT ↔ SC при ошибке' : 'Auto-switch YT ↔ SC on error'}
+            {tx('Автопереключение YT ↔ SC при ошибке', 'Auto-switch YT ↔ SC on error')}
           </Text>
           <Switch
             value={autoFallback}
@@ -622,16 +619,12 @@ export function SettingsScreen(): JSX.Element {
         <View style={styles.rowBetween}>
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Text style={{ color: c.fg, fontSize: 14 }}>
-              {ru ? 'Пауза, когда звук в другом приложении' : 'Pause when another app plays sound'}
+              {tx('Пауза, когда звук в другом приложении', 'Pause when another app plays sound')}
             </Text>
             <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
               {Platform.OS === 'ios'
-                ? ru
-                  ? 'Сработает после перезапуска SoundHub. Если выключить, кнопки на экране блокировки могут пропасть'
-                  : 'Applies after restarting SoundHub. When off, lock screen controls may disappear'
-                : ru
-                  ? 'Если выключить, музыка играет вместе с другими приложениями'
-                  : 'When off, music keeps playing together with other apps'}
+                ? tx('Сработает после перезапуска SoundHub. Если выключить, кнопки на экране блокировки могут пропасть', 'Applies after restarting SoundHub. When off, lock screen controls may disappear')
+                : tx('Если выключить, музыка играет вместе с другими приложениями', 'When off, music keeps playing together with other apps')}
             </Text>
           </View>
           <Switch
@@ -643,16 +636,16 @@ export function SettingsScreen(): JSX.Element {
       </View>
 
       {/* 3. Appearance & Language */}
-      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Оформление и язык' : 'Appearance & language'}</Text>
-      <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
-        {(['ru', 'en'] as const).map((l) => (
+      <Text style={[styles.label, { color: c.fg }]}>{tx('Оформление и язык', 'Appearance & language')}</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+        {LANGS.map(({ code: l, name }) => (
           <TouchableOpacity
             key={l}
             onPress={() => useTheme.getState().setLang(l)}
             style={[styles.langBtn, { backgroundColor: lang === l ? c.accent : c.surface2 }]}
           >
             <Text style={{ color: lang === l ? c.onAccent : c.fg, fontWeight: '800' }}>
-              {l === 'ru' ? 'Русский' : 'English'}
+              {name}
             </Text>
           </TouchableOpacity>
         ))}
@@ -697,7 +690,7 @@ export function SettingsScreen(): JSX.Element {
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 14 }]}>
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
-            {ru ? 'Живой градиент в плеере' : 'Ambient gradient in player'}
+            {tx('Живой градиент в плеере', 'Ambient gradient in player')}
           </Text>
           <Switch
             value={ambientGradient}
@@ -707,8 +700,8 @@ export function SettingsScreen(): JSX.Element {
         </View>
         <View style={styles.rowBetween}>
           <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Живая «Моя волна»' : 'Living My wave'}</Text>
-            <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{ru ? 'Пульсирующий шар на главной. Выключи, если телефон тормозит' : 'Pulsing orb on Home. Turn off if the phone is slow'}</Text>
+            <Text style={{ color: c.fg, fontSize: 14 }}>{tx('Живая «Моя волна»', 'Living My wave')}</Text>
+            <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{tx('Пульсирующий шар на главной. Выключи, если телефон тормозит', 'Pulsing orb on Home. Turn off if the phone is slow')}</Text>
           </View>
           <Switch
             value={waveEffect}
@@ -717,17 +710,17 @@ export function SettingsScreen(): JSX.Element {
           />
         </View>
         {pinWidget && (
-          <TouchableOpacity accessibilityRole="button" style={styles.rowBetween} onPress={() => !pinWidget?.() && showSnack(ru ? 'Добавь виджет сам: долгое нажатие на рабочий стол, «Виджеты», SoundHub' : 'Add it by hand: hold the home screen, Widgets, SoundHub')}>
+          <TouchableOpacity accessibilityRole="button" style={styles.rowBetween} onPress={() => !pinWidget?.() && showSnack(tx('Добавь виджет сам: долгое нажатие на рабочий стол, «Виджеты», SoundHub', 'Add it by hand: hold the home screen, Widgets, SoundHub'))}>
             <View style={{ flex: 1, paddingRight: 12 }}>
-              <Text style={{ color: c.fg, fontSize: 14 }}>{ru ? 'Виджет на рабочий стол' : 'Home screen widget'}</Text>
-              <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{ru ? 'Песня и кнопки, не открывая приложение' : 'The song and buttons without opening the app'}</Text>
+              <Text style={{ color: c.fg, fontSize: 14 }}>{tx('Виджет на рабочий стол', 'Home screen widget')}</Text>
+              <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{tx('Песня и кнопки, не открывая приложение', 'The song and buttons without opening the app')}</Text>
             </View>
-            <Text style={{ color: c.accent, fontSize: 14, fontWeight: '700' }}>{ru ? 'Добавить' : 'Add'}</Text>
+            <Text style={{ color: c.accent, fontSize: 14, fontWeight: '700' }}>{tx('Добавить', 'Add')}</Text>
           </TouchableOpacity>
         )}
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
-            {ru ? 'Новогодний снег и гирлянда ❄️' : 'New Year snow & lights ❄️'}
+            {tx('Новогодний снег и гирлянда ❄️', 'New Year snow & lights ❄️')}
           </Text>
           <Switch
             value={snowEffect}
@@ -737,7 +730,7 @@ export function SettingsScreen(): JSX.Element {
         </View>
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
-            {ru ? 'Эффекты при запуске и цветное лого' : 'Launch effects & tinted logo'}
+            {tx('Эффекты при запуске и цветное лого', 'Launch effects & tinted logo')}
           </Text>
           <Switch
             value={launchEffects}
@@ -747,7 +740,7 @@ export function SettingsScreen(): JSX.Element {
         </View>
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
-            {ru ? 'Тактильная отдача (Haptics)' : 'Haptic feedback'}
+            {tx('Тактильная отдача (Haptics)', 'Haptic feedback')}
           </Text>
           <Switch
             value={hapticsEnabled}
@@ -757,7 +750,7 @@ export function SettingsScreen(): JSX.Element {
         </View>
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
-            {ru ? 'Уведомления от друзей' : 'Friend notifications'}
+            {tx('Уведомления от друзей', 'Friend notifications')}
           </Text>
           <Switch
             value={friendNotifications}
@@ -768,12 +761,12 @@ export function SettingsScreen(): JSX.Element {
         <View style={styles.rowBetween}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: c.fg, fontSize: 14 }}>
-              {ru ? 'Звук уведомлений (ЛС / поддержка)' : 'Notification sound'}
+              {tx('Звук уведомлений (ЛС / поддержка)', 'Notification sound')}
             </Text>
             <Text style={{ color: c.muted, fontSize: 11 }}>
               {customSoundName
-                ? `${ru ? 'Свой звук' : 'Custom'}: ${customSoundName}`
-                : ru ? 'Фирменный быстрый пинг SoundHub' : 'Built-in SoundHub ping'}
+                ? `${tx('Свой звук', 'Custom')}: ${customSoundName}`
+                : tx('Фирменный быстрый пинг SoundHub', 'Built-in SoundHub ping')}
             </Text>
           </View>
           <Switch
@@ -788,7 +781,7 @@ export function SettingsScreen(): JSX.Element {
             style={[styles.pillBtn, { backgroundColor: c.surface2, flexDirection: 'row', gap: 5, paddingHorizontal: 12 }]}
           >
             <Volume2 size={14} color={c.accent} />
-            <Text style={{ color: c.fg, fontSize: 11, fontWeight: '700' }}>{ru ? 'Проверить' : 'Test'}</Text>
+            <Text style={{ color: c.fg, fontSize: 11, fontWeight: '700' }}>{tx('Проверить', 'Test')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={async () => {
@@ -806,7 +799,7 @@ export function SettingsScreen(): JSX.Element {
           >
             <Upload size={14} color={c.fg} />
             <Text style={{ color: c.fg, fontSize: 11, fontWeight: '700' }}>
-              {ru ? 'Свой звук (≤ 3 сек)' : 'Custom (≤ 3s)'}
+              {tx('Свой звук (≤ 3 сек)', 'Custom (≤ 3s)')}
             </Text>
           </TouchableOpacity>
           {customSoundUri && (
@@ -814,7 +807,7 @@ export function SettingsScreen(): JSX.Element {
               onPress={() => useTheme.getState().setCustomSound(null, null)}
               style={[styles.pillBtn, { backgroundColor: '#ef444425', paddingHorizontal: 12 }]}
             >
-              <Text style={{ color: '#f87171', fontSize: 11, fontWeight: '700' }}>{ru ? 'Сбросить' : 'Reset'}</Text>
+              <Text style={{ color: '#f87171', fontSize: 11, fontWeight: '700' }}>{tx('Сбросить', 'Reset')}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -833,7 +826,7 @@ export function SettingsScreen(): JSX.Element {
       </View>
 
       {/* 4. Updates */}
-      <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Обновления' : 'Updates'}</Text>
+      <Text style={[styles.label, { color: c.fg }]}>{tx('Обновления', 'Updates')}</Text>
       <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, gap: 10 }]}>
         <View style={styles.rowBetween}>
           <Text style={{ color: c.fg, fontWeight: '700', fontSize: 14 }}>SoundHub Mobile v{MOBILE_VERSION}</Text>
@@ -843,14 +836,14 @@ export function SettingsScreen(): JSX.Element {
             style={[styles.pillBtn, { backgroundColor: c.surface2, paddingHorizontal: 14 }]}
           >
             <Text style={{ color: c.fg, fontWeight: '700', fontSize: 12 }}>
-              {updStatus === 'checking' ? '...' : ru ? 'Проверить' : 'Check'}
+              {updStatus === 'checking' ? '...' : tx('Проверить', 'Check')}
             </Text>
           </TouchableOpacity>
         </View>
         {Platform.OS === 'android' && (
           <View style={styles.rowBetween}>
             <Text style={{ color: c.fg, fontSize: 14, flex: 1 }}>
-              {ru ? 'Автозагрузка обновлений (APK)' : 'Auto-download APK updates'}
+              {tx('Автозагрузка обновлений (APK)', 'Auto-download APK updates')}
             </Text>
             <Switch
               value={autoDownloadUpdates}
@@ -876,10 +869,10 @@ export function SettingsScreen(): JSX.Element {
             <Download size={15} color={c.onAccent} />
             <Text style={{ color: c.onAccent, fontWeight: '800', fontSize: 13 }}>
               {updStatus === 'ready'
-                ? ru ? `Установить v${updVersion}` : `Install v${updVersion}`
+                ? tx('Установить v{0}', 'Install v{0}', updVersion)
                 : Platform.OS === 'android'
-                  ? ru ? `Скачать v${updVersion}` : `Download v${updVersion}`
-                  : ru ? `Обновить до v${updVersion}` : `Update to v${updVersion}`}
+                  ? tx('Скачать v{0}', 'Download v{0}', updVersion)
+                  : tx('Обновить до v{0}', 'Update to v{0}', updVersion)}
             </Text>
           </TouchableOpacity>
         )}
@@ -901,7 +894,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 16, fontWeight: '600', marginBottom: 10, marginTop: 16 },
   card: { padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  langBtn: { flex: 1, height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  langBtn: { flexGrow: 1, minWidth: '30%', height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   pillBtn: { height: 34, minWidth: 34, borderRadius: 99, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   presetCard: {
     flexDirection: 'row',

@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import {
   AtSign,
   CheckCircle2,
@@ -152,10 +153,10 @@ export function MarketScreen(): JSX.Element {
     if (!status?.signedIn) {
       appAlert(
         'SoundHub Social',
-        ru ? 'Сначала войди в аккаунт во вкладке «Друзья», чтобы копить и тратить поинты.' : 'Sign in first in Friends tab.',
+        tx('Сначала войди в аккаунт во вкладке «Друзья», чтобы копить и тратить поинты.', 'Sign in first in Friends tab.'),
         [
-          { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
-          { text: ru ? 'Войти' : 'Sign in', onPress: () => useSocial.getState().requestNavSocial(undefined, 'friends') }
+          { text: tx('Отмена', 'Cancel'), style: 'cancel' },
+          { text: tx('Войти', 'Sign in'), onPress: () => useSocial.getState().requestNavSocial(undefined, 'friends') }
         ]
       )
       return
@@ -224,16 +225,16 @@ export function MarketScreen(): JSX.Element {
           <View style={styles.pillRate}>
             <Coins size={12} color="#fde68a" />
             <Text style={{ color: '#fde68a', fontSize: 10, fontWeight: '800' }}>
-              {ru ? '+1 поинт / 20 сек музыки' : '+1 pt / 20s music'}
+              {tx('+1 поинт / 20 сек музыки', '+1 pt / 20s music')}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: c.fg, fontSize: 22, fontWeight: '900' }}>
-                {ru ? 'Маркет и подарки' : 'Market & Gifts'}
+                {tx('Маркет и подарки', 'Market & Gifts')}
               </Text>
               <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-                {ru ? 'Единый баланс с ПК-версией' : 'Synced balance with Desktop'}
+                {tx('Единый баланс с ПК-версией', 'Synced balance with Desktop')}
               </Text>
             </View>
             {status?.signedIn ? (
@@ -245,7 +246,7 @@ export function MarketScreen(): JSX.Element {
                   </Text>
                 </View>
                 <Text style={{ color: c.muted, fontSize: 10 }}>
-                  {ru ? `всего ${earnedTotal}` : `total ${earnedTotal}`}
+                  {tx('всего {0}', 'total {0}', earnedTotal)}
                 </Text>
               </View>
             ) : (
@@ -253,16 +254,16 @@ export function MarketScreen(): JSX.Element {
                 onPress={() => useSocial.getState().requestNavSocial(undefined, 'friends')}
                 style={[styles.signBtn, { backgroundColor: c.accent }]}
               >
-                <Text style={{ color: c.onAccent, fontSize: 12, fontWeight: '800' }}>{ru ? 'Войти' : 'Sign in'}</Text>
+                <Text style={{ color: c.onAccent, fontSize: 12, fontWeight: '800' }}>{tx('Войти', 'Sign in')}</Text>
               </TouchableOpacity>
             )}
           </View>
 
           <View style={styles.tabsRow}>
             {([
-              ['shop', ru ? 'Маркет' : 'Shop', ShoppingBag],
-              ['leaderboard', ru ? 'Лидерборд' : 'Top', Trophy],
-              ['orders', ru ? 'Заказы' : 'Orders', Clock]
+              ['shop', tx('Маркет', 'Shop'), ShoppingBag],
+              ['leaderboard', tx('Лидерборд', 'Top'), Trophy],
+              ['orders', tx('Заказы', 'Orders'), Clock]
             ] as const).map(([id, label, Icon]) => {
               const active = tab === id
               return (
@@ -284,7 +285,7 @@ export function MarketScreen(): JSX.Element {
         ) : tab === 'shop' ? (
           <>
             <Text style={[styles.secTitle, { color: c.fg }]}>
-              {ru ? 'Подарки в профиль' : 'Profile Gifts'}
+              {tx('Подарки в профиль', 'Profile Gifts')}
             </Text>
             <View style={styles.grid}>
               {giftItems.map((item) => {
@@ -321,8 +322,8 @@ export function MarketScreen(): JSX.Element {
                       <View style={{ marginTop: 6, gap: 3 }}>
                         <Text style={{ color: soldOut ? '#f87171' : '#cbd5e1', fontSize: 10, fontWeight: '800', textAlign: 'center' }}>
                           {soldOut
-                            ? ru ? `Распродано • 0 / ${item.maxSupply}` : `Sold out • 0 / ${item.maxSupply}`
-                            : ru ? `Осталось ${remaining} / ${item.maxSupply}` : `Left ${remaining} / ${item.maxSupply}`}
+                            ? tx('Распродано • 0 / {0}', 'Sold out • 0 / {0}', item.maxSupply)
+                            : tx('Осталось {0} / {1}', 'Left {0} / {1}', remaining, item.maxSupply)}
                         </Text>
                         <View style={{ height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
                           <View style={{ height: '100%', width: `${pct}%`, backgroundColor: soldOut ? '#ef4444' : '#a855f7' }} />
@@ -336,7 +337,7 @@ export function MarketScreen(): JSX.Element {
                         style={[styles.smallBtn, { backgroundColor: soldOut ? c.surface2 : c.accent }]}
                       >
                         <Text style={{ color: soldOut ? c.muted : c.onAccent, fontSize: 11, fontWeight: '800' }}>
-                          {soldOut ? (ru ? 'Нет' : 'Out') : ru ? 'Себе' : 'Buy'}
+                          {soldOut ? (tx('Нет', 'Out')) : tx('Себе', 'Buy')}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -344,7 +345,7 @@ export function MarketScreen(): JSX.Element {
                         onPress={() => openPurchase(item, true)}
                         style={[styles.smallBtn, { backgroundColor: c.surface2 }]}
                       >
-                        <Text style={{ color: soldOut ? c.muted : c.fg, fontSize: 11, fontWeight: '800' }}>{ru ? 'Другу' : 'Gift'}</Text>
+                        <Text style={{ color: soldOut ? c.muted : c.fg, fontSize: 11, fontWeight: '800' }}>{tx('Другу', 'Gift')}</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -353,7 +354,7 @@ export function MarketScreen(): JSX.Element {
             </View>
 
             <Text style={[styles.secTitle, { color: c.fg, marginTop: 8 }]}>
-              👑 {ru ? 'Особые награды' : 'Special Rewards'}
+              👑 {tx('Особые награды', 'Special Rewards')}
             </Text>
             <View style={{ gap: 10 }}>
               {specialItems.map((item) => {
@@ -377,7 +378,7 @@ export function MarketScreen(): JSX.Element {
                       <Text style={{ color: c.muted, fontSize: 11, marginTop: 2 }}>{item.description}</Text>
                       {item.kind === 'extra_username' && status?.signedIn && (
                         <Text style={{ color: '#22d3ee', fontSize: 10, fontWeight: '800', marginTop: 3 }}>
-                          {ru ? `Открыто слотов: ${slots}/4 (всего ${slots + 1}/5)` : `Slots: ${slots}/4`}
+                          {tx('Открыто слотов: {0}/4 (всего {1}/5)', 'Slots: {0}/4', slots, slots + 1)}
                         </Text>
                       )}
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
@@ -396,7 +397,7 @@ export function MarketScreen(): JSX.Element {
                           ]}
                         >
                           <Text style={{ color: disabled ? '#6ee7b7' : c.onAccent, fontSize: 11, fontWeight: '900' }}>
-                            {maxed ? 'Максимум' : owned ? 'Получено ✓' : ru ? 'Купить' : 'Buy'}
+                            {maxed ? 'Максимум' : owned ? 'Получено ✓' : tx('Купить', 'Buy')}
                           </Text>
                         </TouchableOpacity>
                       </View>
@@ -410,7 +411,7 @@ export function MarketScreen(): JSX.Element {
           <View style={{ gap: 8 }}>
             {liveLeaderboard.length === 0 ? (
               <Text style={{ color: c.muted, textAlign: 'center', marginTop: 24, fontSize: 13 }}>
-                {ru ? 'Пока пусто — слушай музыку и стань №1!' : 'No entries yet'}
+                {tx('Пока пусто — слушай музыку и стань №1!', 'No entries yet')}
               </Text>
             ) : (
               liveLeaderboard.map((entry, idx) => {
@@ -453,7 +454,7 @@ export function MarketScreen(): JSX.Element {
                         />
                       </View>
                       <Text style={{ color: c.muted, fontSize: 11 }}>
-                        @{entry.username}{entry.giftsCount > 0 ? ` • ${ru ? 'подарков' : 'gifts'}: ${entry.giftsCount}` : ''}
+                        @{entry.username}{entry.giftsCount > 0 ? ` • ${tx('подарков', 'gifts')}: ${entry.giftsCount}` : ''}
                       </Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>
@@ -464,7 +465,7 @@ export function MarketScreen(): JSX.Element {
                         </Text>
                       </View>
                       <Text style={{ color: c.muted, fontSize: 9 }}>
-                        {ru ? `всего ${entry.pointsEarnedTotal}` : `tot ${entry.pointsEarnedTotal}`}
+                        {tx('всего {0}', 'tot {0}', entry.pointsEarnedTotal)}
                       </Text>
                     </View>
                   </TouchableOpacity>
@@ -476,11 +477,11 @@ export function MarketScreen(): JSX.Element {
           <View style={{ gap: 8 }}>
             {!status?.signedIn ? (
               <Text style={{ color: c.muted, textAlign: 'center', marginTop: 24, fontSize: 13 }}>
-                {ru ? 'Войди в аккаунт, чтобы видеть заказы.' : 'Sign in to view orders.'}
+                {tx('Войди в аккаунт, чтобы видеть заказы.', 'Sign in to view orders.')}
               </Text>
             ) : orders.length === 0 ? (
               <Text style={{ color: c.muted, textAlign: 'center', marginTop: 24, fontSize: 13 }}>
-                {ru ? 'Покупок пока нет.' : 'No orders yet.'}
+                {tx('Покупок пока нет.', 'No orders yet.')}
               </Text>
             ) : (
               orders.map((ord) => (
@@ -516,7 +517,7 @@ export function MarketScreen(): JSX.Element {
                   ) : null}
                   {ord.adminNote ? (
                     <Text style={{ color: c.accent, fontSize: 12, marginTop: 4 }}>
-                      {ru ? 'Ответ: ' : 'Note: '}{ord.adminNote}
+                      {tx('Ответ: ', 'Note: ')}{ord.adminNote}
                     </Text>
                   ) : null}
                 </View>
@@ -532,7 +533,7 @@ export function MarketScreen(): JSX.Element {
           <View style={[styles.modalCard, { backgroundColor: c.surface, borderColor: c.border }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <Text style={{ color: c.fg, fontSize: 17, fontWeight: '900' }}>
-                {modalItem?.asGift ? (ru ? 'Подарить другу' : 'Gift friend') : modalItem?.item.title}
+                {modalItem?.asGift ? (tx('Подарить другу', 'Gift friend')) : modalItem?.item.title}
               </Text>
               <TouchableOpacity onPress={() => setModalItem(null)}>
                 <X size={20} color={c.muted} />
@@ -550,11 +551,11 @@ export function MarketScreen(): JSX.Element {
                 {modalItem.item.kind === 'gift' && modalItem.asGift && (
                   <View style={{ marginBottom: 10 }}>
                     <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 }}>
-                      {ru ? 'Выбери друга:' : 'Pick friend:'}
+                      {tx('Выбери друга:', 'Pick friend:')}
                     </Text>
                     {friends.length === 0 ? (
                       <Text style={{ color: c.muted, fontSize: 12 }}>
-                        {ru ? 'Пока нет друзей — добавь во вкладке «Друзья».' : 'No friends yet.'}
+                        {tx('Пока нет друзей — добавь во вкладке «Друзья».', 'No friends yet.')}
                       </Text>
                     ) : (
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -609,7 +610,7 @@ export function MarketScreen(): JSX.Element {
                     <ActivityIndicator color={c.onAccent} />
                   ) : (
                     <Text style={{ color: c.onAccent, fontSize: 14, fontWeight: '900' }}>
-                      {ru ? `Подтвердить (${modalItem.item.price} pts)` : `Confirm (${modalItem.item.price} pts)`}
+                      {tx('Подтвердить ({0} pts)', 'Confirm ({0} pts)', modalItem.item.price)}
                     </Text>
                   )}
                 </TouchableOpacity>

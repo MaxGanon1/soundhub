@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { ArrowDownCircle, Download, Heart, Plus, WifiOff, X } from 'lucide-react-native'
 import React, { useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
@@ -51,13 +52,13 @@ export function LibraryScreen({
       const parts = Math.ceil(res.tracks.length / MAX_IMPORT_TRACKS)
       for (let i = parts - 1; i >= 0; i--) {
         const ids = res.tracks.slice(i * MAX_IMPORT_TRACKS, (i + 1) * MAX_IMPORT_TRACKS).map((t) => t.id)
-        const name = parts === 1 ? res.name : `${res.name} (${ru ? 'часть' : 'part'} ${i + 1})`
+        const name = parts === 1 ? res.name : `${res.name} (${tx('часть', 'part')} ${i + 1})`
         useLibrary.getState().createPlaylist(name, ids, res.cover)
       }
-      const done = ru ? `Готово: «${res.name}», ${tracksWord(res.tracks.length, ru)}` : `Imported "${res.name}" (${res.tracks.length})`
-      const cut = ru ? '. Spotify отдаёт только первые 100 треков' : '. Spotify only shares the first 100 tracks'
-      const split = parts === 1 ? '' : ru ? `. Плейлистов: ${parts}, до ${MAX_IMPORT_TRACKS} треков в каждом` : `, split into ${parts} playlists`
-      const rest = (res.total ?? 0) > res.tracks.length + 100 ? (ru ? `. Всего в Spotify: ${res.total}` : `. Spotify has ${res.total} in total`) : ''
+      const done = tx('Готово: «{0}», {2}', 'Imported "{0}" ({1})', res.name, res.tracks.length, tracksWord(res.tracks.length, ru))
+      const cut = tx('. Spotify отдаёт только первые 100 треков', '. Spotify only shares the first 100 tracks')
+      const split = parts === 1 ? '' : tx('. Плейлистов: {0}, до {1} треков в каждом', ', split into {0} playlists', parts, MAX_IMPORT_TRACKS)
+      const rest = (res.total ?? 0) > res.tracks.length + 100 ? (tx('. Всего в Spotify: {0}', '. Spotify has {0} in total', res.total)) : ''
       setMsg(res.truncated ? done + cut : done + split + rest)
       if (!load) setLinkInput('')
       void fetchSpotifyCovers(res.tracks).then((withCovers) => useLibrary.getState().rememberTracks(withCovers))
@@ -65,12 +66,12 @@ export function LibraryScreen({
       const unsupported = (e as Error).message === 'unsupported'
       setMsg(
         unsupported
-          ? ru ? 'Нужна ссылка на плейлист или альбом, либо ник в SoundCloud' : 'Paste a playlist or album link, or a SoundCloud username'
+          ? tx('Нужна ссылка на плейлист или альбом, либо ник в SoundCloud', 'Paste a playlist or album link, or a SoundCloud username')
           : load
             ? (e as Error).message === 'empty'
-              ? ru ? `В ${service} тут пусто` : `Nothing here in ${service}`
+              ? tx('В {0} тут пусто', 'Nothing here in {0}', service)
               : serviceError(service)
-            : ru ? 'Не получилось. Проверь ссылку: плейлист или профиль должен быть открытым' : 'Could not import. Check the link: it must be public'
+            : tx('Не получилось. Проверь ссылку: плейлист или профиль должен быть открытым', 'Could not import. Check the link: it must be public')
       )
     } finally {
       setImporting(false)
@@ -78,7 +79,7 @@ export function LibraryScreen({
   }
 
   const serviceError = (service: string): string =>
-    ru ? `Не получилось загрузить из ${service}. Попробуй ещё раз или войди заново` : `Could not load from ${service}. Try again or sign in again`
+    tx('Не получилось загрузить из {0}. Попробуй ещё раз или войди заново', 'Could not load from {0}. Try again or sign in again', service)
 
   const runService = async (service: string, work: () => Promise<void>): Promise<void> => {
     setImporting(true)
@@ -104,7 +105,7 @@ export function LibraryScreen({
       {art}
       <View style={{ flex: 1 }}>
         <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>{name}</Text>
-        <Text style={{ color: c.muted, fontSize: 13, marginTop: 3 }}>{ru ? 'Плейлист' : 'Playlist'} • {tracksWord(count, ru)}</Text>
+        <Text style={{ color: c.muted, fontSize: 13, marginTop: 3 }}>{tx('Плейлист', 'Playlist')} • {tracksWord(count, ru)}</Text>
       </View>
     </TouchableOpacity>
   )
@@ -113,9 +114,9 @@ export function LibraryScreen({
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
       <View style={styles.head}>
         {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
-        <Text style={[styles.heading, { color: c.fg }]}>{ru ? 'Медиатека' : 'Library'}</Text>
+        <Text style={[styles.heading, { color: c.fg }]}>{tx('Медиатека', 'Library')}</Text>
         <TouchableOpacity
-          accessibilityLabel={ru ? 'Новый плейлист или импорт' : 'New playlist or import'}
+          accessibilityLabel={tx('Новый плейлист или импорт', 'New playlist or import')}
           hitSlop={8}
           onPress={() => setAdding((v) => !v)}
           style={styles.plus}
@@ -126,7 +127,7 @@ export function LibraryScreen({
 
       {adding && (
         <View style={[styles.panel, { backgroundColor: c.surface }]}>
-          <Text style={[styles.label, { color: c.fg }]}>{ru ? 'Новый плейлист' : 'New playlist'}</Text>
+          <Text style={[styles.label, { color: c.fg }]}>{tx('Новый плейлист', 'New playlist')}</Text>
           <View style={styles.inputRow}>
             <TextInput
               autoFocus
@@ -134,15 +135,15 @@ export function LibraryScreen({
               onChangeText={setNewPlName}
               onSubmitEditing={create}
               returnKeyType="done"
-              placeholder={ru ? 'Название' : 'Name'}
+              placeholder={tx('Название', 'Name')}
               placeholderTextColor={c.muted}
               style={[styles.input, { backgroundColor: c.surface2, color: c.fg }]}
             />
-            <TouchableOpacity accessibilityLabel={ru ? 'Создать' : 'Create'} onPress={create} style={[styles.btn, { backgroundColor: c.accent }]}>
+            <TouchableOpacity accessibilityLabel={tx('Создать', 'Create')} onPress={create} style={[styles.btn, { backgroundColor: c.accent }]}>
               <Plus size={20} color={c.onAccent} />
             </TouchableOpacity>
           </View>
-          <Text style={[styles.label, { color: c.fg, marginTop: 18 }]}>{ru ? 'Перенести плейлист' : 'Import a playlist'}</Text>
+          <Text style={[styles.label, { color: c.fg, marginTop: 18 }]}>{tx('Перенести плейлист', 'Import a playlist')}</Text>
           <View style={styles.inputRow}>
             <TextInput
               value={linkInput}
@@ -150,12 +151,12 @@ export function LibraryScreen({
               multiline
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder={ru ? 'Ссылка, ник или список песен' : 'Link, username or song list'}
+              placeholder={tx('Ссылка, ник или список песен', 'Link, username or song list')}
               placeholderTextColor={c.muted}
               style={[styles.input, { backgroundColor: c.surface2, color: c.fg }]}
             />
             <TouchableOpacity
-              accessibilityLabel={ru ? 'Перенести' : 'Import'}
+              accessibilityLabel={tx('Перенести', 'Import')}
               disabled={importing}
               onPress={() => void handleImport()}
               style={[styles.btn, { backgroundColor: c.accent }]}
@@ -164,7 +165,7 @@ export function LibraryScreen({
             </TouchableOpacity>
           </View>
           <Text style={{ color: msg ? c.fg : c.muted, fontSize: 13, lineHeight: 18, marginTop: 10 }}>
-            {progress ? (ru ? `Загружено ${progress.loaded} из ${progress.total}` : `Loaded ${progress.loaded} of ${progress.total}`) : msg ?? (ru ? 'Ссылка на Spotify, YouTube Music, SoundCloud или открытый канал Telegram. По нику SoundCloud перенесутся лайки. Из VK вставь список: по песне в строке, «Артист - Песня».' : 'A Spotify, YouTube Music, SoundCloud or public Telegram channel link. A SoundCloud username imports likes. From VK, paste a list: one "Artist - Song" per line.')}
+            {progress ? (tx('Загружено {0} из {1}', 'Loaded {0} of {1}', progress.loaded, progress.total)) : msg ?? (tx('Ссылка на Spotify, YouTube Music, SoundCloud или открытый канал Telegram. По нику SoundCloud перенесутся лайки. Из VK вставь список: по песне в строке, «Артист - Песня».', 'A Spotify, YouTube Music, SoundCloud or public Telegram channel link. A SoundCloud username imports likes. From VK, paste a list: one "Artist - Song" per line.'))}
           </Text>
           <ServiceImport busy={importing} run={runService} onImport={(service, load) => handleImport(load, service)} />
         </View>
@@ -175,9 +176,9 @@ export function LibraryScreen({
         <View style={[styles.liked, { backgroundColor: '#5b3fd6' }]}>
           <Heart size={24} color="#fff" fill="#fff" />
         </View>,
-        ru ? 'Любимые треки' : 'Liked Songs',
+        tx('Любимые треки', 'Liked Songs'),
         likedCount,
-        () => openDetail({ kind: 'collection', collectionType: 'liked', id: 'liked', title: ru ? 'Любимые треки' : 'Liked Songs' })
+        () => openDetail({ kind: 'collection', collectionType: 'liked', id: 'liked', title: tx('Любимые треки', 'Liked Songs') })
       )}
       {onOpenDownloads && (
         <TouchableOpacity key="downloads" activeOpacity={0.7} onPress={onOpenDownloads} style={styles.row}>
@@ -186,12 +187,12 @@ export function LibraryScreen({
           </View>
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>
-              {ru ? 'Скачанное' : 'Downloads'}
+              {tx('Скачанное', 'Downloads')}
             </Text>
             <Text style={{ color: offlineMode ? '#fbbf24' : c.muted, fontSize: 13, marginTop: 3 }}>
               {tracksWord(downloadedCount, ru)}
               {totalBytes > 0 ? ` • ${(totalBytes / (1024 * 1024)).toFixed(1)} MB` : ''}
-              {offlineMode ? (ru ? ' • Офлайн' : ' • Offline') : ''}
+              {offlineMode ? (tx(' • Офлайн', ' • Offline')) : ''}
             </Text>
           </View>
         </TouchableOpacity>
@@ -204,7 +205,7 @@ export function LibraryScreen({
       })}
       {playlists.length === 0 && !adding && (
         <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, marginTop: 14 }}>
-          {ru ? 'Плейлистов пока нет. Нажми «+», чтобы создать свой или перенести из Spotify, YouTube Music или SoundCloud.' : 'No playlists yet. Tap “+” to create one or import from Spotify, YouTube Music or SoundCloud.'}
+          {tx('Плейлистов пока нет. Нажми «+», чтобы создать свой или перенести из Spotify, YouTube Music или SoundCloud.', 'No playlists yet. Tap “+” to create one or import from Spotify, YouTube Music or SoundCloud.')}
         </Text>
       )}
     </ScrollView>

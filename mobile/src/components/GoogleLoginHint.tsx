@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import React from 'react'
 import { Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { useColors, useTheme } from '../store/theme'
@@ -16,16 +17,12 @@ export function GoogleLoginHint({ service }: { service: 'spotify' | 'soundcloud'
     <View style={[styles.box, { backgroundColor: c.surface }]}>
       <Text style={{ color: c.fg, fontSize: 14, lineHeight: 20 }}>
         {service === 'youtube'
-          ? ru
-            ? 'Если Google не пустит, есть два других способа: вставь ссылку на открытый плейлист или перенеси музыку в SoundHub на ПК, она появится и здесь.'
-            : 'If Google refuses, paste a link to a public playlist, or import on your PC: the music shows up here too.'
-          : ru
-            ? 'Надёжнее всего войти по почте и паролю: кнопку Google внутри приложений часто блокируют. Если аккаунт создан через Google, сначала задай пароль на ту же почту.'
-            : 'Email and password work best: the Google button is often blocked inside apps. If you signed up with Google, set a password for the same email first.'}
+          ? tx('Если Google не пустит, есть два других способа: вставь ссылку на открытый плейлист или перенеси музыку в SoundHub на ПК, она появится и здесь.', 'If Google refuses, paste a link to a public playlist, or import on your PC: the music shows up here too.')
+          : tx('Надёжнее всего войти по почте и паролю: кнопку Google внутри приложений часто блокируют. Если аккаунт создан через Google, сначала задай пароль на ту же почту.', 'Email and password work best: the Google button is often blocked inside apps. If you signed up with Google, set a password for the same email first.')}
       </Text>
       {service !== 'youtube' && (
         <TouchableOpacity accessibilityRole="link" onPress={() => void Linking.openURL(PASSWORD_URL[service])} style={[styles.btn, { backgroundColor: c.surface2 }]}>
-          <Text style={{ color: c.fg, fontSize: 14, fontWeight: '600' }}>{ru ? 'Задать пароль в браузере' : 'Set a password in the browser'}</Text>
+          <Text style={{ color: c.fg, fontSize: 14, fontWeight: '600' }}>{tx('Задать пароль в браузере', 'Set a password in the browser')}</Text>
         </TouchableOpacity>
       )}
     </View>

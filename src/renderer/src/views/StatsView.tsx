@@ -46,7 +46,7 @@ export function StatsView(): JSX.Element {
       const d = new Date()
       d.setDate(d.getDate() - i)
       const k = dayKey(d)
-      out.push({ key: k, label: (ru ? namesRu : namesEn)[d.getDay()], seconds: dailySeconds[k] ?? 0 })
+      out.push({ key: k, label: tx(namesRu[d.getDay()], namesEn[d.getDay()]), seconds: dailySeconds[k] ?? 0 })
     }
     return out
   }, [dailySeconds, ru])

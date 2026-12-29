@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { Play } from 'lucide-react-native'
 import React, { useRef, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -31,12 +32,12 @@ export function RadioDial({ stations, onPlay, onOpen }: { stations: Station[]; o
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ color: c.fg, fontSize: 20, fontWeight: '700' }}>{station.name}</Text>
           <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>
-            {ru ? 'и похожие: ' : 'and similar: '}{station.mates.join(', ')}
+            {tx('и похожие: ', 'and similar: ')}{station.mates.join(', ')}
           </Text>
         </View>
         <TouchableOpacity
           disabled={busy}
-          accessibilityLabel={ru ? 'Включить радио' : 'Play radio'}
+          accessibilityLabel={tx('Включить радио', 'Play radio')}
           onPress={() => {
             hapticLight()
             setBusy(true)

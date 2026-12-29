@@ -50,7 +50,7 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
         <div className="flex flex-wrap items-center gap-12">
           <Cover src={photo ?? top.cover} seed={top.name} iconSize={70} className="h-[min(44vh,380px)] w-[min(44vh,380px)] shrink-0 rounded-full" />
           <div className="min-w-0 flex-1">
-            <p className="text-2xl font-bold">{ru ? (year ? 'Исполнитель года' : 'Исполнитель месяца') : year ? 'Artist of the year' : 'Artist of the month'}</p>
+            <p className="text-2xl font-bold">{year ? tx('Исполнитель года', 'Artist of the year') : tx('Исполнитель месяца', 'Artist of the month')}</p>
             <p className={cx(DISPLAY, 'mt-4 break-words text-[clamp(40px,6vw,84px)] leading-[1.05]')}>{top.name}</p>
             {top.seconds >= 60 && <p className="mt-4 text-xl">{tx('{1} вместе', '{0} together', minutesText(top.seconds, false), minutesText(top.seconds, true))}</p>}
           </div>
@@ -63,7 +63,7 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
       body: (
         <>
           <div className="flex items-center justify-between gap-6">
-            <p className={cx(DISPLAY, 'text-[clamp(32px,4.4vw,56px)] leading-tight')}>{ru ? (year ? 'Треки года' : 'Треки месяца') : 'Top songs'}</p>
+            <p className={cx(DISPLAY, 'text-[clamp(32px,4.4vw,56px)] leading-tight')}>{year ? tx('Треки года', 'Top songs') : tx('Треки месяца', 'Top songs')}</p>
             <button onClick={() => playTop()} className="flex h-12 shrink-0 items-center gap-2 rounded-full bg-white px-6 font-bold text-black transition hover:scale-105">
               <Play size={17} fill="currentColor" /> {tx('Включить', 'Play')}
             </button>

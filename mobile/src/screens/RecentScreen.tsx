@@ -1,3 +1,5 @@
+import { tx } from '../lib/i18n'
+import { localeTag } from '../lib/i18n'
 import { Clock, Play, Trash2 } from 'lucide-react-native'
 import React, { useMemo } from 'react'
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -15,9 +17,9 @@ function formatDayLabel(ts: number, ru: boolean): string {
   const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const startD = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const diffDays = Math.round((startToday - startD) / 86400000)
-  if (diffDays === 0) return ru ? 'Сегодня' : 'Today'
-  if (diffDays === 1) return ru ? 'Вчера' : 'Yesterday'
-  return d.toLocaleDateString(ru ? 'ru-RU' : 'en-US', {
+  if (diffDays === 0) return tx('Сегодня', 'Today')
+  if (diffDays === 1) return tx('Вчера', 'Yesterday')
+  return d.toLocaleDateString(localeTag(), {
     day: 'numeric',
     month: 'long',
     year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
@@ -45,7 +47,7 @@ export function RecentScreen(): JSX.Element {
       }
     } else {
       const list = recentIds.map((id) => tracksById[id]).filter((t): t is Track => Boolean(t))
-      if (list.length) map.set(ru ? 'Недавно' : 'Recent', list)
+      if (list.length) map.set(tx('Недавно', 'Recent'), list)
     }
     return [...map.entries()]
   }, [history, recentIds, tracksById, ru])
@@ -58,7 +60,7 @@ export function RecentScreen(): JSX.Element {
         <View style={styles.empty}>
           <Clock size={36} color={c.muted} />
           <Text style={{ color: c.muted, fontSize: 14, marginTop: 10 }}>
-            {ru ? 'История прослушиваний пока пуста.' : 'No recently played tracks yet.'}
+            {tx('История прослушиваний пока пуста.', 'No recently played tracks yet.')}
           </Text>
         </View>
       ) : (
@@ -70,18 +72,18 @@ export function RecentScreen(): JSX.Element {
             >
               <Play size={15} color={c.onAccent} fill={c.onAccent} />
               <Text style={{ color: c.onAccent, fontSize: 14, fontWeight: '600' }}>
-                {ru ? 'Слушать всё' : 'Play all'}
+                {tx('Слушать всё', 'Play all')}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() =>
                 appAlert(
-                  ru ? 'Очистить историю?' : 'Clear recents?',
-                  ru ? 'Удалить историю прослушиваний?' : 'Remove all recently played tracks?',
+                  tx('Очистить историю?', 'Clear recents?'),
+                  tx('Удалить историю прослушиваний?', 'Remove all recently played tracks?'),
                   [
-                    { text: ru ? 'Отмена' : 'Cancel', style: 'cancel' },
+                    { text: tx('Отмена', 'Cancel'), style: 'cancel' },
                     {
-                      text: ru ? 'Очистить' : 'Clear',
+                      text: tx('Очистить', 'Clear'),
                       style: 'destructive',
                       onPress: () => {
                         useStats.getState().clearHistory()
@@ -95,7 +97,7 @@ export function RecentScreen(): JSX.Element {
             >
               <Trash2 size={15} color={c.muted} />
               <Text style={{ color: c.muted, fontSize: 14, fontWeight: '500' }}>
-                {ru ? 'Очистить' : 'Clear'}
+                {tx('Очистить', 'Clear')}
               </Text>
             </TouchableOpacity>
           </View>

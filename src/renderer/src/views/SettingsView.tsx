@@ -512,7 +512,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 <Toggle
                   checked={behavior.desktopNotifications !== false}
                   onChange={(v) => void updateBehavior({ desktopNotifications: v })}
-                  label={ru ? (isMac ? 'Уведомления на Mac' : 'Уведомления на ПК (Windows)') : 'Desktop notifications'}
+                  label={isMac ? tx('Уведомления на Mac', 'Desktop notifications') : tx('Уведомления на ПК (Windows)', 'Desktop notifications')}
                   description={
                     tx('Показывать системное уведомление при новом ЛС или ответе поддержки', 'Show OS toast on incoming DMs or support replies')
                   }

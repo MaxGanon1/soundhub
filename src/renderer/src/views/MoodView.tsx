@@ -20,7 +20,7 @@ export function MoodRow(): JSX.Element {
             className="ml-3 flex h-[92px] w-[176px] shrink-0 items-end rounded-xl p-3.5 text-left text-[19px] font-bold leading-[1.1] tracking-tight text-black/90 transition hover:brightness-110"
             style={{ backgroundColor: m.color }}
           >
-            {ru ? m.ru : m.en}
+            {tx(m.ru, m.en)}
           </button>
         ))}
       </HScroll>
@@ -53,7 +53,7 @@ export function MoodView({ id }: { id: string }): JSX.Element {
   return (
     <div className="pb-12">
       <header className="flex h-44 items-end px-7 pb-6" style={{ backgroundColor: mood?.color }}>
-        <h1 className="text-5xl font-bold tracking-tight text-black/90">{ru ? mood?.ru : mood?.en}</h1>
+        <h1 className="text-5xl font-bold tracking-tight text-black/90">{tx(mood?.ru ?? '', mood?.en ?? '')}</h1>
       </header>
       <div className="px-7">
         {failed ? (
