@@ -280,7 +280,7 @@ export function Sidebar(): JSX.Element {
               {ru ? `v${updateState.version} готова` : `v${updateState.version} ready`}
             </div>
             <div className="truncate text-[10px] text-fg/75">
-              {isMac ? (ru ? 'Нажми, чтобы скачать' : 'Click to download') : ru ? 'Нажми для перезапуска' : 'Click to restart'}
+              {isMac && !updateState.filePath ? (ru ? 'Нажми, чтобы скачать' : 'Click to download') : ru ? 'Нажми для перезапуска' : 'Click to restart'}
             </div>
           </div>
         </button>

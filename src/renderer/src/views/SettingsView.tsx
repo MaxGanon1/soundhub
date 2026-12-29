@@ -360,6 +360,9 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
     }
   }
 
+  // Mac that cannot replace itself (not in Applications): the update is a manual download
+  const macManual = isMac && !autoUpdateState.filePath
+
   const handleInstallUpdate = async (): Promise<void> => {
     if (!updateResult?.manifest) return
     setUpdateBusy(true)
@@ -370,7 +373,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
       toast(res.error || (ru ? 'Не удалось скачать обновление' : 'Failed to download update'), 'error')
     } else {
       setUpdateProgress(null)
-      toast(isMac ? (ru ? 'Загрузка открылась в браузере' : 'Download opened in the browser') : ru ? 'Запускаем установщик обновления…' : 'Launching update installer…', 'success')
+      toast(res.opened ? (ru ? 'Загрузка открылась в браузере' : 'Download opened in the browser') : ru ? 'Запускаем установщик обновления…' : 'Launching update installer…', 'success')
     }
   }
 
@@ -1264,7 +1267,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold disabled:opacity-50"
                       >
                         {updateBusy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                        {isMac ? (ru ? 'Скачать' : 'Download') : ru ? 'Скачать и установить' : 'Download & Install'}
+                        {isMac && !updateResult?.manifest?.pageUrl ? (ru ? 'Скачать' : 'Download') : ru ? 'Скачать и установить' : 'Download & Install'}
                       </button>
                     </div>
                     {updateResult.manifest.notes && updateResult.manifest.notes.length > 0 && (
@@ -1306,13 +1309,13 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-bold text-emerald-300">
                         {ru
-                          ? isMac ? `Вышла версия v${autoUpdateState.version}` : `Версия v${autoUpdateState.version} уже скачана и готова`
-                          : isMac ? `Version v${autoUpdateState.version} is out` : `Version v${autoUpdateState.version} is downloaded and ready`}
+                          ? macManual ? `Вышла версия v${autoUpdateState.version}` : `Версия v${autoUpdateState.version} уже скачана и готова`
+                          : macManual ? `Version v${autoUpdateState.version} is out` : `Version v${autoUpdateState.version} is downloaded and ready`}
                       </div>
                       <p className="mt-0.5 text-xs text-fg/80">
                         {ru
-                          ? isMac ? 'Скачай файл и перетащи SoundHub в «Программы» с заменой.' : 'Обновится тихо без мастера установки при перезапуске или автоматически при закрытии приложения.'
-                          : isMac ? 'Download it and drag SoundHub into Applications, replacing the old one.' : 'Installs silently with no wizard on restart or automatically when you close SoundHub.'}
+                          ? macManual ? 'Скачай файл и перетащи SoundHub в «Программы» с заменой.' : 'Обновится тихо без мастера установки при перезапуске или автоматически при закрытии приложения.'
+                          : macManual ? 'Download it and drag SoundHub into Applications, replacing the old one.' : 'Installs silently with no wizard on restart or automatically when you close SoundHub.'}
                       </p>
                     </div>
                     <button
@@ -1320,7 +1323,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                       className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold"
                     >
                       <RefreshCw size={14} />
-                      {isMac ? (ru ? 'Скачать' : 'Download') : ru ? 'Перезапустить' : 'Restart now'}
+                      {macManual ? (ru ? 'Скачать' : 'Download') : ru ? 'Перезапустить' : 'Restart now'}
                     </button>
                   </div>
                 )}
@@ -1388,7 +1391,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                         : 'Silently check for new releases when SoundHub starts'
                     }
                   />
-                  {!isMac && <Toggle
+                  {<Toggle
                     checked={behavior.autoInstallUpdates}
                     onChange={(v) => void updateBehavior({ autoInstallUpdates: v })}
                     label={ru ? 'Автозагрузка и тихая установка (как в Spotify)' : 'Auto-download & silent install (Spotify-style)'}
