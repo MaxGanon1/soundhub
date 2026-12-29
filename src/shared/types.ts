@@ -1,3 +1,5 @@
+import type { SharedPlaylist } from './sharedPlaylist'
+export type { SharedPlaylist }
 import type { FriendTaste } from './friendMix'
 import type { MonthStats } from './recap'
 export type SourceId = 'spotify' | 'youtube' | 'soundcloud' | 'local'
@@ -63,6 +65,8 @@ export interface Playlist {
   description?: string
   cover?: string
   sourceUrl?: string
+  /** Id of the link this playlist was shared by; sharing again refreshes the same link. Stays on this device. */
+  shareId?: string
   /** Folder the playlist is shown in. A folder is only this label: it exists while some playlist carries it. */
   folder?: string
   createdAt: number
@@ -909,6 +913,9 @@ export interface SoundHubApi {
     setSettings(patch: Partial<AppBehaviorSettings>): Promise<AppBehaviorSettings>
     notify(payload: DesktopNotificationPayload): Promise<void>
     onNavigate(cb: (target: { name: string; tab?: string; peerId?: string }) => void): () => void
+    /** A soundhub:// link the app was opened with (now or before the window was ready) */
+    onOpenLink(cb: (url: string) => void): () => void
+    takePendingLink(): Promise<string | null>
     onMediaKey(cb: (action: MediaKeyAction) => void): () => void
   }
   updater: {
@@ -973,6 +980,10 @@ export interface SoundHubApi {
     deleteMessage(messageId: string): Promise<void>
     pullLibrarySync(): Promise<SyncedLibraryPayload | null>
     pushLibrarySync(payload: SyncedLibraryPayload): Promise<void>
+    /** Makes or refreshes the link of a playlist; returns the link id */
+    sharePlaylist(req: { shareId?: string; name: string; cover?: string; tracks: SharedTrackPayload[] }): Promise<string>
+    /** null when no playlist has this link */
+    getSharedPlaylist(id: string): Promise<SharedPlaylist | null>
     getAccountLikes(onlyIfChanged?: boolean): Promise<SharedTrackPayload[] | null>
     setAccountLike(track: SharedTrackPayload, liked: boolean): Promise<void>
     bulkUpsertAccountLikes(tracks: SharedTrackPayload[]): Promise<void>

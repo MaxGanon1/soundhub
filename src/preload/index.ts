@@ -100,6 +100,14 @@ const api: SoundHubApi = {
         ipcRenderer.removeListener('app:navigate', handler)
       }
     },
+    onOpenLink: (cb) => {
+      const handler = (_e: IpcRendererEvent, url: string): void => cb(url)
+      ipcRenderer.on('app:open-link', handler)
+      return () => {
+        ipcRenderer.removeListener('app:open-link', handler)
+      }
+    },
+    takePendingLink: () => ipcRenderer.invoke('app:take-pending-link'),
     onMediaKey: (cb) => {
       const handler = (_e: IpcRendererEvent, action: MediaKeyAction): void => cb(action)
       ipcRenderer.on('player:media-key', handler)
@@ -166,6 +174,8 @@ const api: SoundHubApi = {
     setReaction: (messageId, emoji) => ipcRenderer.invoke('social:set-reaction', messageId, emoji),
     pullLibrarySync: () => ipcRenderer.invoke('social:library-pull'),
     pushLibrarySync: (payload) => ipcRenderer.invoke('social:library-push', payload),
+    sharePlaylist: (req) => ipcRenderer.invoke('social:share-playlist', req),
+    getSharedPlaylist: (id) => ipcRenderer.invoke('social:shared-playlist', id),
     getAccountLikes: (onlyIfChanged) => ipcRenderer.invoke('social:likes-get', onlyIfChanged),
     setAccountLike: (track, liked) => ipcRenderer.invoke('social:likes-set', track, liked),
     bulkUpsertAccountLikes: (tracks) => ipcRenderer.invoke('social:likes-bulk', tracks),

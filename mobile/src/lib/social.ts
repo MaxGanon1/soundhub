@@ -35,6 +35,7 @@ import type {
   UserBadge
 } from '../types'
 import type { FriendTaste } from './friendMix'
+import { cleanSharedPlaylist, cleanSharedTracks, type SharedPlaylist } from './sharedPlaylist'
 import {
   decryptDirectPayload,
   decryptPrivateKeyBackup,
@@ -1541,6 +1542,30 @@ class MobileSocialService {
     if (error) throw new Error(error.message)
     this.libPushedKey = key
     this.libSeenAt = saved?.updated_at ?? ''
+  }
+
+  /** Playlist by link: makes a link, or refreshes this user's own one. Returns the link id. */
+  async sharePlaylist(req: { shareId?: string; name: string; cover?: string; tracks: SharedTrackPayload[] }): Promise<string> {
+    if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
+    await this.ensureFreshSession()
+    const tracks = cleanSharedTracks(req.tracks)
+    if (!tracks.length) throw new Error('В плейлисте нет песен, которыми можно поделиться')
+    const cover = req.cover && /^https:\/\//i.test(req.cover) ? req.cover : tracks.find((t) => t.cover)?.cover
+    const { data, error } = await this.client.rpc('share_playlist', {
+      p_id: req.shareId ?? null,
+      p_name: req.name.slice(0, 120),
+      p_cover: cover ?? null,
+      p_tracks: tracks
+    })
+    if (error || typeof data !== 'string') throw new Error(error?.message || 'Не удалось создать ссылку')
+    return data
+  }
+
+  /** Anyone with the link may read it, signed in or not. */
+  async getSharedPlaylist(id: string): Promise<SharedPlaylist | null> {
+    const { data, error } = await this.client.rpc('get_shared_playlist', { p_id: id.slice(0, 40) })
+    if (error) throw new Error('Не удалось открыть плейлист. Проверь интернет и попробуй ещё раз.')
+    return cleanSharedPlaylist(data)
   }
 
   /** With onlyIfChanged, returns null when likes are the same as on the previous check. */

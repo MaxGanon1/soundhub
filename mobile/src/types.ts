@@ -28,6 +28,8 @@ export interface Playlist {
   id: string
   name: string
   cover?: string
+  /** Id of the link this playlist was shared by; sharing again refreshes the same link. Stays on this device. */
+  shareId?: string
   /** Folder the playlist is shown in. A folder is only this label: it exists while some playlist carries it. */
   folder?: string
   createdAt: number

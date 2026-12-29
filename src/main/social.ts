@@ -1,4 +1,5 @@
 import type { FriendTaste } from '../shared/friendMix'
+import { cleanSharedPlaylist, cleanSharedTracks, type SharedPlaylist } from '../shared/sharedPlaylist'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import { randomUUID } from 'crypto'
 import WebSocket from 'ws'
@@ -1763,6 +1764,28 @@ export class SocialService {
     if (error) throw new Error(error.message)
     this.libPushedKey = key
     this.libSeenAt = saved?.updated_at ?? ''
+  }
+
+  /** Playlist by link: makes a link, or refreshes this user's own one. Returns the link id. */
+  async sharePlaylist(req: { shareId?: string; name: string; cover?: string; tracks: SharedTrackPayload[] }): Promise<string> {
+    const { client } = await this.requireAuth()
+    const tracks = cleanSharedTracks((Array.isArray(req.tracks) ? req.tracks : []).map((tr) => ({ ...tr, cover: unwrapMediaUrl(tr.cover), sourceUrl: unwrapMediaUrl(tr.sourceUrl) })))
+    if (!tracks.length) throw new Error('В плейлисте нет песен, которыми можно поделиться')
+    const { data, error } = await client.rpc('share_playlist', {
+      p_id: typeof req.shareId === 'string' ? req.shareId : null,
+      p_name: String(req.name || '').slice(0, 120),
+      p_cover: unwrapMediaUrl(req.cover) ?? tracks.find((t) => t.cover)?.cover ?? null,
+      p_tracks: tracks
+    })
+    if (error || typeof data !== 'string') throw new Error(error?.message || 'Не удалось создать ссылку')
+    return data
+  }
+
+  /** Anyone with the link may read it, signed in or not. */
+  async getSharedPlaylist(id: string): Promise<SharedPlaylist | null> {
+    const { data, error } = await this.getPublicClient().rpc('get_shared_playlist', { p_id: String(id).slice(0, 40) })
+    if (error) throw new Error('Не удалось открыть плейлист. Проверь интернет и попробуй ещё раз.')
+    return cleanSharedPlaylist(data)
   }
 
   /** With onlyIfChanged, returns null when likes are the same as on the previous check. */

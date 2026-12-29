@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { openSharedPlaylist } from './lib/sharedPlaylist'
 import { Ambient } from './components/Ambient'
 import { ContextMenu } from './components/ContextMenu'
 import { FriendsPanel } from './components/FriendsPanel'
@@ -220,6 +221,13 @@ export default function App(): JSX.Element {
       else if (action === 'prev') p.prev()
       else if (action === 'stop') p.pause()
     })
+    // soundhub://playlist/<id>: the app was opened by a playlist link, now or before this window was ready
+    const takeLink = (): void =>
+      void window.soundhub.app.takePendingLink().then((url) => {
+        if (url) void openSharedPlaylist(url)
+      })
+    takeLink()
+    const offOpenLink = window.soundhub.app.onOpenLink(takeLink)
     const offNavigate = window.soundhub.app.onNavigate((target) => {
       const nav = useUI.getState().navigate
       if (target.name === 'social') {
@@ -334,6 +342,7 @@ export default function App(): JSX.Element {
       offDl()
       offMedia()
       offNavigate()
+      offOpenLink()
     }
   }, [])
 

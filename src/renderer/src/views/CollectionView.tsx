@@ -1,6 +1,6 @@
 import { tx } from '@renderer/lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDownCircle, Check, Folder, Heart, Layers, Loader2, Pause, Pencil, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowDownCircle, Check, Folder, Heart, Layers, Link2, ListPlus, Loader2, Pause, Pencil, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react'
 import type { Track } from '@shared/types'
 import { playCollection } from '@renderer/components/CollectionCard'
 import { useListTools } from '@renderer/components/ListTools'
@@ -9,6 +9,8 @@ import { TrackList } from '@renderer/components/TrackList'
 import { Cover, IconButton } from '@renderer/components/ui'
 import { useCollections } from '@renderer/hooks/useCollections'
 import { autoCollection, isAutoId } from '@renderer/lib/autoPlaylists'
+import { isSharedId, saveSharedCopy, sharedCollection, sharePlaylistLink } from '@renderer/lib/sharedPlaylist'
+import { useSocial } from '@renderer/store/social'
 import { extractPalette, rgbCss, type Rgb } from '@renderer/lib/colors'
 import { cx, fmtTotal, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -81,7 +83,10 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
   const { get } = useCollections()
   // an auto-playlist is counted once when the screen opens, so it does not reshuffle while it plays
   const auto = useMemo(() => (isAutoId(id) ? autoCollection(id) : undefined), [id])
-  const c = auto ?? get(id)
+  // a playlist opened by a link: read-only until the user saves a copy
+  const shared = isSharedId(id) ? sharedCollection(id) : undefined
+  const c = auto ?? shared ?? get(id)
+  const signedIn = useSocial((s) => Boolean(s.status?.signedIn))
   /** The user's own playlist: can be renamed, deleted, put in a folder, edited */
   const own = c?.kind === 'playlist' && id !== 'liked' && !c.auto
   const isLikedCol = id === 'liked'
@@ -153,7 +158,7 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
   const live = isCtx && playing
   const color = isLikedCol ? 'rgba(139, 92, 246, 0.45)' : tint ? rgbCss(tint, 0.6) : 'rgb(var(--accent) / 0.25)'
   const displayTitle = isLikedCol ? t('nav.liked') : c.name
-  const kindLabel = c.auto ? tx('Автоплейлист', 'Auto-playlist') : c.kind === 'album' ? t('col.album') : c.kind === 'artist' ? t('col.artist') : t('col.playlist')
+  const kindLabel = shared ? tx('Плейлист по ссылке', 'Playlist by link') : c.auto ? tx('Автоплейлист', 'Auto-playlist') : c.kind === 'album' ? t('col.album') : c.kind === 'artist' ? t('col.artist') : t('col.playlist')
   const onlineTracks = c.tracks.filter((tr) => tr.source !== 'local')
   const canDownloadCol = (isLikedCol || c.kind === 'playlist') && onlineTracks.length > 0
   const downloadedInCol = onlineTracks.filter((tr) => Boolean(offlineEntries[tr.id])).length
@@ -295,6 +300,23 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
             }}
           >
             {pinned ? <PinOff size={21} /> : <Pin size={21} />}
+          </IconButton>
+        )}
+        {shared && c.tracks.length > 0 && (
+          <button
+            onClick={() => {
+              const copy = saveSharedCopy(c)
+              toast(tx('Плейлист сохранён в медиатеку', 'Playlist saved to your library'), 'success')
+              navigate({ name: 'collection', id: copy })
+            }}
+            className="accent-btn flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold"
+          >
+            <ListPlus size={16} /> {tx('Сохранить себе', 'Save to my library')}
+          </button>
+        )}
+        {own && signedIn && (
+          <IconButton title={tx('Поделиться ссылкой', 'Share a link')} className="h-10 w-10" onClick={() => void sharePlaylistLink(c.id)}>
+            <Link2 size={20} />
           </IconButton>
         )}
         {own && (

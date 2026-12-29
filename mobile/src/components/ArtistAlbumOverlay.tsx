@@ -1,6 +1,8 @@
+import { useSocial } from '../store/social'
+import { isSharedId, saveSharedCopy, sharePlaylistLink } from '../lib/shareLink'
 import { tx } from '../lib/i18n'
 import { LinearGradient } from 'expo-linear-gradient'
-import { ArrowDownCircle, ArrowLeft, Heart, MoreHorizontal, Pause, Pencil, Play, Shuffle, Trash2 } from 'lucide-react-native'
+import { ArrowDownCircle, ArrowLeft, Heart, Link2, ListPlus, MoreHorizontal, Pause, Pencil, Play, Shuffle, Trash2 } from 'lucide-react-native'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { type NativeScrollEvent, type NativeSyntheticEvent, ActivityIndicator, Animated, BackHandler, Dimensions, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -59,6 +61,7 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
   const offlineQueue = useOffline((s) => s.queue)
 
   const [stack, setStack] = useState<DetailTarget[]>([])
+  const signedInSocial = useSocial((s) => Boolean(s.status?.signedIn))
   const [artistData, setArtistData] = useState<ArtistProfile | null>(null)
   const [artistTop, setArtistTop] = useState<ArtistTop | null>(null)
   const [albumData, setAlbumData] = useState<OnlineAlbum | null>(null)
@@ -540,6 +543,24 @@ export function ArtistAlbumOverlay(): JSX.Element | null {
                     style={editing ? [styles.pill, { backgroundColor: c.accent }] : styles.icon}
                   >
                     {editing ? <Text style={{ color: c.onAccent, fontWeight: '800' }}>{tx('Готово', 'Done')}</Text> : <Pencil size={20} color={c.muted} />}
+                  </TouchableOpacity>
+                )}
+                {col?.collectionType === 'custom' && isSharedId(col.id) && shownTracks.length > 0 && (
+                  <TouchableOpacity
+                    accessibilityLabel={tx('Сохранить себе', 'Save to my library')}
+                    onPress={() => {
+                      saveSharedCopy(active.title || 'Playlist', shownTracks, col.cover)
+                      showSnack(tx('Плейлист сохранён в медиатеку', 'Playlist saved to your library'))
+                    }}
+                    style={[styles.pill, { backgroundColor: c.accent, flexDirection: 'row', gap: 6 }]}
+                  >
+                    <ListPlus size={16} color={c.onAccent} />
+                    <Text style={{ color: c.onAccent, fontWeight: '800' }}>{tx('Сохранить себе', 'Save to my library')}</Text>
+                  </TouchableOpacity>
+                )}
+                {col?.collectionType === 'playlist' && !editing && signedInSocial && (
+                  <TouchableOpacity accessibilityLabel={tx('Поделиться ссылкой', 'Share a link')} onPress={() => void sharePlaylistLink(col.id)} style={styles.icon}>
+                    <Link2 size={20} color={c.muted} />
                   </TouchableOpacity>
                 )}
                 {col?.collectionType === 'playlist' && !editing && (

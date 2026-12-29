@@ -1,3 +1,4 @@
+import { openSharedPlaylist, shareIdFromLink } from '@renderer/lib/sharedPlaylist'
 import { tx } from '@renderer/lib/i18n'
 import { ArrowDown, ChevronLeft, ChevronRight, Paintbrush, Search, Users, WifiOff, X } from 'lucide-react'
 import { Logo } from './Logo'
@@ -77,6 +78,12 @@ export function TopBar(): JSX.Element {
             placeholder={placeholder}
             spellCheck={false}
             onChange={(e) => {
+              // a pasted playlist link opens the playlist instead of searching for the address
+              if (shareIdFromLink(e.target.value)) {
+                setSearch('')
+                void openSharedPlaylist(e.target.value)
+                return
+              }
               setSearch(e.target.value)
               if (view.name !== 'search') navigate({ name: 'search' })
             }}
