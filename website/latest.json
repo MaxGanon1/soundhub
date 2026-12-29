@@ -1,21 +1,15 @@
 {
-  "version": "1.9.4",
-  "releaseDate": "2026-12-29",
-  "downloadUrl": "https://github.com/MaxGanon1/soundhub/releases/download/v1.9.4/SoundHub.Setup.1.9.4.exe",
-  "sha256": "58a9499db450b69232039ade563845c60f60bad338a3f8b2ae970ec2ffbc2182",
-  "sizeBytes": 118876475,
+  "version": "1.9.3",
+  "releaseDate": "2026-12-28",
+  "downloadUrl": "https://github.com/MaxGanon1/soundhub/releases/download/v1.9.3/SoundHub.Setup.1.9.3.exe",
+  "sha256": "2c4835342a4ffcdbf736ab5f55032a1acb1fec4b56072089c5ce8b1c82603c71",
+  "sizeBytes": 118875534,
   "socialEnabled": true,
   "notes": [
-    "В Discord под ником теперь показывается исполнитель, которого ты слушаешь, а не название приложения."
+    "Офлайн-режим: скачивание с YouTube теперь идёт чанками по 512 КБ без ошибок 403, добавлен автоматический резерв YouTube ↔ SoundCloud при сбое загрузки.",
+    "Добавлена кнопка «Повторить ошибки» в очереди скачивания."
   ],
   "history": [
-    {
-      "version": "1.9.4",
-      "date": "2026-12-29",
-      "notes": [
-        "В Discord под ником теперь показывается исполнитель, которого ты слушаешь, а не название приложения."
-      ]
-    },
     {
       "version": "1.9.3",
       "date": "2026-12-28",
