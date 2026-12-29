@@ -143,8 +143,13 @@ function buildMessageAndKeyboard(release, notes) {
         sizeLines.push(`📦 Установщик Windows (x64): <code>${escapeHtml(formatSizeMb(exeAsset.size))}</code>`);
       }
       if (exeAsset.browser_download_url) {
-        inlineKeyboard.push([{ text: '⬇️ Скачать для Windows (.exe)', url: exeAsset.browser_download_url }]);
+        inlineKeyboard.push([{ text: '⬇️ Windows', url: exeAsset.browser_download_url }]);
       }
+    }
+    // Mac installers ride in the same release
+    for (const [arch, text] of [['arm64', '⬇️ Mac на M1 и новее'], ['x64', '⬇️ Mac на Intel']]) {
+      const dmg = assets.find((x) => typeof x?.name === 'string' && x.name.toLowerCase().endsWith(`${arch}.dmg`));
+      if (dmg?.browser_download_url) inlineKeyboard.push([{ text, url: dmg.browser_download_url }]);
     }
     const row2 = [{ text: '🌐 Сайт SoundHub', url: SITE_URL }];
     if (release.html_url) {
@@ -259,7 +264,7 @@ async function sendTelegramPictures(token, channelId, pictures, tag, inlineKeybo
     ? `🚀 <b>SoundHub ${version} для macOS</b>`
     : tag.startsWith('mobile-v')
       ? `📱 <b>SoundHub ${version} на iPhone и Android</b>`
-      : `🚀 <b>SoundHub ${version} для Windows</b>`;
+      : `🚀 <b>SoundHub ${version} для Windows и Mac</b>`;
   const caption = `${title}\n\n${linksText(inlineKeyboard)}`;
   const form = new FormData();
   form.set('chat_id', channelId);
