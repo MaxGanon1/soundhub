@@ -19,6 +19,8 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Reply,
+  SmilePlus,
   Trash2,
   UserCheck,
   UserMinus,
@@ -26,7 +28,7 @@ import {
   X,
   Blend
 } from 'lucide-react'
-import type { ChatMessage, SocialProfile } from '@shared/types'
+import { REACTIONS, type ChatMessage, type SocialProfile } from '@shared/types'
 import { Cover } from '@renderer/components/ui'
 import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from '@renderer/components/UserBadges'
 import { UserProfileView } from '@renderer/components/UserProfileView'
@@ -133,6 +135,7 @@ export function SocialView({
     openChat,
     loadSupportMessages,
     sendMessage,
+    setReaction,
     deleteMessage,
     setStatus,
     setRecoveryCodeModal
@@ -173,6 +176,20 @@ export function SocialView({
   const [sending, setSending] = useState(false)
   const sendingRef = useRef(false)
   const chatEndRef = useRef<HTMLDivElement>(null)
+  /** The message being answered, and the message whose reaction picker is open */
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null)
+  const [reactFor, setReactFor] = useState<string | null>(null)
+  useEffect(() => {
+    setReplyTo(null)
+    setReactFor(null)
+  }, [activePeerId])
+  /** First line of a message for quotes */
+  const snippet = (m: ChatMessage): string =>
+    !m.decrypted ? tx('Сообщение', 'Message') : m.text || (m.track ? `${m.track.artist}, ${m.track.title}` : '')
+  const react = (id: string, emoji: string): void => {
+    setReactFor(null)
+    void setReaction(id, emoji).catch((e: Error) => toast(e.message, 'error'))
+  }
 
   // Last message per friend, for the conversation list
   const [previews, setPreviews] = useState<Record<string, ChatMessage>>({})
@@ -359,7 +376,8 @@ export function SocialView({
     sendingRef.current = true
     setSending(true)
     try {
-      await sendMessage(peerId, { text: text || undefined, track })
+      await sendMessage(peerId, { text: text || undefined, track, replyTo: replyTo?.id })
+      setReplyTo(null)
       // whatever was typed meanwhile stays
       setDrafts((d) => ((d[peerId] ?? '').trim() === text ? { ...d, [peerId]: '' } : d))
     } catch (e) {
@@ -860,29 +878,78 @@ export function SocialView({
                             </div>
                           )}
                           <div
+                            id={`msg-${m.id}`}
                             title={fmtMsgTime(m.createdAt)}
                             className={cx(
-                              'group flex items-center gap-2',
+                              'group flex items-center gap-2 rounded-[18px] transition-colors duration-700',
                               mine ? 'justify-end' : 'justify-start',
                               !newDay && (groupStart ? 'mt-3.5' : 'mt-1')
                             )}
                           >
-                            {mine && (
-                              <button
-                                onClick={() => void deleteMessage(activeFriend.profile.id, m.id)}
-                                title={tx('Удалить сообщение', 'Delete message')}
-                                className="text-muted opacity-0 transition hover:text-red-400 focus-visible:opacity-100 group-hover:opacity-100"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            )}
                             <div
                               className={cx(
-                                'max-w-[min(74%,460px)] rounded-[16px] text-[15px] text-fg',
+                                'flex shrink-0 items-center gap-1.5 text-muted transition focus-within:opacity-100 group-hover:opacity-100',
+                                reactFor === m.id ? 'opacity-100' : 'opacity-0',
+                                !mine && 'order-last'
+                              )}
+                            >
+                              {reactFor === m.id ? (
+                                REACTIONS.map((e) => (
+                                  <button key={e} onClick={() => react(m.id, e)} className="text-lg leading-none transition hover:scale-125">
+                                    {e}
+                                  </button>
+                                ))
+                              ) : (
+                                <>
+                                  {mine && (
+                                    <button
+                                      onClick={() => void deleteMessage(activeFriend.profile.id, m.id)}
+                                      title={tx('Удалить сообщение', 'Delete message')}
+                                      className="hover:text-red-400"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  )}
+                                  <button onClick={() => setReactFor(m.id)} title={tx('Реакция', 'React')} className="hover:text-fg">
+                                    <SmilePlus size={15} />
+                                  </button>
+                                  <button onClick={() => setReplyTo(m)} title={tx('Ответить', 'Reply')} className="hover:text-fg">
+                                    <Reply size={15} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                            <div className={cx('flex min-w-0 max-w-[min(74%,460px)] flex-col', mine ? 'items-end' : 'items-start')}>
+                            <div
+                              className={cx(
+                                'max-w-full rounded-[16px] text-[15px] text-fg',
                                 m.track && m.decrypted ? 'p-2' : 'px-3.5 py-2',
                                 mine ? 'bg-accent/40' : 'bg-surface2/70'
                               )}
                             >
+                              {m.replyTo && m.decrypted && (() => {
+                                const orig = activeMessages.find((x) => x.id === m.replyTo)
+                                return (
+                                  <button
+                                    disabled={!orig}
+                                    onClick={() => {
+                                      const el = document.getElementById(`msg-${m.replyTo}`)
+                                      if (!el) return
+                                      el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+                                      el.classList.add('bg-fg/10')
+                                      setTimeout(() => el.classList.remove('bg-fg/10'), 1200)
+                                    }}
+                                    className={cx('mb-1.5 block w-full max-w-[300px] border-l-2 border-fg/50 pl-2 text-left text-[13px] leading-tight', m.track && 'mx-1.5 mt-1')}
+                                  >
+                                    <span className="block font-semibold">
+                                      {orig ? (orig.senderId === me.id ? tx('Ты', 'You') : activeFriend.profile.displayName) : tx('Ответ', 'Reply')}
+                                    </span>
+                                    <span className="block truncate text-fg/70">
+                                      {orig ? snippet(orig) : tx('Сообщение не загружено или удалено', 'Message not loaded or deleted')}
+                                    </span>
+                                  </button>
+                                )
+                              })()}
                               {!m.decrypted ? (
                                 <span className="flex items-center gap-1.5 text-sm text-muted">
                                   <Lock size={13} />
@@ -929,6 +996,22 @@ export function SocialView({
                                 </>
                               )}
                             </div>
+                            {m.reactions && Object.keys(m.reactions).length > 0 && (
+                              <div className="mt-1 flex gap-1">
+                                {Object.entries(m.reactions).map(([uid, e]) => (
+                                  <button
+                                    key={uid}
+                                    disabled={uid !== me.id}
+                                    onClick={() => react(m.id, e)}
+                                    title={uid === me.id ? tx('Убрать реакцию', 'Remove reaction') : activeFriend.profile.displayName}
+                                    className={cx('rounded-full px-2 py-0.5 text-sm leading-none', uid === me.id ? 'bg-accent/40 hover:bg-accent/60' : 'bg-surface2')}
+                                  >
+                                    {e}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            </div>
                           </div>
                           {trackOnly && time && (
                             <div className={cx('mt-1 px-1 text-xs tabular-nums text-muted', mine && 'text-right')}>{time}</div>
@@ -951,6 +1034,21 @@ export function SocialView({
                     </span>
                   </div>
                 ) : (
+                <>
+                {replyTo && (
+                  <div className="mx-6 mb-2 flex shrink-0 items-center gap-3 rounded-2xl bg-surface2/60 py-2 pl-4 pr-2">
+                    <Reply size={16} className="shrink-0 text-accent" />
+                    <div className="min-w-0 flex-1 text-[13px] leading-tight">
+                      <div className="font-semibold text-fg">
+                        {tx('Ответ для {0}', 'Reply to {0}', replyTo.senderId === me.id ? tx('себя', 'yourself') : activeFriend.profile.displayName)}
+                      </div>
+                      <div className="truncate text-muted">{snippet(replyTo)}</div>
+                    </div>
+                    <button onClick={() => setReplyTo(null)} aria-label={tx('Отменить ответ', 'Cancel reply')} className="grid h-8 w-8 place-items-center rounded-full text-muted hover:text-fg">
+                      <X size={16} />
+                    </button>
+                  </div>
+                )}
                 <div className="field mx-6 mb-5 flex h-12 shrink-0 items-center gap-1.5 rounded-full px-1.5 focus-within:ring-2 focus-within:ring-accent/50">
                   <button
                     disabled={sending || !currentTrack}
@@ -985,6 +1083,7 @@ export function SocialView({
                     <Send size={16} />
                   </button>
                 </div>
+                </>
                 )}
               </>
             )}

@@ -21,6 +21,8 @@ export interface IdentityKeyPair {
 export interface DirectPayload {
   text?: string
   track?: SharedTrackPayload
+  /** Id of the message this one answers. Older app versions drop the field and show a plain message. */
+  replyTo?: string
 }
 
 export interface EncryptedDirectPayload {
@@ -208,6 +210,7 @@ function sanitizeDirectPayload(raw: unknown): DirectPayload | null {
   }
 
   if (!out.text && !out.track) return null
+  if (typeof obj.replyTo === 'string' && /^[0-9a-f-]{36}$/i.test(obj.replyTo)) out.replyTo = obj.replyTo
   return out
 }
 

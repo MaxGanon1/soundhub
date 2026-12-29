@@ -35,6 +35,8 @@ interface LibraryState {
 
   createPlaylist: (name?: string, trackIds?: string[], meta?: { cover?: string; sourceUrl?: string }) => string
   renamePlaylist: (id: string, name: string) => void
+  /** Empty or missing name takes the playlist out of its folder */
+  setPlaylistFolder: (id: string, folder?: string) => void
   deletePlaylist: (id: string) => void
   addToPlaylist: (id: string, trackIds: string[]) => void
   /** Removes the rows with these numbers; can be undone from the message */
@@ -243,6 +245,10 @@ export const useLibrary = create<LibraryState>()(
       renamePlaylist: (id, name) =>
         set((s) => ({
           playlists: s.playlists.map((p) => (p.id === id ? { ...p, name: name.trim() || p.name, updatedAt: Date.now() } : p))
+        })),
+      setPlaylistFolder: (id, folder) =>
+        set((s) => ({
+          playlists: s.playlists.map((p) => (p.id === id ? { ...p, folder: folder?.trim().slice(0, 60) || undefined, updatedAt: Date.now() } : p))
         })),
       deletePlaylist: (id) => {
         const { playlists, pinned } = get()

@@ -2638,3 +2638,51 @@ grant execute on function public.email_registered(text) to anon, authenticated;
 
 -- Ids of playlists deleted on some device. Its own column, so clients that do not know it never erase it.
 alter table public.user_library_sync add column if not exists deleted_playlists jsonb not null default '[]'::jsonb;
+
+-- ─── Chat reactions ────────────────────────────────────────────────────────────
+-- One reaction per person per message. Taking a reaction back stores an empty emoji instead of
+-- deleting the row: realtime sends row deletes to every subscriber, updates only to the two participants.
+create table if not exists public.message_reactions (
+  message_id uuid not null references public.messages(id) on delete cascade,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  emoji      text not null check (emoji in ('', '❤️', '🔥', '😂', '😮', '😢', '👍')),
+  created_at timestamptz not null default now(),
+  primary key (message_id, user_id)
+);
+
+alter table public.message_reactions enable row level security;
+alter table public.message_reactions force row level security;
+
+-- Runs as the owner so the check does not depend on the caller's own view of messages
+create or replace function public.is_message_participant(mid uuid, uid uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (select 1 from public.messages m where m.id = mid and uid in (m.sender_id, m.recipient_id));
+$$;
+revoke all on function public.is_message_participant(uuid, uuid) from public, anon;
+grant execute on function public.is_message_participant(uuid, uuid) to authenticated;
+
+drop policy if exists message_reactions_select on public.message_reactions;
+create policy message_reactions_select on public.message_reactions
+  for select to authenticated
+  using (public.is_message_participant(message_id, auth.uid()));
+
+drop policy if exists message_reactions_insert on public.message_reactions;
+create policy message_reactions_insert on public.message_reactions
+  for insert to authenticated
+  with check (user_id = auth.uid() and public.is_message_participant(message_id, auth.uid()));
+
+drop policy if exists message_reactions_update on public.message_reactions;
+create policy message_reactions_update on public.message_reactions
+  for update to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and public.is_message_participant(message_id, auth.uid()));
+
+grant select, insert, update on public.message_reactions to authenticated;
+
+do $$
+begin
+  alter publication supabase_realtime add table public.message_reactions;
+exception when duplicate_object then null;
+end $$;

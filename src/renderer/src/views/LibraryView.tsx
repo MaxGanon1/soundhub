@@ -1,6 +1,6 @@
 import { tx } from '@renderer/lib/i18n'
 import { useMemo, useState, type ReactNode } from 'react'
-import { FolderPlus, Link2, Play, Plus, RefreshCw, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight, Folder, FolderPlus, Link2, Play, Plus, RefreshCw, Search } from 'lucide-react'
 import type { SourceId, Track } from '@shared/types'
 import { CollectionCard } from '@renderer/components/CollectionCard'
 import { SourceIcon } from '@renderer/components/SourceIcon'
@@ -8,6 +8,7 @@ import { SourcePills } from '@renderer/components/SourcePills'
 import { TrackList } from '@renderer/components/TrackList'
 import { Cover } from '@renderer/components/ui'
 import { useCollections } from '@renderer/hooks/useCollections'
+import { AUTO_IDS, autoCollection } from '@renderer/lib/autoPlaylists'
 import { matchesFilter, type Collection } from '@renderer/lib/collections'
 import { cx, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -29,6 +30,22 @@ function Grid({ items }: { items: Collection[] }): JSX.Element {
         <CollectionCard key={c.id} c={c} fluid />
       ))}
     </div>
+  )
+}
+
+/** Playlists that carry the same folder label, under a header that folds */
+function FolderGroup({ name, items }: { name: string; items: Collection[] }): JSX.Element {
+  const [open, setOpen] = useState(true)
+  return (
+    <section>
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex items-center gap-2 py-1 text-lg font-bold text-fg">
+        {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+        <Folder size={18} className="text-muted" />
+        {name}
+        <span className="text-sm font-semibold text-muted">{items.length}</span>
+      </button>
+      {open && <div className="mt-2"><Grid items={items} /></div>}
+    </section>
   )
 }
 
@@ -110,6 +127,10 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
 
   const synced = syncedPlaylists.filter((p) => filter === 'all' || p.source === filter)
   const shownPlaylists = playlists.filter((p) => filter === 'all' || p.tracks.length === 0 || matchesFilter(p, filter))
+  const loose = shownPlaylists.filter((p) => !p.folder)
+  const folderNames = [...new Set(shownPlaylists.map((p) => p.folder).filter((f): f is string => Boolean(f)))].sort((a, b) => a.localeCompare(b))
+  // counted when the playlists tab opens; empty ones are not shown
+  const autos = useMemo(() => (tab === 'playlists' ? AUTO_IDS.map(autoCollection).filter((c) => c.tracks.length) : []), [tab])
 
   return (
     <div className="px-6 pb-10 pt-5">
@@ -149,9 +170,17 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
       <div className="mt-5">
         {tab === 'playlists' ? (
           <div className="space-y-8">
-            {shownPlaylists.length > 0 ? (
-              <Grid items={shownPlaylists} />
-            ) : (
+            {loose.length > 0 && <Grid items={loose} />}
+            {folderNames.map((f) => (
+              <FolderGroup key={f} name={f} items={shownPlaylists.filter((p) => p.folder === f)} />
+            ))}
+            {autos.length > 0 && (
+              <section>
+                <h2 className="mb-2 text-lg font-bold text-fg">{tx('Автоплейлисты', 'Auto-playlists')}</h2>
+                <Grid items={autos} />
+              </section>
+            )}
+            {shownPlaylists.length > 0 ? null : (
               <p className="py-6 text-sm text-muted">
                 {tx('Плейлистов пока нет. Создай свой или подключи ниже.', 'No playlists yet. Create one or connect a service below.')}
               </p>

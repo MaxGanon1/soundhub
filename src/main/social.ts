@@ -621,6 +621,7 @@ export class SocialService {
       recipientId: row.recipient_id,
       text: payload?.text,
       track: payload?.track,
+      replyTo: payload?.replyTo,
       createdAt: row.created_at,
       decrypted: Boolean(payload)
     }
@@ -667,6 +668,12 @@ export class SocialService {
           this.emit({ type: 'message-deleted', messageId: old.id, peerId: peerId ?? '' })
         }
       )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, (payload) => {
+        const row = payload.new as { message_id?: string; user_id?: string; emoji?: string } | undefined
+        // my own change is already on the screen
+        if (!row?.message_id || !row.user_id || row.user_id === myId) return
+        this.emit({ type: 'reaction', messageId: row.message_id, userId: row.user_id, emoji: row.emoji ?? '' })
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'listening_activity' },
@@ -1584,13 +1591,13 @@ export class SocialService {
     if (error) throw new Error(error.message)
 
     const rows = ((data ?? []) as MessageRow[]).reverse()
-    const out = await Promise.all(rows.map((r) => this.decryptMessageRow(r, false)))
+    const out = await this.attachReactions(await Promise.all(rows.map((r) => this.decryptMessageRow(r, false))))
     // One request for the whole chat, not one for every message that did not open
     if (out.some((m) => !m.decrypted) && this.vault?.privateKeyJwk) {
       const before = this.profileCache.get(peerUserId)?.public_key_jwk?.x
       const after = (await this.fetchProfilesByIds([peerUserId], true)).get(peerUserId)?.public_key_jwk?.x
       if (after && after !== before) {
-        return Promise.all(rows.map((r, i) => (out[i].decrypted ? out[i] : this.decryptMessageRow(r, false))))
+        return this.attachReactions(await Promise.all(rows.map((r, i) => (out[i].decrypted ? out[i] : this.decryptMessageRow(r, false)))))
       }
     }
     return out
@@ -1598,7 +1605,7 @@ export class SocialService {
 
   async sendMessage(
     peerUserId: string,
-    payload: { text?: string; track?: SharedTrackPayload }
+    payload: { text?: string; track?: SharedTrackPayload; replyTo?: string }
   ): Promise<ChatMessage> {
     const { client, userId } = await this.requireAuth()
     if (!this.vault?.privateKeyJwk || !this.profile?.publicKeyJwk) {
@@ -1627,7 +1634,7 @@ export class SocialService {
     const encrypted = await encryptDirectPayload(
       this.vault.privateKeyJwk,
       peerProfile.public_key_jwk,
-      { text, track }
+      { text, track, replyTo: payload.replyTo }
     )
 
     const { data, error } = await client
@@ -1656,10 +1663,35 @@ export class SocialService {
       recipientId: row.recipient_id,
       text,
       track,
+      replyTo: payload.replyTo,
       createdAt: row.created_at,
       decrypted: true
     }
     return msg
+  }
+
+  /** Reactions of the given messages, attached in place. A failure only means no reactions are shown. */
+  private async attachReactions(msgs: ChatMessage[]): Promise<ChatMessage[]> {
+    if (!msgs.length) return msgs
+    const { data } = await (await this.requireClient())
+      .from('message_reactions')
+      .select('message_id, user_id, emoji')
+      .in('message_id', msgs.map((x) => x.id))
+    const byId = new Map(msgs.map((x) => [x.id, x]))
+    for (const r of (data ?? []) as { message_id: string; user_id: string; emoji: string }[]) {
+      const msg = byId.get(r.message_id)
+      if (msg && r.emoji) msg.reactions = { ...msg.reactions, [r.user_id]: r.emoji }
+    }
+    return msgs
+  }
+
+  /** One reaction per person per message; an empty emoji takes it back. */
+  async setReaction(messageId: string, emoji: string): Promise<void> {
+    const { client, userId } = await this.requireAuth()
+    const { error } = await client
+      .from('message_reactions')
+      .upsert({ message_id: messageId, user_id: userId, emoji }, { onConflict: 'message_id,user_id' })
+    if (error) throw new Error(error.message)
   }
 
   async deleteMessage(messageId: string): Promise<void> {
@@ -1714,6 +1746,7 @@ export class SocialService {
       id: pl.id.slice(0, 120),
       name: pl.name.slice(0, 100),
       cover: unwrapMediaUrl(pl.cover),
+      ...(typeof pl.folder === 'string' ? { folder: pl.folder.slice(0, 60) } : {}),
       tracks: pl.tracks.slice(0, 1000).map(cleanTrack),
       updatedAt: pl.updatedAt || Date.now()
     }))

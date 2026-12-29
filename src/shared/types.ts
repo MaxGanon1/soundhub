@@ -63,6 +63,8 @@ export interface Playlist {
   description?: string
   cover?: string
   sourceUrl?: string
+  /** Folder the playlist is shown in. A folder is only this label: it exists while some playlist carries it. */
+  folder?: string
   createdAt: number
   updatedAt: number
   trackIds: string[]
@@ -695,6 +697,8 @@ export interface SyncedPlaylistPayload {
   id: string
   name: string
   cover?: string
+  /** '' means "in no folder"; a device that does not know folders sends nothing, and then the folder is kept */
+  folder?: string
   tracks: SharedTrackPayload[]
   updatedAt: number
 }
@@ -713,9 +717,16 @@ export interface ChatMessage {
   recipientId: string
   text?: string
   track?: SharedTrackPayload
+  /** Id of the message this one answers */
+  replyTo?: string
+  /** Who reacted with what: user id -> emoji */
+  reactions?: Record<string, string>
   createdAt: string
   decrypted: boolean
 }
+
+/** The only reactions the server accepts */
+export const REACTIONS = ['❤️', '🔥', '😂', '😮', '😢', '👍'] as const
 
 export interface SocialStatus {
   configured: boolean
@@ -754,6 +765,8 @@ export type SocialEvent =
   | { type: 'device'; device: PlaybackDevice; self: boolean }
   | { type: 'message'; message: ChatMessage }
   | { type: 'message-deleted'; messageId: string; peerId: string }
+  /** An empty emoji means the reaction was taken back */
+  | { type: 'reaction'; messageId: string; userId: string; emoji: string }
   | { type: 'support-message'; message: SupportMessage }
   | { type: 'activity'; activity: ListeningActivity }
   | { type: 'friends-changed' }
@@ -954,7 +967,9 @@ export interface SoundHubApi {
     unblockUser(userId: string): Promise<void>
     updateActivity(act: { isPlaying: boolean; track?: SharedTrackPayload | null }): Promise<void>
     getMessages(peerUserId: string, limit?: number): Promise<ChatMessage[]>
-    sendMessage(peerUserId: string, payload: { text?: string; track?: SharedTrackPayload }): Promise<ChatMessage>
+    sendMessage(peerUserId: string, payload: { text?: string; track?: SharedTrackPayload; replyTo?: string }): Promise<ChatMessage>
+    /** Pass an empty string to take the reaction back */
+    setReaction(messageId: string, emoji: string): Promise<void>
     deleteMessage(messageId: string): Promise<void>
     pullLibrarySync(): Promise<SyncedLibraryPayload | null>
     pushLibrarySync(payload: SyncedLibraryPayload): Promise<void>

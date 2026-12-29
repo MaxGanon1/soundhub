@@ -1,6 +1,6 @@
 import { tx } from '@renderer/lib/i18n'
-import { useEffect, useState } from 'react'
-import { ArrowDownCircle, Check, Heart, Layers, Loader2, Pause, Pencil, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowDownCircle, Check, Folder, Heart, Layers, Loader2, Pause, Pencil, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react'
 import type { Track } from '@shared/types'
 import { playCollection } from '@renderer/components/CollectionCard'
 import { useListTools } from '@renderer/components/ListTools'
@@ -8,6 +8,7 @@ import { SourceIcon } from '@renderer/components/SourceIcon'
 import { TrackList } from '@renderer/components/TrackList'
 import { Cover, IconButton } from '@renderer/components/ui'
 import { useCollections } from '@renderer/hooks/useCollections'
+import { autoCollection, isAutoId } from '@renderer/lib/autoPlaylists'
 import { extractPalette, rgbCss, type Rgb } from '@renderer/lib/colors'
 import { cx, fmtTotal, plural } from '@renderer/lib/format'
 import { useT } from '@renderer/lib/i18n'
@@ -18,11 +19,71 @@ import { toast, useUI } from '@renderer/store/ui'
 
 const NONE: Track[] = []
 
+/** "Move to folder": existing folders, a new one by name, or out of the folder */
+function FolderButton({ id, folder }: { id: string; folder?: string }): JSX.Element {
+  const folders = useLibrary((s) => [...new Set(s.playlists.map((p) => p.folder).filter((f): f is string => Boolean(f)))].sort().join('\n'))
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const move = (to?: string): void => {
+    useLibrary.getState().setPlaylistFolder(id, to)
+    setOpen(false)
+    setName('')
+    toast(to?.trim() ? tx('Теперь в папке «{0}»', 'Moved to "{0}"', to.trim()) : tx('Убрано из папки', 'Taken out of the folder'))
+  }
+  const ROW = 'block w-full truncate rounded-lg px-3 py-2 text-left text-sm text-fg/90 transition hover:bg-surface2/80'
+  return (
+    <div className="relative">
+      <IconButton title={tx('В папку…', 'Move to folder…')} active={Boolean(folder)} className="h-10 w-10" onClick={() => setOpen((v) => !v)}>
+        <Folder size={20} />
+      </IconButton>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute left-0 top-12 z-50 w-64 rounded-xl border border-fg/10 bg-surface p-1.5 shadow-2xl shadow-black/50">
+            {folders.split('\n').filter((f) => f && f !== folder).map((f) => (
+              <button key={f} onClick={() => move(f)} className={ROW}>
+                {f}
+              </button>
+            ))}
+            {folder && (
+              <button onClick={() => move()} className={cx(ROW, 'text-muted')}>
+                {tx('Убрать из папки «{0}»', 'Take out of "{0}"', folder)}
+              </button>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (name.trim()) move(name)
+              }}
+              className="mt-1 flex gap-1.5 border-t border-fg/10 px-1.5 pb-1 pt-2"
+            >
+              <input
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value.slice(0, 60))}
+                placeholder={tx('Новая папка', 'New folder')}
+                className="field h-8 min-w-0 flex-1 rounded-lg px-2 text-sm outline-none focus:ring-2 focus:ring-accent/50"
+              />
+              <button type="submit" disabled={!name.trim()} className="accent-btn grid h-8 w-8 shrink-0 place-items-center rounded-lg disabled:opacity-40">
+                <Check size={15} />
+              </button>
+            </form>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 export function CollectionView({ id }: { id: string }): JSX.Element {
   const { t, lang } = useT()
   const ru = lang === 'ru'
   const { get } = useCollections()
-  const c = get(id)
+  // an auto-playlist is counted once when the screen opens, so it does not reshuffle while it plays
+  const auto = useMemo(() => (isAutoId(id) ? autoCollection(id) : undefined), [id])
+  const c = auto ?? get(id)
+  /** The user's own playlist: can be renamed, deleted, put in a folder, edited */
+  const own = c?.kind === 'playlist' && id !== 'liked' && !c.auto
   const isLikedCol = id === 'liked'
   const offlineEntries = useOffline((s) => s.entries)
   const offlineQueue = useOffline((s) => s.queue)
@@ -37,7 +98,7 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
   const [tint, setTint] = useState<Rgb | null>(null)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
-  const list = useListTools(id, c?.tracks ?? NONE, isLikedCol ? 'liked' : c?.kind === 'playlist' ? 'playlist' : 'other')
+  const list = useListTools(id, c?.tracks ?? NONE, isLikedCol ? 'liked' : own ? 'playlist' : 'other')
 
   useEffect(() => {
     let alive = true
@@ -92,7 +153,7 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
   const live = isCtx && playing
   const color = isLikedCol ? 'rgba(139, 92, 246, 0.45)' : tint ? rgbCss(tint, 0.6) : 'rgb(var(--accent) / 0.25)'
   const displayTitle = isLikedCol ? t('nav.liked') : c.name
-  const kindLabel = c.kind === 'album' ? t('col.album') : c.kind === 'artist' ? t('col.artist') : t('col.playlist')
+  const kindLabel = c.auto ? tx('Автоплейлист', 'Auto-playlist') : c.kind === 'album' ? t('col.album') : c.kind === 'artist' ? t('col.artist') : t('col.playlist')
   const onlineTracks = c.tracks.filter((tr) => tr.source !== 'local')
   const canDownloadCol = (isLikedCol || c.kind === 'playlist') && onlineTracks.length > 0
   const downloadedInCol = onlineTracks.filter((tr) => Boolean(offlineEntries[tr.id])).length
@@ -223,7 +284,7 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
             </span>
           </button>
         )}
-        {!isLikedCol && (
+        {!isLikedCol && !c.auto && (
           <IconButton
             title={pinned ? t('col.unpin') : t('col.pin')}
             active={pinned}
@@ -236,8 +297,9 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
             {pinned ? <PinOff size={21} /> : <Pin size={21} />}
           </IconButton>
         )}
-        {c.kind === 'playlist' && !isLikedCol && (
+        {own && (
           <>
+            <FolderButton id={c.id} folder={c.folder} />
             <IconButton
               title={t('col.rename')}
               className="h-10 w-10"
@@ -272,13 +334,13 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
             selection={list.selection}
             sortable={list.plain}
             context={{ id: c.id, name: displayTitle }}
-            playlistId={c.kind === 'playlist' && !isLikedCol ? c.id : undefined}
+            playlistId={own ? c.id : undefined}
             showAlbum={c.kind !== 'album'}
             showHeader
           />
         ) : (
           <div className="px-3 py-10 text-sm text-muted">
-            {isLikedCol ? t('col.emptyLiked') : t('col.emptyPlaylist')}
+            {isLikedCol ? t('col.emptyLiked') : c.auto ? tx('Пока пусто: послушай музыку, и список соберётся сам', 'Nothing yet: listen to some music and the list fills itself') : t('col.emptyPlaylist')}
           </div>
         )}
       </div>

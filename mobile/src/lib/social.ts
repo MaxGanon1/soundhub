@@ -508,6 +508,12 @@ class MobileSocialService {
         const peerId = old.sender_id === myId ? old.recipient_id : old.sender_id
         this.emit({ type: 'message-deleted', messageId: old.id, peerId: peerId ?? '' })
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, (payload) => {
+        const row = payload.new as { message_id?: string; user_id?: string; emoji?: string } | undefined
+        // my own change is already on the screen
+        if (!row?.message_id || !row.user_id || row.user_id === myId) return
+        this.emit({ type: 'reaction', messageId: row.message_id, userId: row.user_id, emoji: row.emoji ?? '' })
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'listening_activity' }, (payload) => {
         const row = payload.new as any
         if (!row?.user_id || row.user_id === myId) return
@@ -604,6 +610,7 @@ class MobileSocialService {
       recipientId: row.recipient_id,
       text: dec?.text,
       track: dec?.track,
+      replyTo: dec?.replyTo,
       createdAt: row.created_at,
       decrypted: Boolean(dec)
     }
@@ -1410,12 +1417,12 @@ class MobileSocialService {
       .limit(limit)
     if (error) throw new Error(error.message)
     const rows = (data ?? []).reverse()
-    return Promise.all(rows.map((r: any) => this.decryptRow(r)))
+    return this.attachReactions(await Promise.all(rows.map((r: any) => this.decryptRow(r))))
   }
 
   async sendMessage(
     peerUserId: string,
-    payload: { text?: string; track?: SharedTrackPayload }
+    payload: { text?: string; track?: SharedTrackPayload; replyTo?: string }
   ): Promise<ChatMessage> {
     const userId = this.vault?.userId
     if (!userId || !this.vault?.privateKeyJwk || !this.profile?.publicKeyJwk) {
@@ -1451,9 +1458,37 @@ class MobileSocialService {
       recipientId: peerUserId,
       text: payload.text?.trim(),
       track: payload.track,
+      replyTo: payload.replyTo,
       createdAt: data.created_at,
       decrypted: true
     }
+  }
+
+  /** Reactions of the given messages, attached in place. A failure only means no reactions are shown. */
+  private async attachReactions(msgs: ChatMessage[]): Promise<ChatMessage[]> {
+    if (!msgs.length) return msgs
+    const { data } = await this.client
+      .from('message_reactions')
+      .select('message_id, user_id, emoji')
+      .in('message_id', msgs.map((x) => x.id))
+    const byId = new Map(msgs.map((x) => [x.id, x]))
+    for (const r of (data ?? []) as { message_id: string; user_id: string; emoji: string }[]) {
+      const msg = byId.get(r.message_id)
+      if (msg && r.emoji) msg.reactions = { ...msg.reactions, [r.user_id]: r.emoji }
+    }
+    return msgs
+  }
+
+  /** One reaction per person per message; an empty emoji takes it back. */
+  async setReaction(messageId: string, emoji: string): Promise<void> {
+    const userId = this.vault?.userId
+    if (!userId) return
+    await this.ensureFreshSession()
+    const client = this.client
+    const { error } = await client
+      .from('message_reactions')
+      .upsert({ message_id: messageId, user_id: userId, emoji }, { onConflict: 'message_id,user_id' })
+    if (error) throw new Error(error.message)
   }
 
   async deleteMessage(messageId: string): Promise<void> {

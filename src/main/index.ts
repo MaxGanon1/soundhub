@@ -1539,6 +1539,7 @@ function registerIpc(): void {
       social.sendMessage(peerUserId, payload)
   )
   ipcMain.handle('social:delete-message', (_e, messageId: string) => social.deleteMessage(messageId))
+  ipcMain.handle('social:set-reaction', (_e, messageId: string, emoji: string) => social.setReaction(String(messageId), String(emoji)))
   ipcMain.handle('social:library-pull', () => social.pullLibrarySync())
   ipcMain.handle('social:library-push', (_e, payload) => social.pushLibrarySync(payload))
   ipcMain.handle('social:likes-get', (_e, onlyIfChanged?: boolean) => social.getAccountLikes(onlyIfChanged === true))
