@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { X } from 'lucide-react-native'
 import React, { useEffect, useRef } from 'react'
 import { Linking, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -46,13 +47,11 @@ const YT_WATCH = `(function () {
 
 const explainPopup = (ru: boolean): void =>
   appAlert(
-    ru ? 'Эта кнопка здесь не работает' : 'This button does not work here',
-    ru
-      ? 'SoundCloud открывает такой вход в отдельном окне браузера. Войди по почте и паролю. Лайки можно перенести и без входа: закрой это окно и введи свой ник SoundCloud.'
-      : 'SoundCloud opens it in a separate browser window. Use your email and password. Likes import without signing in too: close this and enter your SoundCloud username.',
+    tx('Эта кнопка здесь не работает', 'This button does not work here'),
+    tx('SoundCloud открывает такой вход в отдельном окне браузера. Войди по почте и паролю. Лайки можно перенести и без входа: закрой это окно и введи свой ник SoundCloud.', 'SoundCloud opens it in a separate browser window. Use your email and password. Likes import without signing in too: close this and enter your SoundCloud username.'),
     [
-      { text: ru ? 'Задать пароль' : 'Set a password', onPress: () => void Linking.openURL(PASSWORD_URL.soundcloud) },
-      { text: ru ? 'Понятно' : 'OK', style: 'cancel' }
+      { text: tx('Задать пароль', 'Set a password'), onPress: () => void Linking.openURL(PASSWORD_URL.soundcloud) },
+      { text: tx('Понятно', 'OK'), style: 'cancel' }
     ]
   )
 
@@ -91,8 +90,8 @@ export function AccountWebHost(): JSX.Element {
         <SafeAreaProvider>
           <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
             <View style={styles.head}>
-              <Text style={{ flex: 1, color: c.fg, fontSize: 17, fontWeight: '700' }}>{ru ? `Вход в ${name}` : `Sign in to ${name}`}</Text>
-              <TouchableOpacity accessibilityLabel={ru ? 'Закрыть' : 'Close'} hitSlop={12} onPress={close}>
+              <Text style={{ flex: 1, color: c.fg, fontSize: 17, fontWeight: '700' }}>{tx('Вход в {0}', 'Sign in to {0}', name)}</Text>
+              <TouchableOpacity accessibilityLabel={tx('Закрыть', 'Close')} hitSlop={12} onPress={close}>
                 <X size={24} color={c.fg} />
               </TouchableOpacity>
             </View>

@@ -77,7 +77,7 @@ export function parseMood(page: unknown): MoodSection[] {
 
 const cache = new Map<string, { at: number; sections: MoodSection[] }>()
 
-export async function loadMood(id: string, lang: 'ru' | 'en'): Promise<MoodSection[]> {
+export async function loadMood(id: string, lang: string): Promise<MoodSection[]> {
   const mood = moodById(id)
   if (!mood) return []
   const key = `${id}:${lang}`
@@ -91,7 +91,7 @@ export async function loadMood(id: string, lang: 'ru' | 'en'): Promise<MoodSecti
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
     },
     body: JSON.stringify({
-      context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: lang, gl: 'US' } },
+      context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241118.01.00', hl: lang === 'zh' ? 'zh-CN' : lang, gl: 'US' } },
       browseId: 'FEmusic_moods_and_genres_category',
       params: mood.params
     })

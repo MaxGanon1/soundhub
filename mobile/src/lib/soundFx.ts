@@ -24,8 +24,11 @@ const ALL: SoundMode[] = [
   { id: 'late', name: 'Late Night', rate: 1, eq: [3, 1, -1, -3, -5], bass: 0.2, reverb: 0.3 }
 ]
 
+// Android lowers the volume while effects are on. Tuned by ear: raise if modes still sound quieter than «off».
+const MAKEUP_DB = 5
+
 interface SoundFxNative {
-  apply(sessionId: number, eqDb: number[], bass: number, reverb: number): string
+  apply(sessionId: number, eqDb: number[], bass: number, reverb: number, gainDb: number): string
 }
 const fx = Platform.OS === 'android' ? requireOptionalNativeModule<SoundFxNative>('SoundFx') : null
 const player = NativeModules.TrackPlayerModule as
@@ -33,7 +36,8 @@ const player = NativeModules.TrackPlayerModule as
   | undefined
 
 /** The equalizer is Android's own; an iPhone only gets the modes that are a change of speed. */
-export const SOUND_MODES: SoundMode[] = fx ? ALL : ALL.filter((m) => m.id === 'off' || m.rate !== 1)
+// Only Android has the modes; on iPhone the list is just «off», which hides the button
+export const SOUND_MODES: SoundMode[] = fx ? ALL : ALL.slice(0, 1)
 export const soundModeName = (m: SoundMode): string => (fx ? m.name : m.name.replace(' + Reverb', ''))
 
 let current: SoundMode = ALL[0]
@@ -56,7 +60,8 @@ export async function applySoundMode(mode: SoundMode = current): Promise<void> {
   if (!fx) return
   try {
     const session = (await player?.getAudioSessionId?.()) ?? 0
-    const res = fx.apply(session, mode.eq, mode.bass, mode.reverb)
+    const effects = mode.bass > 0 || mode.reverb > 0 || mode.eq.some((d) => d !== 0)
+    const res = fx.apply(session, mode.eq, mode.bass, mode.reverb, effects ? MAKEUP_DB : 0)
     if (__DEV__ || res.includes('fail') || res === 'no-session') console.log('[soundFx]', mode.id, res)
   } catch (e) {
     console.log('[soundFx] failed', String(e))

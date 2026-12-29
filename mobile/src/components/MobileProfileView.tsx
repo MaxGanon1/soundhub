@@ -1,3 +1,5 @@
+import { tx } from '../lib/i18n'
+import { localeTag } from '../lib/i18n'
 import * as Clipboard from 'expo-clipboard'
 import * as ImageManipulator from 'expo-image-manipulator'
 import * as ImagePicker from 'expo-image-picker'
@@ -279,7 +281,7 @@ export function MobileProfileView({
               <TouchableOpacity onPress={() => void handlePickImage('banner')} style={styles.bannerBtn}>
                 <ImagePlus size={14} color="#fff" />
                 <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>
-                  {ru ? 'Баннер' : 'Banner'}
+                  {tx('Баннер', 'Banner')}
                 </Text>
               </TouchableOpacity>
               {profile.bannerData && (
@@ -326,7 +328,7 @@ export function MobileProfileView({
                   >
                     <Palette size={14} color={editing ? c.onAccent : c.fg} />
                     <Text style={{ color: editing ? c.onAccent : c.fg, fontWeight: '700', fontSize: 12 }}>
-                      {editing ? (ru ? 'Закрыть' : 'Close') : ru ? 'Украсить' : 'Edit'}
+                      {editing ? (tx('Закрыть', 'Close')) : tx('Украсить', 'Edit')}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -344,7 +346,7 @@ export function MobileProfileView({
                   >
                     <MessageCircle size={14} color={c.onAccent} />
                     <Text style={{ color: c.onAccent, fontWeight: '700', fontSize: 12 }}>
-                      {ru ? 'Чат' : 'Chat'}
+                      {tx('Чат', 'Chat')}
                     </Text>
                   </TouchableOpacity>
                   {!isFriend && (
@@ -352,7 +354,7 @@ export function MobileProfileView({
                       onPress={async () => {
                         await mobileSocial.sendFriendRequest(profile.id).catch(() => undefined)
                         void useSocial.getState().refreshFriends()
-                        showSnack(ru ? 'Заявка отправлена' : 'Request sent')
+                        showSnack(tx('Заявка отправлена', 'Request sent'))
                       }}
                       style={[styles.actionBtn, { backgroundColor: c.surface2 }]}
                     >
@@ -380,7 +382,7 @@ export function MobileProfileView({
             <TouchableOpacity
               onPress={async () => {
                 await Clipboard.setStringAsync(`@${profile.username}`)
-                showSnack(ru ? `Скопировано: @${profile.username}` : `Copied: @${profile.username}`)
+                showSnack(tx('Скопировано: @{0}', 'Copied: @{0}', profile.username))
               }}
             >
               <Text style={{ color: c.muted, fontSize: 13 }}>@{profile.username}</Text>
@@ -390,7 +392,7 @@ export function MobileProfileView({
                 key={alias}
                 onPress={async () => {
                   await Clipboard.setStringAsync(`@${alias}`)
-                  showSnack(ru ? `Скопировано: @${alias}` : `Copied: @${alias}`)
+                  showSnack(tx('Скопировано: @{0}', 'Copied: @{0}', alias))
                 }}
                 style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 99, backgroundColor: c.surface2 }}
               >
@@ -414,10 +416,10 @@ export function MobileProfileView({
           {profileBannedSelf && (
             <View style={{ marginTop: 10, padding: 10, borderRadius: 8, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455' }}>
               <Text style={{ color: '#fca5a5', fontSize: 12, fontWeight: '700' }}>
-                {ru ? 'Профиль и комментарии ограничены до' : 'Profile restricted until'} {formatBanUntil(profile.profileBanUntil, ru)}
+                {tx('Профиль и комментарии ограничены до', 'Profile restricted until')} {formatBanUntil(profile.profileBanUntil, ru)}
               </Text>
               <Text style={{ color: '#fecaca', fontSize: 11, marginTop: 2 }}>
-                {ru ? 'Музыкальный плеер работает без ограничений.' : 'Music playback is unaffected.'}
+                {tx('Музыкальный плеер работает без ограничений.', 'Music playback is unaffected.')}
               </Text>
             </View>
           )}
@@ -430,7 +432,7 @@ export function MobileProfileView({
               {live.cover && <Image source={{ uri: live.cover }} style={{ width: 40, height: 40, borderRadius: 8 }} />}
               <View style={{ flex: 1 }}>
                 <Text style={{ color: c.muted, fontSize: 12 }}>
-                  {ru ? 'Сейчас слушает' : 'Listening now'}
+                  {tx('Сейчас слушает', 'Listening now')}
                 </Text>
                 <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '600' }}>
                   {live.title} • {live.artist}
@@ -446,19 +448,19 @@ export function MobileProfileView({
       {isSelf && editing && (
         <View style={[styles.card, { backgroundColor: c.surface, borderColor: `${accent}66`, gap: 10 }]}>
           <Text style={{ color: c.fg, fontWeight: '800', fontSize: 15 }}>
-            {ru ? 'Оформление профиля' : 'Customize Profile'}
+            {tx('Оформление профиля', 'Customize Profile')}
           </Text>
           <TextInput
             value={draftName}
             onChangeText={setDraftName}
-            placeholder={ru ? 'Имя' : 'Display name'}
+            placeholder={tx('Имя', 'Display name')}
             placeholderTextColor={c.muted}
             style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
           />
           <TextInput
             value={draftStatus}
             onChangeText={setDraftStatus}
-            placeholder={ru ? 'Статус / настроение' : 'Status / mood'}
+            placeholder={tx('Статус / настроение', 'Status / mood')}
             placeholderTextColor={c.muted}
             style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
           />
@@ -466,13 +468,13 @@ export function MobileProfileView({
             value={draftBio}
             onChangeText={setDraftBio}
             multiline
-            placeholder={ru ? 'Био (о себе)' : 'Bio'}
+            placeholder={tx('Био (о себе)', 'Bio')}
             placeholderTextColor={c.muted}
             style={[styles.input, { height: 70, paddingTop: 10, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
           />
 
           <Text style={{ color: c.muted, fontSize: 11, fontWeight: '700' }}>
-            {ru ? 'Градиент шапки' : 'Banner gradient'}
+            {tx('Градиент шапки', 'Banner gradient')}
           </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {BANNER_PRESETS.map((p) => (
@@ -492,7 +494,7 @@ export function MobileProfileView({
           </ScrollView>
 
           <Text style={{ color: c.muted, fontSize: 11, fontWeight: '700' }}>
-            {ru ? 'Цвет акцента' : 'Accent colour'}
+            {tx('Цвет акцента', 'Accent colour')}
           </Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {ACCENTS.map((col) => (
@@ -514,7 +516,7 @@ export function MobileProfileView({
           <TouchableOpacity onPress={pullFromLikes} style={[styles.actionBtn, { backgroundColor: c.surface2, alignSelf: 'flex-start' }]}>
             <Sparkles size={13} color={c.accent} />
             <Text style={{ color: c.fg, fontSize: 12, fontWeight: '700' }}>
-              {ru ? `Подтянуть артистов из лайков (${draftFavs.length}/8)` : `Pull artists from likes (${draftFavs.length}/8)`}
+              {tx('Подтянуть артистов из лайков ({0}/8)', 'Pull artists from likes ({0}/8)', draftFavs.length)}
             </Text>
           </TouchableOpacity>
 
@@ -524,15 +526,13 @@ export function MobileProfileView({
             style={[styles.saveBtn, { backgroundColor: accent }]}
           >
             {saving ? <ActivityIndicator color={c.onAccent} /> : <Save size={15} color={c.onAccent} />}
-            <Text style={{ color: c.onAccent, fontWeight: '800' }}>{ru ? 'Сохранить' : 'Save'}</Text>
+            <Text style={{ color: c.onAccent, fontWeight: '800' }}>{tx('Сохранить', 'Save')}</Text>
           </TouchableOpacity>
 
           {((profile.extraUsernameSlots ?? 0) > 0 || status?.isAdmin) && (
             <View style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: c.border, gap: 8 }}>
               <Text style={{ color: '#22d3ee', fontSize: 11, fontWeight: '800' }}>
-                {ru
-                  ? `МОИ ДОП. ЮЗЕРНЕЙМЫ (${(profile.extraUsernames ?? []).length}/${status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0})`
-                  : `EXTRA USERNAMES (${(profile.extraUsernames ?? []).length}/${status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0})`}
+                {tx('МОИ ДОП. ЮЗЕРНЕЙМЫ ({0}/{1})', 'EXTRA USERNAMES ({0}/{1})', (profile.extraUsernames ?? []).length, status?.isAdmin ? 4 : profile.extraUsernameSlots ?? 0)}
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {(profile.extraUsernames ?? []).map((alias) => (
@@ -613,12 +613,12 @@ export function MobileProfileView({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Gift size={15} color="#fbbf24" />
               <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800' }}>
-                {ru ? `Подарки (${data.gifts!.length})` : `GIFTS (${data.gifts!.length})`}
+                {tx('Подарки ({0})', 'GIFTS ({0})', data.gifts!.length)}
               </Text>
             </View>
             {isSelf && (
               <Text style={{ color: c.muted, fontSize: 10 }}>
-                {ru ? 'Нажми, чтобы надеть возле ника' : 'Tap to equip next to name'}
+                {tx('Нажми, чтобы надеть возле ника', 'Tap to equip next to name')}
               </Text>
             )}
           </View>
@@ -665,7 +665,7 @@ export function MobileProfileView({
                       {equipped && (
                         <View style={{ backgroundColor: 'rgba(34,211,238,0.22)', borderWidth: 1, borderColor: 'rgba(34,211,238,0.55)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 99 }}>
                           <Text style={{ color: '#67e8f9', fontSize: 9, fontWeight: '900' }}>
-                            {ru ? 'Надет ✓' : 'On ✓'}
+                            {tx('Надет ✓', 'On ✓')}
                           </Text>
                         </View>
                       )}
@@ -686,7 +686,7 @@ export function MobileProfileView({
                           <Image source={{ uri: g.senderAvatarData }} style={{ width: 14, height: 14, borderRadius: 7 }} />
                         ) : null}
                         <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.68)', fontSize: 10, fontWeight: '600' }}>
-                          {fromFriend ? `от @${g.senderUsername}` : ru ? 'Куплен в Маркете' : 'From Market'}
+                          {fromFriend ? `от @${g.senderUsername}` : tx('Куплен в Маркете', 'From Market')}
                         </Text>
                       </View>
                     </View>
@@ -704,7 +704,7 @@ export function MobileProfileView({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Music2 size={15} color={accent} />
             <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800' }}>
-              {ru ? 'Любимые исполнители' : 'Favourite artists'}
+              {tx('Любимые исполнители', 'Favourite artists')}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -723,7 +723,7 @@ export function MobileProfileView({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <MessageCircle size={15} color={accent} />
           <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800' }}>
-            {ru ? `Стена и комментарии (${data.comments.length})` : `WALL (${data.comments.length})`}
+            {tx('Стена и комментарии ({0})', 'WALL ({0})', data.comments.length)}
           </Text>
         </View>
 
@@ -731,7 +731,7 @@ export function MobileProfileView({
           <TextInput
             value={commentText}
             onChangeText={setCommentText}
-            placeholder={ru ? 'Оставить комментарий…' : 'Leave a comment…'}
+            placeholder={tx('Оставить комментарий…', 'Leave a comment…')}
             placeholderTextColor={c.muted}
             style={[styles.input, { flex: 1, marginBottom: 0, backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
           />
@@ -804,7 +804,7 @@ export function MobileProfileView({
             const dateStr = (() => {
               const d = new Date(selectedGift.createdAt)
               if (Number.isNaN(d.getTime())) return ''
-              return d.toLocaleDateString(ru ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' })
+              return d.toLocaleDateString(localeTag(), { day: 'numeric', month: 'long', year: 'numeric' })
             })()
             return (
               <View style={[styles.giftModalCard, { borderColor: 'rgba(168,85,247,0.45)' }]}>
@@ -828,14 +828,14 @@ export function MobileProfileView({
                   <Text style={{ color: '#fde68a', fontSize: 13, fontWeight: '800', marginTop: 4 }}>
                     {selectedGift.serialNumber
                       ? selectedGift.maxSupply
-                        ? `#${selectedGift.serialNumber} ${ru ? 'из' : 'of'} ${selectedGift.maxSupply}`
+                        ? `#${selectedGift.serialNumber} ${tx('из', 'of')} ${selectedGift.maxSupply}`
                         : `#${selectedGift.serialNumber}`
-                      : ru ? 'Коллекционный подарок' : 'Collectible gift'}
+                      : tx('Коллекционный подарок', 'Collectible gift')}
                   </Text>
 
                   <View style={styles.giftMetaBox}>
                     <View style={styles.giftMetaRow}>
-                      <Text style={styles.giftMetaKey}>{ru ? 'От кого' : 'From'}</Text>
+                      <Text style={styles.giftMetaKey}>{tx('От кого', 'From')}</Text>
                       <TouchableOpacity
                         disabled={!fromFriend || !selectedGift.senderId}
                         onPress={() => {
@@ -850,17 +850,17 @@ export function MobileProfileView({
                           <Image source={{ uri: selectedGift.senderAvatarData }} style={{ width: 18, height: 18, borderRadius: 9 }} />
                         )}
                         <Text style={styles.giftMetaVal}>
-                          {fromFriend ? `@${selectedGift.senderUsername}` : ru ? 'Маркет SoundHub' : 'SoundHub Market'}
+                          {fromFriend ? `@${selectedGift.senderUsername}` : tx('Маркет SoundHub', 'SoundHub Market')}
                         </Text>
                       </TouchableOpacity>
                     </View>
                     <View style={styles.giftMetaRow}>
-                      <Text style={styles.giftMetaKey}>{ru ? 'Редкость' : 'Rarity'}</Text>
+                      <Text style={styles.giftMetaKey}>{tx('Редкость', 'Rarity')}</Text>
                       <Text style={styles.giftMetaVal}>{selectedGift.rarity.toUpperCase()}</Text>
                     </View>
                     {dateStr ? (
                       <View style={styles.giftMetaRow}>
-                        <Text style={styles.giftMetaKey}>{ru ? 'Дата' : 'Date'}</Text>
+                        <Text style={styles.giftMetaKey}>{tx('Дата', 'Date')}</Text>
                         <Text style={styles.giftMetaVal}>{dateStr}</Text>
                       </View>
                     ) : null}
@@ -914,8 +914,8 @@ export function MobileProfileView({
                       ) : (
                         <Text style={{ color: equipped ? '#fff' : c.onAccent, fontWeight: '900', fontSize: 14 }}>
                           {equipped
-                            ? ru ? 'Снять с ника' : 'Unequip badge'
-                            : ru ? 'Надеть возле ника' : 'Equip next to name'}
+                            ? tx('Снять с ника', 'Unequip badge')
+                            : tx('Надеть возле ника', 'Equip next to name')}
                         </Text>
                       )}
                     </TouchableOpacity>

@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { ChevronsUp, Heart, Pause, Play, RefreshCw } from 'lucide-react-native'
 import React, { useEffect, useMemo, useState } from 'react'
 import {
@@ -135,14 +136,14 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
     const items: Array<{ id: string; title: string; cover?: string; liked?: boolean; onPress: () => void }> = []
     if (likedIds.length > 0) items.push({
       id: 'liked',
-      title: ru ? 'Любимые треки' : 'Liked Songs',
+      title: tx('Любимые треки', 'Liked Songs'),
       liked: true,
       onPress: () =>
         openDetail({
           kind: 'collection',
           collectionType: 'liked',
           id: 'liked',
-          title: ru ? 'Любимые треки' : 'Liked Songs'
+          title: tx('Любимые треки', 'Liked Songs')
         })
     })
     for (const pl of playlists.slice(0, 3)) {
@@ -206,8 +207,8 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
       kind: 'collection',
       collectionType: 'friday',
       id: 'friday-drops',
-      title: ru ? 'Пятничные новинки' : 'Release Radar',
-      subtitle: ru ? 'Свежие релизы за две недели' : 'Fresh releases from the last two weeks',
+      title: tx('Пятничные новинки', 'Release Radar'),
+      subtitle: tx('Свежие релизы за две недели', 'Fresh releases from the last two weeks'),
       cover: dropCovers[0]?.cover,
       tracks: drops.length ? drops : undefined,
       seedArtists: seedNames
@@ -239,8 +240,8 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
           <ChevronsUp size={22} color={c.onAccent} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: c.fg, fontSize: 16, fontWeight: '800' }}>{ru ? 'Лента новых песен' : 'Feed of new songs'}</Text>
-          <Text style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>{ru ? 'Листай вверх и лайкай, волна подстроится' : 'Swipe up and like, the wave will learn'}</Text>
+          <Text style={{ color: c.fg, fontSize: 16, fontWeight: '800' }}>{tx('Лента новых песен', 'Feed of new songs')}</Text>
+          <Text style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>{tx('Листай вверх и лайкай, волна подстроится', 'Swipe up and like, the wave will learn')}</Text>
         </View>
       </TouchableOpacity>
 
@@ -273,13 +274,13 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
         )}
         <View style={styles.fridayBody}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.fridayTitle}>{ru ? 'Пятничные новинки' : 'Release Radar'}</Text>
+            <Text style={styles.fridayTitle}>{tx('Пятничные новинки', 'Release Radar')}</Text>
             <Text numberOfLines={1} style={styles.fridaySub}>
               {loadingDrops
-                ? ru ? 'Ищем свежие релизы…' : 'Looking for fresh releases…'
+                ? tx('Ищем свежие релизы…', 'Looking for fresh releases…')
                 : topArtists.length === 0
-                  ? ru ? 'Популярное за две недели' : 'Popular from the last two weeks'
-                  : ru ? 'Свежие релизы за две недели' : 'Fresh releases from the last two weeks'}
+                  ? tx('Популярное за две недели', 'Popular from the last two weeks')
+                  : tx('Свежие релизы за две недели', 'Fresh releases from the last two weeks')}
             </Text>
           </View>
           <TouchableOpacity
@@ -297,56 +298,54 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
 
       {topArtists.length === 0 ? (
         <View style={{ marginTop: 24, borderRadius: 16, padding: 18, backgroundColor: c.surface }}>
-          <Text style={{ color: c.fg, fontSize: 17, fontWeight: '700' }}>{ru ? 'Здесь появятся твои миксы' : 'Your mixes will show up here'}</Text>
+          <Text style={{ color: c.fg, fontSize: 17, fontWeight: '700' }}>{tx('Здесь появятся твои миксы', 'Your mixes will show up here')}</Text>
           <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, marginTop: 6 }}>
-            {ru
-              ? 'Послушай или лайкни треки хотя бы трёх исполнителей, и SoundHub соберёт миксы и радио под твой вкус.'
-              : 'Play or like tracks by at least three artists and SoundHub will build mixes and radio around your taste.'}
+            {tx('Послушай или лайкни треки хотя бы трёх исполнителей, и SoundHub соберёт миксы и радио под твой вкус.', 'Play or like tracks by at least three artists and SoundHub will build mixes and radio around your taste.')}
           </Text>
         </View>
       ) : (
       <>
-      <Text style={[styles.secTitle, { color: c.fg }]}>{(ru ? 'Только для тебя' : 'Made for you') + (myName ? `, ${myName}` : '')}</Text>
+      <Text style={[styles.secTitle, { color: c.fg }]}>{(tx('Только для тебя', 'Made for you')) + (myName ? `, ${myName}` : '')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
         {topArtists.slice(0, 4).map((a, i) => (
           <TouchableOpacity
             key={a.name}
             activeOpacity={0.85}
-            onPress={() => openMix('mix', a, ru ? `Микс дня ${i + 1}` : `Daily Mix ${i + 1}`, MIX_COLORS[i])}
+            onPress={() => openMix('mix', a, tx('Микс дня {0}', 'Daily Mix {0}', i + 1), MIX_COLORS[i])}
             style={{ width: 124 }}
           >
-            <MixArtwork size={124} label={ru ? 'Микс дня' : 'Daily mix'} word={String(i + 1)} color={MIX_COLORS[i]} cover={getCover(a.name, a.cover)} />
+            <MixArtwork size={124} label={tx('Микс дня', 'Daily mix')} word={String(i + 1)} color={MIX_COLORS[i]} cover={getCover(a.name, a.cover)} />
             <Text numberOfLines={2} style={[styles.caption, { color: c.muted }]}>{[a.name, ...matesOf(a.name)].join(', ')}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
 
-      <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Твои миксы под настроение' : 'Your mood mixes'}</Text>
+      <Text style={[styles.secTitle, { color: c.fg }]}>{tx('Твои миксы под настроение', 'Your mood mixes')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
         {mixMoods().map((m, i) => {
           const a = topArtists[i % topArtists.length]
-          const title = ru ? m.ru : m.en
+          const title = tx(m.ru, m.en)
           return (
             <TouchableOpacity
               key={m.id}
               activeOpacity={0.85}
               onPress={() =>
-                openDetail({ kind: 'collection', collectionType: 'mix', id: `mood-${m.id}`, moodId: m.id, title, subtitle: ru ? 'Твои артисты и похожие' : 'Your artists and similar', cover: getCover(a.name, a.cover), accent: m.color })
+                openDetail({ kind: 'collection', collectionType: 'mix', id: `mood-${m.id}`, moodId: m.id, title, subtitle: tx('Твои артисты и похожие', 'Your artists and similar'), cover: getCover(a.name, a.cover), accent: m.color })
               }
             >
-              <MixArtwork size={124} label={ru ? 'Твой микс' : 'Your mix'} word={title} color={m.color} cover={getCover(a.name, a.cover)} />
+              <MixArtwork size={124} label={tx('Твой микс', 'Your mix')} word={title} color={m.color} cover={getCover(a.name, a.cover)} />
             </TouchableOpacity>
           )
         })}
       </ScrollView>
 
-      <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Радио по артисту' : 'Artist radio'}</Text>
+      <Text style={[styles.secTitle, { color: c.fg }]}>{tx('Радио по артисту', 'Artist radio')}</Text>
       <RadioDial
         stations={topArtists.slice(0, 8).map((a) => ({ name: a.name, cover: getCover(a.name, a.cover), mates: matesOf(a.name) }))}
-        onOpen={(s) => openMix('station', s, ru ? `${s.name}: радио` : `${s.name} radio`, c.accent)}
+        onOpen={(s) => openMix('station', s, tx('{0}: радио', '{0} radio', s.name), c.accent)}
         onPlay={async (s) => {
           const res = await getMixedArtistTracks([s.name, ...s.mates], 24).catch(() => null)
-          if (!res?.tracks.length) return openMix('station', s, ru ? `${s.name}: радио` : `${s.name} radio`, c.accent)
+          if (!res?.tracks.length) return openMix('station', s, tx('{0}: радио', '{0} radio', s.name), c.accent)
           useLibrary.getState().rememberTracks(res.tracks)
           await usePlayer.getState().playQueue(res.tracks, 0, true)
         }}
@@ -355,15 +354,15 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
       )}
 
       <View style={styles.secHeader}>
-        <Text style={[styles.secTitle, { color: c.fg, marginTop: 0, marginBottom: 0 }]}>{ru ? 'Свежие релизы' : 'Fresh releases'}</Text>
-        <TouchableOpacity accessibilityLabel={ru ? 'Обновить' : 'Refresh'} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} onPress={() => void loadDrops()}>
+        <Text style={[styles.secTitle, { color: c.fg, marginTop: 0, marginBottom: 0 }]}>{tx('Свежие релизы', 'Fresh releases')}</Text>
+        <TouchableOpacity accessibilityLabel={tx('Обновить', 'Refresh')} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} onPress={() => void loadDrops()}>
           <RefreshCw size={17} color={c.muted} />
         </TouchableOpacity>
       </View>
       {loadingDrops ? (
         <ActivityIndicator color={c.accent} style={{ marginVertical: 20 }} />
       ) : dropDays.length === 0 ? (
-        <Text style={{ color: c.muted, fontSize: 14 }}>{ru ? 'Не получилось загрузить релизы. Проверь интернет и нажми «Обновить» справа.' : 'Could not load releases. Check your connection and tap Refresh.'}</Text>
+        <Text style={{ color: c.muted, fontSize: 14 }}>{tx('Не получилось загрузить релизы. Проверь интернет и нажми «Обновить» справа.', 'Could not load releases. Check your connection and tap Refresh.')}</Text>
       ) : (
         dropDays.map(([day, list]) => {
           const { num, word } = dayParts(day, ru)
@@ -391,7 +390,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
 
       {leadArtist && similarArtists.length > 0 && (
         <>
-          <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? `Похоже на: ${leadArtist.name}` : `More like ${leadArtist.name}`}</Text>
+          <Text style={[styles.secTitle, { color: c.fg }]}>{tx('Похоже на: {0}', 'More like {0}', leadArtist.name)}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
             {similarArtists.map((a) => (
               <TouchableOpacity key={a.name} activeOpacity={0.85} onPress={() => openDetail({ kind: 'artist', name: a.name, cover: getCover(a.name, a.cover) })} style={{ width: 116 }}>
@@ -405,7 +404,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
 
       {topArtists.length > 0 && (
       <>
-      <Text style={[styles.secTitle, { color: c.fg }]}>{ru ? 'Лучшие треки' : 'Best of artists'}</Text>
+      <Text style={[styles.secTitle, { color: c.fg }]}>{tx('Лучшие треки', 'Best of artists')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.shelf} contentContainerStyle={styles.shelfRow}>
         {topArtists.slice(0, 6).map((a, i) => (
           <TouchableOpacity key={a.name} activeOpacity={0.85} onPress={() =>
@@ -413,13 +412,13 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
               kind: 'collection',
               collectionType: 'custom',
               id: `best-${a.name}`,
-              title: ru ? `Лучшее: ${a.name}` : `Best of ${a.name}`,
+              title: tx('Лучшее: {0}', 'Best of {0}', a.name),
               cover: getCover(a.name, a.cover),
               accent: MIX_COLORS[(i + 4) % MIX_COLORS.length],
               seedArtists: [a.name]
             })
           }>
-            <MixArtwork size={124} label={ru ? 'Лучшее' : 'Best of'} word={a.name} color={MIX_COLORS[(i + 4) % MIX_COLORS.length]} cover={getCover(a.name, a.cover)} />
+            <MixArtwork size={124} label={tx('Лучшее', 'Best of')} word={a.name} color={MIX_COLORS[(i + 4) % MIX_COLORS.length]} cover={getCover(a.name, a.cover)} />
           </TouchableOpacity>
         ))}
       </ScrollView>
@@ -461,25 +460,25 @@ function WaveBanner({ onScreen }: { onScreen: boolean }): JSX.Element {
     setFailed(!ok)
   }
 
-  const problem = ru ? 'Не вышло, проверь интернет' : 'Failed, check your connection'
+  const problem = tx('Не вышло, проверь интернет', 'Failed, check your connection')
   if (effect)
     return (
-      <TouchableOpacity activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={ru ? 'Моя волна' : 'My wave'} onPress={() => void press()} style={styles.orb}>
+      <TouchableOpacity activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={tx('Моя волна', 'My wave')} onPress={() => void press()} style={styles.orb}>
         <WaveOrb playing={playing} visible={onScreen && !covered} accent={c.accent} onFail={() => setNoGl(true)} />
         <View style={styles.orbText}>
           <View style={{ height: 42, justifyContent: 'center' }}>
             {busy ? <ActivityIndicator color="#fff" size="large" /> : playing ? <Pause size={32} color="#fff" fill="#fff" /> : <Play size={32} color="#fff" fill="#fff" style={{ marginLeft: 3 }} />}
           </View>
-          <Text style={{ color: '#fff', fontSize: 23, fontWeight: '900', marginTop: 4 }}>{ru ? 'Моя волна' : 'My wave'}</Text>
+          <Text style={{ color: '#fff', fontSize: 23, fontWeight: '900', marginTop: 4 }}>{tx('Моя волна', 'My wave')}</Text>
           <Text numberOfLines={2} style={{ color: 'rgba(255,255,255,0.78)', fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: 'center' }}>
-            {failed ? problem : track ? `${track.artist} · ${track.title}` : ru ? 'Музыка под твой вкус' : 'Music around your taste'}
+            {failed ? problem : track ? `${track.artist} · ${track.title}` : tx('Музыка под твой вкус', 'Music around your taste')}
           </Text>
         </View>
       </TouchableOpacity>
     )
 
   return (
-    <TouchableOpacity activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={ru ? 'Моя волна' : 'My wave'} onPress={() => void press()} style={[styles.wave, { backgroundColor: c.surface }]}>
+    <TouchableOpacity activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={tx('Моя волна', 'My wave')} onPress={() => void press()} style={[styles.wave, { backgroundColor: c.surface }]}>
       <View style={[styles.wavePlay, { backgroundColor: c.accent }]}>
         {busy ? (
           <ActivityIndicator color={c.onAccent} />
@@ -490,9 +489,9 @@ function WaveBanner({ onScreen }: { onScreen: boolean }): JSX.Element {
         )}
       </View>
       <View style={{ flexShrink: 1 }}>
-        <Text style={{ color: c.fg, fontSize: 19, fontWeight: '900' }}>{ru ? 'Моя волна' : 'My wave'}</Text>
+        <Text style={{ color: c.fg, fontSize: 19, fontWeight: '900' }}>{tx('Моя волна', 'My wave')}</Text>
         <Text style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>
-          {failed ? problem : ru ? 'Музыка под твой вкус' : 'Music around your taste'}
+          {failed ? problem : tx('Музыка под твой вкус', 'Music around your taste')}
         </Text>
       </View>
       <View style={styles.waveBars}>
@@ -515,7 +514,7 @@ function WaveTuning(): JSX.Element {
         const on = mode === m.id
         return (
           <TouchableOpacity key={m.id} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => void usePlayer.getState().tuneWave(on ? 'all' : m.id)} style={{ height: 36, borderRadius: 18, paddingHorizontal: 15, justifyContent: 'center', backgroundColor: on ? c.fg : c.surface2 }}>
-            <Text style={{ color: on ? c.bg : c.fg, fontSize: 13, fontWeight: '700' }}>{ru ? m.ru : m.en}</Text>
+            <Text style={{ color: on ? c.bg : c.fg, fontSize: 13, fontWeight: '700' }}>{tx(m.ru, m.en)}</Text>
           </TouchableOpacity>
         )
       })}
@@ -532,7 +531,7 @@ function dayParts(iso: string, ru: boolean): { num: string; word: string } {
   const months = ru
     ? ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
     : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  const word = diff === 0 ? (ru ? 'сегодня' : 'today') : diff === 1 ? (ru ? 'вчера' : 'yesterday') : months[d.getMonth()]
+  const word = diff === 0 ? (tx('сегодня', 'today')) : diff === 1 ? (tx('вчера', 'yesterday')) : months[d.getMonth()]
   return { num: String(d.getDate()), word }
 }
 

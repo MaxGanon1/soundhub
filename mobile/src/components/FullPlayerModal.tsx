@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { LinearGradient } from 'expo-linear-gradient'
 import {
   ChevronDown,
@@ -505,7 +506,7 @@ export function FullPlayerModal(): JSX.Element | null {
               ]}
             >
               <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600', marginBottom: 8 }}>
-                {ru ? 'Режим звука' : 'Sound mode'}
+                {tx('Режим звука', 'Sound mode')}
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {SOUND_MODES.map((m) => {
@@ -520,7 +521,7 @@ export function FullPlayerModal(): JSX.Element | null {
                       style={[styles.sleepChip, { backgroundColor: active ? c.accent : `${c.fg}14` }]}
                     >
                       <Text style={{ color: active ? c.onAccent : c.fg, fontSize: 12, fontWeight: '700' }}>
-                        {m.id === 'off' ? (ru ? 'Обычный' : 'Normal') : soundModeName(m)}
+                        {m.id === 'off' ? (tx('Обычный', 'Normal')) : soundModeName(m)}
                       </Text>
                     </TouchableOpacity>
                   )
@@ -539,7 +540,7 @@ export function FullPlayerModal(): JSX.Element | null {
               ]}
             >
               <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600', marginBottom: 8 }}>
-                {ru ? 'Скорость' : 'Playback speed'}
+                {tx('Скорость', 'Playback speed')}
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
                 {([0.75, 0.85, 1.0, 1.15, 1.25] as const).map((r) => {
@@ -564,17 +565,17 @@ export function FullPlayerModal(): JSX.Element | null {
                 })}
               </View>
               <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600', marginBottom: 8 }}>
-                {ru ? 'Таймер сна' : 'Sleep timer'}
+                {tx('Таймер сна', 'Sleep timer')}
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {(
                   [
-                    [null, ru ? 'Выкл' : 'Off'],
+                    [null, tx('Выкл', 'Off')],
                     [15, '15 м'],
                     [30, '30 м'],
                     [45, '45 м'],
                     [60, '60 м'],
-                    ['track', ru ? 'До конца трека' : 'End of track']
+                    ['track', tx('До конца трека', 'End of track')]
                   ] as [number | 'track' | null, string][]
                 ).map(([val, label]) => {
                   const isActive =
@@ -620,7 +621,7 @@ export function FullPlayerModal(): JSX.Element | null {
             >
               <Mic2 size={20} color={showLyrics ? c.accent : c.muted} />
               <Text style={{ color: showLyrics ? c.accent : c.muted, fontSize: 11, fontWeight: '500' }}>
-                {ru ? 'Текст' : 'Lyrics'}
+                {tx('Текст', 'Lyrics')}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -632,7 +633,7 @@ export function FullPlayerModal(): JSX.Element | null {
             >
               <Radio size={20} color={autoplayRadio ? c.accent : c.muted} />
               <Text style={{ color: autoplayRadio ? c.accent : c.muted, fontSize: 11, fontWeight: '500' }}>
-                {ru ? 'Радио' : 'Radio'}
+                {tx('Радио', 'Radio')}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -652,27 +653,28 @@ export function FullPlayerModal(): JSX.Element | null {
                 }}
               >
                 {sleepMinsLeft
-                  ? `${sleepMinsLeft} ${ru ? 'мин' : 'min'}`
+                  ? `${sleepMinsLeft} ${tx('мин', 'min')}`
                   : sleepAfterTrack
-                  ? (ru ? 'До конца' : 'This track')
+                  ? (tx('До конца', 'This track'))
                   : Math.abs(playbackRate - 1) > 0.02
                   ? `${playbackRate}×`
-                  : ru
-                  ? 'Темп и сон'
-                  : 'Speed, sleep'}
+                  : tx('Темп и сон', 'Speed, sleep')}
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => {
-                hapticLight()
-                setSleepMenuOpen(false)
-                setSoundMenuOpen((v) => !v)
-              }}
-              style={styles.toolBtn}
-            >
-              <SlidersHorizontal size={20} color={soundMode !== 'off' ? c.accent : c.muted} />
-              <Text style={{ color: soundMode !== 'off' ? c.accent : c.muted, fontSize: 11, fontWeight: '500' }}>{ru ? 'Звук' : 'Sound'}</Text>
-            </TouchableOpacity>
+            {/* iPhone: changing speed makes the song stutter there, so the sound modes are Android only */}
+            {SOUND_MODES.length > 1 && (
+              <TouchableOpacity  
+                onPress={() => {  
+                  hapticLight()  
+                  setSleepMenuOpen(false)  
+                  setSoundMenuOpen((v) => !v)  
+                }}  
+                style={styles.toolBtn}  
+              >  
+                <SlidersHorizontal size={20} color={soundMode !== 'off' ? c.accent : c.muted} />  
+                <Text style={{ color: soundMode !== 'off' ? c.accent : c.muted, fontSize: 11, fontWeight: '500' }}>{tx('Звук', 'Sound')}</Text>  
+              </TouchableOpacity>  
+            )}
             {signedIn && (
               <TouchableOpacity
                 onPress={() => {
@@ -682,7 +684,7 @@ export function FullPlayerModal(): JSX.Element | null {
                 style={styles.toolBtn}
               >
                 <Send size={20} color={c.muted} />
-                <Text style={{ color: c.muted, fontSize: 11, fontWeight: '500' }}>{ru ? 'Другу' : 'Share'}</Text>
+                <Text style={{ color: c.muted, fontSize: 11, fontWeight: '500' }}>{tx('Другу', 'Share')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -704,7 +706,7 @@ export function FullPlayerModal(): JSX.Element | null {
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
               <Text style={{ color: c.fg, fontSize: 16, fontWeight: '900' }}>
-                {ru ? 'Исполнители и альбом' : 'Artists & Album'}
+                {tx('Исполнители и альбом', 'Artists & Album')}
               </Text>
               <TouchableOpacity onPress={() => setCreditsOpen(false)}>
                 <X size={20} color={c.muted} />
@@ -729,7 +731,7 @@ export function FullPlayerModal(): JSX.Element | null {
                 )}
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: c.fg, fontSize: 15, fontWeight: '800' }}>{name}</Text>
-                  <Text style={{ color: c.muted, fontSize: 12 }}>{ru ? 'Исполнитель' : 'Artist'}</Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>{tx('Исполнитель', 'Artist')}</Text>
                 </View>
                 <ChevronRight size={18} color={c.muted} />
               </TouchableOpacity>
@@ -771,7 +773,7 @@ export function FullPlayerModal(): JSX.Element | null {
                 )}
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '800' }}>{track.album}</Text>
-                  <Text style={{ color: c.muted, fontSize: 12 }}>{ru ? 'Альбом' : 'Album'}</Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>{tx('Альбом', 'Album')}</Text>
                 </View>
                 <ChevronRight size={18} color={c.muted} />
               </TouchableOpacity>

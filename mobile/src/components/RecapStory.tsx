@@ -1,3 +1,5 @@
+import { tx } from '../lib/i18n'
+import { localeTag } from '../lib/i18n'
 import { ChevronRight, Play, X } from 'lucide-react-native'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -37,12 +39,12 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
       body: (
         <>
           <Text style={text(o, 20, '700')}>{title}</Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={[big(o, 88), { marginTop: 18 }]}>{minutes.toLocaleString(ru ? 'ru-RU' : 'en-US')}</Text>
-          <Text style={[text(o, 20, '700'), { marginTop: 10 }]}>{ru ? `${form(minutes, 'минута', 'минуты', 'минут')} музыки` : 'minutes of music'}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[big(o, 88), { marginTop: 18 }]}>{minutes.toLocaleString(localeTag())}</Text>
+          <Text style={[text(o, 20, '700'), { marginTop: 10 }]}>{tx('{0} музыки', 'minutes of music', form(minutes, 'минута', 'минуты', 'минут'))}</Text>
           <Text style={[text(o, 16), { marginTop: 12 }]}>
-            {hours >= 2 ? (ru ? `Это ${hours} ${form(hours, 'час', 'часа', 'часов')} подряд. ` : `That is ${hours} hours in a row. `) : ''}
+            {hours >= 2 ? (tx('Это {0} {1} подряд. ', 'That is {0} hours in a row. ', hours, form(hours, 'час', 'часа', 'часов'))) : ''}
             {isRunning(r.period)
-              ? ru ? `${periodName(r.period, true)} ещё идёт, так что это не конец.` : `${periodName(r.period, false)} is not over yet.`
+              ? tx('{1} ещё идёт, так что это не конец.', '{0} is not over yet.', periodName(r.period, false), periodName(r.period, true))
               : ''}
           </Text>
         </>
@@ -54,9 +56,9 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
       body: (
         <>
           <Cover uri={photo ?? top.cover} size={236} radius={118} />
-          <Text style={[text(l, 18, '700'), { marginTop: 32 }]}>{ru ? (year ? 'Исполнитель года' : 'Исполнитель месяца') : year ? 'Artist of the year' : 'Artist of the month'}</Text>
+          <Text style={[text(l, 18, '700'), { marginTop: 32 }]}>{year ? tx('Исполнитель года', 'Artist of the year') : tx('Исполнитель месяца', 'Artist of the month')}</Text>
           <Text numberOfLines={3} adjustsFontSizeToFit style={[big(l, 42), { marginTop: 8 }]}>{top.name}</Text>
-          {top.seconds >= 60 && <Text style={[text(l, 17), { marginTop: 10 }]}>{ru ? `${minutesText(top.seconds, true)} вместе` : `${minutesText(top.seconds, false)} together`}</Text>}
+          {top.seconds >= 60 && <Text style={[text(l, 17), { marginTop: 10 }]}>{tx('{1} вместе', '{0} together', minutesText(top.seconds, false), minutesText(top.seconds, true))}</Text>}
         </>
       )
     },
@@ -65,7 +67,7 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
       fg: w,
       body: (
         <>
-          <Text style={big(w, 34)}>{ru ? (year ? 'Треки года' : 'Треки месяца') : 'Top songs'}</Text>
+          <Text style={big(w, 34)}>{year ? tx('Треки года', 'Top songs') : tx('Треки месяца', 'Top songs')}</Text>
           <View style={{ marginTop: 20, gap: 14 }}>
             {r.tracks.map((x, i) => (
               <TouchableOpacity key={x.track.id} activeOpacity={0.7} onPress={() => playTop(i)} style={styles.track}>
@@ -82,7 +84,7 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
           </View>
           <TouchableOpacity activeOpacity={0.8} onPress={() => playTop()} style={styles.play}>
             <Play size={17} color="#000" fill="#000" />
-            <Text style={text('#000000', 16, '700')}>{ru ? 'Включить' : 'Play'}</Text>
+            <Text style={text('#000000', 16, '700')}>{tx('Включить', 'Play')}</Text>
           </TouchableOpacity>
         </>
       )
@@ -92,7 +94,7 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
       fg: p,
       body: (
         <>
-          <Text style={big(p, 34)}>{ru ? 'Кого слушали чаще всего' : 'Top artists'}</Text>
+          <Text style={big(p, 34)}>{tx('Кого слушали чаще всего', 'Top artists')}</Text>
           <View style={{ marginTop: 26, gap: 20 }}>
             {r.artists.map((a, i) => (
               <View key={a.name}>
@@ -112,12 +114,12 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
       fg: t,
       body: (
         <>
-          <Text style={text(t, 20, '700')}>{ru ? 'Самый музыкальный день' : 'Your most musical day'}</Text>
+          <Text style={text(t, 20, '700')}>{tx('Самый музыкальный день', 'Your most musical day')}</Text>
           <Text numberOfLines={2} adjustsFontSizeToFit style={[big(t, 52), { marginTop: 14 }]}>{dayName(r.bestDay.date, ru)}</Text>
           <Text style={[text(t, 20, '700'), { marginTop: 16 }]}>{minutesText(r.bestDay.seconds, ru)}</Text>
           {r.activeDays > 1 && (
             <Text style={[text(t, 16), { marginTop: 8 }]}>
-              {ru ? `А всего музыка играла ${r.activeDays} ${form(r.activeDays, 'день', 'дня', 'дней')}.` : `Music was playing on ${r.activeDays} days.`}
+              {tx('А всего музыка играла {0} {1}.', 'Music was playing on {0} days.', r.activeDays, form(r.activeDays, 'день', 'дня', 'дней'))}
             </Text>
           )}
         </>
@@ -136,7 +138,7 @@ function buildSlides(r: Recap, photo: string | undefined, ru: boolean): Slide[] 
             </View>
           )}
           <View style={{ flexDirection: 'row', gap: 18, marginTop: 24 }}>
-            {([[ru ? 'Исполнители' : 'Artists', r.artists.map((a) => a.name)], [ru ? 'Треки' : 'Songs', r.tracks.map((x) => x.track.title)]] as const).map(
+            {([[tx('Исполнители', 'Artists'), r.artists.map((a) => a.name)], [tx('Треки', 'Songs'), r.tracks.map((x) => x.track.title)]] as const).map(
               ([head, names]) => (
                 <View key={head} style={{ flex: 1 }}>
                   <Text style={[text('#ffffff99', 14), { marginBottom: 6 }]}>{head}</Text>
@@ -184,15 +186,15 @@ function RecapStory({ period, onClose }: { period: string; onClose: () => void }
             {slides.map((_, n) => (
               <View key={n} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: s.fg, opacity: n <= i ? 1 : 0.25 }} />
             ))}
-            <TouchableOpacity accessibilityLabel={ru ? 'Закрыть' : 'Close'} hitSlop={14} onPress={onClose} style={{ marginLeft: 10 }}>
+            <TouchableOpacity accessibilityLabel={tx('Закрыть', 'Close')} hitSlop={14} onPress={onClose} style={{ marginLeft: 10 }}>
               <X size={26} color={s.fg} />
             </TouchableOpacity>
           </View>
           <ScrollView key={i} style={{ flex: 1 }} contentContainerStyle={styles.body}>
             {/* tap the left third to go back, anywhere else to go on */}
             <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
-              <Pressable accessibilityLabel={ru ? 'Назад' : 'Back'} style={{ flex: 1 }} onPress={() => step(-1)} />
-              <Pressable accessibilityLabel={ru ? 'Дальше' : 'Next'} style={{ flex: 2 }} onPress={() => step(1)} />
+              <Pressable accessibilityLabel={tx('Назад', 'Back')} style={{ flex: 1 }} onPress={() => step(-1)} />
+              <Pressable accessibilityLabel={tx('Дальше', 'Next')} style={{ flex: 2 }} onPress={() => step(1)} />
             </View>
             <View pointerEvents="box-none">{s.body}</View>
           </ScrollView>
@@ -212,9 +214,9 @@ export function RecapList(): JSX.Element {
   useEffect(() => void syncRecap(), [])
   return (
     <View style={{ marginBottom: 26 }}>
-      <Text style={{ color: c.fg, fontSize: 20, fontWeight: '700', marginBottom: 12 }}>{ru ? 'Итоги' : 'Recaps'}</Text>
+      <Text style={{ color: c.fg, fontSize: 20, fontWeight: '700', marginBottom: 12 }}>{tx('Итоги', 'Recaps')}</Text>
       {periods.length === 0 ? (
-        <Text style={{ color: c.muted, fontSize: 14 }}>{ru ? 'Появятся, когда наберётся хотя бы 10 минут музыки.' : 'They show up after 10 minutes of music.'}</Text>
+        <Text style={{ color: c.muted, fontSize: 14 }}>{tx('Появятся, когда наберётся хотя бы 10 минут музыки.', 'They show up after 10 minutes of music.')}</Text>
       ) : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {periods.map((x, n) => (

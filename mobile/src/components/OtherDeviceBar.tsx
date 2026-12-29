@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { MonitorSpeaker, Pause, Play, SkipBack, SkipForward, Smartphone, X } from 'lucide-react-native'
 import React from 'react'
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native'
@@ -14,13 +15,13 @@ export function OtherDeviceBar(): JSX.Element | null {
   if (!d) return null
   const t = d.tracks[0]
   const Icon = d.platform === 'desktop' ? MonitorSpeaker : Smartphone
-  const name = d.platform === 'desktop' ? (ru ? 'ПК' : 'PC') : d.platform === 'ios' ? 'iPhone' : 'Android'
+  const name = d.platform === 'desktop' ? (tx('ПК', 'PC')) : d.platform === 'ios' ? 'iPhone' : 'Android'
   const status =
     noReply === d.deviceId
-      ? ru ? `${name} не отвечает` : `${name} is not responding`
+      ? tx('{0} не отвечает', '{0} is not responding', name)
       : d.isPlaying
-        ? ru ? `Играет: ${name}` : `Playing on ${name}`
-        : ru ? `На паузе: ${name}` : `Paused on ${name}`
+        ? tx('Играет: {0}', 'Playing on {0}', name)
+        : tx('На паузе: {0}', 'Paused on {0}', name)
   const pct = t.duration ? Math.min(100, (devicePosition(d) / t.duration) * 100) : 0
   const hit = { top: 8, bottom: 8, left: 6, right: 6 }
   return (
@@ -31,18 +32,18 @@ export function OtherDeviceBar(): JSX.Element | null {
           <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '600' }}>{t.title}</Text>
           <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>{t.artist}</Text>
         </View>
-        <TouchableOpacity accessibilityLabel={ru ? 'Предыдущий' : 'Previous'} hitSlop={hit} style={styles.icon} onPress={() => sendCommand(d, 'prev')}>
+        <TouchableOpacity accessibilityLabel={tx('Предыдущий', 'Previous')} hitSlop={hit} style={styles.icon} onPress={() => sendCommand(d, 'prev')}>
           <SkipBack size={21} color={c.fg} fill={c.fg} />
         </TouchableOpacity>
         <TouchableOpacity
-          accessibilityLabel={d.isPlaying ? (ru ? 'Пауза' : 'Pause') : ru ? 'Играть' : 'Play'}
+          accessibilityLabel={d.isPlaying ? (tx('Пауза', 'Pause')) : tx('Играть', 'Play')}
           hitSlop={hit}
           style={[styles.play, { backgroundColor: c.accent }]}
           onPress={() => sendCommand(d, d.isPlaying ? 'pause' : 'play')}
         >
           {d.isPlaying ? <Pause size={19} color={c.onAccent} fill={c.onAccent} /> : <Play size={19} color={c.onAccent} fill={c.onAccent} />}
         </TouchableOpacity>
-        <TouchableOpacity accessibilityLabel={ru ? 'Следующий' : 'Next'} hitSlop={hit} style={styles.icon} onPress={() => sendCommand(d, 'next')}>
+        <TouchableOpacity accessibilityLabel={tx('Следующий', 'Next')} hitSlop={hit} style={styles.icon} onPress={() => sendCommand(d, 'next')}>
           <SkipForward size={21} color={c.fg} fill={c.fg} />
         </TouchableOpacity>
       </View>
@@ -53,10 +54,10 @@ export function OtherDeviceBar(): JSX.Element | null {
         <Icon size={16} color={c.accent} />
         <Text numberOfLines={1} style={{ flex: 1, color: c.accent, fontSize: 13, fontWeight: '600' }}>{status}</Text>
         <TouchableOpacity hitSlop={hit} onPress={() => void continueHere(d)}>
-          <Text style={{ color: c.fg, fontSize: 13, fontWeight: '700' }}>{ru ? 'Слушать здесь' : 'Play here'}</Text>
+          <Text style={{ color: c.fg, fontSize: 13, fontWeight: '700' }}>{tx('Слушать здесь', 'Play here')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          accessibilityLabel={ru ? 'Скрыть' : 'Hide'}
+          accessibilityLabel={tx('Скрыть', 'Hide')}
           hitSlop={{ top: 10, bottom: 10, left: 4, right: 10 }}
           onPress={() => useDevices.setState({ dismissed: `${d.deviceId}:${t.id}` })}
         >

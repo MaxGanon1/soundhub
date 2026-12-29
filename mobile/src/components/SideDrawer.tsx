@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import {
   ArrowDownCircle,
   ChevronRight,
@@ -197,7 +198,7 @@ export function SideDrawer({
   }[] = [
     {
       id: 'downloads',
-      label: ru ? 'Скачанное' : 'Downloads',
+      label: tx('Скачанное', 'Downloads'),
       Icon: ArrowDownCircle,
       right: offlineMode ? (
         <WifiOff size={15} color="#fbbf24" />
@@ -207,12 +208,12 @@ export function SideDrawer({
     },
     {
       id: 'stats',
-      label: ru ? 'Статистика прослушивания' : 'Listening stats',
+      label: tx('Статистика прослушивания', 'Listening stats'),
       Icon: TrendingUp
     },
     {
       id: 'recent',
-      label: ru ? 'Недавние' : 'Recents',
+      label: tx('Недавние', 'Recents'),
       Icon: Clock,
       right:
         recentCount > 0 ? (
@@ -221,7 +222,7 @@ export function SideDrawer({
     },
     {
       id: 'market',
-      label: ru ? 'Маркет' : 'Market',
+      label: tx('Маркет', 'Market'),
       Icon: ShoppingBag,
       right: profile ? (
         <View style={styles.pointsPill}>
@@ -234,7 +235,7 @@ export function SideDrawer({
     },
     {
       id: 'social',
-      label: ru ? 'Друзья' : 'Friends',
+      label: tx('Друзья', 'Friends'),
       Icon: Users,
       right:
         socialBadge > 0 ? (
@@ -245,14 +246,14 @@ export function SideDrawer({
     },
     {
       id: 'settings',
-      label: ru ? 'Настройки' : 'Settings',
+      label: tx('Настройки', 'Settings'),
       Icon: Settings
     },
     ...(isAdmin
       ? [
           {
             id: 'admin' as AppScreen,
-            label: ru ? 'Админ-панель' : 'Admin panel',
+            label: tx('Админ-панель', 'Admin panel'),
             Icon: Shield,
             color: '#f59e0b'
           }
@@ -316,8 +317,8 @@ export function SideDrawer({
               </View>
               <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
                 {profile
-                  ? ru ? 'Мой профиль' : 'View profile'
-                  : ru ? 'Войти в SoundHub Social' : 'Sign in to Social'}
+                  ? tx('Мой профиль', 'View profile')
+                  : tx('Войти в SoundHub Social', 'Sign in to Social')}
               </Text>
             </View>
             <ChevronRight size={18} color={c.muted} />
@@ -359,7 +360,7 @@ export function SideDrawer({
           <View style={[styles.menuRow, { marginTop: 4 }]}>
             <WifiOff size={20} color={offlineMode ? '#fbbf24' : c.muted} />
             <Text style={{ color: c.fg, fontSize: 15, fontWeight: '600', flex: 1 }}>
-              {ru ? 'Офлайн-режим' : 'Offline mode'}
+              {tx('Офлайн-режим', 'Offline mode')}
             </Text>
             <Switch
               value={offlineMode}
@@ -377,7 +378,7 @@ export function SideDrawer({
             style={styles.msgHeader}
           >
             <Text style={{ color: c.fg, fontSize: 20, fontWeight: '700', letterSpacing: -0.3 }}>
-              {ru ? 'Сообщения' : 'Messages'}
+              {tx('Сообщения', 'Messages')}
             </Text>
             <ChevronRight size={18} color={c.muted} />
           </TouchableOpacity>
@@ -389,7 +390,7 @@ export function SideDrawer({
             >
               <UserPlus size={18} color={c.accent} />
               <Text style={{ color: c.muted, fontSize: 13, flex: 1 }}>
-                {ru ? 'Войди, чтобы писать друзьям в чате' : 'Sign in to message friends'}
+                {tx('Войди, чтобы писать друзьям в чате', 'Sign in to message friends')}
               </Text>
             </TouchableOpacity>
           ) : quickFriends.length === 0 ? (
@@ -399,7 +400,7 @@ export function SideDrawer({
             >
               <MessageCircle size={18} color={c.accent} />
               <Text style={{ color: c.muted, fontSize: 13, flex: 1 }}>
-                {ru ? 'Добавить друзей и начать чат' : 'Add friends to start chatting'}
+                {tx('Добавить друзей и начать чат', 'Add friends to start chatting')}
               </Text>
             </TouchableOpacity>
           ) : (
@@ -436,7 +437,7 @@ export function SideDrawer({
                         />
                       </View>
                       <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13, marginTop: 1 }}>
-                        {trackTitle ? `${ru ? 'Слушает' : 'Listening to'} ${trackTitle}` : `@${f.profile.username}`}
+                        {trackTitle ? `${tx('Слушает', 'Listening to')} ${trackTitle}` : `@${f.profile.username}`}
                       </Text>
                     </View>
                     {unread > 0 && (

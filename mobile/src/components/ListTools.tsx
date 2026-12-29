@@ -1,3 +1,4 @@
+import { tx } from '../lib/i18n'
 import { ArrowUpDown, CheckCheck, GripVertical, ListChecks, ListPlus, MinusCircle, Plus, Search, Trash2, X } from 'lucide-react-native'
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Dimensions, Modal, PanResponder, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
@@ -62,10 +63,10 @@ export function useListTools(id: string, tracks: Track[], kind: 'liked' | 'playl
   }
 
   const sorts: [SortMode, string][] = [
-    ['default', kind === 'liked' ? (ru ? 'Сначала новые' : 'Newest first') : ru ? 'По порядку' : 'Own order'],
-    ['reverse', kind === 'liked' ? (ru ? 'Сначала старые' : 'Oldest first') : ru ? 'С конца' : 'From the end'],
-    ['title', ru ? 'По названию' : 'By title'],
-    ['artist', ru ? 'По артисту' : 'By artist']
+    ['default', kind === 'liked' ? (tx('Сначала новые', 'Newest first')) : tx('По порядку', 'Own order')],
+    ['reverse', kind === 'liked' ? (tx('Сначала старые', 'Oldest first')) : tx('С конца', 'From the end')],
+    ['title', tx('По названию', 'By title')],
+    ['artist', tx('По артисту', 'By artist')]
   ]
   const pill = (key: string, label: string, on: boolean, onPress: () => void): JSX.Element => (
     <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.pill, { backgroundColor: on ? c.fg : c.surface2 }]}>
@@ -82,20 +83,20 @@ export function useListTools(id: string, tracks: Track[], kind: 'liked' | 'playl
             value={query}
             onChangeText={setQuery}
             autoCorrect={false}
-            placeholder={ru ? 'Поиск в этом списке' : 'Search this list'}
+            placeholder={tx('Поиск в этом списке', 'Search this list')}
             placeholderTextColor={c.muted}
             style={{ flex: 1, color: c.fg, fontSize: 15, paddingVertical: 0 }}
           />
           {query ? (
-            <TouchableOpacity accessibilityLabel={ru ? 'Очистить' : 'Clear'} hitSlop={12} onPress={() => setQuery('')}>
+            <TouchableOpacity accessibilityLabel={tx('Очистить', 'Clear')} hitSlop={12} onPress={() => setQuery('')}>
               <X size={16} color={c.muted} />
             </TouchableOpacity>
           ) : null}
         </View>
-        <TouchableOpacity accessibilityLabel={ru ? 'Сортировка' : 'Sort'} onPress={() => setSorting((v) => !v)} style={[styles.square, { backgroundColor: c.surface2 }]}>
+        <TouchableOpacity accessibilityLabel={tx('Сортировка', 'Sort')} onPress={() => setSorting((v) => !v)} style={[styles.square, { backgroundColor: c.surface2 }]}>
           <ArrowUpDown size={18} color={sort === 'default' ? c.fg : c.accent} />
         </TouchableOpacity>
-        <TouchableOpacity accessibilityLabel={ru ? 'Выбрать несколько' : 'Select several'} onPress={() => (picked ? reset() : setPicked(new Set()))} style={[styles.square, { backgroundColor: c.surface2 }]}>
+        <TouchableOpacity accessibilityLabel={tx('Выбрать несколько', 'Select several')} onPress={() => (picked ? reset() : setPicked(new Set()))} style={[styles.square, { backgroundColor: c.surface2 }]}>
           <ListChecks size={18} color={picked ? c.accent : c.fg} />
         </TouchableOpacity>
       </View>
@@ -106,7 +107,7 @@ export function useListTools(id: string, tracks: Track[], kind: 'liked' | 'playl
       )}
       {extra > 0 && !picked && (
         <View style={styles.pills}>
-          {pill('repeats', ru ? `Убрать повторы: ${extra}` : `Clean up repeats: ${extra}`, false, () => {
+          {pill('repeats', tx('Убрать повторы: {0}', 'Clean up repeats: {0}', extra), false, () => {
             setRepeatsOnly(true)
             setPicked(new Set(repeats.flatMap((g) => g.slice(1).map((t) => t.id))))
           })}
@@ -114,7 +115,7 @@ export function useListTools(id: string, tracks: Track[], kind: 'liked' | 'playl
       )}
       {repeatsOnly && (
         <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18 }}>
-          {ru ? 'Одинаковые песни стоят рядом. Лишние копии отмечены, сними отметку, если нужны обе.' : 'The same songs are next to each other. Extra copies are ticked; untick one to keep both.'}
+          {tx('Одинаковые песни стоят рядом. Лишние копии отмечены, сними отметку, если нужны обе.', 'The same songs are next to each other. Extra copies are ticked; untick one to keep both.')}
         </Text>
       )}
     </View>
@@ -123,20 +124,20 @@ export function useListTools(id: string, tracks: Track[], kind: 'liked' | 'playl
   const all = shown.length > 0 && chosen.length === shown.length
   const bar = picked ? (
     <View style={[styles.bar, { backgroundColor: c.surface, borderTopColor: c.surface2 }]}>
-      <TouchableOpacity accessibilityLabel={ru ? 'Отмена' : 'Cancel'} onPress={reset} style={styles.barBtn}>
+      <TouchableOpacity accessibilityLabel={tx('Отмена', 'Cancel')} onPress={reset} style={styles.barBtn}>
         <X size={22} color={c.fg} />
       </TouchableOpacity>
-      <Text style={{ flex: 1, color: c.fg, fontSize: 15, fontWeight: '700' }}>{ru ? `Выбрано: ${chosen.length}` : `Selected: ${chosen.length}`}</Text>
+      <Text style={{ flex: 1, color: c.fg, fontSize: 15, fontWeight: '700' }}>{tx('Выбрано: {0}', 'Selected: {0}', chosen.length)}</Text>
       {!repeatsOnly && (
-        <TouchableOpacity accessibilityLabel={all ? (ru ? 'Снять все' : 'Clear') : ru ? 'Выбрать все' : 'Select all'} onPress={() => setPicked(all ? new Set() : new Set(shown.map((t) => t.id)))} style={styles.barBtn}>
+        <TouchableOpacity accessibilityLabel={all ? (tx('Снять все', 'Clear')) : tx('Выбрать все', 'Select all')} onPress={() => setPicked(all ? new Set() : new Set(shown.map((t) => t.id)))} style={styles.barBtn}>
           <CheckCheck size={22} color={all ? c.accent : c.fg} />
         </TouchableOpacity>
       )}
-      <TouchableOpacity accessibilityLabel={ru ? 'В плейлист' : 'Add to playlist'} disabled={!chosen.length} onPress={() => setAdding(true)} style={[styles.barBtn, !chosen.length && { opacity: 0.35 }]}>
+      <TouchableOpacity accessibilityLabel={tx('В плейлист', 'Add to playlist')} disabled={!chosen.length} onPress={() => setAdding(true)} style={[styles.barBtn, !chosen.length && { opacity: 0.35 }]}>
         <ListPlus size={23} color={c.fg} />
       </TouchableOpacity>
       {kind !== 'other' && (
-        <TouchableOpacity accessibilityLabel={ru ? 'Удалить' : 'Remove'} disabled={!chosen.length} onPress={remove} style={[styles.barBtn, !chosen.length && { opacity: 0.35 }]}>
+        <TouchableOpacity accessibilityLabel={tx('Удалить', 'Remove')} disabled={!chosen.length} onPress={remove} style={[styles.barBtn, !chosen.length && { opacity: 0.35 }]}>
           <Trash2 size={21} color="#ff5a5a" />
         </TouchableOpacity>
       )}
@@ -157,25 +158,25 @@ function PlaylistPicker({ tracks, except, onClose, onDone }: { tracks: Track[]; 
   const add = (plId: string, plName: string): void => {
     const n = useLibrary.getState().addManyToPlaylist(plId, tracks)
     onDone()
-    showSnack(ru ? `Добавлено в «${plName}»: ${n}` : `Added to ${plName}: ${n}`)
+    showSnack(tx('Добавлено в «{0}»: {1}', 'Added to {0}: {1}', plName, n))
   }
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <TouchableOpacity activeOpacity={1} onPress={onClose} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' }}>
         <TouchableOpacity activeOpacity={1} style={{ backgroundColor: c.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: insets.bottom + 16 }}>
-          <Text style={{ color: c.fg, fontSize: 18, fontWeight: '800', marginBottom: 12 }}>{ru ? 'Добавить в плейлист' : 'Add to playlist'}</Text>
+          <Text style={{ color: c.fg, fontSize: 18, fontWeight: '800', marginBottom: 12 }}>{tx('Добавить в плейлист', 'Add to playlist')}</Text>
           <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
             <TextInput
               value={name}
               onChangeText={setName}
-              placeholder={ru ? 'Новый плейлист' : 'New playlist'}
+              placeholder={tx('Новый плейлист', 'New playlist')}
               placeholderTextColor={c.muted}
               style={{ flex: 1, height: 44, borderRadius: 10, paddingHorizontal: 14, fontSize: 15, color: c.fg, backgroundColor: c.surface2 }}
             />
             <TouchableOpacity
-              accessibilityLabel={ru ? 'Создать' : 'Create'}
+              accessibilityLabel={tx('Создать', 'Create')}
               onPress={() => {
-                const title = name.trim() || (ru ? 'Новый плейлист' : 'New playlist')
+                const title = name.trim() || (tx('Новый плейлист', 'New playlist'))
                 add(useLibrary.getState().createPlaylist(title), title)
               }}
               style={[styles.square, { width: 44, height: 44, backgroundColor: c.accent }]}
@@ -242,7 +243,7 @@ const EditRow = memo(function EditRow({
   )
   return (
     <Animated.View style={[styles.editRow, { transform: [{ translateY: dy ?? shift }] }, dy ? { zIndex: 5, elevation: 5, backgroundColor: c.surface2, borderRadius: 10 } : null]}>
-      <TouchableOpacity accessibilityLabel={ru ? `Убрать ${track.title}` : `Remove ${track.title}`} hitSlop={8} onPress={() => onRemove(track.id)}>
+      <TouchableOpacity accessibilityLabel={tx('Убрать {0}', 'Remove {0}', track.title)} hitSlop={8} onPress={() => onRemove(track.id)}>
         <MinusCircle size={22} color="#ff5a5a" />
       </TouchableOpacity>
       <Cover uri={track.cover} size={44} />
@@ -250,7 +251,7 @@ const EditRow = memo(function EditRow({
         <Text numberOfLines={1} style={{ color: c.fg, fontSize: 15, fontWeight: '600' }}>{track.title}</Text>
         <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>{track.artist}</Text>
       </View>
-      <View accessibilityLabel={ru ? 'Перетащить' : 'Drag'} {...pan.panHandlers} style={styles.grip}>
+      <View accessibilityLabel={tx('Перетащить', 'Drag')} {...pan.panHandlers} style={styles.grip}>
         <GripVertical size={22} color={c.muted} />
       </View>
     </Animated.View>

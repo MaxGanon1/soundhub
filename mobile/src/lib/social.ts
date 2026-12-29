@@ -892,6 +892,89 @@ class MobileSocialService {
     return status
   }
 
+  /** Account settings ask for the current password again: an unlocked device alone must not be enough. */
+  private async checkPassword(password: string): Promise<void> {
+    const email = this.vault?.email
+    if (!email) throw new Error('Сначала войди в аккаунт')
+    // A separate client: signing in on the main one would replace the live session
+    const probe = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    })
+    const { error } = await probe.auth.signInWithPassword({ email, password })
+    if (error) throw new Error(/invalid/i.test(error.message) ? 'Текущий пароль не подходит' : translateAuthError(error.message))
+    await probe.auth.signOut({ scope: 'local' }).catch(() => undefined)
+  }
+
+  /** New password. The chat key copy on the server is locked with the password, so it is locked again with the new one. */
+  async changePassword(current: string, next: string): Promise<void> {
+    await this.ensureFreshSession()
+    const client = this.client
+    const userId = this.vault?.userId
+    if (next.length < 8) throw new Error('Пароль должен быть не короче 8 символов')
+    await this.checkPassword(current)
+    const key = this.vault?.privateKeyJwk
+    // Lock the key first: if this fails the old password still works everywhere
+    const backup = key ? await encryptPrivateKeyBackup(key, next) : null
+    const { error } = await client.auth.updateUser({ password: next })
+    if (error) throw new Error(translateAuthError(error.message))
+    if (backup) {
+      const { error: bkErr } = await client
+        .from('user_key_backups')
+        .update({ encrypted_jwk: backup.encryptedJwk, iv: backup.iv, salt: backup.salt, iterations: backup.iterations })
+        .eq('user_id', userId)
+      if (bkErr) throw new Error('Пароль сменён, но ключ переписки не сохранился. Создай новый код восстановления в настройках.')
+    }
+  }
+
+  /** New sign-in e-mail, step 1: after the password check the server mails a 6-digit code to the new address. */
+  async requestEmailChange(password: string, emailRaw: string): Promise<string> {
+    await this.ensureFreshSession()
+    const client = this.client
+    const email = emailRaw.trim().toLowerCase()
+    if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('Введи почту')
+    if (email === this.vault?.email) throw new Error('Это уже твоя почта')
+    await this.checkPassword(password)
+    const { data: taken } = await client.rpc('email_registered', { p_email: email })
+    if (taken) throw new Error('Эта почта уже занята')
+    const { error } = await client.auth.updateUser({ email })
+    if (error) throw new Error(translateAuthError(error.message))
+    return email
+  }
+
+  /** Step 2: the code from that mail. Only now the address changes. */
+  async confirmEmailChange(emailRaw: string, code: string): Promise<string> {
+    await this.ensureFreshSession()
+    const client = this.client
+    const email = emailRaw.trim().toLowerCase()
+    const { data, error } = await client.auth.verifyOtp({ email, token: code.replace(/\D/g, ''), type: 'email_change' })
+    if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'Код не подошёл или устарел' : translateAuthError(error.message))
+    // The server answers with a fresh session; keep it, the old tokens may stop working
+    const tokens = data.session
+      ? { accessToken: data.session.access_token, refreshToken: data.session.refresh_token, expiresAt: data.session.expires_at }
+      : {}
+    if (this.vault) await this.saveVault({ ...this.vault, ...tokens, email })
+    this.emit({ type: 'status-changed', status: this.snapshotStatus() })
+    return email
+  }
+
+  /** The old recovery code is not kept anywhere, so "show it again" means making a new one. The old one stops working. */
+  async newRecoveryCode(password: string): Promise<string> {
+    await this.ensureFreshSession()
+    const client = this.client
+    const userId = this.vault?.userId
+    const key = this.vault?.privateKeyJwk
+    if (!key) throw new Error('Сначала открой переписку: введи старый код восстановления')
+    await this.checkPassword(password)
+    const code = generateRecoveryCode()
+    const rec = await encryptPrivateKeyBackup(key, normalizeRecoveryCode(code))
+    const { error } = await client
+      .from('user_key_backups')
+      .update({ recovery_encrypted_jwk: rec.encryptedJwk, recovery_iv: rec.iv, recovery_salt: rec.salt })
+      .eq('user_id', userId)
+    if (error) throw new Error('Не удалось сохранить новый код. Старый код всё ещё работает.')
+    return code
+  }
+
   async unlockWithRecoveryCode(code: string): Promise<SocialStatus> {
     if (!this.vault?.userId) throw new Error('Сначала войди в аккаунт')
     await this.ensureFreshSession()

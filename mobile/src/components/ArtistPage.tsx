@@ -1,3 +1,5 @@
+import { tx } from '../lib/i18n'
+import { localeTag } from '../lib/i18n'
 import { LinearGradient } from 'expo-linear-gradient'
 import { Heart, MoreHorizontal, Pause, Play, Radio, Shuffle } from 'lucide-react-native'
 import React, { useMemo, useState } from 'react'
@@ -17,13 +19,13 @@ type DiscTab = 'popular' | 'album' | 'single'
 
 /** 1234567 -> "1,2 млн". Written out because Hermes has no compact number format. */
 export function fmtCount(n: number, ru: boolean): string {
-  const [v, unit] = n >= 1e9 ? [n / 1e9, ru ? ' млрд' : 'B'] : n >= 1e6 ? [n / 1e6, ru ? ' млн' : 'M'] : n >= 1e3 ? [n / 1e3, ru ? ' тыс.' : 'K'] : [n, '']
+  const [v, unit] = n >= 1e9 ? [n / 1e9, tx(' млрд', 'B')] : n >= 1e6 ? [n / 1e6, tx(' млн', 'M')] : n >= 1e3 ? [n / 1e3, tx(' тыс.', 'K')] : [n, '']
   const s = v < 10 && unit ? String(Math.round(v * 10) / 10) : String(Math.round(v))
   return (ru ? s.replace('.', ',') : s) + unit
 }
 
 export const albumKind = (a: AlbumSummary, ru: boolean): string =>
-  a.recordType === 'single' ? (ru ? 'Сингл' : 'Single') : a.recordType === 'ep' ? 'EP' : ru ? 'Альбом' : 'Album'
+  a.recordType === 'single' ? (tx('Сингл', 'Single')) : a.recordType === 'ep' ? 'EP' : tx('Альбом', 'Album')
 
 const isAlbum = (a: AlbumSummary): boolean => !a.recordType || a.recordType === 'album'
 
@@ -65,9 +67,9 @@ export function ArtistPage({
   const related = top?.related.length ? top.related : profile?.relatedArtists ?? []
   const videos = top?.videos ?? []
   const listeners = top?.monthlyListeners
-    ? `${fmtCount(top.monthlyListeners, ru)} ${ru ? 'слушателей за месяц' : 'monthly listeners'}`
+    ? `${fmtCount(top.monthlyListeners, ru)} ${tx('слушателей за месяц', 'monthly listeners')}`
     : profile?.fans
-      ? `${fmtCount(profile.fans, ru)} ${ru ? 'поклонников' : 'fans'}`
+      ? `${fmtCount(profile.fans, ru)} ${tx('поклонников', 'fans')}`
       : ''
   const live = playing && tracks.some((t) => t.id === current?.id)
   const shelf = useMemo(
@@ -90,9 +92,9 @@ export function ArtistPage({
   }
 
   const discTabs: [DiscTab, string][] = [
-    ['popular', ru ? 'Все релизы' : 'All releases'],
-    ...(albums.some(isAlbum) ? [['album', ru ? 'Альбомы' : 'Albums'] as [DiscTab, string]] : []),
-    ...(albums.some((a) => !isAlbum(a)) ? [['single', ru ? 'Синглы и EP' : 'Singles & EPs'] as [DiscTab, string]] : [])
+    ['popular', tx('Все релизы', 'All releases')],
+    ...(albums.some(isAlbum) ? [['album', tx('Альбомы', 'Albums')] as [DiscTab, string]] : []),
+    ...(albums.some((a) => !isAlbum(a)) ? [['single', tx('Синглы и EP', 'Singles & EPs')] as [DiscTab, string]] : [])
   ]
   const title = (text: string): JSX.Element => <Text style={[styles.sec, { color: c.fg }]}>{text}</Text>
   const row = { horizontal: true, showsHorizontalScrollIndicator: false, contentContainerStyle: styles.shelf } as const
@@ -114,22 +116,22 @@ export function ArtistPage({
         <View style={styles.actions}>
           {latest && (
             <TouchableOpacity
-              accessibilityLabel={ru ? 'Последний релиз' : 'Latest release'}
+              accessibilityLabel={tx('Последний релиз', 'Latest release')}
               onPress={() => onOpenAlbum(latest)}
               style={[styles.latestThumb, { borderColor: c.muted }]}
             >
               <Cover uri={latest.cover} radius={4} style={{ flex: 1 }} />
             </TouchableOpacity>
           )}
-          <TouchableOpacity accessibilityLabel={ru ? 'Радио' : 'Radio'} disabled={!tracks.length} onPress={() => void startRadio()} style={styles.icon}>
+          <TouchableOpacity accessibilityLabel={tx('Радио', 'Radio')} disabled={!tracks.length} onPress={() => void startRadio()} style={styles.icon}>
             {radioBusy ? <ActivityIndicator color={c.muted} /> : <Radio size={24} color={c.muted} />}
           </TouchableOpacity>
           <View style={{ flex: 1 }} />
-          <TouchableOpacity accessibilityLabel={ru ? 'Перемешать' : 'Shuffle'} disabled={!tracks.length} onPress={shuffleAll} style={styles.icon}>
+          <TouchableOpacity accessibilityLabel={tx('Перемешать', 'Shuffle')} disabled={!tracks.length} onPress={shuffleAll} style={styles.icon}>
             <Shuffle size={24} color={c.fg} />
           </TouchableOpacity>
           <TouchableOpacity
-            accessibilityLabel={live ? (ru ? 'Пауза' : 'Pause') : ru ? 'Слушать' : 'Play'}
+            accessibilityLabel={live ? (tx('Пауза', 'Pause')) : tx('Слушать', 'Play')}
             disabled={!tracks.length}
             onPress={playAll}
             style={[styles.play, { backgroundColor: c.accent, opacity: tracks.length ? 1 : 0.4 }]}
@@ -143,7 +145,7 @@ export function ArtistPage({
         <ActivityIndicator color={c.accent} size="large" style={{ marginVertical: 48 }} />
       ) : (
         <>
-          {title(ru ? 'Популярные треки' : 'Popular')}
+          {title(tx('Популярные треки', 'Popular'))}
           {tracks.length ? (
             <View style={styles.pad}>
               {(expanded ? tracks : tracks.slice(0, SHORT_LIST)).map((tr, i) => {
@@ -163,11 +165,11 @@ export function ArtistPage({
                       <View style={styles.subRow}>
                         {tr.explicit && <Text style={[styles.e, { backgroundColor: c.muted, color: c.bg }]}>E</Text>}
                         <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13, flexShrink: 1 }}>
-                          {tr.playCount ? tr.playCount.toLocaleString(ru ? 'ru-RU' : 'en-US') : tr.artist}
+                          {tr.playCount ? tr.playCount.toLocaleString(localeTag()) : tr.artist}
                         </Text>
                       </View>
                     </View>
-                    <TouchableOpacity accessibilityLabel={ru ? 'Действия' : 'More'} hitSlop={12} onPress={() => usePlayer.getState().setActionTrack(tr)} style={{ padding: 4 }}>
+                    <TouchableOpacity accessibilityLabel={tx('Действия', 'More')} hitSlop={12} onPress={() => usePlayer.getState().setActionTrack(tr)} style={{ padding: 4 }}>
                       <MoreHorizontal size={20} color={c.muted} />
                     </TouchableOpacity>
                   </TouchableOpacity>
@@ -175,12 +177,12 @@ export function ArtistPage({
               })}
               {tracks.length > SHORT_LIST && (
                 <TouchableOpacity onPress={() => setExpanded((v) => !v)} style={[styles.pill, { alignSelf: 'center', borderWidth: 1, borderColor: c.muted, marginTop: 10 }]}>
-                  <Text style={{ color: c.fg, fontSize: 13, fontWeight: '600' }}>{expanded ? (ru ? 'Свернуть' : 'Show less') : ru ? 'Ещё' : 'See more'}</Text>
+                  <Text style={{ color: c.fg, fontSize: 13, fontWeight: '600' }}>{expanded ? (tx('Свернуть', 'Show less')) : tx('Ещё', 'See more')}</Text>
                 </TouchableOpacity>
               )}
             </View>
           ) : (
-            <Text style={[styles.pad, { color: c.muted, fontSize: 14 }]}>{ru ? 'Треков пока не нашлось.' : 'No tracks found yet.'}</Text>
+            <Text style={[styles.pad, { color: c.muted, fontSize: 14 }]}>{tx('Треков пока не нашлось.', 'No tracks found yet.')}</Text>
           )}
 
           {liked.length > 0 && (
@@ -192,9 +194,9 @@ export function ArtistPage({
                 </View>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>{ru ? 'Тебе понравилось' : 'Liked by you'}</Text>
+                <Text style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>{tx('Тебе понравилось', 'Liked by you')}</Text>
                 <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13, marginTop: 2 }}>
-                  {ru ? `Треков: ${liked.length}` : `${liked.length} tracks`} • {name}
+                  {tx('Треков: {0}', '{0} tracks', liked.length)} • {name}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -202,7 +204,7 @@ export function ArtistPage({
 
           {latest && (
             <>
-              {title(ru ? 'Последний релиз' : 'Latest release')}
+              {title(tx('Последний релиз', 'Latest release'))}
               <TouchableOpacity activeOpacity={0.75} onPress={() => onOpenAlbum(latest)} style={[styles.pad, styles.wideRow]}>
                 <Cover uri={latest.cover} size={88} radius={6} />
                 <View style={{ flex: 1 }}>
@@ -216,9 +218,9 @@ export function ArtistPage({
           {albums.length > 1 && (
             <>
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-                {title(ru ? 'Музыка' : 'Discography')}
+                {title(tx('Музыка', 'Discography'))}
                 <TouchableOpacity hitSlop={10} onPress={onOpenDiscography} style={{ paddingRight: 16, paddingBottom: 13 }}>
-                  <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{ru ? 'Показать все' : 'Show all'}</Text>
+                  <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{tx('Показать все', 'Show all')}</Text>
                 </TouchableOpacity>
               </View>
               <ScrollView {...row} contentContainerStyle={[styles.shelf, { gap: 8, marginBottom: 14 }]}>
@@ -242,16 +244,16 @@ export function ArtistPage({
 
           {tracks.length > 0 && (
             <>
-              {title(ru ? `${name} и не только` : `Featuring ${name}`)}
+              {title(tx('{0} и не только', 'Featuring {0}', name))}
               <ScrollView {...row}>
                 <TouchableOpacity activeOpacity={0.8} onPress={() => play(tracks)} style={{ width: 144 }}>
-                  <MixArtwork size={144} label={ru ? 'Лучшее' : 'Best of'} word={name} color="#ff9ec4" cover={heroCover} />
-                  <Text numberOfLines={2} style={[styles.sub, { color: c.muted, marginTop: 8 }]}>{ru ? 'Самые популярные треки подряд' : 'Top tracks in a row'}</Text>
+                  <MixArtwork size={144} label={tx('Лучшее', 'Best of')} word={name} color="#ff9ec4" cover={heroCover} />
+                  <Text numberOfLines={2} style={[styles.sub, { color: c.muted, marginTop: 8 }]}>{tx('Самые популярные треки подряд', 'Top tracks in a row')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity activeOpacity={0.8} onPress={() => void startRadio()} style={{ width: 144 }}>
-                  <MixArtwork size={144} label={ru ? 'Радио' : 'Radio'} word={name} color="#7fd6d0" cover={related[0]?.cover ?? heroCover} />
+                  <MixArtwork size={144} label={tx('Радио', 'Radio')} word={name} color="#7fd6d0" cover={related[0]?.cover ?? heroCover} />
                   <Text numberOfLines={2} style={[styles.sub, { color: c.muted, marginTop: 8 }]}>
-                    {related.length ? `${related.slice(0, 2).map((a) => a.name).join(', ')} ${ru ? 'и другие' : 'and more'}` : ru ? 'Похожая музыка' : 'Similar music'}
+                    {related.length ? `${related.slice(0, 2).map((a) => a.name).join(', ')} ${tx('и другие', 'and more')}` : tx('Похожая музыка', 'Similar music')}
                   </Text>
                 </TouchableOpacity>
               </ScrollView>
@@ -260,13 +262,13 @@ export function ArtistPage({
 
           {videos.length > 0 && (
             <>
-              {title(ru ? 'Звук из клипов' : 'Audio from music videos')}
+              {title(tx('Звук из клипов', 'Audio from music videos'))}
               <ScrollView {...row}>
                 {videos.map((v, i) => (
                   <TouchableOpacity key={v.id} activeOpacity={0.8} onPress={() => play(videos, i)} style={{ width: 224 }}>
                     <Cover uri={v.cover} style={{ width: 224, height: 126 }} />
                     <Text numberOfLines={1} style={[styles.cap, { color: c.fg }]}>{v.title}</Text>
-                    <Text style={[styles.sub, { color: c.muted }]}>{v.playCount ? `${fmtCount(v.playCount, ru)} ${ru ? 'просмотров' : 'views'}` : v.artist}</Text>
+                    <Text style={[styles.sub, { color: c.muted }]}>{v.playCount ? `${fmtCount(v.playCount, ru)} ${tx('просмотров', 'views')}` : v.artist}</Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
@@ -275,7 +277,7 @@ export function ArtistPage({
 
           {related.length > 0 && (
             <>
-              {title(ru ? 'Поклонникам также нравится' : 'Fans also like')}
+              {title(tx('Поклонникам также нравится', 'Fans also like'))}
               <ScrollView {...row}>
                 {related.map((a) => (
                   <TouchableOpacity key={a.name} activeOpacity={0.8} onPress={() => onOpenArtist(a.name, a.cover)} style={{ width: 128 }}>
@@ -289,13 +291,13 @@ export function ArtistPage({
 
           {top?.about ? (
             <>
-              {title(ru ? 'Об исполнителе' : 'About')}
+              {title(tx('Об исполнителе', 'About'))}
               <TouchableOpacity activeOpacity={0.9} onPress={() => setAboutOpen((v) => !v)} style={[styles.about, { backgroundColor: c.surface }]}>
                 <Cover uri={top.photo || heroCover} radius={0} style={{ width: '100%', height: 210 }} />
                 <View style={{ padding: 16 }}>
                   {listeners ? <Text style={{ color: c.fg, fontSize: 16, fontWeight: '600', marginBottom: 6 }}>{listeners}</Text> : null}
                   <Text numberOfLines={aboutOpen ? undefined : 4} style={{ color: c.muted, fontSize: 14, lineHeight: 21 }}>{top.about}</Text>
-                  <Text style={{ color: c.fg, fontSize: 13, fontWeight: '600', marginTop: 10 }}>{aboutOpen ? (ru ? 'Свернуть' : 'Less') : ru ? 'Читать дальше' : 'Read more'}</Text>
+                  <Text style={{ color: c.fg, fontSize: 13, fontWeight: '600', marginTop: 10 }}>{aboutOpen ? (tx('Свернуть', 'Less')) : tx('Читать дальше', 'Read more')}</Text>
                 </View>
               </TouchableOpacity>
             </>
