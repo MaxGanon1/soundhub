@@ -298,12 +298,14 @@ function launchMacSwap(zipPath: string, relaunch: boolean, dir: string): { ok: b
   const bundle = macBundlePath()
   if (!bundle) return { ok: false, error: 'SoundHub must be in the Applications folder to update itself' }
   const q = (p: string): string => `'${p.replace(/'/g, `'\\''`)}'`
-  const reopen = relaunch ? '/usr/bin/open "$APP"' : 'true'
+  const reopen = relaunch ? 'reopen' : 'true'
   const lines = [
     '#!/bin/sh',
     `APP=${q(bundle)}`,
     `ZIP=${q(zipPath)}`,
     `TMP=${q(path.join(dir, 'unpack'))}`,
+    // Right after the old copy quits macOS may still count it as running and ignore the request, so ask again until the app is really up
+    'reopen() { n=0; while [ $n -lt 4 ]; do /usr/bin/open -n "$APP"; sleep 5; /usr/bin/pgrep -f "$APP/Contents/MacOS/" >/dev/null && return 0; n=$((n+1)); done; }',
     `fail() { rm -rf "$TMP"; ${reopen}; exit 1; }`,
     'i=0',
     `while kill -0 ${process.pid} 2>/dev/null && [ $i -lt 60 ]; do sleep 0.5; i=$((i+1)); done`,
