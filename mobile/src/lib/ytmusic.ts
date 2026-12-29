@@ -5,6 +5,37 @@ import { findSoundCloudMatches, resolveSoundCloudStream } from './soundcloud'
 export const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const IOS_YT_UA = 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)'
+const AVR_YT_UA = 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip'
+
+const YT_CLIENTS = [
+  {
+    ua: IOS_YT_UA,
+    client: {
+      clientName: 'IOS',
+      clientVersion: '20.10.4',
+      deviceMake: 'Apple',
+      deviceModel: 'iPhone16,2',
+      osName: 'iPhone',
+      osVersion: '18.3.2.22D82',
+      hl: 'en',
+      gl: 'US'
+    }
+  },
+  {
+    ua: AVR_YT_UA,
+    client: {
+      clientName: 'ANDROID_VR',
+      clientVersion: '1.60.19',
+      deviceMake: 'Oculus',
+      deviceModel: 'Quest 3',
+      androidSdkVersion: 32,
+      osName: 'Android',
+      osVersion: '12L',
+      hl: 'en',
+      gl: 'US'
+    }
+  }
+] as const
 
 export interface YtRun {
   text?: string
@@ -209,55 +240,86 @@ export function extractYouTubeVideoId(idOrUrl: string): string | null {
 }
 
 /**
- * Resolves YouTube audio directly on mobile via Innertube IOS client (no yt-dlp needed).
- * Verifies Range GET returns 200/206; if blocked with 403, caller falls back to SoundCloud.
+ * Resolves YouTube audio directly on mobile via Innertube (IOS -> ANDROID_VR fallback, no yt-dlp needed).
+ * Verifies Range GET returns 200/206 and also preserves hlsManifestUrl for resilient offline download.
  */
-export async function resolveYouTubeDirect(videoId: string): Promise<ResolvedStream | null> {
-  try {
-    const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
-      method: 'POST',
-      credentials: 'omit',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': IOS_YT_UA },
-      body: JSON.stringify({
-        context: {
-          client: {
-            clientName: 'IOS',
-            clientVersion: '20.10.4',
-            deviceMake: 'Apple',
-            deviceModel: 'iPhone16,2',
-            osName: 'iPhone',
-            osVersion: '18.3.2.22D82',
-            hl: 'en',
-            gl: 'US'
-          }
-        },
-        videoId,
-        contentCheckOk: true,
-        racyCheckOk: true
+export async function resolveYouTubeDirect(
+  videoId: string,
+  quality: 'economy' | 'high' = 'high'
+): Promise<ResolvedStream | null> {
+  for (const profile of YT_CLIENTS) {
+    try {
+      const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        credentials: 'omit',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': profile.ua },
+        body: JSON.stringify({
+          context: { client: profile.client },
+          videoId,
+          contentCheckOk: true,
+          racyCheckOk: true
+        })
       })
-    })
-    if (!res.ok) return null
-    const data = (await res.json()) as any
-    const fmts: any[] = (data?.streamingData?.adaptiveFormats ?? []).filter(
-      (f: any) => typeof f.mimeType === 'string' && f.mimeType.startsWith('audio/') && typeof f.url === 'string'
-    )
-    const byQuality = fmts.sort((a: any, b: any) => (b.bitrate ?? 0) - (a.bitrate ?? 0))
-    const best = byQuality.find((f: any) => f.mimeType.includes('mp4')) ?? byQuality[0]
-    if (!best?.url) return null
+      if (!res.ok) continue
+      const data = (await res.json()) as any
+      const hlsUrl =
+        typeof data?.streamingData?.hlsManifestUrl === 'string' && /^https:\/\//i.test(data.streamingData.hlsManifestUrl)
+          ? (data.streamingData.hlsManifestUrl as string)
+          : undefined
+      const louder = Number(data?.playerConfig?.audioConfig?.loudnessDb) || 0 // compared with YouTube's own target
+      const gainDb = Math.max(-14, Math.min(0, -louder))
+      const duration = Number(data?.videoDetails?.lengthSeconds) || 0
+      const cover = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
 
-    const probe = await fetch(best.url, { headers: { 'User-Agent': IOS_YT_UA, Range: 'bytes=0-1023' } }).catch(() => null)
-    if (!probe || (probe.status !== 200 && probe.status !== 206)) return null
+      const fmts: any[] = (data?.streamingData?.adaptiveFormats ?? []).filter(
+        (f: any) => typeof f.mimeType === 'string' && f.mimeType.startsWith('audio/') && typeof f.url === 'string'
+      )
+      const byQuality = [...fmts].sort((a: any, b: any) => (b.bitrate ?? 0) - (a.bitrate ?? 0))
+      const mp4Fmts = byQuality.filter((f: any) => f.mimeType.includes('mp4'))
+      const orderedMp4 =
+        quality === 'economy'
+          ? [
+              ...mp4Fmts.filter((f: any) => (f.bitrate ?? 0) > 0 && (f.bitrate ?? 0) <= 140_000),
+              ...mp4Fmts.filter((f: any) => !((f.bitrate ?? 0) > 0 && (f.bitrate ?? 0) <= 140_000)).reverse()
+            ]
+          : mp4Fmts
+      const candidates = orderedMp4.length ? orderedMp4 : byQuality
 
-    const louder = Number(data?.playerConfig?.audioConfig?.loudnessDb) || 0 // compared with YouTube's own target
-    return {
-      url: best.url,
-      gainDb: Math.max(-14, Math.min(0, -louder)),
-      duration: Number(data?.videoDetails?.lengthSeconds) || 0,
-      cover: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+      for (const fmt of candidates) {
+        if (!fmt?.url) continue
+        const probe = await fetch(fmt.url, { headers: { 'User-Agent': profile.ua, Range: 'bytes=0-1023' } }).catch(() => null)
+        if (probe && (probe.status === 200 || probe.status === 206)) {
+          return {
+            url: fmt.url,
+            gainDb,
+            duration,
+            cover,
+            contentLength: Number(fmt.contentLength) || undefined,
+            hlsUrl,
+            headers: { 'User-Agent': profile.ua }
+          }
+        }
+      }
+
+      if (hlsUrl) {
+        const hlsProbe = await fetch(hlsUrl, { headers: { 'User-Agent': profile.ua } }).catch(() => null)
+        if (hlsProbe && hlsProbe.ok) {
+          return {
+            url: hlsUrl,
+            isHls: true,
+            hlsUrl,
+            gainDb,
+            duration,
+            cover,
+            headers: { 'User-Agent': profile.ua }
+          }
+        }
+      }
+    } catch {
+      /* try next Innertube client */
     }
-  } catch {
-    return null
   }
+  return null
 }
 
 export async function findYouTubeMatches(title: string, artist: string, targetDuration?: number, limit = 6): Promise<MatchCandidate[]> {
@@ -285,18 +347,22 @@ export async function findYouTubeMatches(title: string, artist: string, targetDu
 export async function resolveMobileStream(
   track: Track,
   forceAlternate = false,
-  preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto'
+  preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto',
+  quality: 'economy' | 'high' = 'high'
 ): Promise<ResolvedStream> {
-  if (!track.id.startsWith('sp:txt:') || track.duration || track.matchedSourceUrl) return resolveTrack(track, forceAlternate, preferredSource)
+  if (!track.id.startsWith('sp:txt:') || track.duration || track.matchedSourceUrl) {
+    return resolveTrack(track, forceAlternate, preferredSource, quality)
+  }
   const info = await lookupSong(track.artist, track.title)
-  const stream = await resolveTrack({ ...track, duration: info.duration ?? 0 }, forceAlternate, preferredSource)
+  const stream = await resolveTrack({ ...track, duration: info.duration ?? 0 }, forceAlternate, preferredSource, quality)
   return { ...stream, cover: info.cover ?? stream.cover }
 }
 
 async function resolveTrack(
   track: Track,
   forceAlternate = false,
-  preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto'
+  preferredSource: 'auto' | 'soundcloud' | 'youtube' = 'auto',
+  quality: 'economy' | 'high' = 'high'
 ): Promise<ResolvedStream> {
   const activeSrc =
     track.matchedSource ??
@@ -306,12 +372,13 @@ async function resolveTrack(
   const tryYt = async (urlOrId: string, asMatch?: MatchCandidate): Promise<ResolvedStream | null> => {
     const vid = extractYouTubeVideoId(urlOrId)
     if (!vid) return null
-    const st = await resolveYouTubeDirect(vid)
+    const st = await resolveYouTubeDirect(vid, quality)
     if (!st) return null
+    const hdrs = st.headers ?? { 'User-Agent': IOS_YT_UA }
     return asMatch
       ? {
           ...st,
-          headers: { 'User-Agent': IOS_YT_UA },
+          headers: hdrs,
           matchedTrack: {
             source: 'youtube',
             sourceUrl: asMatch.sourceUrl,
@@ -321,7 +388,7 @@ async function resolveTrack(
             cover: asMatch.cover
           }
         }
-      : { ...st, headers: { 'User-Agent': IOS_YT_UA } }
+      : { ...st, headers: hdrs }
   }
 
   const trySc = async (url: string, asMatch?: MatchCandidate): Promise<ResolvedStream | null> => {

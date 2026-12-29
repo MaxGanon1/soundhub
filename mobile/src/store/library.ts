@@ -6,6 +6,7 @@ import { bigStorage } from '../lib/bigStorage'
 import { mobileSocial } from '../lib/social'
 import { moveItem, putBack } from '../lib/trackTools'
 import type { Playlist, Track } from '../types'
+import { useOffline } from './offline'
 import { showSnack } from './snack'
 import { useTheme } from './theme'
 
@@ -91,20 +92,26 @@ export const useLibrary = create<LibraryState>()(
             likeOps: { ...s.likeOps, [track.id]: 'add' }
           }
         })
-        void mobileSocial
-          .setAccountLike(
-            {
-              id: track.id,
-              source: track.source,
-              title: track.title,
-              artist: track.artist,
-              cover: track.cover,
-              sourceUrl: track.sourceUrl,
-              duration: Math.round(track.duration || 0)
-            },
-            true
-          )
-          .then(() => settleLikes([track.id], 'add'), () => undefined)
+        const off = useOffline.getState()
+        if (!off.settings.offlineMode) {
+          void mobileSocial
+            .setAccountLike(
+              {
+                id: track.id,
+                source: track.source,
+                title: track.title,
+                artist: track.artist,
+                cover: track.cover,
+                sourceUrl: track.sourceUrl,
+                duration: Math.round(track.duration || 0)
+              },
+              true
+            )
+            .then(() => settleLikes([track.id], 'add'), () => undefined)
+          if (off.settings.autoDownloadLikes && !off.isDownloaded(track.id)) {
+            void off.downloadTracks([track])
+          }
+        }
         return true
       },
 
@@ -114,14 +121,17 @@ export const useLibrary = create<LibraryState>()(
         if (!gone.length) return
         const mark = (op: 'add' | 'remove'): Record<string, 'add' | 'remove'> => ({ ...get().likeOps, ...Object.fromEntries(gone.map((id) => [id, op])) })
         set({ likedIds: before.filter((id) => !gone.includes(id)), likeOps: mark('remove') })
-        const remote = mobileSocial.removeAccountLikes(gone)
-        void remote.then(() => settleLikes(gone, 'remove'), () => undefined)
+        const offlineMode = useOffline.getState().settings.offlineMode
+        const remote = offlineMode ? Promise.resolve([]) : mobileSocial.removeAccountLikes(gone)
+        if (!offlineMode) void remote.then(() => settleLikes(gone, 'remove'), () => undefined)
         showSnack(
           removedText(gone.length, 'Убрано из любимых', 'Removed from Liked'),
           undo(() => {
             set((s) => ({ likedIds: putBack(before, s.likedIds, gone), likeOps: mark('add') }))
-            // the removal did not get through: the sync sends these likes again
-            void remote.then((rows) => mobileSocial.restoreAccountLikes(rows)).then(() => settleLikes(gone, 'add'), () => undefined)
+            if (!useOffline.getState().settings.offlineMode) {
+              // the removal did not get through: the sync sends these likes again
+              void remote.then((rows) => mobileSocial.restoreAccountLikes(rows)).then(() => settleLikes(gone, 'add'), () => undefined)
+            }
           })
         )
       },
