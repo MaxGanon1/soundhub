@@ -323,7 +323,9 @@ function launchMacSwap(zipPath: string, relaunch: boolean, dir: string): { ok: b
   ]
   const scriptPath = path.join(dir, 'apply-update.sh')
   fs.writeFileSync(scriptPath, lines.join('\n') + '\n', { encoding: 'utf8', mode: 0o755 })
-  const child = spawn('/bin/sh', [scriptPath], { detached: true, stdio: 'ignore' })
+  // `open` hands this environment to the app it starts: the self-test switches must not reach the reopened copy, or it quits again
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('SOUNDHUB_SMOKE')))
+  const child = spawn('/bin/sh', [scriptPath], { detached: true, stdio: 'ignore', env })
   child.unref()
   return { ok: true }
 }
