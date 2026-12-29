@@ -1,4 +1,4 @@
-import { tx } from '@renderer/lib/i18n'
+import { fromRu, tx } from '@renderer/lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import {
   AtSign,
@@ -64,7 +64,7 @@ function SpecialItemVisual({ item }: { item: MarketItem }): JSX.Element {
     return (
       <img
         src={img}
-        alt={item.title}
+        alt={fromRu(item.title)}
         className="h-24 w-24 rounded-2xl object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.45)]"
       />
     )
@@ -215,12 +215,12 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
       }
       toast(
         res.status === 'pending'
-          ? tx('Заказ «{0}» создан! Скоро выдадим.', 'Order "{0}" submitted!', item.title)
+          ? tx('Заказ «{0}» создан! Скоро выдадим.', 'Order "{0}" submitted!', fromRu(item.title))
           : item.kind === 'gift' && asGift
-            ? tx('Подарок «{0}» отправлен другу!', 'Gift "{0}" sent!', item.title)
+            ? tx('Подарок «{0}» отправлен другу!', 'Gift "{0}" sent!', fromRu(item.title))
             : item.kind === 'extra_username'
               ? tx('Открыт +1 слот юзернейма! Настрой его в своём профиле.', '+1 username slot unlocked! Edit it in your profile.')
-              : tx('Куплено: «{0}»!', 'Purchased "{0}"!', item.title),
+              : tx('Куплено: «{0}»!', 'Purchased "{0}"!', fromRu(item.title)),
         'success'
       )
       setModalItem(null)
@@ -353,7 +353,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                         </span>
                       ) : (
                         <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold ', r.badge)}>
-                          {r.label}
+                          {fromRu(r.label)}
                         </span>
                       )}
                       <span className="flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-xs font-black tabular-nums text-amber-300">
@@ -366,8 +366,8 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                     </div>
 
                     <div className="text-center">
-                      <h3 className="text-base font-black text-fg">{item.title}</h3>
-                      {item.description && <p className="mt-1 text-xs text-muted">{item.description}</p>}
+                      <h3 className="text-base font-black text-fg">{fromRu(item.title)}</h3>
+                      {item.description && <p className="mt-1 text-xs text-muted">{fromRu(item.description)}</p>}
                     </div>
 
                     {maxS !== null && (
@@ -448,7 +448,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                   >
                     <div className="flex items-start justify-between gap-2">
                       <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold ', r.badge)}>
-                        {r.label}
+                        {fromRu(r.label)}
                       </span>
                       <span className="flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-xs font-black tabular-nums text-amber-300">
                         <Coins size={12} /> {item.price.toLocaleString('ru-RU')}
@@ -460,8 +460,8 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                     </div>
 
                     <div className="text-center">
-                      <h3 className="text-base font-black text-fg">{item.title}</h3>
-                      <p className="mt-1 text-xs text-muted">{item.description}</p>
+                      <h3 className="text-base font-black text-fg">{fromRu(item.title)}</h3>
+                      <p className="mt-1 text-xs text-muted">{fromRu(item.description)}</p>
                       {item.kind === 'extra_username' && status?.signedIn && (
                         <div className="mt-2 inline-block rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-bold text-cyan-300">
                           {tx('Открыто слотов: {0}/4 (всего {1}/5)', 'Slots: {0}/4', slots, slots + 1)}
@@ -675,7 +675,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-lg font-black text-fg">
-                  {modalItem.asGift ? (tx('Подарить другу', 'Gift a friend')) : modalItem.item.title}
+                  {modalItem.asGift ? (tx('Подарить другу', 'Gift a friend')) : fromRu(modalItem.item.title)}
                 </h3>
                 <div className="mt-0.5 flex items-center gap-1.5 text-xs text-amber-300">
                   <Coins size={13} />

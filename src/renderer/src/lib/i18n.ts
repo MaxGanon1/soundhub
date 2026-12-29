@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { SERVER_TEXTS } from './serverTexts'
 import { setTx } from '@shared/tx'
 import { persist } from 'zustand/middleware'
 import { safeStorage } from './safeStorage'
@@ -640,3 +641,9 @@ export function tx(ruText: string, enText: string, ...args: unknown[]): string {
 
 // Shared code (recap, friend mix) speaks through the same translator
 setTx(tx, localeTag)
+
+/** A Russian text from the server (shop item, rarity) in the chosen language; unknown texts stay as they came. */
+export function fromRu(text: string): string {
+  const lang = useLocale.getState().lang
+  return lang === 'ru' ? text : (SERVER_TEXTS[text.trim()]?.[lang] ?? text)
+}

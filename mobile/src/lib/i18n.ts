@@ -1,4 +1,5 @@
 import { useTheme, type Lang } from '../store/theme'
+import { SERVER_TEXTS } from './serverTexts'
 import pl from './locales/pl'
 import uk from './locales/uk'
 import zh from './locales/zh'
@@ -27,4 +28,10 @@ export function tx(ruText: string, enText: string, ...args: unknown[]): string {
   const lang = useTheme.getState().lang
   const s = lang === 'ru' ? ruText : lang === 'en' ? enText : (TEXT[lang]?.[enText] ?? enText)
   return args.length ? s.replace(/\{(\d+)\}/g, (_: string, i: string) => String(args[Number(i)] ?? '')) : s
+}
+
+/** A Russian text from the server (shop item, rarity) in the chosen language; unknown texts stay as they came. */
+export function fromRu(text: string): string {
+  const lang = useTheme.getState().lang
+  return lang === 'ru' ? text : (SERVER_TEXTS[text.trim()]?.[lang] ?? text)
 }

@@ -1,4 +1,4 @@
-import { tx } from '../lib/i18n'
+import { fromRu, tx } from '../lib/i18n'
 import {
   AtSign,
   CheckCircle2,
@@ -201,12 +201,12 @@ export function MarketScreen(): JSX.Element {
       appAlert(
         'Готово!',
         res.status === 'pending'
-          ? `Заказ «${item.title}» создан! Скоро выдадим.`
+          ? tx('Заказ «{0}» создан! Скоро выдадим.', 'Order "{0}" submitted!', fromRu(item.title))
           : item.kind === 'gift' && asGift
-            ? `Подарок «${item.title}» отправлен другу!`
+            ? tx('Подарок «{0}» отправлен другу!', 'Gift "{0}" sent!', fromRu(item.title))
             : item.kind === 'extra_username'
               ? 'Открыт +1 слот юзернейма! Настрой его в профиле.'
-              : `Куплено: «${item.title}»!`
+              : tx('Куплено: «{0}»!', 'Purchased "{0}"!', fromRu(item.title))
       )
       setModalItem(null)
       void loadAll()
@@ -305,7 +305,7 @@ export function MarketScreen(): JSX.Element {
                   >
                     <View style={styles.cardTop}>
                       <View style={[styles.rBadge, { backgroundColor: r.bg }]}>
-                        <Text style={{ color: r.text, fontSize: 9, fontWeight: '800' }}>{r.label}</Text>
+                        <Text style={{ color: r.text, fontSize: 9, fontWeight: '800' }}>{fromRu(r.label)}</Text>
                       </View>
                       <View style={styles.pricePill}>
                         <Coins size={10} color="#fbbf24" />
@@ -316,7 +316,7 @@ export function MarketScreen(): JSX.Element {
                       <ItemVisual item={item} size={68} />
                     </View>
                     <Text numberOfLines={1} style={{ color: c.fg, fontSize: 13, fontWeight: '900', textAlign: 'center' }}>
-                      {item.title}
+                      {fromRu(item.title)}
                     </Text>
                     {isLimited && (
                       <View style={{ marginTop: 6, gap: 3 }}>
@@ -370,12 +370,12 @@ export function MarketScreen(): JSX.Element {
                     <ItemVisual item={item} size={56} />
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={{ color: c.fg, fontSize: 14, fontWeight: '900' }}>{item.title}</Text>
+                        <Text style={{ color: c.fg, fontSize: 14, fontWeight: '900' }}>{fromRu(item.title)}</Text>
                         <View style={[styles.rBadge, { backgroundColor: r.bg }]}>
-                          <Text style={{ color: r.text, fontSize: 9, fontWeight: '800' }}>{r.label}</Text>
+                          <Text style={{ color: r.text, fontSize: 9, fontWeight: '800' }}>{fromRu(r.label)}</Text>
                         </View>
                       </View>
-                      <Text style={{ color: c.muted, fontSize: 11, marginTop: 2 }}>{item.description}</Text>
+                      <Text style={{ color: c.muted, fontSize: 11, marginTop: 2 }}>{fromRu(item.description)}</Text>
                       {item.kind === 'extra_username' && status?.signedIn && (
                         <Text style={{ color: '#22d3ee', fontSize: 10, fontWeight: '800', marginTop: 3 }}>
                           {tx('Открыто слотов: {0}/4 (всего {1}/5)', 'Slots: {0}/4', slots, slots + 1)}
@@ -533,7 +533,7 @@ export function MarketScreen(): JSX.Element {
           <View style={[styles.modalCard, { backgroundColor: c.surface, borderColor: c.border }]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <Text style={{ color: c.fg, fontSize: 17, fontWeight: '900' }}>
-                {modalItem?.asGift ? (tx('Подарить другу', 'Gift friend')) : modalItem?.item.title}
+                {modalItem?.asGift ? (tx('Подарить другу', 'Gift friend')) : fromRu(modalItem?.item.title ?? '')}
               </Text>
               <TouchableOpacity onPress={() => setModalItem(null)}>
                 <X size={20} color={c.muted} />
