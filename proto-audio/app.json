@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "SHAudioTest",
+    "slug": "sh-audio-test",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "ios": { "bundleIdentifier": "com.soundhub.audioproto", "supportsTablet": false },
+    "android": { "package": "com.soundhub.audioproto", "permissions": ["android.permission.POST_NOTIFICATIONS"] },
+    "plugins": [
+      ["react-native-audio-api", {
+        "iosBackgroundMode": true,
+        "androidForegroundService": true,
+        "androidFSTypes": ["mediaPlayback"],
+        "androidPermissions": [
+          "android.permission.MODIFY_AUDIO_SETTINGS",
+          "android.permission.FOREGROUND_SERVICE",
+          "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        ],
+        "enableFFmpeg": true
+      }]
+    ]
+  }
+}
