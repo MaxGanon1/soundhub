@@ -16,6 +16,8 @@ import {
 } from 'react-native'
 import { appAlert } from '../store/dialog'
 import { MobileProfileView } from '../components/MobileProfileView'
+import { StreakBadge } from '../components/StreakBadge'
+import { isStreakMilestone, streakHoursLeft, streakVisible } from '../lib/streak'
 import { BadgeList, EquippedGiftBadge, formatBanUntil, FramedAvatar, isBanActive } from '../components/UserBadges'
 import { mobileSocial } from '../lib/social'
 import { loadFriendTaste, useFriendMix } from '../store/friendMix'
@@ -29,6 +31,8 @@ export function SocialScreen(): JSX.Element {
   const ru = useTheme((s) => s.lang) === 'ru'
   const status = useSocial((s) => s.status)
   const friends = useSocial((s) => s.friends)
+  const streaks = useSocial((s) => s.streaks)
+  useEffect(() => useSocial.getState().refreshStreaks(), [])
   const incoming = useSocial((s) => s.incoming)
   const messagesByPeer = useSocial((s) => s.messagesByPeer)
   const supportMessages = useSocial((s) => s.supportMessages)
@@ -459,6 +463,29 @@ export function SocialScreen(): JSX.Element {
             </View>
           ))}
 
+          {(() => {
+            const p = friends
+              .filter((f) => streakVisible(streaks[f.profile.id]) && !streaks[f.profile.id].todayDone)
+              .sort((a, b) => streaks[b.profile.id].days - streaks[a.profile.id].days)[0]
+            if (!p) return null
+            return (
+              <TouchableOpacity
+                onPress={() => {
+                  setTab('chat')
+                  void useSocial.getState().openChat(p.profile.id)
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(249,115,22,0.45)', backgroundColor: c.surface }}
+              >
+                <Text style={{ fontSize: 22 }}>⏳</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: c.fg, fontWeight: '700' }}>
+                    {tx('Серия с {0} сгорит через {1} ч', 'Your streak with {0} burns in {1} h', p.profile.displayName, streakHoursLeft())}
+                  </Text>
+                  <Text style={{ color: c.muted, fontSize: 12 }}>{tx('Напиши или скинь трек', 'Send a message or a track')}</Text>
+                </View>
+              </TouchableOpacity>
+            )
+          })()}
           {friends.map((f) => {
             const act = f.activity
             const live: Track | null =
@@ -486,6 +513,7 @@ export function SocialScreen(): JSX.Element {
                       <Text numberOfLines={1} style={{ color: c.fg, fontWeight: '700', fontSize: 15 }}>{f.profile.displayName}</Text>
                       <BadgeList badges={f.profile.badges} size="xs" ru={ru} />
                       <EquippedGiftBadge imageKey={f.profile.equippedGiftKey} imageData={f.profile.equippedGiftData} title={f.profile.equippedGiftTitle} serial={f.profile.equippedGiftSerial} size="xs" />
+                      <StreakBadge streak={streaks[f.profile.id]} />
                     </View>
                     <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>
                       {live ? `${tx('Слушает', 'Listening to')} ${live.title} • ${live.artist}` : `@${f.profile.username}`}
@@ -556,6 +584,7 @@ export function SocialScreen(): JSX.Element {
                       </View>
                       <Text style={{ color: c.muted, fontSize: 12 }}>@{f.profile.username}</Text>
                     </View>
+                    <StreakBadge streak={streaks[f.profile.id]} />
                     <Lock size={14} color={c.muted} />
                   </TouchableOpacity>
                 ))
@@ -566,7 +595,15 @@ export function SocialScreen(): JSX.Element {
               <TouchableOpacity onPress={() => void useSocial.getState().openChat(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
                 <ArrowLeft size={20} color={c.fg} />
                 <FramedAvatar src={activeFriend.profile.avatarData} name={activeFriend.profile.displayName} size={34} badges={activeFriend.profile.badges} ringColor={activeFriend.profile.profileAccent} />
-                <Text style={{ color: c.fg, fontSize: 17, fontWeight: '600' }}>{activeFriend.profile.displayName}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '700' }}>{activeFriend.profile.displayName}</Text>
+                  <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12 }}>
+                    {activeFriend.activity?.isPlaying && activeFriend.activity.trackTitle
+                      ? `${tx('слушает', 'listening to')} ${activeFriend.activity.trackTitle}`
+                      : `@${activeFriend.profile.username}`}
+                  </Text>
+                </View>
+                <StreakBadge streak={streaks[activeFriend.profile.id]} />
               </TouchableOpacity>
               <ScrollView ref={chatScroll} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
                 {activeMsgs.map((m) => {
@@ -663,6 +700,17 @@ export function SocialScreen(): JSX.Element {
                     </View>
                   )
                 })}
+                {(() => {
+                  const s = streaks[activeFriend.profile.id]
+                  if (!streakVisible(s)) return null
+                  return (
+                    <Text style={{ color: c.muted, fontSize: 12, fontWeight: '600', textAlign: 'center', marginTop: 6 }}>
+                      {s.todayDone
+                        ? `${isStreakMilestone(s.days) ? '🎉' : '🔥'} ${tx('Серия: {0} дн. подряд', 'Streak: {0} days in a row', s.days)}`
+                        : `⏳ ${tx('Серия {0} дн. сгорит через {1} ч', 'Your {0}-day streak burns in {1} h', s.days, streakHoursLeft())}`}
+                    </Text>
+                  )
+                })()}
               </ScrollView>
               {chatBannedSelf ? (
                 <View style={{ padding: 12, borderRadius: 8, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455', marginTop: 6 }}>

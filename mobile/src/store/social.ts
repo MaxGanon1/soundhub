@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { FriendStreak } from '../lib/streak'
 import { hapticSuccess } from '../lib/haptics'
 import { notifyFriendMessage, notifyFriendRequest, notifySupportMessage } from '../lib/notifications'
 import { playMobileNotifySound } from '../lib/notifySound'
@@ -51,6 +52,8 @@ interface SocialState {
 
   init: () => Promise<void>
   refreshFriends: () => Promise<void>
+  streaks: Record<string, FriendStreak>
+  refreshStreaks: () => void
   setStatus: (s: SocialStatus) => void
   openChat: (peerId: string | null) => Promise<void>
   loadSupportMessages: () => Promise<void>
@@ -72,6 +75,7 @@ interface SocialState {
 }
 
 let libSyncBusy = false
+let streakTimer: ReturnType<typeof setTimeout> | undefined
 let likesSyncBusy = false
 let accountLikesBootstrapped = false
 /** The server's library has been read for this account; before that nothing is uploaded over it. */
@@ -135,6 +139,18 @@ function withReaction(all: Record<string, ChatMessage[]>, messageId: string, use
 export const useSocial = create<SocialState>()((set, get) => ({
   status: null,
   friends: [],
+  streaks: {},
+  // A streak changes only when a message is sent or arrives, so one delayed call covers a burst.
+  refreshStreaks: () => {
+    clearTimeout(streakTimer)
+    streakTimer = setTimeout(() => {
+      if (!get().status?.signedIn) return
+      mobileSocial
+        .getFriendStreaks()
+        .then((list) => set({ streaks: Object.fromEntries(list.map((s) => [s.peerId, s])) }))
+        .catch(() => {})
+    }, 800)
+  },
   incoming: [],
   outgoing: [],
   blocked: [],
@@ -559,3 +575,12 @@ export const useSocial = create<SocialState>()((set, get) => ({
     }
   }
 }))
+
+// Streaks follow the chat: refresh on sign-in and whenever a message is sent or arrives.
+useSocial.subscribe((st, prev) => {
+  if (!st.status?.signedIn) {
+    if (prev.status?.signedIn) useSocial.setState({ streaks: {} })
+    return
+  }
+  if (!prev.status?.signedIn || st.messagesByPeer !== prev.messagesByPeer) st.refreshStreaks()
+})
