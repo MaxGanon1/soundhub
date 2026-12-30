@@ -120,7 +120,7 @@ function SpecialItemVisual({ item }: { item: MarketItem }): JSX.Element {
   )
 }
 
-export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Element {
+export function MarketView({ initialTab, giftTo }: { initialTab?: MarketTab; giftTo?: string }): JSX.Element {
   const { lang } = useT()
   const ru = lang === 'ru'
   const status = useSocial((s) => s.status)
@@ -177,13 +177,15 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
   const giftItems = useMemo(() => items.filter((i) => i.kind === 'gift' && i.isActive), [items])
   const specialItems = useMemo(() => items.filter((i) => i.kind !== 'gift' && i.isActive), [items])
 
+  // Opened from a chat with «Send a gift»: that friend is the recipient and the main button gifts
+  const giftFriend = giftTo ? friends.find((f) => f.profile.id === giftTo) : undefined
   const openPurchase = (item: MarketItem, asGift = false): void => {
     if (!status?.signedIn) {
       toast(tx('Сначала войди в аккаунт SoundHub Social', 'Sign in to SoundHub Social first'), 'info')
       navigate({ name: 'social', tab: 'friends' })
       return
     }
-    setRecipientId(asGift && friends[0] ? friends[0].profile.id : '')
+    setRecipientId(asGift ? (giftFriend ?? friends[0])?.profile.id ?? '' : '')
     setNoteInput('')
     setModalItem({ item, asGift })
   }
@@ -299,6 +301,13 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
         </div>
       </section>
 
+      {tab === 'shop' && giftFriend && (
+        <div className="card flex items-center gap-3 px-4 py-3 text-sm text-fg">
+          <Gift size={16} className="shrink-0 text-accent" />
+          <span className="min-w-0 flex-1 truncate">{tx('Выбери подарок для {0}', 'Pick a gift for {0}', giftFriend.profile.displayName)}</span>
+        </div>
+      )}
+
       {/* ponytail: contest end date is fixed here; read it from the server once there is a second contest */}
       {tab === 'shop' && Date.now() < Date.parse('2027-01-11T00:00:00+01:00') && (
         <button
@@ -373,8 +382,8 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                       ) : (
                         <>
                           <button
-                            onClick={() => openPurchase(item, false)}
-                            title={tx('Себе', 'Buy for me')}
+                            onClick={() => openPurchase(item, Boolean(giftFriend))}
+                            title={giftFriend ? tx('В подарок', 'As a gift') : tx('Себе', 'Buy for me')}
                             className={cx(
                               'flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full text-xs font-bold tabular-nums transition',
                               canAfford || !status?.signedIn ? 'accent-btn hover:brightness-110' : 'bg-surface2/70 text-muted hover:bg-surface2'

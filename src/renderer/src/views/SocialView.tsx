@@ -29,7 +29,8 @@ import {
   UserMinus,
   UserPlus,
   X,
-  Blend
+  Blend,
+  Gift
 } from 'lucide-react'
 import { REACTIONS, type ChatMessage, type SocialProfile } from '@shared/types'
 import { Cover } from '@renderer/components/ui'
@@ -203,6 +204,9 @@ export function SocialView({
   useEffect(() => {
     if (tab === 'friends') for (const id of friendIds.split(',').filter(Boolean)) void loadFriendTaste(id).catch(() => undefined)
   }, [tab, friendIds])
+  useEffect(() => {
+    if (activePeerId) void loadFriendTaste(activePeerId).catch(() => undefined)
+  }, [activePeerId])
   const chatReady = tab === 'chat' && Boolean(status?.signedIn && status.keyUnlocked)
   useEffect(() => {
     if (!chatReady || !friendIds) return
@@ -1173,15 +1177,50 @@ export function SocialView({
                   </div>
                 )
               })()}
-              <button
-                onClick={() => {
-                  setViewedProfileId(activeFriend.profile.id)
-                  setTab('profile')
-                }}
-                className="mt-4 h-9 w-full shrink-0 rounded-full bg-surface2/60 text-xs font-bold text-fg transition hover:bg-surface2"
-              >
-                {tx('Профиль', 'Profile')}
-              </button>
+              {tastes[activeFriend.profile.id]?.match !== undefined && (
+                <div className="mt-2 w-full rounded-[14px] bg-fg/[0.06] p-3">
+                  <div className="text-lg font-bold tabular-nums text-fg">{tastes[activeFriend.profile.id].match}%</div>
+                  <div className="text-xs text-muted">{tx('вкусы совпадают', 'taste match')}</div>
+                </div>
+              )}
+              {(activeFriend.profile.favoriteArtists?.length ?? 0) > 0 && (
+                <div className="mt-4 w-full">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted">
+                    {tx('Любимые исполнители', 'Favourite artists')}
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-3 gap-2">
+                    {activeFriend.profile.favoriteArtists!.slice(0, 6).map((ar) => (
+                      <div key={ar.name} className="min-w-0">
+                        <Cover src={ar.cover} seed={ar.name} iconSize={14} className="mx-auto h-12 w-12 rounded-full" />
+                        <div className="mt-1 truncate text-[11px] text-fg/90">{ar.name}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="mt-4 flex w-full shrink-0 flex-col gap-2">
+                <button
+                  onClick={() => navigate({ name: 'market', tab: 'shop', giftTo: activeFriend.profile.id })}
+                  className="accent-btn flex h-9 w-full items-center justify-center gap-2 rounded-full text-xs font-bold"
+                >
+                  <Gift size={14} /> {tx('Подарить подарок', 'Send a gift')}
+                </button>
+                <button
+                  onClick={() => navigate({ name: 'mix', mix: friendMixCard(activeFriend.profile, ru) })}
+                  className="flex h-9 w-full items-center justify-center gap-2 rounded-full bg-surface2/60 text-xs font-bold text-fg transition hover:bg-surface2"
+                >
+                  <Blend size={14} /> {tx('Микс на двоих', 'Mix for two')}
+                </button>
+                <button
+                  onClick={() => {
+                    setViewedProfileId(activeFriend.profile.id)
+                    setTab('profile')
+                  }}
+                  className="h-9 w-full rounded-full bg-surface2/60 text-xs font-bold text-fg transition hover:bg-surface2"
+                >
+                  {tx('Профиль', 'Profile')}
+                </button>
+              </div>
             </aside>
           )}
         </div>
