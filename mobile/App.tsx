@@ -241,6 +241,7 @@ function Shell(): JSX.Element {
             <LibraryScreen
               onOpenDrawer={() => setDrawerOpen(true)}
               onOpenDownloads={() => navigateTo('downloads')}
+              onOpenRecent={() => navigateTo('recent')}
             />
           )}
           {tab === 'downloads' && <DownloadsScreen />}

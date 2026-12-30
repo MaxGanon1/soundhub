@@ -1,6 +1,7 @@
 import { DISPLAY } from '../lib/fonts'
 import { tx } from '../lib/i18n'
-import { ArrowDownCircle, ChevronDown, ChevronRight, Clock, Download, Flame, Folder, Heart, Plus, Sparkles, WifiOff, X } from 'lucide-react-native'
+import { LinearGradient } from 'expo-linear-gradient'
+import { ArrowDownCircle, ChevronDown, ChevronRight, Clock, Download, Flame, Folder, History, Play, Plus, Sparkles, WifiOff, X } from 'lucide-react-native'
 import React, { useMemo, useState } from 'react'
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { tracksWord } from '../components/ArtistAlbumOverlay'
@@ -48,10 +49,12 @@ function autoTracks(id: AutoId): Track[] {
 
 export function LibraryScreen({
   onOpenDrawer,
-  onOpenDownloads
+  onOpenDownloads,
+  onOpenRecent
 }: {
   onOpenDrawer?: () => void
   onOpenDownloads?: () => void
+  onOpenRecent?: () => void
 } = {}): JSX.Element {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
@@ -138,22 +141,25 @@ export function LibraryScreen({
     setAdding(false)
   }
 
-  const row = (key: string, art: JSX.Element, name: string, count: number, onPress: () => void): JSX.Element => (
-    <TouchableOpacity key={key} activeOpacity={0.7} onPress={onPress} style={styles.row}>
+  const tile = (key: string, art: JSX.Element, name: string, count: number, onPress: () => void): JSX.Element => (
+    <TouchableOpacity key={key} activeOpacity={0.75} onPress={onPress} style={styles.tile}>
       {art}
-      <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>{name}</Text>
-        <Text style={{ color: c.muted, fontSize: 13, marginTop: 3 }}>{tx('Плейлист', 'Playlist')} • {tracksWord(count, ru)}</Text>
-      </View>
+      <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '600', marginTop: 8 }}>{name}</Text>
+      <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{tracksWord(count, ru)}</Text>
     </TouchableOpacity>
   )
 
-  const playlistRow = (pl: Playlist): JSX.Element => {
+  const playlistTile = (pl: Playlist): JSX.Element => {
     const cover = pl.cover || pl.trackIds.map((id) => tracksById[id]?.cover).find(Boolean)
-    return row(pl.id, <Cover uri={cover} size={64} />, pl.name, pl.trackIds.length, () =>
+    return tile(pl.id, <Cover uri={cover} radius={16} style={styles.tileArt} />, pl.name, pl.trackIds.length, () =>
       openDetail({ kind: 'collection', collectionType: 'playlist', id: pl.id, title: pl.name, cover })
     )
   }
+
+  const openLiked = (): void => openDetail({ kind: 'collection', collectionType: 'liked', id: 'liked', title: tx('Любимые треки', 'Liked Songs') })
+  const playLiked = (): void =>
+    void usePlayer.getState().playQueue(likedIds.map((id) => tracksById[id]).filter((t): t is Track => Boolean(t)), 0)
+  const loose = playlists.filter((pl) => !pl.folder)
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -216,33 +222,48 @@ export function LibraryScreen({
         </View>
       )}
 
-      {row(
-        'liked',
-        <View style={[styles.liked, { backgroundColor: '#5b3fd6' }]}>
-          <Heart size={24} color="#fff" fill="#fff" />
-        </View>,
-        tx('Любимые треки', 'Liked Songs'),
-        likedCount,
-        () => openDetail({ kind: 'collection', collectionType: 'liked', id: 'liked', title: tx('Любимые треки', 'Liked Songs') })
-      )}
-      {onOpenDownloads && (
-        <TouchableOpacity key="downloads" activeOpacity={0.7} onPress={onOpenDownloads} style={styles.row}>
-          <View style={[styles.liked, { backgroundColor: offlineMode ? '#d97706' : '#0f766e' }]}>
-            {offlineMode ? <WifiOff size={24} color="#fff" /> : <ArrowDownCircle size={26} color="#fff" />}
-          </View>
+      <TouchableOpacity activeOpacity={0.85} onPress={openLiked}>
+        <LinearGradient colors={[c.accent, '#ff6ad5']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
           <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '600' }}>
-              {tx('Скачанное', 'Downloads')}
-            </Text>
-            <Text style={{ color: offlineMode ? '#fbbf24' : c.muted, fontSize: 13, marginTop: 3 }}>
-              {tracksWord(downloadedCount, ru)}
-              {totalBytes > 0 ? ` • ${(totalBytes / (1024 * 1024)).toFixed(1)} MB` : ''}
-              {offlineMode ? (tx(' • Офлайн', ' • Offline')) : ''}
-            </Text>
+            <Text numberOfLines={1} style={[styles.heroTitle, { color: c.onAccent }]}>{tx('Любимые треки', 'Liked Songs')}</Text>
+            <Text style={{ color: c.onAccent, opacity: 0.75, fontSize: 13, marginTop: 4 }}>{tracksWord(likedCount, ru)}</Text>
           </View>
-        </TouchableOpacity>
+          {likedCount > 0 && (
+            <TouchableOpacity accessibilityLabel={tx('Слушать', 'Play')} hitSlop={8} onPress={playLiked} style={styles.heroPlay}>
+              <Play size={20} color="#fff" fill="#fff" />
+            </TouchableOpacity>
+          )}
+        </LinearGradient>
+      </TouchableOpacity>
+      <View style={styles.pair}>
+        {onOpenRecent && (
+          <TouchableOpacity activeOpacity={0.75} onPress={onOpenRecent} style={[styles.mini, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <View style={[styles.miniIc, { backgroundColor: c.surface2 }]}>
+              <History size={18} color={c.fg} />
+            </View>
+            <Text numberOfLines={1} style={{ flex: 1, color: c.fg, fontSize: 14, fontWeight: '700' }}>{tx('Недавние', 'Recents')}</Text>
+          </TouchableOpacity>
+        )}
+        {onOpenDownloads && (
+          <TouchableOpacity activeOpacity={0.75} onPress={onOpenDownloads} style={[styles.mini, { backgroundColor: c.surface, borderColor: c.border }]}>
+            <View style={[styles.miniIc, { backgroundColor: offlineMode ? '#d97706' : c.surface2 }]}>
+              {offlineMode ? <WifiOff size={18} color="#fff" /> : <ArrowDownCircle size={19} color={c.fg} />}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ color: c.fg, fontSize: 14, fontWeight: '700' }}>{tx('Скачанное', 'Downloads')}</Text>
+              <Text numberOfLines={1} style={{ color: offlineMode ? '#fbbf24' : c.muted, fontSize: 12 }}>
+                {offlineMode ? tx('Офлайн', 'Offline') : totalBytes > 0 ? `${downloadedCount} • ${(totalBytes / (1024 * 1024)).toFixed(0)} MB` : tracksWord(downloadedCount, ru)}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        )}
+      </View>
+      {loose.length > 0 && (
+        <>
+          <Text style={[styles.section, { color: c.fg }]}>{tx('Мои плейлисты', 'My playlists')}</Text>
+          <View style={styles.grid}>{loose.map(playlistTile)}</View>
+        </>
       )}
-      {playlists.filter((pl) => !pl.folder).map(playlistRow)}
       {folderNames.map((f) => {
         const inside = playlists.filter((pl) => pl.folder === f)
         return (
@@ -258,25 +279,27 @@ export function LibraryScreen({
               <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '700', flexShrink: 1 }}>{f}</Text>
               <Text style={{ color: c.muted, fontSize: 13 }}>{inside.length}</Text>
             </TouchableOpacity>
-            {!closed[f] && inside.map(playlistRow)}
+            {!closed[f] && <View style={styles.grid}>{inside.map(playlistTile)}</View>}
           </View>
         )
       })}
       {autos.length > 0 && (
         <>
-          <Text style={{ color: c.fg, fontSize: 16, fontWeight: '700', marginTop: 18, marginBottom: 4 }}>{tx('Автоплейлисты', 'Auto-playlists')}</Text>
-          {autos.map(({ id, tracks }) => {
-            const Icon = id === 'auto:top-month' ? Flame : id === 'auto:forgotten' ? Clock : Sparkles
-            return row(
-              id,
-              <View style={[styles.liked, { backgroundColor: c.surface2 }]}>
-                <Icon size={24} color={c.accent} />
-              </View>,
-              autoName(id),
-              tracks.length,
-              () => openDetail({ kind: 'collection', collectionType: 'custom', id, title: autoName(id), tracks: autoTracks(id) })
-            )
-          })}
+          <Text style={[styles.section, { color: c.fg }]}>{tx('Автоплейлисты', 'Auto-playlists')}</Text>
+          <View style={styles.grid}>
+            {autos.map(({ id, tracks }) => {
+              const Icon = id === 'auto:top-month' ? Flame : id === 'auto:forgotten' ? Clock : Sparkles
+              return tile(
+                id,
+                <View style={[styles.tileArt, styles.autoArt, { backgroundColor: c.surface2 }]}>
+                  <Icon size={36} color={c.accent} />
+                </View>,
+                autoName(id),
+                tracks.length,
+                () => openDetail({ kind: 'collection', collectionType: 'custom', id, title: autoName(id), tracks: autoTracks(id) })
+              )
+            })}
+          </View>
         </>
       )}
       {playlists.length === 0 && !adding && (
@@ -293,9 +316,18 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
   heading: { flex: 1, fontSize: 20, fontFamily: DISPLAY, letterSpacing: -0.4 },
   plus: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
-  folder: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 14, paddingBottom: 4 },
-  liked: { width: 64, height: 64, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  hero: { height: 112, borderRadius: 22, padding: 18, flexDirection: 'row', alignItems: 'flex-end' },
+  heroTitle: { fontFamily: DISPLAY, fontSize: 19, letterSpacing: -0.4 },
+  heroPlay: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#12061f', alignItems: 'center', justifyContent: 'center' },
+  pair: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  mini: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 16, borderWidth: 1 },
+  miniIc: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  section: { fontSize: 16, fontWeight: '700', marginTop: 22, marginBottom: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 },
+  tile: { width: '47.5%' },
+  tileArt: { width: '100%', aspectRatio: 1 },
+  autoArt: { borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  folder: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 20, paddingBottom: 12 },
   panel: { borderRadius: 10, padding: 16, marginBottom: 14 },
   label: { fontSize: 15, fontWeight: '600', marginBottom: 10 },
   inputRow: { flexDirection: 'row', gap: 8 },
