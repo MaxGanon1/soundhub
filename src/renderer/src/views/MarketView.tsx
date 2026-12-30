@@ -53,6 +53,14 @@ const RARITY_STYLE: Record<MarketRarity, { label: string; border: string; badge:
   }
 }
 
+/** Compact collectible tile used for everything on the shop shelf. */
+const TILE = 'card flex flex-col p-3 transition hover:-translate-y-0.5 hover:bg-fg/[0.08]'
+const TILE_GRID = 'grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(190px,1fr))]'
+const rarityGlow = (rarity: string): string =>
+  `radial-gradient(circle at 50% 55%, ${
+    rarity === 'legendary' ? 'rgba(251,191,36,0.38)' : rarity === 'epic' ? 'rgba(168,85,247,0.4)' : rarity === 'rare' ? 'rgba(56,189,248,0.34)' : 'rgba(255,255,255,0.12)'
+  }, transparent 68%)`
+
 function fmtDate(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
@@ -246,7 +254,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
           </div>
           {status?.signedIn ? (
             <div className="card flex items-center gap-3 px-4 py-2.5">
-              <Sparkles size={22} className="text-accent" />
+              <Coins size={22} className="text-accent" />
               <div>
                 <div className="text-xl font-black tabular-nums leading-none text-fg">{balance.toLocaleString('ru-RU')}</div>
                 <div className="mt-1 text-[11px] text-muted">
@@ -322,14 +330,11 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
         <div className="space-y-8">
           {/* Gifts Section */}
           <section>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-xl font-black">
-                <Gift size={20} className="text-accent" />
-                {tx('Подарки на витрину профиля', 'Profile Gifts')}
-              </h2>
+            <div className="mb-3 flex items-baseline gap-2">
+              <h2 className="text-[17px] font-bold text-fg">{tx('Подарки на витрину профиля', 'Profile Gifts')}</h2>
               <span className="text-xs text-muted">{giftItems.length} {tx('шт.', 'items')}</span>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className={TILE_GRID}>
               {giftItems.map((item) => {
                 const r = RARITY_STYLE[item.rarity] ?? RARITY_STYLE.common
                 const canAfford = balance >= item.price
@@ -338,90 +343,52 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                 const left = maxS !== null ? Math.max(0, maxS - minted) : null
                 const soldOut = left !== null && left <= 0
                 const pctLeft = maxS && maxS > 0 ? Math.max(0, Math.min(100, Math.round((left! / maxS) * 100))) : 100
-                const glowStyle =
-                  item.rarity === 'legendary'
-                    ? 'radial-gradient(circle at 50% 42%, rgba(251,191,36,0.24), transparent 65%)'
-                    : item.rarity === 'epic'
-                      ? 'radial-gradient(circle at 50% 42%, rgba(168,85,247,0.24), transparent 65%)'
-                      : 'radial-gradient(circle at 50% 42%, rgba(56,189,248,0.22), transparent 65%)'
                 return (
-                  <div
-                    key={item.id}
-                    style={{ backgroundImage: soldOut ? undefined : glowStyle }}
-                    className={cx(
-                      'flex flex-col rounded-2xl border bg-[#141422]/85 p-4 transition',
-                      soldOut ? 'border-fg/10 opacity-60 grayscale-[0.4]' : 'hover:bg-[#19192b]',
-                      !soldOut && r.border,
-                      !soldOut && r.glow
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      {soldOut ? (
-                        <span className="rounded-full bg-fg/15 px-2.5 py-0.5 text-[10px] font-bold text-muted">
-                          {tx('Распродано • 0 / {0}', 'Sold out • 0 / {0}', maxS)}
-                        </span>
-                      ) : (
-                        <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold ', r.badge)}>
-                          {fromRu(r.label)}
+                  <div key={item.id} className={cx(TILE, soldOut && 'opacity-60 grayscale-[0.4]')}>
+                    <div className="relative grid aspect-[4/3] place-items-center rounded-[14px]" style={{ backgroundImage: soldOut ? undefined : rarityGlow(item.rarity) }}>
+                      <span className={cx('absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold', soldOut ? 'bg-fg/15 text-muted' : r.badge)}>
+                        {soldOut ? tx('Распродано', 'Sold out') : fromRu(r.label)}
+                      </span>
+                      {maxS !== null && !soldOut && (
+                        <span title={tx('Осталось {0} / {1}', '{0} / {1} left', left, maxS)} className="absolute right-2 top-2 text-[10px] font-bold tabular-nums text-muted">
+                          {left} / {maxS}
                         </span>
                       )}
-                      <span className="flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-xs font-black tabular-nums text-amber-300">
-                        <Coins size={12} /> {item.price.toLocaleString('ru-RU')}
-                      </span>
-                    </div>
-
-                    <div className="my-4 grid place-items-center">
                       <SpecialItemVisual item={item} />
                     </div>
-
-                    <div className="text-center">
-                      <h3 className="text-base font-black text-fg">{fromRu(item.title)}</h3>
-                      {item.description && <p className="mt-1 text-xs text-muted">{fromRu(item.description)}</p>}
+                    <div className="mt-3 px-1">
+                      <h3 className="truncate text-[15px] font-bold text-fg">{fromRu(item.title)}</h3>
+                      <p className="mt-0.5 line-clamp-2 min-h-[32px] text-xs leading-4 text-muted">{item.description ? fromRu(item.description) : ''}</p>
                     </div>
-
                     {maxS !== null && (
-                      <div className="mt-3">
-                        <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-muted">
-                          <span>{soldOut ? (tx('Тираж исчерпан', 'Out of stock')) : (tx('Осталось {0} / {1}', '{0} / {1} left', left, maxS))}</span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                          <div
-                            className="h-full rounded-full transition-all"
-                            style={{
-                              width: `${pctLeft}%`,
-                              backgroundColor: soldOut ? '#64748b' : item.rarity === 'legendary' ? '#fbbf24' : '#a855f7'
-                            }}
-                          />
-                        </div>
+                      <div className="mx-1 mt-2 h-1 overflow-hidden rounded-full bg-fg/10">
+                        <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pctLeft}%` }} />
                       </div>
                     )}
-
-                    <div className="mt-4 flex gap-2">
+                    <div className="mt-3 flex gap-2">
                       {soldOut ? (
-                        <button
-                          disabled
-                          className="h-9 flex-1 cursor-not-allowed rounded-full bg-surface2/60 text-xs font-bold text-muted"
-                        >
+                        <button disabled className="h-9 flex-1 cursor-not-allowed rounded-full bg-surface2/60 text-xs font-bold text-muted">
                           {tx('Распродано', 'Sold out')}
                         </button>
                       ) : (
                         <>
                           <button
                             onClick={() => openPurchase(item, false)}
+                            title={tx('Себе', 'Buy for me')}
                             className={cx(
-                              'h-9 flex-1 rounded-full text-xs font-bold transition',
-                              canAfford || !status?.signedIn
-                                ? 'accent-btn hover:brightness-110'
-                                : 'bg-surface2/70 text-muted hover:bg-surface2'
+                              'flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full text-xs font-bold tabular-nums transition',
+                              canAfford || !status?.signedIn ? 'accent-btn hover:brightness-110' : 'bg-surface2/70 text-muted hover:bg-surface2'
                             )}
                           >
-                            {tx('Себе', 'Buy for me')}
+                            <Coins size={13} /> {item.price.toLocaleString('ru-RU')}
                           </button>
                           <button
                             onClick={() => openPurchase(item, true)}
-                            className="h-9 flex-1 rounded-full border border-fg/15 bg-black/25 text-xs font-bold text-fg transition hover:bg-surface2"
+                            title={tx('Подарить другу', 'Gift friend')}
+                            aria-label={tx('Подарить другу', 'Gift friend')}
+                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface2/70 text-fg transition hover:bg-surface2"
                           >
-                            {tx('Подарить другу', 'Gift friend')}
+                            <Gift size={15} />
                           </button>
                         </>
                       )}
@@ -434,63 +401,46 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
 
           {/* Special Rewards Section */}
           <section>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-xl font-black">
-                <Crown size={20} className="text-amber-300" />
-                {tx('Особые награды и улучшения', 'Special Rewards')}
-              </h2>
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <h2 className="mb-3 text-[17px] font-bold text-fg">{tx('Особые награды и улучшения', 'Special Rewards')}</h2>
+            <div className={TILE_GRID}>
               {specialItems.map((item) => {
                 const r = RARITY_STYLE[item.rarity] ?? RARITY_STYLE.common
                 const maxedSlots = item.kind === 'extra_username' && slots >= 4
                 const alreadyOwned = item.kind === 'badge_rich' && hasRich
                 const disabled = maxedSlots || alreadyOwned
                 return (
-                  <div
-                    key={item.id}
-                    className={cx(
-                      'flex flex-col rounded-2xl border bg-surface2/30 p-4 transition hover:bg-surface2/50',
-                      r.border,
-                      r.glow
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className={cx('rounded-full px-2.5 py-0.5 text-[10px] font-bold ', r.badge)}>
-                        {fromRu(r.label)}
-                      </span>
-                      <span className="flex items-center gap-1 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-xs font-black tabular-nums text-amber-300">
-                        <Coins size={12} /> {item.price.toLocaleString('ru-RU')}
-                      </span>
-                    </div>
-
-                    <div className="my-4 grid place-items-center">
+                  <div key={item.id} className={TILE}>
+                    <div className="relative grid aspect-[4/3] place-items-center rounded-[14px]" style={{ backgroundImage: rarityGlow(item.rarity) }}>
+                      <span className={cx('absolute left-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-bold', r.badge)}>{fromRu(r.label)}</span>
                       <SpecialItemVisual item={item} />
                     </div>
-
-                    <div className="text-center">
-                      <h3 className="text-base font-black text-fg">{fromRu(item.title)}</h3>
-                      <p className="mt-1 text-xs text-muted">{fromRu(item.description)}</p>
+                    <div className="mt-3 px-1">
+                      <h3 className="truncate text-[15px] font-bold text-fg">{fromRu(item.title)}</h3>
+                      <p className="mt-0.5 line-clamp-2 min-h-[32px] text-xs leading-4 text-muted">{fromRu(item.description)}</p>
                       {item.kind === 'extra_username' && status?.signedIn && (
-                        <div className="mt-2 inline-block rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-bold text-cyan-300">
+                        <div className="mt-1.5 text-[11px] font-bold text-accent">
                           {tx('Открыто слотов: {0}/4 (всего {1}/5)', 'Slots: {0}/4', slots, slots + 1)}
                         </div>
                       )}
                     </div>
-
                     <button
                       disabled={disabled}
                       onClick={() => openPurchase(item, false)}
+                      title={tx('Купить', 'Buy')}
                       className={cx(
-                        'mt-4 h-9 w-full rounded-full text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50',
+                        'mt-auto flex h-9 w-full items-center justify-center gap-1.5 rounded-full text-xs font-bold tabular-nums transition disabled:cursor-not-allowed disabled:opacity-60',
                         disabled ? 'bg-emerald-500/20 text-emerald-300' : 'accent-btn hover:brightness-110'
                       )}
                     >
-                      {maxedSlots
-                        ? tx('Максимум открыт (5/5)', 'Max unlocked (5/5)')
-                        : alreadyOwned
-                          ? tx('Уже получено ✓', 'Owned ✓')
-                          : tx('Купить', 'Buy')}
+                      {maxedSlots ? (
+                        tx('Максимум открыт (5/5)', 'Max unlocked (5/5)')
+                      ) : alreadyOwned ? (
+                        tx('Уже получено ✓', 'Owned ✓')
+                      ) : (
+                        <>
+                          <Coins size={13} /> {item.price.toLocaleString('ru-RU')}
+                        </>
+                      )}
                     </button>
                   </div>
                 )
@@ -511,8 +461,8 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                     key={entry.userId}
                     onClick={() => navigate({ name: 'social', tab: 'profile', peerId: entry.userId })}
                     className={cx(
-                      'flex flex-col items-center rounded-3xl border bg-surface2/35 p-4 text-center transition hover:bg-surface2/60',
-                      rankIdx === 0 ? 'border-amber-400/55 shadow-[0_0_28px_rgba(251,191,36,0.18)]' : 'border-fg/10 mt-3'
+                      'card flex flex-col items-center p-4 text-center transition hover:bg-fg/[0.09]',
+                      rankIdx === 0 ? '!border-accent/50 !bg-accent/[0.12]' : 'mt-3'
                     )}
                   >
                     <div className="mb-2 text-2xl">{medal}</div>
@@ -535,7 +485,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                       />
                     </div>
                     <div className="text-[11px] text-muted">@{entry.username}</div>
-                    <div className="mt-2 flex items-center gap-1 rounded-full bg-amber-400/20 px-3 py-0.5 text-xs font-black tabular-nums text-amber-300">
+                    <div className="mt-2 flex items-center gap-1 rounded-full bg-fg/10 px-3 py-0.5 text-xs font-black tabular-nums text-fg">
                       <Coins size={12} /> {entry.pointsBalance.toLocaleString('ru-RU')}
                     </div>
                   </button>
@@ -544,7 +494,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
             </div>
           )}
 
-          <div className="overflow-hidden rounded-2xl border border-fg/10 bg-surface2/25">
+          <div className="card overflow-hidden">
             {leaderboard.length === 0 ? (
               <div className="py-16 text-center text-sm text-muted">
                 {tx('Пока никого нет в рейтинге — включи трек и стань первым!', 'Leaderboard is empty')}
@@ -594,7 +544,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="flex items-center justify-end gap-1 text-sm font-black tabular-nums text-amber-300">
+                      <div className="flex items-center justify-end gap-1 text-sm font-black tabular-nums text-fg">
                         <Coins size={13} /> {entry.pointsBalance.toLocaleString('ru-RU')}
                       </div>
                       <div className="text-[10px] text-muted">
@@ -610,16 +560,16 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
       ) : (
         <section className="space-y-2.5">
           {!status?.signedIn ? (
-            <div className="rounded-2xl border border-fg/10 bg-surface2/25 p-10 text-center text-sm text-muted">
+            <div className="card p-10 text-center text-sm text-muted">
               {tx('Войди в аккаунт SoundHub Social, чтобы видеть свои заказы.', 'Sign in to view your orders.')}
             </div>
           ) : orders.length === 0 ? (
-            <div className="rounded-2xl border border-fg/10 bg-surface2/25 p-10 text-center text-sm text-muted">
+            <div className="card p-10 text-center text-sm text-muted">
               {tx('У тебя пока нет покупок в маркете.', 'No purchases yet.')}
             </div>
           ) : (
             orders.map((ord) => (
-              <div key={ord.id} className="rounded-2xl border border-fg/10 bg-surface2/25 p-4">
+              <div key={ord.id} className="card p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-bold text-fg">{ord.itemTitle}</span>
@@ -630,7 +580,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold tabular-nums text-amber-300">
+                    <span className="text-xs font-bold tabular-nums text-fg">
                       -{ord.pricePaid.toLocaleString('ru-RU')} pts
                     </span>
                     <span
@@ -686,7 +636,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
                 <h3 className="text-lg font-black text-fg">
                   {modalItem.asGift ? (tx('Подарить другу', 'Gift a friend')) : fromRu(modalItem.item.title)}
                 </h3>
-                <div className="mt-0.5 flex items-center gap-1.5 text-xs text-amber-300">
+                <div className="mt-0.5 flex items-center gap-1.5 text-xs text-fg">
                   <Coins size={13} />
                   {modalItem.item.price.toLocaleString('ru-RU')} {tx('поинтов', 'pts')}
                   <span className="text-muted">({tx('у тебя {1}', 'balance {0}', balance, balance.toLocaleString('ru-RU'))})</span>

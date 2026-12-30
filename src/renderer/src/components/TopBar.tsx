@@ -1,6 +1,6 @@
 import { openSharedPlaylist, shareIdFromLink } from '@renderer/lib/sharedPlaylist'
 import { tx } from '@renderer/lib/i18n'
-import { ArrowDown, ChevronLeft, ChevronRight, Paintbrush, Search, Sparkles, Users, WifiOff, X } from 'lucide-react'
+import { ArrowDown, ChevronLeft, ChevronRight, Paintbrush, Search, Coins, Users, WifiOff, X } from 'lucide-react'
 import { FramedAvatar } from './UserBadges'
 import { Logo } from './Logo'
 import { IconButton } from './ui'
@@ -129,7 +129,7 @@ export function TopBar(): JSX.Element {
           title={tx('Поинты', 'Points')}
           className="no-drag flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface2/60 px-3 text-[13px] font-bold tabular-nums text-fg transition hover:bg-surface2"
         >
-          <Sparkles size={15} className="text-accent" />
+          <Coins size={15} className="text-accent" />
           {(profile.pointsBalance ?? 0).toLocaleString('ru-RU')}
         </button>
       )}
