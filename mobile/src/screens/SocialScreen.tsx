@@ -942,7 +942,7 @@ const styles = StyleSheet.create({
     borderWidth: 1
   },
   person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
-  bubble: { maxWidth: '78%', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 9 },
+  bubble: { maxWidth: '78%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
   msgMenu: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99, borderWidth: 1, marginBottom: 4 },
   reaction: { borderRadius: 99, paddingHorizontal: 8, paddingVertical: 3 },
   replyBar: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, marginTop: 6 },
@@ -952,10 +952,10 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: 'rgba(0,0,0,0.18)',
     padding: 8,
-    borderRadius: 6,
+    borderRadius: 12,
     marginBottom: 4
   },
-  trackCover: { width: 38, height: 38, borderRadius: 7 },
+  trackCover: { width: 38, height: 38, borderRadius: 9 },
   modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 20 },
   modalCard: { borderRadius: 14, padding: 20 },
   recCode: {
