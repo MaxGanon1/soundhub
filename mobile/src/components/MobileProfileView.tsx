@@ -1,3 +1,4 @@
+import { streakVisible } from '../lib/streak'
 import { DISPLAY } from '../lib/fonts'
 import { tx } from '../lib/i18n'
 import { localeTag } from '../lib/i18n'
@@ -112,6 +113,7 @@ export function MobileProfileView({
   const ru = useTheme((s) => s.lang) === 'ru'
   const status = useSocial((s) => s.status)
   const friends = useSocial((s) => s.friends)
+  const streaks = useSocial((s) => s.streaks)
   const me = status?.profile
   const isSelf = Boolean(me && me.id === userId)
 
@@ -245,6 +247,14 @@ export function MobileProfileView({
 
   const profile = data.profile
   const accent = (editing ? draftAccent : profile.profileAccent) || c.accent
+  const streak = streaks[userId]
+  const bestStreak = Math.max(0, ...Object.values(streaks).map((x) => x.best))
+  const stats = [
+    profile.pointsBalance != null && [profile.pointsBalance.toLocaleString('ru-RU'), tx('Поинты', 'Points')],
+    [String((data.gifts ?? []).length), tx('Подарки', 'Gifts')],
+    !isSelf && streakVisible(streak) && [`${streak.todayDone ? '🔥' : '⏳'} ${streak.days}`, tx('Серия с тобой', 'Streak with you')],
+    isSelf && bestStreak >= 2 && [`🔥 ${bestStreak}`, tx('Рекорд серии', 'Best streak')]
+  ].filter(Boolean) as [string, string][]
   const presetObj = BANNER_PRESETS.find((p) => p.id === (editing ? draftPreset : profile.bannerPreset)) ?? BANNER_PRESETS[0]
   const profileBannedSelf = isSelf && isBanActive(profile.profileBanUntil)
   const isFriend = friends.some((f) => f.profile.id === profile.id)
@@ -413,6 +423,15 @@ export function MobileProfileView({
               {profile.bio}
             </Text>
           )}
+
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+            {stats.map(([value, label]) => (
+              <View key={label} style={[styles.stat, { backgroundColor: c.surface2 }]}>
+                <Text numberOfLines={1} style={{ color: c.fg, fontSize: 16, fontWeight: '800' }}>{value}</Text>
+                <Text numberOfLines={1} style={{ color: c.muted, fontSize: 11, marginTop: 2 }}>{label}</Text>
+              </View>
+            ))}
+          </View>
 
           {profileBannedSelf && (
             <View style={{ marginTop: 10, padding: 10, borderRadius: 8, backgroundColor: '#ef444420', borderWidth: 1, borderColor: '#ef444455' }}>
@@ -708,11 +727,17 @@ export function MobileProfileView({
               {tx('Любимые исполнители', 'Favourite artists')}
             </Text>
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 }}>
             {profile.favoriteArtists!.map((ar) => (
-              <View key={ar.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface2, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99 }}>
-                {ar.cover && <Image source={{ uri: ar.cover }} style={{ width: 20, height: 20, borderRadius: 10 }} />}
-                <Text style={{ color: c.fg, fontSize: 12, fontWeight: '700' }}>{ar.name}</Text>
+              <View key={ar.name} style={{ width: '25%', alignItems: 'center', paddingHorizontal: 4 }}>
+                {ar.cover ? (
+                  <Image source={{ uri: ar.cover }} style={styles.artist} />
+                ) : (
+                  <View style={[styles.artist, { backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }]}>
+                    <Music2 size={20} color={c.muted} />
+                  </View>
+                )}
+                <Text numberOfLines={1} style={{ color: c.fg, fontSize: 11, fontWeight: '600', marginTop: 5 }}>{ar.name}</Text>
               </View>
             ))}
           </View>
@@ -940,12 +965,14 @@ const styles = StyleSheet.create({
   avatarRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: -38 },
   camBtn: { position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#0c0c12' },
   actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99 },
-  liveCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 8, borderRadius: 8 },
+  liveCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 8, borderRadius: 16 },
+  stat: { flex: 1, borderRadius: 14, paddingVertical: 9, paddingHorizontal: 6, alignItems: 'center' },
+  artist: { width: 56, height: 56, borderRadius: 28 },
   card: { padding: 14, borderRadius: 18, borderWidth: 1 },
   input: { height: 42, borderRadius: 8, borderWidth: 1, paddingHorizontal: 12, fontSize: 14 },
   saveBtn: { height: 44, borderRadius: 99, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   sendBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  commentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: 'rgba(0,0,0,0.2)', padding: 10, borderRadius: 8 },
+  commentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: 'rgba(0,0,0,0.2)', padding: 10, borderRadius: 14 },
   giftModalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'center', padding: 20 },
   giftModalCard: { borderRadius: 14, overflow: 'hidden', borderWidth: 1 },
   giftMetaBox: { width: '100%', marginTop: 14, backgroundColor: 'rgba(0,0,0,0.34)', borderRadius: 8, padding: 12, gap: 8 },

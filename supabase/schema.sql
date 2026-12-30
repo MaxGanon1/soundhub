@@ -2892,3 +2892,35 @@ begin
   ));
 end $$;
 grant execute on function public.get_referral_state() to anon, authenticated;
+
+-- ─── Friend streaks ──────────────────────────────────────────
+-- A streak is the number of consecutive UTC days on which both sides sent each other at least one message
+-- (a shared track is a message too). `days` is the run that ends today or yesterday, `best` the longest ever.
+-- ponytail: counted from public.messages on every call, no extra table or trigger on the chat path.
+-- A deleted message can shorten a streak; move to a per-pair daily table if that or the scan cost matters.
+create or replace function public.get_friend_streaks()
+returns table(peer_id uuid, days int, today_done boolean, best int)
+language sql stable security definer set search_path = public as $$
+  with d as (
+    select case when m.sender_id = auth.uid() then m.recipient_id else m.sender_id end as peer,
+           (m.created_at at time zone 'UTC')::date as day,
+           bool_or(m.sender_id = auth.uid()) as i_sent,
+           bool_or(m.sender_id <> auth.uid()) as they_sent
+    from public.messages m
+    where auth.uid() in (m.sender_id, m.recipient_id)
+    group by 1, 2
+  ), mutual as (
+    select peer, day, day - (row_number() over (partition by peer order by day))::int as grp
+    from d where i_sent and they_sent
+  ), runs as (
+    select peer, count(*)::int as len, max(day) as last_day from mutual group by peer, grp
+  ), t as (select (now() at time zone 'UTC')::date as today)
+  select r.peer,
+         coalesce(max(r.len) filter (where r.last_day >= t.today - 1), 0)::int,
+         coalesce(bool_or(r.last_day = t.today), false),
+         max(r.len)::int
+  from runs r cross join t
+  group by r.peer;
+$$;
+revoke all on function public.get_friend_streaks() from public;
+grant execute on function public.get_friend_streaks() to authenticated;

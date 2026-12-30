@@ -198,6 +198,7 @@ const api: SoundHubApi = {
     getMarketCatalog: () => ipcRenderer.invoke('social:market-catalog'),
     getPointsLeaderboard: (limit) => ipcRenderer.invoke('social:market-leaderboard', limit),
     getReferralState: () => ipcRenderer.invoke('social:referral-state'),
+    getFriendStreaks: () => ipcRenderer.invoke('social:friend-streaks'),
     setInviter: (username) => ipcRenderer.invoke('social:set-inviter', username),
     setContestTelegram: (tg) => ipcRenderer.invoke('social:set-contest-telegram', tg),
     getProfileGifts: (userId) => ipcRenderer.invoke('social:profile-gifts', userId),

@@ -1,27 +1,26 @@
 {
-  "version": "1.11.0",
+  "version": "1.12.0",
   "releaseDate": "2026-12-30",
   "downloadUrl": "https://soundhubapp.com/#mobile",
   "socialEnabled": true,
-  "arm64Url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.11.0/SoundHub-1.11.0-mac-arm64.dmg",
-  "arm64Sha256": "eae78b9a84ac05d3b2ebd36d71626335d290d3feb5f1d995b6a810dde6e4abbc",
-  "x64Url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.11.0/SoundHub-1.11.0-mac-x64.dmg",
-  "x64Sha256": "1af0dd062be7038fb390eb8b5c8eeeddb164e3e7cd72b7765415c392680b96c7",
+  "arm64Url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.12.0/SoundHub-1.12.0-mac-arm64.dmg",
+  "arm64Sha256": "b268d67587e165fbdee2cd978e45bfa3a4a90ebb299d1c4fb6b083363d278309",
+  "x64Url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.12.0/SoundHub-1.12.0-mac-x64.dmg",
+  "x64Sha256": "43413aefb9937e779c08d59cbc749a272e19885bd8639a1b8bd788838b44c98e",
   "mac": {
     "arm64": {
-      "url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.11.0/SoundHub-1.11.0-mac-arm64.zip",
-      "sha256": "4553175cbb02c214c2530ff7c0d9dc20d465751ed99f0c6a8e51cd1d81d11920",
-      "sizeBytes": 165316261
+      "url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.12.0/SoundHub-1.12.0-mac-arm64.zip",
+      "sha256": "e21b958e90439b4d864005c74c5f97ac0d99f9314d592312fe514cacfc2445f1",
+      "sizeBytes": 165319856
     },
     "x64": {
-      "url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.11.0/SoundHub-1.11.0-mac-x64.zip",
-      "sha256": "1a460e13c3d694c4d682502b4f3256a0b1f0b81d3281ec74b65bdeb9068b35bf",
-      "sizeBytes": 171298484
+      "url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.12.0/SoundHub-1.12.0-mac-x64.zip",
+      "sha256": "a85fe528309c2dbfa3a5c0919884f098b3c832c95c0425b1c0504ec717c76810",
+      "sizeBytes": 171302084
     }
   },
   "notes": [
-    "Конкурс «Пригласи друга» в маркете: с 1 по 10 января разыгрываем NFT-подарок и 5 мишек в Telegram.",
-    "Реферальная ссылка: друг вписывает твой ник при регистрации, и вы оба получаете по 600 поинтов.",
-    "Mac: надёжнее открывается после самообновления."
+    "Новый дизайн: узкое меню с иконками, главная с карточкой «Моя волна», по-новому выглядят медиатека, маркет, чат и профиль.",
+    "Настройки стали проще: слева короткий список разделов, редкие опции убраны под «Дополнительно»."
   ]
 }

@@ -1,4 +1,5 @@
 import { mapReferralState, type ReferralState } from './referral'
+import { mapStreaks, type FriendStreak } from './streak'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import * as SecureStore from 'expo-secure-store'
@@ -2082,6 +2083,13 @@ class MobileSocialService {
       this.emit({ type: 'status-changed', status: this.snapshotStatus() })
     }
     return cleaned
+  }
+
+  async getFriendStreaks(): Promise<FriendStreak[]> {
+    await this.ensureFreshSession()
+    const { data, error } = await this.client.rpc('get_friend_streaks')
+    if (error) throw new Error(error.message)
+    return mapStreaks(data)
   }
 
   // Referrals and the "invite a friend" contest

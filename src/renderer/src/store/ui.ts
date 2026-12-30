@@ -15,7 +15,7 @@ export type View =
   | { name: 'artist'; artistId?: string; artistName: string }
   | { name: 'online-album'; albumId: string; title?: string }
   | { name: 'social'; tab?: 'chat' | 'friends' | 'profile' | 'support'; peerId?: string }
-  | { name: 'market'; tab?: 'shop' | 'contest' | 'leaderboard' | 'orders' }
+  | { name: 'market'; tab?: 'shop' | 'contest' | 'leaderboard' | 'orders'; giftTo?: string }
   | { name: 'recent' }
   | { name: 'downloads' }
   | { name: 'stats' }

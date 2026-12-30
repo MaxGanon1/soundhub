@@ -75,7 +75,7 @@ function ViewRouter(): JSX.Element {
       {view.name === 'artist' && <ArtistView artistId={view.artistId} artistName={view.artistName} />}
       {view.name === 'online-album' && <OnlineAlbumView albumId={view.albumId} />}
       {view.name === 'social' && <SocialView initialTab={view.tab} initialPeerId={view.peerId} />}
-      {view.name === 'market' && <MarketView initialTab={view.tab} />}
+      {view.name === 'market' && <MarketView initialTab={view.tab} giftTo={view.giftTo} />}
       {view.name === 'recent' && <RecentView />}
       {view.name === 'downloads' && <DownloadsView />}
       {view.name === 'stats' && <StatsView />}

@@ -1,4 +1,6 @@
 import { fromRu, tx } from '../lib/i18n'
+import { DISPLAY } from '../lib/fonts'
+import { LinearGradient } from 'expo-linear-gradient'
 import {
   AtSign,
   CheckCircle2,
@@ -43,6 +45,9 @@ const RARITY_COLOR: Record<MarketRarity, { label: string; border: string; bg: st
   epic: { label: 'Эпик', border: 'rgba(168,85,247,0.55)', bg: 'rgba(168,85,247,0.2)', text: '#d8b4fe' },
   legendary: { label: 'Легенд.', border: 'rgba(251,191,36,0.65)', bg: 'rgba(245,158,11,0.24)', text: '#fde68a' }
 }
+
+// ponytail: same hard-coded end as the desktop banner; read it from get_referral_state if contests become regular
+const CONTEST_END = Date.parse('2027-01-11T00:00:00+01:00')
 
 function fmtDate(iso: string): string {
   const d = new Date(iso)
@@ -221,66 +226,57 @@ export function MarketScreen(): JSX.Element {
   return (
     <View style={[styles.root, { backgroundColor: c.bg }]}>
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 28, gap: 14 }}>
-        {/* Hero */}
-        <View style={[styles.hero, { backgroundColor: c.surface }]}>
-          <View style={styles.pillRate}>
-            <Coins size={12} color="#fde68a" />
-            <Text style={{ color: '#fde68a', fontSize: 10, fontWeight: '800' }}>
-              {tx('+1 поинт / 20 сек музыки', '+1 pt / 20s music')}
-            </Text>
+        <View style={styles.head}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: c.fg }]}>{tx('Маркет', 'Market')}</Text>
+            <Text style={{ color: c.muted, fontSize: 12, marginTop: 3 }}>{tx('+1 поинт за 20 секунд музыки', '+1 point per 20 s of music')}</Text>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: c.fg, fontSize: 22, fontWeight: '900' }}>
-                {tx('Маркет и подарки', 'Market & Gifts')}
-              </Text>
-              <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
-                {tx('Единый баланс с ПК-версией', 'Synced balance with Desktop')}
-              </Text>
-            </View>
-            {status?.signedIn ? (
-              <View style={[styles.balBox, { borderColor: 'transparent' }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Coins size={15} color="#fbbf24" />
-                  <Text style={{ color: '#fbbf24', fontSize: 18, fontWeight: '900' }}>
-                    {balance.toLocaleString('ru-RU')}
-                  </Text>
-                </View>
-                <Text style={{ color: c.muted, fontSize: 10 }}>
-                  {tx('всего {0}', 'total {0}', earnedTotal)}
-                </Text>
+          {status?.signedIn ? (
+            <View style={{ alignItems: 'flex-end' }}>
+              <View style={[styles.balChip, { backgroundColor: c.surface2 }]}>
+                <Coins size={15} color={c.accent} />
+                <Text style={{ color: c.fg, fontSize: 15, fontWeight: '800' }}>{balance.toLocaleString('ru-RU')}</Text>
               </View>
-            ) : (
-              <TouchableOpacity
-                onPress={() => useSocial.getState().requestNavSocial(undefined, 'friends')}
-                style={[styles.signBtn, { backgroundColor: c.accent }]}
-              >
-                <Text style={{ color: c.onAccent, fontSize: 12, fontWeight: '800' }}>{tx('Войти', 'Sign in')}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          <View style={styles.tabsRow}>
-            {([
-              ['shop', tx('Маркет', 'Shop'), ShoppingBag],
-              ['contest', tx('Конкурсы', 'Contests'), Gift],
-              ['leaderboard', tx('Лидерборд', 'Top'), Trophy],
-              ['orders', tx('Заказы', 'Orders'), Clock]
-            ] as const).map(([id, label, Icon]) => {
-              const active = tab === id
-              return (
-                <TouchableOpacity
-                  key={id}
-                  onPress={() => setTab(id)}
-                  style={[styles.tabPill, { backgroundColor: active ? c.fg : 'rgba(255,255,255,0.07)' }]}
-                >
-                  <Icon size={13} color={active ? c.bg : c.fg} />
-                  <Text style={{ color: active ? c.bg : c.fg, fontSize: 12, fontWeight: '800' }}>{label}</Text>
-                </TouchableOpacity>
-              )
-            })}
-          </View>
+              <Text style={{ color: c.muted, fontSize: 10, marginTop: 3 }}>{tx('всего {0}', 'total {0}', earnedTotal)}</Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={() => useSocial.getState().requestNavSocial(undefined, 'friends')}
+              style={[styles.signBtn, { backgroundColor: c.accent }]}
+            >
+              <Text style={{ color: c.onAccent, fontSize: 12, fontWeight: '800' }}>{tx('Войти', 'Sign in')}</Text>
+            </TouchableOpacity>
+          )}
         </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
+          {([
+            ['shop', tx('Подарки', 'Gifts'), ShoppingBag],
+            ['contest', tx('Конкурсы', 'Contests'), Gift],
+            ['leaderboard', tx('Лидеры', 'Top'), Trophy],
+            ['orders', tx('Заказы', 'Orders'), Clock]
+          ] as const).map(([id, label, Icon]) => {
+            const active = tab === id
+            return (
+              <TouchableOpacity key={id} onPress={() => setTab(id)} style={[styles.tabPill, { backgroundColor: active ? c.accent : c.surface2 }]}>
+                <Icon size={13} color={active ? c.onAccent : c.fg} />
+                <Text style={{ color: active ? c.onAccent : c.fg, fontSize: 12, fontWeight: '700' }}>{label}</Text>
+              </TouchableOpacity>
+            )
+          })}
+        </ScrollView>
+        {tab === 'shop' && Date.now() < CONTEST_END && (
+          <TouchableOpacity activeOpacity={0.85} onPress={() => setTab('contest')}>
+            <LinearGradient colors={['#2a1650', '#4a1d6e']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.banner}>
+              <Text style={{ color: '#d8b4fe', fontSize: 10, fontWeight: '800', letterSpacing: 1 }}>{tx('КОНКУРС · 1–10 ЯНВАРЯ', 'CONTEST · JANUARY 1–10')}</Text>
+              <Text style={{ color: '#fff', fontFamily: DISPLAY, fontSize: 16, letterSpacing: -0.3, marginTop: 6 }}>
+                {tx('Пригласи друга — выиграй NFT', 'Invite a friend, win an NFT')}
+              </Text>
+              <View style={[styles.bannerBtn, { backgroundColor: c.accent }]}>
+                <Text style={{ color: c.onAccent, fontSize: 12, fontWeight: '800' }}>{tx('Участвовать', 'Take part')}</Text>
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
 
         {loading ? (
           <ActivityIndicator color={c.accent} style={{ marginTop: 32 }} />
@@ -311,10 +307,6 @@ export function MarketScreen(): JSX.Element {
                       <View style={[styles.rBadge, { backgroundColor: r.bg }]}>
                         <Text style={{ color: r.text, fontSize: 9, fontWeight: '800' }}>{fromRu(r.label)}</Text>
                       </View>
-                      <View style={styles.pricePill}>
-                        <Coins size={10} color="#fbbf24" />
-                        <Text style={{ color: '#fbbf24', fontSize: 11, fontWeight: '900' }}>{item.price}</Text>
-                      </View>
                     </View>
                     <View style={{ alignItems: 'center', marginVertical: 10 }}>
                       <ItemVisual item={item} size={68} />
@@ -336,20 +328,27 @@ export function MarketScreen(): JSX.Element {
                     )}
                     <View style={styles.btnPair}>
                       <TouchableOpacity
+                        accessibilityLabel={tx('Купить себе за {0}', 'Buy for {0}', item.price)}
                         disabled={soldOut}
                         onPress={() => openPurchase(item, false)}
                         style={[styles.smallBtn, { backgroundColor: soldOut ? c.surface2 : c.accent }]}
                       >
-                        <Text style={{ color: soldOut ? c.muted : c.onAccent, fontSize: 11, fontWeight: '800' }}>
-                          {soldOut ? (tx('Нет', 'Out')) : tx('Себе', 'Buy')}
-                        </Text>
+                        {soldOut ? (
+                          <Text style={{ color: c.muted, fontSize: 12, fontWeight: '800' }}>{tx('Нет', 'Out')}</Text>
+                        ) : (
+                          <>
+                            <Coins size={13} color={c.onAccent} />
+                            <Text style={{ color: c.onAccent, fontSize: 13, fontWeight: '800' }}>{item.price}</Text>
+                          </>
+                        )}
                       </TouchableOpacity>
                       <TouchableOpacity
+                        accessibilityLabel={tx('Подарить другу', 'Gift to a friend')}
                         disabled={soldOut}
                         onPress={() => openPurchase(item, true)}
-                        style={[styles.smallBtn, { backgroundColor: c.surface2 }]}
+                        style={[styles.giftBtn, { backgroundColor: c.surface2 }]}
                       >
-                        <Text style={{ color: soldOut ? c.muted : c.fg, fontSize: 11, fontWeight: '800' }}>{tx('Другу', 'Gift')}</Text>
+                        <Gift size={15} color={soldOut ? c.muted : c.fg} />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -630,27 +629,13 @@ export function MarketScreen(): JSX.Element {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  hero: { borderRadius: 22, padding: 16 },
-  pillRate: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 5,
-    backgroundColor: 'rgba(245,158,11,0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 99
-  },
-  balBox: {
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    alignItems: 'flex-end'
-  },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  title: { fontFamily: DISPLAY, fontSize: 20, letterSpacing: -0.4 },
+  balChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 13, borderRadius: 18 },
+  banner: { borderRadius: 22, padding: 16 },
+  bannerBtn: { alignSelf: 'flex-start', height: 34, paddingHorizontal: 16, borderRadius: 17, justifyContent: 'center', marginTop: 12 },
+  giftBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   signBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 99 },
-  tabsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   tabPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99 },
   secTitle: { fontSize: 16, fontWeight: '900' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -667,11 +652,11 @@ const styles = StyleSheet.create({
     borderRadius: 99
   },
   btnPair: { flexDirection: 'row', gap: 6, marginTop: 10 },
-  smallBtn: { flex: 1, height: 32, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
-  specialCard: { flexDirection: 'row', gap: 12, borderRadius: 10, borderWidth: 1, padding: 12, alignItems: 'center' },
+  smallBtn: { flex: 1, height: 34, borderRadius: 17, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' },
+  specialCard: { flexDirection: 'row', gap: 12, borderRadius: 18, borderWidth: 1, padding: 12, alignItems: 'center' },
   buySpecialBtn: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 99 },
-  lbRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 8, borderWidth: 1, padding: 10 },
-  orderCard: { borderRadius: 8, borderWidth: 1, padding: 12 },
+  lbRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1, padding: 10 },
+  orderCard: { borderRadius: 14, borderWidth: 1, padding: 12 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: 18 },
   modalCard: { borderRadius: 24, borderWidth: 1, padding: 18 },
   friendChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99 },
