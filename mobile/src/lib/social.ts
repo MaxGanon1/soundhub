@@ -1,3 +1,4 @@
+import { mapReferralState, type ReferralState } from './referral'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import * as SecureStore from 'expo-secure-store'
@@ -2081,6 +2082,26 @@ class MobileSocialService {
       this.emit({ type: 'status-changed', status: this.snapshotStatus() })
     }
     return cleaned
+  }
+
+  // Referrals and the "invite a friend" contest
+  async getReferralState(): Promise<ReferralState> {
+    if (this.vault?.userId) await this.ensureFreshSession().catch(() => {})
+    const { data, error } = await this.client.rpc('get_referral_state')
+    if (error) throw new Error(error.message)
+    return mapReferralState(data)
+  }
+
+  async setInviter(username: string): Promise<void> {
+    await this.ensureFreshSession()
+    const { error } = await this.client.rpc('set_inviter', { p_username: username })
+    if (error) throw new Error(error.message)
+  }
+
+  async setContestTelegram(telegram: string): Promise<void> {
+    await this.ensureFreshSession()
+    const { error } = await this.client.rpc('set_contest_telegram', { p_telegram: telegram })
+    if (error) throw new Error(error.message)
   }
 
   async getMyMarketOrders(): Promise<MarketOrder[]> {

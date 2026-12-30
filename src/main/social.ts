@@ -1,3 +1,4 @@
+import { mapReferralState, type ReferralState } from '../shared/referral'
 import type { FriendTaste } from '../shared/friendMix'
 import { cleanSharedPlaylist, cleanSharedTracks, type SharedPlaylist } from '../shared/sharedPlaylist'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
@@ -2312,6 +2313,26 @@ export class SocialService {
       this.emit({ type: 'status-changed', status: await this.getStatus() })
     }
     return cleaned
+  }
+
+  // Referrals and the "invite a friend" contest
+  async getReferralState(): Promise<ReferralState> {
+    const client = await this.requireAuth().then((r) => r.client).catch(() => this.getPublicClient())
+    const { data, error } = await client.rpc('get_referral_state')
+    if (error) throw new Error(error.message)
+    return mapReferralState(data)
+  }
+
+  async setInviter(username: string): Promise<void> {
+    const { client } = await this.requireAuth()
+    const { error } = await client.rpc('set_inviter', { p_username: username })
+    if (error) throw new Error(error.message)
+  }
+
+  async setContestTelegram(telegram: string): Promise<void> {
+    const { client } = await this.requireAuth()
+    const { error } = await client.rpc('set_contest_telegram', { p_telegram: telegram })
+    if (error) throw new Error(error.message)
   }
 
   async getMyMarketOrders(): Promise<MarketOrder[]> {

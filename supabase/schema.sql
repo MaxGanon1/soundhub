@@ -2760,3 +2760,135 @@ as $$
 $$;
 revoke all on function public.get_shared_playlist(text) from public;
 grant execute on function public.get_shared_playlist(text) to anon, authenticated;
+
+-- Referrals and the "invite a friend" contest
+create table if not exists public.referrals (
+  invitee_id uuid primary key references auth.users(id) on delete cascade,
+  inviter_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  counted_at timestamptz
+);
+create index if not exists referrals_inviter_idx on public.referrals(inviter_id);
+alter table public.referrals enable row level security;
+
+create table if not exists public.contests (
+  key text primary key,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  drawn_at timestamptz,
+  winners uuid[] not null default '{}'
+);
+alter table public.contests enable row level security;
+
+create table if not exists public.contest_contacts (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  telegram text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.contest_contacts enable row level security;
+
+-- An invited friend counts once they have listened for about 10 minutes (30 points).
+-- Both get 600 points; the inviter is paid for the first 10 friends only.
+create or replace function public.referral_count(inv uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare r public.referrals%rowtype; paid int;
+begin
+  update public.referrals set counted_at = now()
+    where invitee_id = inv and counted_at is null returning * into r;
+  if not found then return; end if;
+  perform set_config('soundhub.rpc_bypass', '1', true);
+  update public.profiles set points_balance = points_balance + 600,
+    points_earned_total = points_earned_total + 600 where id = inv;
+  select count(*) into paid from public.referrals where inviter_id = r.inviter_id and counted_at is not null;
+  if paid <= 10 then
+    update public.profiles set points_balance = points_balance + 600,
+      points_earned_total = points_earned_total + 600 where id = r.inviter_id;
+  end if;
+end $$;
+revoke all on function public.referral_count(uuid) from public, anon, authenticated;
+
+create or replace function public.trg_referral_count() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.referral_count(new.id);
+  return null;
+end $$;
+drop trigger if exists trg_profiles_referral_count on public.profiles;
+create trigger trg_profiles_referral_count after update of points_earned_total on public.profiles
+  for each row when (old.points_earned_total < 30 and new.points_earned_total >= 30)
+  execute function public.trg_referral_count();
+
+create or replace function public.set_inviter(p_username text) returns void
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); me public.profiles%rowtype; inviter uuid;
+begin
+  if uid is null then raise exception 'Not authenticated'; end if;
+  select * into me from public.profiles where id = uid;
+  if not found then raise exception 'Profile not found'; end if;
+  if exists (select 1 from public.referrals where invitee_id = uid) then raise exception 'ref_already_set'; end if;
+  if me.created_at < now() - interval '7 days' then raise exception 'ref_too_late'; end if;
+  select id into inviter from public.profiles
+    where lower(username) = lower(ltrim(trim(coalesce(p_username, '')), '@')) limit 1;
+  if inviter is null then raise exception 'ref_not_found'; end if;
+  if inviter = uid then raise exception 'ref_self'; end if;
+  if exists (select 1 from public.referrals where invitee_id = inviter and inviter_id = uid) then
+    raise exception 'ref_self';
+  end if;
+  insert into public.referrals (invitee_id, inviter_id) values (uid, inviter);
+  if me.points_earned_total >= 30 then perform public.referral_count(uid); end if;
+end $$;
+revoke all on function public.set_inviter(text) from public, anon;
+grant execute on function public.set_inviter(text) to authenticated;
+
+create or replace function public.set_contest_telegram(p_telegram text) returns void
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); t text := ltrim(trim(coalesce(p_telegram, '')), '@');
+begin
+  if uid is null then raise exception 'Not authenticated'; end if;
+  if t !~ '^[A-Za-z0-9_]{4,32}$' then raise exception 'ref_bad_telegram'; end if;
+  insert into public.contest_contacts (user_id, telegram) values (uid, t)
+    on conflict (user_id) do update set telegram = excluded.telegram, updated_at = now();
+end $$;
+revoke all on function public.set_contest_telegram(text) from public, anon;
+grant execute on function public.set_contest_telegram(text) to authenticated;
+
+-- One ticket per person who invited at least one counted friend inside the contest dates.
+-- The first call after the end draws 6 random ticket holders, once.
+create or replace function public.get_referral_state() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); c public.contests%rowtype; res jsonb; me public.profiles%rowtype;
+begin
+  select * into c from public.contests where key = 'invite-friend';
+  if found and c.drawn_at is null and now() >= c.ends_at then
+    update public.contests set drawn_at = now(), winners = array(
+      select t.inviter_id from (
+        select distinct r.inviter_id from public.referrals r
+        where r.counted_at >= c.starts_at and r.counted_at < c.ends_at
+          and not public.is_admin(r.inviter_id) and not public.is_profile_banned(r.inviter_id)
+      ) t order by random() limit 6)
+    where key = 'invite-friend' and drawn_at is null;
+    select * into c from public.contests where key = 'invite-friend';
+  end if;
+  res := jsonb_build_object('contest', case when c.key is null then null else jsonb_build_object(
+    'starts_at', c.starts_at, 'ends_at', c.ends_at, 'drawn', c.drawn_at is not null,
+    'participants', (select count(distinct r.inviter_id) from public.referrals r
+      where r.counted_at >= c.starts_at and r.counted_at < c.ends_at and not public.is_admin(r.inviter_id)),
+    'winners', coalesce((select jsonb_agg(jsonb_build_object('place', w.ord, 'user_id', p.id,
+        'username', p.username, 'display_name', p.display_name, 'avatar_data', p.avatar_data) order by w.ord)
+      from unnest(c.winners) with ordinality w(id, ord) join public.profiles p on p.id = w.id), '[]'::jsonb)
+  ) end);
+  if uid is null then return res; end if;
+  select * into me from public.profiles where id = uid;
+  if not found then return res; end if;
+  return res || jsonb_build_object('me', jsonb_build_object(
+    'invited_by', (select p.username from public.referrals r join public.profiles p on p.id = r.inviter_id where r.invitee_id = uid),
+    'can_set_inviter', me.created_at >= now() - interval '7 days'
+      and not exists (select 1 from public.referrals where invitee_id = uid),
+    'counted', (select count(*) from public.referrals where inviter_id = uid and counted_at is not null),
+    'pending', (select count(*) from public.referrals where inviter_id = uid and counted_at is null),
+    'has_ticket', c.key is not null and exists (select 1 from public.referrals r where r.inviter_id = uid
+      and r.counted_at >= c.starts_at and r.counted_at < c.ends_at),
+    'telegram', (select telegram from public.contest_contacts where user_id = uid)
+  ));
+end $$;
+grant execute on function public.get_referral_state() to anon, authenticated;

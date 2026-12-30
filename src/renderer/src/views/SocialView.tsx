@@ -1,3 +1,4 @@
+import { referralError } from '@renderer/components/ContestPanel'
 import { localeTag } from '@renderer/lib/i18n'
 import { tx } from '@renderer/lib/i18n'
 import { Fragment, useEffect, useRef, useState } from 'react'
@@ -161,6 +162,7 @@ export function SocialView({
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
+  const [invitedBy, setInvitedBy] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
 
   // Recovery code modal & unlock
@@ -335,6 +337,10 @@ export function SocialView({
           displayName
         })
         setStatus(next)
+        if (invitedBy.trim())
+          void window.soundhub.social
+            .setInviter(invitedBy)
+            .catch((e) => toast(referralError((e as Error).message), 'error'))
         setRecoveryCodeModal(recoveryCode)
         setSavedRecoveryAck(false)
         setCopiedRecovery(false)
@@ -588,6 +594,14 @@ export function SocialView({
                   maxLength={24}
                   spellCheck={false}
                   className="field h-10 w-full rounded-xl px-3 font-mono text-sm outline-none focus:ring-2 focus:ring-accent/50"
+                />
+                <input
+                  value={invitedBy}
+                  onChange={(e) => setInvitedBy(e.target.value)}
+                  placeholder={tx('Ник друга, который пригласил (если есть)', 'Username of the friend who invited you (optional)')}
+                  maxLength={25}
+                  spellCheck={false}
+                  className="field h-10 w-full rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-accent/50"
                 />
               </>
             )}
