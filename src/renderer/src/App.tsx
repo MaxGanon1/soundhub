@@ -247,6 +247,7 @@ export default function App(): JSX.Element {
     })
     // hooks used by the automated smoke test
     window.__soundhubReload = () => useLibrary.getState().load()
+    window.__soundhubNav = (v) => useUI.getState().navigate(v)
     window.__soundhubSmokePlay = () => {
       const tracks = useLibrary.getState().tracks
       if (!tracks.length) return 'no-tracks'
@@ -353,7 +354,7 @@ export default function App(): JSX.Element {
       <TopBar />
       <div className="relative z-10 flex min-h-0 flex-1 gap-2 px-2">
         <Sidebar />
-        <main className="panel relative min-w-0 flex-1 overflow-hidden">
+        <main className="stage relative min-w-0 flex-1 overflow-hidden">
           <ViewRouter />
         </main>
         <NowPlayingPanel />

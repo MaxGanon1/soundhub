@@ -691,7 +691,7 @@ export function SocialView({
   return (
     <div className="flex h-full flex-col">
       {/* Tabs */}
-      <div className="flex shrink-0 items-center gap-6 border-b border-fg/10 px-6">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 px-6 pb-3 pt-4">
         {(
           [
             ['chat', tx('Чат', 'Chat'), totalUnread],
@@ -707,17 +707,16 @@ export function SocialView({
               setTab(id)
             }}
             className={cx(
-              'relative flex h-[58px] items-center gap-2 text-[15px] font-semibold transition',
-              tab === id ? 'text-fg' : 'text-muted hover:text-fg'
+              'flex h-9 items-center gap-2 rounded-full px-4 text-[13px] font-semibold transition',
+              tab === id ? 'bg-accent text-accent-fg' : 'bg-surface2/60 text-fg hover:bg-surface2'
             )}
           >
             {label}
             {badge > 0 && (
-              <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-accent px-1.5 text-xs font-bold text-accent-fg">
+              <span className={cx('grid h-5 min-w-[20px] place-items-center rounded-full px-1.5 text-xs font-bold', tab === id ? 'bg-black/25' : 'bg-accent text-accent-fg')}>
                 {badge}
               </span>
             )}
-            {tab === id && <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-accent" />}
           </button>
         ))}
       </div>
@@ -749,9 +748,9 @@ export function SocialView({
 
       {/* ─── TAB 1: E2EE CHAT ───────────────────────────────────────────────── */}
       {tab === 'chat' && (
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 gap-3 px-5 pb-4">
           {/* Friends list sidebar */}
-          <div className="w-[clamp(220px,25%,300px)] shrink-0 overflow-y-auto overflow-x-hidden border-r border-fg/10 p-2.5">
+          <div className="card w-[clamp(220px,25%,300px)] shrink-0 overflow-y-auto overflow-x-hidden p-2.5">
             {friends.length === 0 ? (
               <div className="p-3 text-center text-xs text-muted">
                 {tx('Сначала добавь друзей во вкладке «Друзья».', 'Add friends first in the Friends tab.')}
@@ -769,8 +768,8 @@ export function SocialView({
                     key={f.friendshipId}
                     onClick={() => void openChat(f.profile.id)}
                     className={cx(
-                      'flex h-16 w-full items-center gap-3.5 rounded-lg px-2.5 text-left transition',
-                      active ? 'bg-surface2/60' : 'hover:bg-surface2/35'
+                      'flex h-16 w-full items-center gap-3.5 rounded-[14px] px-2.5 text-left transition',
+                      active ? 'bg-accent/20' : 'hover:bg-surface2/35'
                     )}
                   >
                     <div className="relative">
@@ -816,7 +815,7 @@ export function SocialView({
           </div>
 
           {/* Conversation pane */}
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className="card flex min-w-0 flex-1 flex-col overflow-hidden">
             {!activeFriend ? (
               <div className="grid flex-1 place-items-center text-sm text-muted">
                 {tx('Выбери, кому написать', 'Select a friend to start an encrypted chat')}

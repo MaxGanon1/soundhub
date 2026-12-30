@@ -235,33 +235,21 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
 
   return (
     <div className="space-y-6 px-6 py-5 pb-12">
-      {/* Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl border border-amber-400/25 bg-gradient-to-br from-amber-500/15 via-purple-500/15 to-surface2/40 p-6 shadow-xl">
+      <section>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-bold text-amber-200">
-              <Coins size={13} />
+            <h1 className="display text-[26px] text-fg">{tx('Маркет и подарки', 'Market & Gifts')}</h1>
+            <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-muted">
+              <Coins size={14} className="text-accent" />
               {tx('+1 поинт каждые 20 сек прослушивания', '+1 point every 20s of music')}
-            </div>
-            <h1 className="mt-2.5 flex items-center gap-2.5 text-3xl font-black tracking-tight text-fg">
-              <ShoppingBag size={28} className="text-amber-300" />
-              {tx('Маркет и подарки', 'Market & Gifts')}
-            </h1>
-            <p className="mt-1 max-w-xl text-sm text-fg/75">
-              {tx('Просто слушай музыку — копи поинты, соревнуйся в лидерборде, дари подарки на витрину профиля и забирай редкие награды.', 'Listen to music, earn points, climb the leaderboard, gift collectibles to friends, and unlock exclusive rewards.')}
             </p>
           </div>
-
           {status?.signedIn ? (
-            <div className="flex items-center gap-3">
-              <div className="rounded-2xl border border-amber-400/35 bg-black/35 px-5 py-3 text-right backdrop-blur">
-                <div className="text-[10px] font-bold text-amber-200/80">
-                  {tx('Твой баланс', 'Your balance')}
-                </div>
-                <div className="mt-0.5 flex items-center justify-end gap-1.5 text-2xl font-black tabular-nums text-amber-300">
-                  <Coins size={20} /> {balance.toLocaleString('ru-RU')}
-                </div>
-                <div className="text-[11px] text-muted">
+            <div className="card flex items-center gap-3 px-4 py-2.5">
+              <Sparkles size={22} className="text-accent" />
+              <div>
+                <div className="text-xl font-black tabular-nums leading-none text-fg">{balance.toLocaleString('ru-RU')}</div>
+                <div className="mt-1 text-[11px] text-muted">
                   {tx('Всего заработано: {1}', 'Total earned: {0}', earnedTotal.toLocaleString('en-US'), earnedTotal.toLocaleString('ru-RU'))}
                 </div>
               </div>
@@ -276,8 +264,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
           )}
         </div>
 
-        {/* Tabs */}
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           {([
             { id: 'shop', label: tx('Маркет', 'Shop'), icon: <ShoppingBag size={14} /> },
             { id: 'contest', label: tx('Конкурсы', 'Contests'), icon: <Gift size={14} /> },
@@ -289,7 +276,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
               onClick={() => setTab(tItem.id)}
               className={cx(
                 'flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold transition',
-                tab === tItem.id ? 'bg-fg text-canvas shadow' : 'bg-black/25 text-fg/85 hover:bg-black/40'
+                tab === tItem.id ? 'bg-accent text-accent-fg' : 'bg-surface2/60 text-fg hover:bg-surface2'
               )}
             >
               {tItem.icon}
@@ -303,6 +290,24 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
           ))}
         </div>
       </section>
+
+      {/* ponytail: contest end date is fixed here; read it from the server once there is a second contest */}
+      {tab === 'shop' && Date.now() < Date.parse('2027-01-11T00:00:00+01:00') && (
+        <button
+          onClick={() => setTab('contest')}
+          className="relative block w-full overflow-hidden rounded-[20px] border border-fg/10 bg-gradient-to-r from-[#1c1130] via-[#2a1546] to-[#4a1d5e] p-6 text-left text-white transition hover:brightness-110"
+        >
+          <div
+            aria-hidden
+            className="absolute right-10 top-1/2 hidden h-[98px] w-[170px] -translate-y-1/2 -rotate-6 rounded-2xl bg-gradient-to-br from-[#a855f7] to-[#ff6ad5] p-3.5 text-3xl shadow-[0_18px_40px_rgba(168,85,247,0.45)] md:grid md:place-items-center"
+          >
+            🎁 🧸
+          </div>
+          <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-purple-200">{tx('Конкурсы', 'Contests')}</div>
+          <div className="display mt-1 text-[22px]">{tx('Конкурс «Пригласи друга»', 'Contest: invite a friend')}</div>
+          <span className="mt-4 inline-flex h-9 items-center rounded-full bg-white px-5 text-xs font-bold text-black">{tx('Открыть', 'Open')}</span>
+        </button>
+      )}
 
       {loading ? (
         <div className="grid place-items-center py-20 text-sm text-muted">

@@ -1,6 +1,7 @@
 import { openSharedPlaylist, shareIdFromLink } from '@renderer/lib/sharedPlaylist'
 import { tx } from '@renderer/lib/i18n'
-import { ArrowDown, ChevronLeft, ChevronRight, Paintbrush, Search, Users, WifiOff, X } from 'lucide-react'
+import { ArrowDown, ChevronLeft, ChevronRight, Paintbrush, Search, Sparkles, Users, WifiOff, X } from 'lucide-react'
+import { FramedAvatar } from './UserBadges'
 import { Logo } from './Logo'
 import { IconButton } from './ui'
 import { cx, isMac } from '@renderer/lib/format'
@@ -33,6 +34,7 @@ export function TopBar(): JSX.Element {
   const activeJobs = useOffline((s) => s.queue.filter((j) => j.status === 'queued' || j.status === 'downloading').length)
   const toggleOfflineMode = useOffline((s) => s.toggleOfflineMode)
   const effectiveOffline = offlineMode || !networkOnline
+  const profile = useSocial((s) => (s.status?.signedIn ? s.status.profile : undefined))
 
   const placeholder =
     filter === 'youtube'
@@ -46,10 +48,10 @@ export function TopBar(): JSX.Element {
             : t('search.ph.all')
 
   return (
-    <header className={cx('drag relative z-30 flex h-12 shrink-0 items-center gap-3', isMac ? 'pl-[88px] pr-4' : 'pl-4 pr-[150px]')}>
-      <div className={cx('flex shrink-0 items-center gap-2', isMac ? 'w-[144px]' : 'w-[216px]')}>
-        <Logo size={28} />
-        <span className="text-[15px] font-bold tracking-tight">SoundHub</span>
+    <header className={cx('drag relative z-30 flex h-14 shrink-0 items-center gap-2.5', isMac ? 'pl-[88px] pr-4' : 'pl-4 pr-[150px]')}>
+      <div className={cx('flex shrink-0 items-center gap-2', isMac ? 'w-[144px]' : 'w-[170px]')}>
+        <Logo size={30} />
+        <span className="text-[17px] font-bold tracking-tight">SoundHub</span>
       </div>
 
       <div className="no-drag flex items-center gap-1">
@@ -96,7 +98,7 @@ export function TopBar(): JSX.Element {
             onFocus={() => {
               if (query && view.name !== 'search') navigate({ name: 'search' })
             }}
-            className="h-9 w-full rounded-full bg-surface2/60 pl-11 pr-10 text-sm outline-none transition placeholder:text-muted focus:ring-2 focus:ring-accent/60"
+            className="h-10 w-full rounded-full bg-surface2/60 pl-11 pr-10 text-sm outline-none transition placeholder:text-muted focus:ring-2 focus:ring-accent/60"
           />
           {query && (
             <button
@@ -118,6 +120,17 @@ export function TopBar(): JSX.Element {
         >
           <ArrowDown size={13} className="animate-bounce" />
           {activeJobs}
+        </button>
+      )}
+
+      {profile && (
+        <button
+          onClick={() => navigate({ name: 'market', tab: 'shop' })}
+          title={tx('Поинты', 'Points')}
+          className="no-drag flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-surface2/60 px-3 text-[13px] font-bold tabular-nums text-fg transition hover:bg-surface2"
+        >
+          <Sparkles size={15} className="text-accent" />
+          {(profile.pointsBalance ?? 0).toLocaleString('ru-RU')}
         </button>
       )}
 
@@ -165,6 +178,16 @@ export function TopBar(): JSX.Element {
       >
         <Paintbrush size={17} />
       </button>
+
+      {profile && (
+        <button
+          onClick={() => navigate({ name: 'social', tab: 'profile' })}
+          title={tx('Профиль', 'Profile')}
+          className="no-drag shrink-0 rounded-full transition hover:opacity-85"
+        >
+          <FramedAvatar src={profile.avatarData} name={profile.displayName} size={32} badges={profile.badges} ringColor={profile.profileAccent} />
+        </button>
+      )}
     </header>
   )
 }
