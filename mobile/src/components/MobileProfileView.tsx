@@ -1,3 +1,4 @@
+import { DISPLAY } from '../lib/fonts'
 import { tx } from '../lib/i18n'
 import { localeTag } from '../lib/i18n'
 import * as Clipboard from 'expo-clipboard'
@@ -367,7 +368,7 @@ export function MobileProfileView({
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-            <Text style={{ color: c.fg, fontSize: 22, fontWeight: '900' }}>{profile.displayName}</Text>
+            <Text style={{ color: c.fg, fontSize: 20, fontFamily: DISPLAY }}>{profile.displayName}</Text>
             <BadgeList badges={profile.badges} size="md" ru={ru} />
             <EquippedGiftBadge
               imageKey={profile.equippedGiftKey}
@@ -932,7 +933,7 @@ export function MobileProfileView({
 }
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: 10, overflow: 'hidden' },
+  hero: { borderRadius: 22, overflow: 'hidden' },
   bannerWrap: { height: 130, width: '100%' },
   backBtn: { position: 'absolute', top: 10, left: 10, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   bannerBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99 },
@@ -940,7 +941,7 @@ const styles = StyleSheet.create({
   camBtn: { position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#0c0c12' },
   actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 99 },
   liveCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, padding: 8, borderRadius: 8 },
-  card: { padding: 14, borderRadius: 10, borderWidth: 1 },
+  card: { padding: 14, borderRadius: 18, borderWidth: 1 },
   input: { height: 42, borderRadius: 8, borderWidth: 1, paddingHorizontal: 12, fontSize: 14 },
   saveBtn: { height: 44, borderRadius: 99, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   sendBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },

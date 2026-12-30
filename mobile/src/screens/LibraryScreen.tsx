@@ -1,3 +1,4 @@
+import { DISPLAY } from '../lib/fonts'
 import { tx } from '../lib/i18n'
 import { ArrowDownCircle, ChevronDown, ChevronRight, Clock, Download, Flame, Folder, Heart, Plus, Sparkles, WifiOff, X } from 'lucide-react-native'
 import React, { useMemo, useState } from 'react'
@@ -290,7 +291,7 @@ export function LibraryScreen({
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, paddingTop: 11, paddingBottom: 28 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
-  heading: { flex: 1, fontSize: 24, fontWeight: '700', letterSpacing: -0.4 },
+  heading: { flex: 1, fontSize: 20, fontFamily: DISPLAY, letterSpacing: -0.4 },
   plus: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
   folder: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 14, paddingBottom: 4 },

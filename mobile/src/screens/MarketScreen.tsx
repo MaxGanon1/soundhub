@@ -630,7 +630,7 @@ export function MarketScreen(): JSX.Element {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  hero: { borderRadius: 10, padding: 16 },
+  hero: { borderRadius: 22, padding: 16 },
   pillRate: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -654,7 +654,7 @@ const styles = StyleSheet.create({
   tabPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99 },
   secTitle: { fontSize: 16, fontWeight: '900' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  card: { width: '48.3%', borderRadius: 10, borderWidth: 1, padding: 11 },
+  card: { width: '48.3%', borderRadius: 18, borderWidth: 1, padding: 11 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 99 },
   pricePill: {

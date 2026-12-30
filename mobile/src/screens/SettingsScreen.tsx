@@ -18,7 +18,7 @@ import {
   WifiOff,
   Zap
 } from 'lucide-react-native'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Linking,
@@ -91,6 +91,42 @@ function CryptoIcon({ id, size = 26 }: { id: CryptoNet; size?: number }): JSX.El
       <Path d="M9.6 8.8C9.8 8.6 10 8.5 10.3 8.5H23.1C23.5 8.5 23.7 9 23.4 9.3L21.3 11.4C21.1 11.6 20.9 11.7 20.6 11.7H7.8C7.4 11.7 7.2 11.2 7.5 10.9L9.6 8.8Z" fill="url(#mSolGrad)" />
       <Path d="M21.3 14.7C21.1 14.5 20.9 14.4 20.6 14.4H7.8C7.4 14.4 7.2 14.9 7.5 15.2L9.6 17.3C9.8 17.5 10 17.6 10.3 17.6H23.1C23.5 17.6 23.7 17.1 23.4 16.8L21.3 14.7Z" fill="url(#mSolGrad)" />
     </Svg>
+  )
+}
+
+/** Drag or tap anywhere on the line: whole seconds from 0 (off) to max. */
+function SecSlider({ value, max, color, track, onChange }: { value: number; max: number; color: string; track: string; onChange: (v: number) => void }): JSX.Element {
+  const line = useRef<View>(null)
+  const box = useRef({ x: 0, w: 1 })
+  const last = useRef(value)
+  last.current = value
+  const move = (pageX: number): void => {
+    const next = Math.round(Math.max(0, Math.min(1, (pageX - box.current.x) / box.current.w)) * max)
+    if (next !== last.current) onChange(next)
+  }
+  const part = `${(Math.min(value, max) / max) * 100}%` as const
+  return (
+    <View
+      accessibilityRole="adjustable"
+      accessibilityValue={{ min: 0, max, now: value }}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={(e) => {
+        const pageX = e.nativeEvent.pageX
+        line.current?.measureInWindow((x, _y, w) => {
+          box.current = { x, w: w || 1 }
+          move(pageX)
+        })
+      }}
+      onResponderMove={(e) => move(e.nativeEvent.pageX)}
+      style={{ height: 40, justifyContent: 'center', paddingHorizontal: 12 }}
+    >
+      <View ref={line} style={{ height: 6, borderRadius: 3, backgroundColor: track }}>
+        <View style={{ width: part, height: 6, borderRadius: 3, backgroundColor: color }} />
+        <View pointerEvents="none" style={{ position: 'absolute', top: -9, left: part, marginLeft: -12, width: 24, height: 24, borderRadius: 12, backgroundColor: '#fff', borderWidth: 3, borderColor: color }} />
+      </View>
+    </View>
   )
 }
 
@@ -562,21 +598,13 @@ export function SettingsScreen(): JSX.Element {
         </View>
 
         <View style={{ gap: 8 }}>
-          <Text style={{ color: c.fg, fontSize: 14 }}>{tx('Плавный переход между песнями', 'Smooth change of songs')}</Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {[0, 3, 6, 9].map((sec) => (
-              <TouchableOpacity
-                key={sec}
-                accessibilityState={{ selected: crossfadeSec === sec }}
-                onPress={() => useTheme.getState().setCrossfadeSec(sec)}
-                style={[styles.langBtn, { backgroundColor: crossfadeSec === sec ? c.accent : c.surface2 }]}
-              >
-                <Text style={{ color: crossfadeSec === sec ? c.onAccent : c.fg, fontWeight: '700', fontSize: 12 }}>
-                  {sec === 0 ? (tx('Выкл', 'Off')) : `${sec} ${tx('с', 's')}`}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <View style={styles.rowBetween}>
+            <Text style={{ color: c.fg, fontSize: 14, flexShrink: 1 }}>{tx('Плавный переход между песнями', 'Smooth change of songs')}</Text>
+            <Text style={{ color: crossfadeSec > 0 ? c.accent : c.muted, fontWeight: '700', fontSize: 14 }}>
+              {crossfadeSec === 0 ? tx('Выкл', 'Off') : `${crossfadeSec} ${tx('с', 's')}`}
+            </Text>
           </View>
+          <SecSlider value={crossfadeSec} max={12} color={c.accent} track={c.surface2} onChange={(sec) => useTheme.getState().setCrossfadeSec(sec)} />
         </View>
 
         {blocked.length > 0 && (
@@ -895,7 +923,7 @@ export function SettingsScreen(): JSX.Element {
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 14, paddingTop: 14 },
   label: { fontSize: 16, fontWeight: '600', marginBottom: 10, marginTop: 16 },
-  card: { padding: 14, borderRadius: 10, borderWidth: 1, marginBottom: 6 },
+  card: { padding: 14, borderRadius: 18, borderWidth: 1, marginBottom: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   langBtn: { flexGrow: 1, minWidth: '30%', height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   pillBtn: { height: 34, minWidth: 34, borderRadius: 99, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
