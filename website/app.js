@@ -10,6 +10,27 @@ const SOURCE_URL = 'https://maxganon1.github.io/soundhub/altstore-source.json'
 
 let lang = siteLang()
 const t = (ru, en) => siteT(lang, ru, en)
+/* ---------- Пришёл по ссылке друга: показываем ник, который надо вписать при регистрации ---------- */
+const refNick = (new URLSearchParams(location.search).get('ref') || '').replace(/^@/, '')
+if (/^[\w.]{1,24}$/.test(refNick)) {
+  const REF = {
+    ru: ['Тебя пригласил @{0}. Впиши этот ник при регистрации в SoundHub — и вы оба получите по 600 поинтов.', 'Скопировать ник', 'Скопировано'],
+    en: ['@{0} invited you. Enter this username when you sign up in SoundHub and you both get 600 points.', 'Copy username', 'Copied'],
+    uk: ['Тебе запросив @{0}. Впиши цей нік під час реєстрації в SoundHub — і ви обоє отримаєте по 600 поінтів.', 'Скопіювати нік', 'Скопійовано'],
+    pl: ['Zaprasza Cię @{0}. Wpisz ten nick przy rejestracji w SoundHub, a oboje dostaniecie po 600 punktów.', 'Kopiuj nick', 'Skopiowano'],
+    zh: ['@{0} 邀请了你。在 SoundHub 注册时填写这个用户名，你们俩各得 600 积分。', '复制用户名', '已复制']
+  }
+  const [text, copy, copied] = REF[lang] || REF.en
+  const bar = document.createElement('div')
+  bar.className = 'refbar'
+  const p = document.createElement('span')
+  p.textContent = text.replace('{0}', refNick)
+  const b = document.createElement('button')
+  b.textContent = copy
+  b.onclick = () => navigator.clipboard.writeText(refNick).then(() => { b.textContent = copied })
+  bar.append(p, b)
+  document.body.prepend(bar)
+}
 let guide = 'sideloadly'
 let allUpdates = false
 let pc = null

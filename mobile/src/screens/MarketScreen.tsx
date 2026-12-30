@@ -25,6 +25,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native'
+import { ContestPanel } from '../components/ContestPanel'
 import { DialogHost } from '../components/DialogHost'
 import { appAlert } from '../store/dialog'
 import { BadgeList, EquippedGiftBadge, FramedAvatar } from '../components/UserBadges'
@@ -34,7 +35,7 @@ import { useSocial } from '../store/social'
 import { useColors, useTheme } from '../store/theme'
 import type { LeaderboardEntry, MarketItem, MarketOrder, MarketRarity } from '../types'
 
-type MarketTab = 'shop' | 'leaderboard' | 'orders'
+type MarketTab = 'shop' | 'contest' | 'leaderboard' | 'orders'
 
 const RARITY_COLOR: Record<MarketRarity, { label: string; border: string; bg: string; text: string }> = {
   common: { label: 'Обычный', border: 'rgba(255,255,255,0.14)', bg: 'rgba(255,255,255,0.09)', text: '#cbd5e1' },
@@ -262,6 +263,7 @@ export function MarketScreen(): JSX.Element {
           <View style={styles.tabsRow}>
             {([
               ['shop', tx('Маркет', 'Shop'), ShoppingBag],
+              ['contest', tx('Конкурсы', 'Contests'), Gift],
               ['leaderboard', tx('Лидерборд', 'Top'), Trophy],
               ['orders', tx('Заказы', 'Orders'), Clock]
             ] as const).map(([id, label, Icon]) => {
@@ -282,6 +284,8 @@ export function MarketScreen(): JSX.Element {
 
         {loading ? (
           <ActivityIndicator color={c.accent} style={{ marginTop: 32 }} />
+        ) : tab === 'contest' ? (
+          <ContestPanel />
         ) : tab === 'shop' ? (
           <>
             <Text style={[styles.secTitle, { color: c.fg }]}>
@@ -646,7 +650,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end'
   },
   signBtn: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 99 },
-  tabsRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  tabsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   tabPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99 },
   secTitle: { fontSize: 16, fontWeight: '900' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

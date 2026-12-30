@@ -1,3 +1,4 @@
+import { referralError } from '../components/ContestPanel'
 import { tx } from '../lib/i18n'
 import { ArrowLeft, Blend, Check, Headphones, KeyRound, Lock, MessageCircle, Play, Reply, Search, Send, Shield, UserPlus, X } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
@@ -49,6 +50,7 @@ export function SocialScreen(): JSX.Element {
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
+  const [invitedBy, setInvitedBy] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [unlockCode, setUnlockCode] = useState('')
@@ -221,6 +223,16 @@ export function SocialScreen(): JSX.Element {
               placeholderTextColor={c.muted}
               style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
             />
+            <TextInput
+              value={invitedBy}
+              onChangeText={setInvitedBy}
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={25}
+              placeholder={tx('Ник друга, который пригласил (если есть)', 'Username of the friend who invited you (optional)')}
+              placeholderTextColor={c.muted}
+              style={[styles.input, { backgroundColor: c.surface2, color: c.fg, borderColor: c.border }]}
+            />
           </>
         )}
         <TextInput
@@ -264,6 +276,7 @@ export function SocialScreen(): JSX.Element {
                   displayName
                 })
                 useSocial.getState().setStatus(res.status)
+                if (invitedBy.trim()) await mobileSocial.setInviter(invitedBy).catch((e) => setErr(referralError((e as Error).message)))
                 useSocial.getState().setRecoveryCodeModal(res.recoveryCode)
               }
               setPassword('')

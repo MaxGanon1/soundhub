@@ -1,15 +1,18 @@
 {
-  "version": "1.8.5",
-  "releaseDate": "2026-12-28",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.5/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67578247,
-  "androidSha256": "88d8a7cf0ff7fe57e8772ac7da70d20b266b8abbb67d5c7d5f97108d1f4f3644",
-  "iosVersion": "1.8.5",
-  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.8.5/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 8353916,
+  "version": "1.9.0",
+  "releaseDate": "2026-12-29",
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.9.0/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 67629631,
+  "androidSha256": "6718ba795693085d27bdc8476063cd77daf0586904261dc8c9dbaf9e8039d25d",
+  "iosVersion": "1.9.0",
+  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.9.0/SoundHub-Mobile-iOS.ipa",
+  "iosSizeBytes": 8414125,
   "notes": [
-    "Исправлена ошибка загрузки HTTP 403 в офлайн-режиме при скачивании треков с YouTube (загрузка теперь идёт чанками по 256 КБ + резервный YouTube-клиент и HLS).",
-    "Добавлена поддержка офлайн-скачивания HLS-треков SoundCloud и автоматическое переключение YouTube ↔ SoundCloud при ошибке.",
-    "В очереди «Скачанное» появилась кнопка «Повторить ошибки» для повторной загрузки всех неудавшихся треков одним нажатием."
+    "Пять языков: добавлены украинский, польский и китайский. Язык выбирается в настройках.",
+    "Папки для плейлистов и автоплейлисты «Топ месяца», «Давно не слушал», «Недавно добавленные».",
+    "В чате можно ответить на конкретное сообщение и поставить реакцию.",
+    "Плейлистом можно поделиться ссылкой: по ней его открывают и сохраняют себе.",
+    "В настройках аккаунта: смена пароля, смена почты и новый код восстановления.",
+    "Android: режимы звука в плеере — Slowed + Reverb, Speed up, Bass Boost, Phonk, Vocal, Late Night."
   ]
 }

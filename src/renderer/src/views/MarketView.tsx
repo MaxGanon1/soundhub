@@ -16,6 +16,7 @@ import {
   X
 } from 'lucide-react'
 import type { LeaderboardEntry, MarketItem, MarketOrder, MarketRarity } from '@shared/types'
+import { ContestPanel } from '@renderer/components/ContestPanel'
 import { BadgeList, EquippedGiftBadge, FramedAvatar } from '@renderer/components/UserBadges'
 import { cx } from '@renderer/lib/format'
 import { resolveGiftImage } from '@renderer/lib/giftAssets'
@@ -23,7 +24,7 @@ import { useT } from '@renderer/lib/i18n'
 import { useSocial } from '@renderer/store/social'
 import { toast, useUI } from '@renderer/store/ui'
 
-type MarketTab = 'shop' | 'leaderboard' | 'orders'
+type MarketTab = 'shop' | 'contest' | 'leaderboard' | 'orders'
 
 const RARITY_STYLE: Record<MarketRarity, { label: string; border: string; badge: string; glow: string }> = {
   common: {
@@ -279,6 +280,7 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
         <div className="mt-5 flex flex-wrap gap-2">
           {([
             { id: 'shop', label: tx('Маркет', 'Shop'), icon: <ShoppingBag size={14} /> },
+            { id: 'contest', label: tx('Конкурсы', 'Contests'), icon: <Gift size={14} /> },
             { id: 'leaderboard', label: tx('Лидерборд', 'Leaderboard'), icon: <Trophy size={14} /> },
             { id: 'orders', label: tx('Мои заказы', 'My orders'), icon: <Clock size={14} />, count: orders.filter((o) => o.status === 'pending').length }
           ] as { id: MarketTab; label: string; icon: JSX.Element; count?: number }[]).map((tItem) => (
@@ -309,6 +311,8 @@ export function MarketView({ initialTab }: { initialTab?: MarketTab }): JSX.Elem
             {tx('Загружаем маркет…', 'Loading market…')}
           </div>
         </div>
+      ) : tab === 'contest' ? (
+        <ContestPanel />
       ) : tab === 'shop' ? (
         <div className="space-y-8">
           {/* Gifts Section */}
