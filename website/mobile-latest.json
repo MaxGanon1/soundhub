@@ -1,15 +1,14 @@
 {
-  "version": "1.11.0",
+  "version": "1.12.0",
   "releaseDate": "2026-12-30",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.11.0/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67641675,
-  "androidSha256": "084ef0b26a233b34a50914d8513cf188ca99f31b0fd0a493ff3881760ba312d7",
-  "iosVersion": "1.11.0",
-  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.11.0/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 8432514,
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.12.0/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 67647595,
+  "androidSha256": "418278bf679ff4e119084d5e0bcd7ecb7c72775d6a997932bf1427d34dd9a627",
+  "iosVersion": "1.12.0",
+  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.12.0/SoundHub-Mobile-iOS.ipa",
+  "iosSizeBytes": 8438402,
   "notes": [
-    "Новый дизайн: плавающее меню внизу, карточка «Моя волна» на главной, скруглённые карточки.",
-    "Настройки стали проще: короткое меню разделов, редкие опции убраны под «Дополнительно».",
-    "Плавный переход между треками настраивается ползунком, от 0 до 12 секунд."
+    "Серия дней с другом: огонёк в списке друзей, в переписке и в профиле. Пропустили день — серия сгорает.",
+    "Новый вид медиатеки, маркета и профиля."
   ]
 }
