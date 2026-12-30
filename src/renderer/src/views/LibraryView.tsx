@@ -41,7 +41,11 @@ function FolderGroup({ name, items }: { name: string; items: Collection[] }): JS
     <section>
       <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex items-center gap-2 py-1 text-lg font-bold text-fg">
         {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-        <Folder size={18} className="text-muted" />
+        <span className="flex">
+          {items.slice(0, 3).map((c, i) => (
+            <Cover key={c.id} src={c.cover} seed={c.name} iconSize={12} className={cx('h-8 w-8 rounded-lg ring-2 ring-canvas', i > 0 && '-ml-3')} />
+          ))}
+        </span>
         {name}
         <span className="text-sm font-semibold text-muted">{items.length}</span>
       </button>

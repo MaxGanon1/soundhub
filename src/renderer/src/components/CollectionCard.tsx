@@ -32,7 +32,7 @@ export function CollectionCard({ c, fluid }: { c: Collection; fluid?: boolean })
       <div
         className={cx(
           'relative aspect-square overflow-hidden shadow-lg shadow-black/40',
-          round ? 'rounded-full' : 'rounded-xl',
+          round ? 'rounded-full' : 'rounded-2xl',
           isCtx && 'is-active'
         )}
       >

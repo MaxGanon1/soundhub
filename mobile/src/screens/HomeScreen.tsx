@@ -225,7 +225,7 @@ export function HomeScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {})
   }, [drops])
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad} scrollEventThrottle={200} onScroll={(e) => setOnScreen(e.nativeEvent.contentOffset.y < 360)}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.pad} scrollEventThrottle={200} onScroll={(e) => setOnScreen(e.nativeEvent.contentOffset.y < 220)}>
       <View style={styles.greetRow}>
         {onOpenDrawer && <DrawerAvatarButton onPress={onOpenDrawer} />}
         <BrandLogo color={c.accent} size={28} />
@@ -463,16 +463,17 @@ function WaveBanner({ onScreen }: { onScreen: boolean }): JSX.Element {
   const problem = tx('Не вышло, проверь интернет', 'Failed, check your connection')
   if (effect)
     return (
-      <TouchableOpacity activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={tx('Моя волна', 'My wave')} onPress={() => void press()} style={styles.orb}>
-        <WaveOrb playing={playing} visible={onScreen && !covered} accent={c.accent} onFail={() => setNoGl(true)} />
-        <View style={styles.orbText}>
-          <View style={{ height: 42, justifyContent: 'center' }}>
-            {busy ? <ActivityIndicator color="#fff" size="large" /> : playing ? <Pause size={32} color="#fff" fill="#fff" /> : <Play size={32} color="#fff" fill="#fff" style={{ marginLeft: 3 }} />}
-          </View>
-          <Text style={{ color: '#fff', fontSize: 23, fontWeight: '900', marginTop: 4 }}>{tx('Моя волна', 'My wave')}</Text>
-          <Text numberOfLines={2} style={{ color: 'rgba(255,255,255,0.78)', fontSize: 12, lineHeight: 16, marginTop: 4, textAlign: 'center' }}>
-            {failed ? problem : track ? `${track.artist} · ${track.title}` : tx('Музыка под твой вкус', 'Music around your taste')}
-          </Text>
+      <TouchableOpacity activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={tx('Моя волна', 'My wave')} onPress={() => void press()} style={[styles.orb, { backgroundColor: c.surface, borderColor: c.border }]}>
+        <View pointerEvents="none" style={styles.orbArt}>
+          <WaveOrb playing={playing} visible={onScreen && !covered} accent={c.accent} onFail={() => setNoGl(true)} />
+        </View>
+        <Text style={{ color: c.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 }}>{tx('Бесконечный поток', 'Endless stream').toUpperCase()}</Text>
+        <Text style={{ color: c.fg, fontSize: 21, fontFamily: DISPLAY, marginTop: 4 }}>{tx('Моя волна', 'My wave')}</Text>
+        <Text numberOfLines={1} style={{ color: c.muted, fontSize: 12, marginTop: 4, maxWidth: '66%' }}>
+          {failed ? problem : track ? `${track.artist} · ${track.title}` : tx('Музыка под твой вкус', 'Music around your taste')}
+        </Text>
+        <View style={[styles.wavePlay, { backgroundColor: c.accent, marginTop: 12 }]}>
+          {busy ? <ActivityIndicator color={c.onAccent} /> : playing ? <Pause size={20} color={c.onAccent} fill={c.onAccent} /> : <Play size={20} color={c.onAccent} fill={c.onAccent} style={{ marginLeft: 2 }} />}
         </View>
       </TouchableOpacity>
     )
@@ -538,14 +539,14 @@ function dayParts(iso: string, ru: boolean): { num: string; word: string } {
 const styles = StyleSheet.create({
   pad: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28 },
   greetRow: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 16 },
-  greet: { fontSize: 24, fontWeight: '900', letterSpacing: -0.4, flex: 1 },
+  greet: { fontSize: 19, fontFamily: DISPLAY, letterSpacing: -0.4, flex: 1 },
   quickGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 7 },
-  quickCard: { width: '49%', height: 54, borderRadius: 6, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 10 },
+  quickCard: { width: '49%', height: 54, borderRadius: 14, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 10 },
   quickThumb: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
-  orb: { height: 340, marginHorizontal: -16, marginTop: -14, marginBottom: 2, alignItems: 'center', justifyContent: 'center' },
-  orbText: { width: 158, alignItems: 'center' },
-  wave: { marginBottom: 16, height: 84, borderRadius: 8, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 13, paddingLeft: 14 },
-  feed: { flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: 10, padding: 12, marginBottom: 18 },
+  orb: { height: 178, borderRadius: 22, borderWidth: 1, overflow: 'hidden', justifyContent: 'flex-end', padding: 16, marginBottom: 4 },
+  orbArt: { position: 'absolute', right: -56, top: -31, width: 240, height: 240 },
+  wave: { marginBottom: 16, height: 84, borderRadius: 18, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 13, paddingLeft: 14 },
+  feed: { flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: 18, padding: 12, marginBottom: 18 },
   feedIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   wavePlay: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   waveBars: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 4, overflow: 'hidden' },

@@ -64,7 +64,7 @@ export function RecentView(): JSX.Element {
   return (
     <div className="space-y-6 px-6 py-5 pb-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-bold tracking-tight text-fg">{tx('Недавние', 'Recently Played')}</h1>
+        <h1 className="display text-[26px] text-fg">{tx('Недавние', 'Recently Played')}</h1>
         {allTracks.length > 0 && (
           <div className="flex items-center gap-2">
             <button

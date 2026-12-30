@@ -431,7 +431,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
   return (
     <div className="mx-auto max-w-3xl px-6 pb-12 pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-black tracking-tight text-fg">{t('set.title')}</h1>
+        <h1 className="display text-[26px] text-fg">{t('set.title')}</h1>
         <span className="rounded-full bg-surface2/60 px-3 py-1 font-mono text-xs font-semibold text-muted">
           v{appVersion}
         </span>

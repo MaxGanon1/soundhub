@@ -125,9 +125,9 @@ export function MiniPlayer(): JSX.Element | null {
 
 const styles = StyleSheet.create({
   bar: {
-    marginHorizontal: 10,
+    marginHorizontal: 12,
     marginBottom: 8,
-    borderRadius: 10,
+    borderRadius: 16,
     overflow: 'hidden',
     backgroundColor: '#1c1c20'
   },

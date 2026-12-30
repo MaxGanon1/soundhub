@@ -341,7 +341,7 @@ export function ArtistView({ artistId, artistName }: { artistId?: string; artist
             <div className="text-sm font-semibold text-fg/80">{t('artist.label')}</div>
             <h1
               title={displayName}
-              className="truncate pb-2 font-black leading-[1.1] tracking-tight"
+              className="display truncate pb-2 leading-[1.15]"
               style={{ fontSize: `clamp(2.25rem, ${Math.round(165 / Math.max(displayName.length, 1))}cqw, 6rem)` }}
             >
               {displayName}

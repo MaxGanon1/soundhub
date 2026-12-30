@@ -1101,6 +1101,62 @@ export function SocialView({
               </>
             )}
           </div>
+
+          {/* Who you are talking to */}
+          {activeFriend && (
+            <aside className="card hidden w-[240px] shrink-0 flex-col items-center overflow-y-auto p-5 text-center xl:flex">
+              <FramedAvatar
+                src={activeFriend.profile.avatarData}
+                name={activeFriend.profile.displayName}
+                size={88}
+                badges={activeFriend.profile.badges}
+                ringColor={activeFriend.profile.profileAccent}
+              />
+              <div className="display mt-3 max-w-full truncate text-lg text-fg">{activeFriend.profile.displayName}</div>
+              <div className="text-[13px] text-muted">@{activeFriend.profile.username}</div>
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-1">
+                <BadgeList badges={activeFriend.profile.badges} size="xs" ru={ru} />
+                <EquippedGiftBadge
+                  imageKey={activeFriend.profile.equippedGiftKey}
+                  imageData={activeFriend.profile.equippedGiftData}
+                  title={activeFriend.profile.equippedGiftTitle}
+                  serial={activeFriend.profile.equippedGiftSerial}
+                  size="xs"
+                />
+              </div>
+              {(() => {
+                const live = activeFriend.activity?.isPlaying ? activityToTrack(activeFriend.activity) : null
+                if (!live) return null
+                return (
+                  <div className="mt-4 w-full rounded-[14px] bg-fg/[0.06] p-3 text-left">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted">{tx('слушает', 'listening to')}</div>
+                    <div className="mt-2 flex items-center gap-2.5">
+                      <Cover src={live.cover} seed={live.title} iconSize={14} className="h-10 w-10 shrink-0 rounded-lg" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[13px] font-semibold text-fg">{live.title}</div>
+                        <div className="truncate text-xs text-muted">{live.artist}</div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => usePlayer.getState().playQueue([live], 0, { name: `${activeFriend.profile.displayName} • Live` })}
+                      className="accent-btn mt-3 h-9 w-full rounded-full text-xs font-bold"
+                    >
+                      {tx('Включить трек друга', 'Play track')}
+                    </button>
+                  </div>
+                )
+              })()}
+              <button
+                onClick={() => {
+                  setViewedProfileId(activeFriend.profile.id)
+                  setTab('profile')
+                }}
+                className="mt-4 h-9 w-full shrink-0 rounded-full bg-surface2/60 text-xs font-bold text-fg transition hover:bg-surface2"
+              >
+                {tx('Профиль', 'Profile')}
+              </button>
+            </aside>
+          )}
         </div>
       )}
 
@@ -1110,7 +1166,7 @@ export function SocialView({
           {/* Title + user search */}
           <section>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="text-3xl font-bold tracking-tight text-fg">{tx('Друзья', 'Friends')}</h1>
+              <h1 className="display text-[26px] text-fg">{tx('Друзья', 'Friends')}</h1>
               <form
                 onSubmit={(e) => {
                   e.preventDefault()

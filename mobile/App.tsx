@@ -1,6 +1,6 @@
 import { useFonts } from 'expo-font'
 import { StatusBar } from 'expo-status-bar'
-import { ArrowLeft, Home, Library, Search, WifiOff } from 'lucide-react-native'
+import { ArrowLeft, Home, Library, Search, ShoppingBag, Users, WifiOff } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, AppState, BackHandler, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
@@ -194,10 +194,12 @@ function Shell(): JSX.Element {
     return () => sub.remove()
   }, [drawerOpen, tab])
 
-  const navItems: { id: PrimaryTab; label: string; Icon: typeof Home }[] = [
+  const navItems: { id: AppScreen; label: string; Icon: typeof Home }[] = [
     { id: 'home', label: ru ? 'Главная' : 'Home', Icon: Home },
     { id: 'search', label: ru ? 'Поиск' : 'Search', Icon: Search },
-    { id: 'library', label: ru ? 'Медиатека' : 'Library', Icon: Library }
+    { id: 'library', label: ru ? 'Медиатека' : 'Library', Icon: Library },
+    { id: 'social', label: ru ? 'Друзья' : 'Friends', Icon: Users },
+    { id: 'market', label: ru ? 'Маркет' : 'Market', Icon: ShoppingBag }
   ]
 
   const isSecondary = !PRIMARY_TABS.has(tab)
@@ -292,23 +294,25 @@ function Shell(): JSX.Element {
         <OtherDeviceBar />
         <MiniPlayer />
 
-        <View style={styles.tabBar}>
+        <View style={[styles.tabBar, { backgroundColor: c.surface, borderColor: c.border }]}>
           {navItems.map(({ id, label, Icon }) => {
             const active = tab === id
             return (
               <TouchableOpacity
                 key={id}
                 onPress={() => {
-                  lastPrimaryRef.current = id
                   usePlayer.getState().openDetail(null)
-                  setTab(id)
+                  navigateTo(id)
                 }}
+                accessibilityLabel={label}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
-                style={[styles.tabItem, active && { backgroundColor: c.surface }]}
+                style={styles.tabItem}
               >
-                <Icon size={21} color={active ? c.accent : c.muted} />
-                <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: active ? '600' : '500', color: active ? c.fg : c.muted }}>
+                <View style={[styles.tabPill, active && { backgroundColor: `${c.accent}33` }]}>
+                  <Icon size={21} color={active ? c.accent : c.muted} />
+                </View>
+                <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '600', color: active ? c.fg : c.muted }}>
                   {label}
                 </Text>
               </TouchableOpacity>
@@ -371,13 +375,19 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     flex: 1
   },
+  // floating pill with every main section in it
   tabBar: {
     flexDirection: 'row',
-    paddingHorizontal: 10,
-    paddingTop: 2,
-    paddingBottom: 4
+    marginHorizontal: 12,
+    marginTop: 2,
+    marginBottom: 6,
+    height: 62,
+    borderRadius: 31,
+    borderWidth: 1,
+    paddingHorizontal: 6
   },
-  tabItem: { flex: 1, height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  tabPill: { width: 48, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   offlineBar: {
     flexDirection: 'row',
     alignItems: 'center',
