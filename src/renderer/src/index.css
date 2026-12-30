@@ -80,6 +80,37 @@ input:focus-visible {
   border: 1px solid rgb(var(--border) / var(--border-alpha));
 }
 
+/* ---------- Stage: the main area sits on the canvas, lit by the accent ---------- */
+.stage {
+  isolation: isolate;
+  border-radius: var(--radius);
+}
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 360px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(70% 100% at 30% 0%, rgb(var(--accent) / 0.2), transparent 72%);
+}
+[data-theme='minimal'] .stage::before {
+  display: none;
+}
+[data-light='true'] .stage::before {
+  opacity: 0.6;
+}
+.card {
+  background-color: rgb(var(--text) / 0.05);
+  border: 1px solid rgb(var(--text) / 0.08);
+  border-radius: 20px;
+}
+.display {
+  font-family: Unbounded, Onest, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
 /* ---------- Accent elements ---------- */
 .accent-btn {
   background-color: rgb(var(--accent));

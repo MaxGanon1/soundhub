@@ -219,7 +219,7 @@ export function CollectionView({ id }: { id: string }): JSX.Element {
                 </button>
               </form>
             ) : (
-              <h1 className="mt-2 line-clamp-2 break-words text-5xl font-black leading-tight tracking-tight">{displayTitle}</h1>
+              <h1 className="mt-2 line-clamp-2 break-words display text-4xl leading-tight">{displayTitle}</h1>
             )}
             <div className="mt-3 text-sm text-fg/80">
               {plural(c.tracks.length, 'track')}

@@ -118,7 +118,7 @@ export function MixView({ mix }: { mix: MixCardData }): JSX.Element {
                     ? tx('Общий микс, песни каждый день новые', 'Mix for two, new songs every day')
                   : tx('Персональный микс', 'Made For You')}
             </div>
-            <h1 className="mt-2 line-clamp-2 text-4xl font-bold leading-tight tracking-tight text-fg">
+            <h1 className="mt-2 line-clamp-2 display text-[32px] leading-tight text-fg">
               {mix.title}
             </h1>
             <p className="mt-2 text-sm text-fg/80">{mix.kind === 'friend' ? friendNote(taste, mix.subtitle, ru) : mix.subtitle}</p>

@@ -17,7 +17,8 @@ import { SOURCES } from '@renderer/lib/sources'
 import { useImporter } from '@renderer/store/importer'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer, warmWave, WAVE_ID } from '@renderer/store/player'
-import { useSocial } from '@renderer/store/social'
+import { activityToTrack, useSocial } from '@renderer/store/social'
+import { FramedAvatar } from '@renderer/components/UserBadges'
 import { isBlocked, useTaste } from '@renderer/store/taste'
 import { WAVE_MODES } from '@shared/waveMode'
 import { useTheme } from '@renderer/store/theme'
@@ -180,15 +181,16 @@ function FridayBanner({ mix, names }: { mix: MixCardData; names: string[] }): JS
 // Heights of the bars, the same every time: this is a drawing, not a real spectrum
 const WAVE_BARS = Array.from({ length: 72 }, (_, i) => 18 + Math.round(64 * Math.abs(Math.sin(i * 0.55) * Math.cos(i * 0.17 + 0.6))))
 
-/** One button for endless music around the user's taste. */
-function WaveBanner(): JSX.Element {
+/** One card for endless music around the user's taste, with its tuning chips inside. */
+function WaveCard(): JSX.Element {
   const { t, lang } = useT()
-  const ru = lang === 'ru'
   const active = usePlayer((s) => s.context?.id === WAVE_ID)
   const playing = usePlayer((s) => s.playing && s.context?.id === WAVE_ID)
   const [busy, setBusy] = useState(false)
+  const [tuning, setTuning] = useState(false)
   const [noGl, setNoGl] = useState(false)
   const effect = useTheme((s) => s.waveEffect) && !noGl
+  const mode = useTaste((s) => s.waveMode)
   const loaded = useLibrary((s) => s.loaded)
   useEffect(() => {
     if (loaded && !active) void warmWave()
@@ -204,66 +206,110 @@ function WaveBanner(): JSX.Element {
     if (!ok) toast(tx('Не получилось собрать волну. Проверь интернет и попробуй ещё раз', 'Could not start the wave. Check your connection and try again'), 'error')
   }
 
-  if (effect)
-    return (
-      <button onClick={() => void press()} onMouseEnter={() => !active && void warmWave()} aria-label={t('wave.title')} className="group relative -mx-7 -my-2 flex h-[380px] items-center justify-center overflow-hidden text-white" style={{ width: 'calc(100% + 3.5rem)' }}>
-        <WaveOrb playing={playing} onFail={() => setNoGl(true)} />
-        <span className="relative flex w-[190px] flex-col items-center text-center transition-transform duration-300 group-hover:scale-105">
-          <span className="grid h-12 w-12 place-items-center">
-            {busy ? <Loader2 size={30} className="animate-spin" /> : playing ? <Pause size={34} fill="currentColor" strokeWidth={0} /> : <Play size={34} fill="currentColor" strokeWidth={0} className="ml-1" />}
-          </span>
-          <span className="mt-1 text-[26px] font-bold leading-tight tracking-tight">{t('wave.title')}</span>
-          <span className="mt-1.5 line-clamp-2 text-[13px] leading-snug text-white/75">
-            {track ? `${track.artist} · ${track.title}` : tx('Музыка под твой вкус без остановки', 'Endless music around your taste')}
-          </span>
-        </span>
-      </button>
-    )
-
   return (
-    <button
+    <div
       onClick={() => void press()}
       onMouseEnter={() => !active && void warmWave()}
-      className="group mt-4 flex h-[104px] w-full items-center gap-6 overflow-hidden rounded-2xl bg-surface2/45 px-7 text-left transition hover:bg-surface2/70"
+      className="card group relative flex min-h-[216px] cursor-pointer flex-col justify-end overflow-hidden p-6"
     >
-      <span className="accent-btn grid h-14 w-14 shrink-0 place-items-center rounded-full">
-        {busy ? <Loader2 size={22} className="animate-spin" /> : playing ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" className="ml-0.5" />}
-      </span>
-      <span className="shrink-0">
-        <span className="block text-2xl font-bold tracking-tight text-fg">{t('wave.title')}</span>
-        <span className="mt-1 block text-[15px] text-muted">{tx('Музыка под твой вкус без остановки', 'Endless music around your taste')}</span>
-      </span>
-      <span aria-hidden className="flex h-full min-w-0 flex-1 items-center justify-end gap-[5px] overflow-hidden">
-        {WAVE_BARS.map((h, i) => (
-          <span key={i} className={cx('w-[4px] shrink-0 rounded-full transition-colors duration-500', playing ? 'bg-accent' : 'bg-fg/15 group-hover:bg-fg/25')} style={{ height: h }} />
-        ))}
-      </span>
-    </button>
+      <div aria-hidden className="pointer-events-none absolute -right-20 top-1/2 h-[360px] w-[360px] -translate-y-1/2 transition-transform duration-500 group-hover:scale-105">
+        {effect ? (
+          <WaveOrb playing={playing} onFail={() => setNoGl(true)} />
+        ) : (
+          <div
+            className="absolute inset-12 rounded-full opacity-70 blur-2xl"
+            style={{ background: 'conic-gradient(rgb(var(--accent)), #ff6ad5, #60a5fa, rgb(var(--accent)))' }}
+          />
+        )}
+      </div>
+      <div className="relative">
+        <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted">{tx('Бесконечный поток', 'Endless stream')}</div>
+        <div className="display mt-1 text-[26px] leading-tight text-fg">{t('wave.title')}</div>
+        <div className="mt-1 line-clamp-1 max-w-[70%] text-[13px] text-muted">
+          {track ? `${track.artist} · ${track.title}` : tx('Музыка под твой вкус без остановки', 'Endless music around your taste')}
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button aria-label={t('wave.title')} className="accent-btn grid h-12 w-12 shrink-0 place-items-center rounded-full">
+            {busy ? <Loader2 size={20} className="animate-spin" /> : playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="ml-0.5" />}
+          </button>
+          {WAVE_MODES.map((m) => (
+            <button
+              key={m.id}
+              aria-pressed={mode === m.id}
+              onClick={(e) => {
+                e.stopPropagation()
+                setTuning(true)
+                void usePlayer.getState().tuneWave(mode === m.id ? 'all' : m.id).finally(() => setTuning(false))
+              }}
+              className={cx('flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition', mode === m.id ? 'bg-fg text-canvas' : 'bg-surface2/70 text-fg hover:bg-surface2')}
+            >
+              {tuning && mode === m.id && <Loader2 size={13} className="animate-spin" />}
+              {lang === 'ru' ? m.ru : m.en}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
 
-/** One tuning at a time; pressing the chosen one again brings the usual wave back. */
-function WaveTuning(): JSX.Element {
-  const { lang } = useT()
-  const mode = useTaste((s) => s.waveMode)
-  const [busy, setBusy] = useState(false)
+/** Right column of the home screen: who is listening right now, and the running contest. */
+function HomeAside(): JSX.Element | null {
+  const navigate = useUI((s) => s.navigate)
+  const friendsOpen = useUI((s) => s.friendsOpen)
+  const signedIn = useSocial((s) => Boolean(s.status?.signedIn))
+  const friends = useSocial((s) => s.friends)
+  const isLive = (f: (typeof friends)[number]): boolean => Boolean(f.activity?.isPlaying && f.activity.trackTitle)
+  const live = friends.filter(isLive)
+  const shown = [...live, ...friends.filter((f) => !isLive(f))].slice(0, 6)
+  // ponytail: contest end date is fixed here; read it from the server once there is a second contest
+  const contestOn = Date.now() < Date.parse('2027-01-11T00:00:00+01:00')
+  const showFriends = signedIn && shown.length > 0 && !friendsOpen
+  if (!showFriends && !contestOn) return null
   return (
-    <div className="mb-2 mt-4 flex flex-wrap justify-center gap-2">
-      {WAVE_MODES.map((m) => (
+    <aside className="sticky top-5 hidden w-[264px] shrink-0 space-y-3 self-start xl:block">
+      {showFriends && (
+        <div className="card p-3">
+          <div className="flex items-center justify-between px-2 pb-2 pt-1">
+            <span className="text-sm font-bold text-fg">{tx('Друзья сейчас', 'Friends now')}</span>
+            {live.length > 0 && <span className="text-xs text-muted">{tx('слушают: {0}', 'listening: {0}', live.length)}</span>}
+          </div>
+          {shown.map((f) => {
+            const tr = f.activity?.isPlaying ? activityToTrack(f.activity) : null
+            return (
+              <div key={f.friendshipId} className="flex items-center gap-2 rounded-[14px] p-2 transition hover:bg-fg/[0.06]">
+                <button onClick={() => navigate({ name: 'social', tab: 'chat', peerId: f.profile.id })} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+                  <FramedAvatar src={f.profile.avatarData} name={f.profile.displayName} size={36} badges={f.profile.badges} ringColor={f.profile.profileAccent} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-bold text-fg">{f.profile.displayName}</span>
+                    <span className="block truncate text-[11.5px] text-muted">{tr ? `${tr.title} — ${tr.artist}` : `@${f.profile.username}`}</span>
+                  </span>
+                </button>
+                {tr && (
+                  <button
+                    onClick={() => usePlayer.getState().playQueue([tr], 0, { name: `${f.profile.displayName} • Live` })}
+                    title={tx('Слушать этот трек', 'Play track')}
+                    className="accent-btn grid h-7 w-7 shrink-0 place-items-center rounded-full"
+                  >
+                    <Play size={12} fill="currentColor" className="ml-0.5" />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {contestOn && (
         <button
-          key={m.id}
-          aria-pressed={mode === m.id}
-          onClick={() => {
-            setBusy(true)
-            void usePlayer.getState().tuneWave(mode === m.id ? 'all' : m.id).finally(() => setBusy(false))
-          }}
-          className={cx('flex h-9 items-center gap-2 rounded-full px-4 text-sm font-semibold transition', mode === m.id ? 'bg-fg text-canvas' : 'bg-surface2/60 text-fg hover:bg-surface2')}
+          onClick={() => navigate({ name: 'market', tab: 'contest' })}
+          className="block w-full rounded-[20px] bg-gradient-to-br from-[#6d28d9] to-[#db2777] p-4 text-left text-white transition hover:brightness-110"
         >
-          {busy && mode === m.id && <Loader2 size={14} className="animate-spin" />}
-          {lang === 'ru' ? m.ru : m.en}
+          <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/80">{tx('Конкурсы', 'Contests')}</div>
+          <div className="mt-1 text-[15px] font-bold leading-snug">{tx('Конкурс «Пригласи друга»', 'Contest: invite a friend')} 🎁</div>
+          <span className="mt-3 inline-flex h-8 items-center rounded-full bg-white px-4 text-xs font-bold text-black">{tx('Открыть', 'Open')}</span>
         </button>
-      ))}
-    </div>
+      )}
+    </aside>
   )
 }
 
@@ -542,45 +588,49 @@ export function HomeView(): JSX.Element {
     shownSynced.length === 0 &&
     likedIds.length === 0
 
-  return (
-    <div className="px-7 pb-12 pt-5">
-      <SourcePills />
-      <h1 className="mt-5 text-3xl font-bold tracking-tight text-fg">{profileName ? `${greetText}, ${profileName}` : greetText}</h1>
-
-      {filter === 'all' && <WaveBanner />}
-      {filter === 'all' && <WaveTuning />}
-
-      {/* Top Spotify-style 2x4 quick access grid */}
-      {quickItems.length > 0 && (
-        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {quickItems.map((item) => (
-            <div
-              key={item.id}
-              onClick={item.onOpen}
-              className="group relative flex h-14 cursor-pointer items-center gap-3.5 overflow-hidden rounded-lg bg-surface2/45 pr-3 transition hover:bg-surface2/80"
-            >
-              {item.liked ? (
-                <div className="grid h-14 w-14 shrink-0 place-items-center bg-[#5b3fd6] text-white">
-                  <Heart size={20} fill="currentColor" />
-                </div>
-              ) : (
-                <Cover src={item.cover} seed={item.title} iconSize={18} className="h-14 w-14 shrink-0" />
-              )}
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{item.title}</span>
-              {item.onPlay && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    item.onPlay?.()
-                  }}
-                  className="accent-btn grid h-9 w-9 shrink-0 scale-90 place-items-center rounded-full opacity-0 shadow-lg transition group-hover:scale-100 group-hover:opacity-100"
-                >
-                  <Play size={14} fill="currentColor" className="ml-0.5" />
-                </button>
-              )}
-            </div>
-          ))}
+  const quickTile = (item: (typeof quickItems)[number]): JSX.Element => (
+    <div
+      key={item.id}
+      onClick={item.onOpen}
+      className="group relative flex h-full min-h-[60px] cursor-pointer items-center gap-3.5 overflow-hidden rounded-[14px] bg-surface2/45 pr-3 transition hover:bg-surface2/80"
+    >
+      {item.liked ? (
+        <div className="grid h-full w-16 shrink-0 place-items-center bg-gradient-to-br from-[#5b3fd6] to-[#c04be0] text-white">
+          <Heart size={20} fill="currentColor" />
         </div>
+      ) : (
+        <Cover src={item.cover} seed={item.title} iconSize={18} className="h-full w-16 shrink-0" />
+      )}
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{item.title}</span>
+      {item.onPlay && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation()
+            item.onPlay?.()
+          }}
+          className="accent-btn grid h-9 w-9 shrink-0 scale-90 place-items-center rounded-full opacity-0 shadow-lg transition group-hover:scale-100 group-hover:opacity-100"
+        >
+          <Play size={14} fill="currentColor" className="ml-0.5" />
+        </button>
+      )}
+    </div>
+  )
+
+  return (
+    <div className="flex gap-6 px-7 pb-12 pt-5">
+    <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="display text-[26px] text-fg">{profileName ? `${greetText}, ${profileName}` : greetText}</h1>
+        <SourcePills />
+      </div>
+
+      {filter === 'all' ? (
+        <div className={cx('mt-4 grid gap-3', quickItems.length > 0 && 'lg:grid-cols-2')}>
+          <WaveCard />
+          {quickItems.length > 0 && <div className="grid auto-rows-fr grid-cols-2 gap-2">{quickItems.slice(0, 6).map(quickTile)}</div>}
+        </div>
+      ) : (
+        quickItems.length > 0 && <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">{quickItems.map(quickTile)}</div>
       )}
 
       <RecapBanner />
@@ -827,6 +877,8 @@ export function HomeView(): JSX.Element {
           </Section>
         )
       )}
+    </div>
+    <HomeAside />
     </div>
   )
 }

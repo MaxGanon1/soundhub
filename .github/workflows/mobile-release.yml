@@ -12,6 +12,11 @@ on:
         required: false
         type: boolean
         default: false
+      test_build:
+        description: 'Only build the files (artifacts), do not publish a release'
+        required: false
+        type: boolean
+        default: false
       skip_telegram:
         description: 'Skip posting Telegram release notification'
         required: false
@@ -114,7 +119,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     needs: [build-android, build-ios]
-    if: ${{ !failure() && !cancelled() && needs.build-android.result == 'success' && (needs.build-ios.result == 'success' || needs.build-ios.result == 'skipped') }}
+    if: ${{ github.event.inputs.test_build != 'true' && !failure() && !cancelled() && needs.build-android.result == 'success' && (needs.build-ios.result == 'success' || needs.build-ios.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

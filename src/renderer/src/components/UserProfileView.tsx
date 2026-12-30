@@ -413,9 +413,9 @@ export function UserProfileView({
   return (
     <div className="flex-1 space-y-8 overflow-y-auto pb-10">
       {/* Top Hero Card with Banner */}
-      <section>
+      <section className="card mx-6 mt-5 overflow-hidden !rounded-[24px]">
         <div
-          className="relative h-[210px] w-full overflow-hidden"
+          className="relative h-[190px] w-full overflow-hidden"
           style={getBannerStyle(activePreset, profile.bannerData)}
         >
           <div
@@ -463,13 +463,13 @@ export function UserProfileView({
           )}
         </div>
 
-        <div className="relative px-6">
-          <div className="-mt-12 flex flex-wrap items-end justify-between gap-4">
+        <div className="relative px-6 pb-6">
+          <div className="-mt-14 flex flex-wrap items-end justify-between gap-4">
             <div className="relative">
               <FramedAvatar
                 src={profile.avatarData}
                 name={profile.displayName}
-                size={96}
+                size={112}
                 badges={profile.badges}
                 ringColor={accentColor}
               />
@@ -564,7 +564,7 @@ export function UserProfileView({
 
           <div className="relative z-20 mt-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[28px] font-bold leading-tight tracking-tight text-fg">{profile.displayName}</h2>
+              <h2 className="display text-[26px] leading-tight text-fg">{profile.displayName}</h2>
               <BadgeList badges={profile.badges} size="md" ru={ru} />
               <EquippedGiftBadge
                 imageKey={profile.equippedGiftKey}
@@ -624,8 +624,22 @@ export function UserProfileView({
               </p>
             )}
 
+            <div className="mt-4 flex flex-wrap gap-2">
+              {(
+                [
+                  profile.pointsBalance != null && [profile.pointsBalance.toLocaleString('ru-RU'), tx('Поинты', 'Points')],
+                  [String((data.gifts ?? []).length), tx('Подарки', 'Gifts')],
+                  (isSelf || !profile.hideWall) && [String(data.comments.length), tx('Стена', 'Wall')]
+                ].filter(Boolean) as [string, string][]
+              ).map(([value, label]) => (
+                <div key={label} className="min-w-[92px] rounded-[14px] bg-fg/[0.06] px-4 py-2.5">
+                  <div className="text-lg font-black tabular-nums leading-none text-fg">{value}</div>
+                  <div className="mt-1 text-[11px] text-muted">{label}</div>
+                </div>
+              ))}
+            </div>
             {liveTrack && (
-              <div className="mt-4 flex max-w-md items-center gap-3">
+              <div className="mt-3 flex max-w-md items-center gap-3 rounded-[16px] bg-fg/[0.06] p-2.5 pr-3">
                 <Cover
                   src={liveTrack.cover}
                   seed={liveTrack.title}
@@ -659,7 +673,7 @@ export function UserProfileView({
 
       {/* Inline Profile Customizer */}
       {isSelf && editing && (
-        <section className="mx-6 space-y-5 rounded-xl bg-surface2/30 p-6">
+        <section className="card mx-6 space-y-5 p-6">
           <h3 className="flex items-center gap-2 text-base font-black text-fg">
             <Palette size={17} style={{ color: accentColor }} />
             {tx('Оформление профиля', 'Customize Profile')}
@@ -959,13 +973,13 @@ export function UserProfileView({
 
       <div
         className={cx(
-          'grid gap-x-12 gap-y-9 px-6',
+          'grid gap-5 px-6',
           ((data.gifts ?? []).length > 0 || favs.length > 0) && 'lg:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]'
         )}
       >
-      <div className={cx('min-w-0 space-y-9 lg:order-2', (data.gifts ?? []).length === 0 && favs.length === 0 && 'hidden')}>
+      <div className={cx('min-w-0 space-y-5 lg:order-2', (data.gifts ?? []).length === 0 && favs.length === 0 && 'hidden')}>
       {(data.gifts ?? []).length > 0 && (
-        <section>
+        <section className="card p-5">
           <h3 className="mb-3 text-lg font-bold text-fg">
             {tx('Подарки', 'Gifts')} <span className="font-medium text-muted">{(data.gifts ?? []).length}</span>
           </h3>
@@ -989,7 +1003,7 @@ export function UserProfileView({
                   onClick={() => setSelectedGift(g)}
                   title={compact ? [g.itemTitle, meta].filter(Boolean).join(', ') : undefined}
                   className={cx(
-                    'flex w-full items-center rounded-lg p-2 transition hover:bg-surface2/50',
+                    'flex w-full items-center rounded-[14px] p-2 transition hover:bg-fg/[0.07]',
                     compact ? 'flex-col gap-1.5 text-center' : '-mx-2 gap-4 text-left'
                   )}
                 >
@@ -1149,24 +1163,26 @@ export function UserProfileView({
 
       {/* Favorite Artists Showcase */}
       {favs.length > 0 && (
-        <section>
-          <h3 className="mb-2 text-lg font-bold text-fg">{tx('Любимые исполнители', 'Favorite Artists')}</h3>
-          {favs.map((ar) => (
-            <button
-              key={ar.name}
-              onClick={() => navigate({ name: 'artist', artistId: ar.id, artistName: ar.name })}
-              className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg p-2 text-left transition hover:bg-surface2/50"
-            >
-              <Cover src={ar.cover} seed={ar.name} iconSize={16} className="h-10 w-10 shrink-0 rounded-full" />
-              <span className="min-w-0 truncate text-sm font-semibold text-fg">{ar.name}</span>
-            </button>
-          ))}
+        <section className="card p-5">
+          <h3 className="mb-3 text-lg font-bold text-fg">{tx('Любимые исполнители', 'Favorite Artists')}</h3>
+          <div className="grid grid-cols-3 gap-3">
+            {favs.map((ar) => (
+              <button
+                key={ar.name}
+                onClick={() => navigate({ name: 'artist', artistId: ar.id, artistName: ar.name })}
+                className="group min-w-0 text-center"
+              >
+                <Cover src={ar.cover} seed={ar.name} iconSize={20} className="mx-auto aspect-square w-full max-w-[84px] rounded-full transition group-hover:scale-105" />
+                <span className="mt-1.5 block truncate text-xs font-semibold text-fg">{ar.name}</span>
+              </button>
+            ))}
+          </div>
         </section>
       )}
       </div>
 
       {/* Profile Wall Comments */}
-      {(isSelf || !profile.hideWall) && <section className="min-w-0 lg:order-1">
+      {(isSelf || !profile.hideWall) && <section className="card min-w-0 self-start p-5 lg:order-1">
         <h3 className="mb-3 text-lg font-bold text-fg">
           {tx('Стена', 'Wall')}
           {data.comments.length > 0 && <span className="font-medium text-muted"> {data.comments.length}</span>}

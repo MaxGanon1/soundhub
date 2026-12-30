@@ -1819,6 +1819,11 @@ function runSmokeTest(win: BrowserWindow): void {
       }
     }
 
+    // SOUNDHUB_SMOKE_VIEW={"name":"library"} opens that screen before the screenshot
+    if (process.env.SOUNDHUB_SMOKE_VIEW) {
+      await win.webContents.executeJavaScript(`window.__soundhubNav && window.__soundhubNav(${process.env.SOUNDHUB_SMOKE_VIEW})`, true).catch(() => undefined)
+      await new Promise((r) => setTimeout(r, 2500))
+    }
     const shot = process.env.SOUNDHUB_SCREENSHOT
     if (shot) {
       const img = await win.webContents.capturePage()

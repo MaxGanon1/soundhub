@@ -1,3 +1,4 @@
+import { DISPLAY } from '../lib/fonts'
 import { openSharedPlaylist, shareIdFromLink } from '../lib/shareLink'
 import { tx } from '../lib/i18n'
 import { Disc3, Heart, Play, Search, User, X } from 'lucide-react-native'
@@ -470,7 +471,7 @@ export function SearchScreen({ onOpenDrawer }: { onOpenDrawer?: () => void } = {
 
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 16, paddingTop: 11 },
-  heading: { fontSize: 24, fontWeight: '700', letterSpacing: -0.4 },
+  heading: { fontSize: 20, fontFamily: DISPLAY, letterSpacing: -0.4 },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -484,7 +485,7 @@ const styles = StyleSheet.create({
   pills: { flexDirection: 'row', gap: 20, marginTop: 10, marginBottom: 8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34 },
   recentChip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 99 },
-  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 10, padding: 14, marginBottom: 6 },
+  heroCard: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 18, padding: 14, marginBottom: 6 },
   heroRound: { width: 58, height: 58, borderRadius: 29 },
   heroSquare: { width: 58, height: 58, borderRadius: 8 },
   playCircle: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },

@@ -20,6 +20,7 @@ import {
   Info,
   Keyboard,
   ListMusic,
+  Lock,
   Loader2,
   LogIn,
   LogOut,
@@ -68,6 +69,9 @@ const SITE_URL = 'https://soundhubapp.com/'
 const DEFAULT_UPDATE_URL = `https://maxganon1.github.io/soundhub/${isMac ? 'mac-latest' : 'latest'}.json`
 
 type SettingsTab = 'general' | 'accounts' | 'library' | 'updates' | 'donate'
+/** Sections of the settings screen; the old tab names still arrive from links and are mapped onto them. */
+type Sec = 'account' | 'sound' | 'offline' | 'look' | 'lang' | 'notify' | 'privacy' | 'system' | 'updates' | 'donate'
+const FROM_TAB: Record<SettingsTab, Sec> = { general: 'account', accounts: 'account', library: 'offline', updates: 'updates', donate: 'donate' }
 type CryptoNetwork = 'gram' | 'usdt_trc20' | 'solana'
 
 const CRYPTO_NETWORKS: {
@@ -152,7 +156,7 @@ function Card({
   action?: ReactNode
 }): JSX.Element {
   return (
-    <section className="rounded-2xl border border-fg/10 bg-surface2/25 p-5">
+    <section className="card p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-bold text-fg">{title}</h2>
@@ -211,10 +215,11 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
   const ru = lang === 'ru'
   const navigate = useUI((s) => s.navigate)
 
-  const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'general')
+  const [sec, setSec] = useState<Sec>(FROM_TAB[initialTab ?? 'general'])
+  const [more, setMore] = useState(false)
 
   useEffect(() => {
-    if (initialTab) setTab(initialTab)
+    if (initialTab) setSec(FROM_TAB[initialTab])
   }, [initialTab])
 
   const soundInputRef = useRef<HTMLInputElement>(null)
@@ -381,14 +386,14 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
 
 
   useEffect(() => {
-    if (tab !== 'donate') return
+    if (sec !== 'donate') return
     setLoadingDonators(true)
     window.soundhub.social
       .getDonatorsWall()
       .then((list) => setDonators(list))
       .catch(() => setDonators([]))
       .finally(() => setLoadingDonators(false))
-  }, [tab])
+  }, [sec])
 
   const handleUploadCustomSound = async (file: File | undefined): Promise<void> => {
     if (!file) return
@@ -409,13 +414,28 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
     }
   }
 
-  const TABS: { id: SettingsTab; label: string; icon: ReactNode }[] = [
-    { id: 'general', label: tx('Общие', 'General'), icon: <SlidersHorizontal size={15} /> },
-    { id: 'accounts', label: tx('Аккаунты', 'Accounts'), icon: <Users size={15} /> },
-    { id: 'library', label: tx('Музыка и движок', 'Library & Engine'), icon: <HardDrive size={15} /> },
-    { id: 'updates', label: tx('Обновления', 'Updates'), icon: <Sparkles size={15} /> },
-    { id: 'donate', label: tx('Донат', 'Donate'), icon: <Heart size={15} /> }
+  const SECTIONS: { id: Sec; label: string; icon: ReactNode }[] = [
+    { id: 'account', label: tx('Аккаунты', 'Accounts'), icon: <Users size={16} /> },
+    { id: 'sound', label: tx('Звук и воспроизведение', 'Sound & playback'), icon: <Volume2 size={16} /> },
+    { id: 'offline', label: tx('Скачанное и офлайн', 'Downloads & offline'), icon: <Download size={16} /> },
+    { id: 'look', label: tx('Оформление', 'Appearance'), icon: <Palette size={16} /> },
+    { id: 'lang', label: tx('Язык', 'Language'), icon: <Globe size={16} /> },
+    { id: 'notify', label: tx('Уведомления', 'Notifications'), icon: <Bell size={16} /> },
+    { id: 'privacy', label: tx('Приватность', 'Privacy'), icon: <Lock size={16} /> },
+    { id: 'system', label: tx('Система', 'System'), icon: <SlidersHorizontal size={16} /> },
+    { id: 'updates', label: tx('Обновления', 'Updates'), icon: <Sparkles size={16} /> },
+    { id: 'donate', label: tx('Поддержать проект', 'Support the project'), icon: <Heart size={16} /> }
   ]
+  const moreToggle = (
+    <button
+      onClick={() => setMore((v) => !v)}
+      aria-expanded={more}
+      className="card flex w-full items-center justify-between px-5 py-3 text-left text-sm font-bold text-muted transition hover:text-fg"
+    >
+      {tx('Дополнительно', 'More')}
+      <ChevronDown size={17} className={cx('transition-transform', more && 'rotate-180')} />
+    </button>
+  )
 
   const ctrl = isMac ? '⌘' : 'Ctrl'
   const SHORTCUTS: [string, string][] = [
@@ -429,259 +449,39 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
   ]
 
   return (
-    <div className="mx-auto max-w-3xl px-6 pb-12 pt-6">
+    <div className="mx-auto max-w-5xl px-6 pb-12 pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-black tracking-tight text-fg">{t('set.title')}</h1>
+        <h1 className="display text-[26px] text-fg">{t('set.title')}</h1>
         <span className="rounded-full bg-surface2/60 px-3 py-1 font-mono text-xs font-semibold text-muted">
           v{appVersion}
         </span>
       </div>
 
-      {/* Category tabs */}
-      <div className="mt-5 flex flex-wrap gap-2 border-b border-fg/10 pb-4">
-        {TABS.map((tb) => {
-          const active = tab === tb.id
-          return (
+      <div className="mt-5 flex flex-col gap-5 md:flex-row md:items-start">
+        {/* Sections: the same list as on the phone */}
+        <nav className="card shrink-0 p-2 md:sticky md:top-4 md:w-[264px]">
+          {SECTIONS.map((s) => (
             <button
-              key={tb.id}
-              onClick={() => setTab(tb.id)}
+              key={s.id}
+              onClick={() => {
+                setMore(false)
+                setSec(s.id)
+              }}
               className={cx(
-                'flex h-9 items-center gap-2 rounded-full px-4 text-xs font-bold transition',
-                active ? 'accent-btn neon-glow' : 'bg-surface2/50 text-fg/80 hover:bg-surface2 hover:text-fg'
+                'flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left text-sm font-semibold transition',
+                sec === s.id ? 'is-active bg-accent/20 text-fg' : 'text-fg/80 hover:bg-fg/[0.06] hover:text-fg'
               )}
             >
-              {tb.icon}
-              {tb.label}
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-accent/20 text-accent">{s.icon}</span>
+              {s.label}
             </button>
-          )
-        })}
-      </div>
+          ))}
+        </nav>
 
-      <div className="mt-5 space-y-4">
-        {tab === 'general' && (
-          <>
-            <Card
-              title={t('set.language')}
-              description={t('set.languageDesc')}
-              action={
-                <div className="flex items-center gap-1.5">
-                  <Globe size={16} className="mr-1 text-muted" />
-                  {LANGS.map(({ code, name: label }) => (
-                    <button
-                      key={code}
-                      onClick={() => setLang(code)}
-                      className={cx(
-                        'h-9 rounded-full px-4 text-xs font-bold transition',
-                        lang === code ? 'accent-btn' : 'bg-surface2/60 text-fg/80 hover:bg-surface2'
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              }
-            />
+        <div className="min-w-0 flex-1 space-y-4">
+          <h2 className="display text-lg text-fg">{SECTIONS.find((s) => s.id === sec)?.label}</h2>
 
-            <PrivacyCard ru={ru} />
-
-            <BlockedArtists ru={ru} />
-
-            <Card title={t('set.system')} description={t('set.systemDesc')}>
-              <div className="-mx-3 space-y-1">
-                <Toggle
-                  checked={behavior.closeToTray}
-                  onChange={(v) => void updateBehavior({ closeToTray: v })}
-                  label={t('set.tray')}
-                  description={t('set.trayDesc')}
-                />
-                {!isMac && <Toggle
-                  checked={behavior.globalHotkeys}
-                  onChange={(v) => void updateBehavior({ globalHotkeys: v })}
-                  label={t('set.hotkeys')}
-                  description={t('set.hotkeysDesc')}
-                />}
-              </div>
-            </Card>
-
-            <Card
-              title={tx('Уведомления и звук (ЛС и поддержка)', 'Notifications & Sound')}
-              description={
-                tx('Быстрый фирменный сигнал в стиле Discord при новых сообщениях — можно заменить на свой звук до 3 секунд.', 'Discord-style ping for DMs & support — or upload your own sound (up to 3s).')
-              }
-            >
-              <div className="-mx-3 space-y-1">
-                <Toggle
-                  checked={behavior.desktopNotifications !== false}
-                  onChange={(v) => void updateBehavior({ desktopNotifications: v })}
-                  label={isMac ? tx('Уведомления на Mac', 'Desktop notifications') : tx('Уведомления на ПК (Windows)', 'Desktop notifications')}
-                  description={
-                    tx('Показывать системное уведомление при новом ЛС или ответе поддержки', 'Show OS toast on incoming DMs or support replies')
-                  }
-                />
-                <Toggle
-                  checked={behavior.notificationSound !== false}
-                  onChange={(v) => void updateBehavior({ notificationSound: v })}
-                  label={tx('Звук уведомления', 'Notification sound')}
-                  description={
-                    behavior.customNotificationSoundName
-                      ? tx('Свой звук: {0}', 'Custom: {0}', behavior.customNotificationSoundName)
-                      : tx('Фирменный быстрый пинг SoundHub (в стиле Discord)', 'Built-in SoundHub chime')
-                  }
-                />
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-fg/10 pt-3">
-                <button
-                  onClick={() => playNotificationSound(behavior.customNotificationSound)}
-                  className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-4 text-xs font-bold transition hover:bg-surface2"
-                >
-                  <Volume2 size={14} className="text-accent" />
-                  {tx('Проверить звук', 'Test sound')}
-                </button>
-                <button
-                  onClick={() => soundInputRef.current?.click()}
-                  className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-4 text-xs font-bold transition hover:bg-surface2"
-                >
-                  <Upload size={14} />
-                  {tx('Загрузить свой звук (до 3 сек)', 'Upload custom (max 3s)')}
-                </button>
-                {behavior.customNotificationSound && (
-                  <button
-                    onClick={async () => {
-                      await updateBehavior({
-                        customNotificationSound: null,
-                        customNotificationSoundName: null
-                      })
-                      toast(tx('Возвращён стандартный звук', 'Reset to default ping'), 'info')
-                    }}
-                    className="h-9 rounded-full bg-red-500/15 px-3.5 text-xs font-bold text-red-300 hover:bg-red-500/25"
-                  >
-                    {tx('Сбросить', 'Reset')}
-                  </button>
-                )}
-                <button
-                  onClick={() => {
-                    void window.soundhub.app.notify({
-                      title: 'SoundHub',
-                      body: tx('Тест уведомления работает!', 'Notification test works!'),
-                      navigate: { name: 'settings', tab: 'general' }
-                    })
-                  }}
-                  className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/50 px-3.5 text-xs font-semibold text-muted transition hover:text-fg"
-                >
-                  <Bell size={13} />
-                  {tx('Тест уведомления', 'Test toast')}
-                </button>
-                <input
-                  ref={soundInputRef}
-                  type="file"
-                  accept="audio/*"
-                  hidden
-                  onChange={(e) => {
-                    void handleUploadCustomSound(e.target.files?.[0])
-                    e.target.value = ''
-                  }}
-                />
-              </div>
-            </Card>
-
-            <Card
-              title="Discord Rich Presence"
-              description={
-                tx('Показывает в твоём профиле Discord текущий трек, исполнителя, обложку и полоску прогресса.', 'Displays your current track, artist, cover art and progress bar in your Discord profile.')
-              }
-              action={
-                <span
-                  className={cx(
-                    'rounded-full px-3 py-1 text-xs font-bold',
-                    discordStatus.connected
-                      ? 'bg-emerald-500/20 text-emerald-400'
-                      : behavior.discordClientId
-                        ? 'bg-amber-500/15 text-amber-300'
-                        : 'bg-surface2/70 text-muted'
-                  )}
-                >
-                  {discordStatus.connected
-                    ? tx('Подключён к Discord', 'Connected')
-                    : behavior.discordClientId
-                      ? tx('Discord не запущен', 'Waiting for Discord')
-                      : tx('Укажи Application ID', 'Set Application ID')}
-                </span>
-              }
-            >
-              <div className="space-y-3">
-                <Toggle
-                  checked={behavior.discordRpc !== false}
-                  onChange={async (v) => {
-                    await updateBehavior({ discordRpc: v })
-                    const st = await window.soundhub.discord.getStatus().catch(() => null)
-                    if (st) setDiscordStatus(st)
-                  }}
-                  label={tx('Включить статус «Слушает SoundHub» в Discord', 'Enable Discord Rich Presence')}
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    value={discordIdDraft}
-                    onChange={(e) => setDiscordIdDraft(e.target.value.replace(/\D/g, '').slice(0, 22))}
-                    placeholder={tx('Discord Application ID (17–20 цифр)', 'Discord Application ID (17–20 digits)')}
-                    className="field h-9 min-w-[240px] flex-1 rounded-xl px-3 font-mono text-xs outline-none focus:ring-2 focus:ring-accent/50"
-                  />
-                  <button
-                    onClick={async () => {
-                      await updateBehavior({ discordClientId: discordIdDraft.trim(), discordRpc: true })
-                      toast(tx('Discord Application ID сохранён!', 'Discord Application ID saved!'), 'success')
-                      setTimeout(() => {
-                        void window.soundhub.discord.getStatus().then(setDiscordStatus).catch(() => undefined)
-                      }, 1200)
-                    }}
-                    className="accent-btn flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-bold"
-                  >
-                    <Save size={13} /> {tx('Сохранить', 'Save')}
-                  </button>
-                  <button
-                    onClick={() =>
-                      void window.soundhub.shell.openExternal('https://discord.com/developers/applications')
-                    }
-                    className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-3.5 text-xs font-semibold text-fg transition hover:bg-surface2"
-                  >
-                    <ExternalLink size={13} /> {tx('Discord Portal', 'Discord Portal')}
-                  </button>
-                </div>
-                <p className="text-[11px] leading-relaxed text-muted">
-                  {tx('Официальный Discord Application ID SoundHub уже встроен по умолчанию — статус работает сразу из коробки. По желанию можно указать свой ID.', 'The official SoundHub Discord Application ID is built in by default so Rich Presence works out of the box. You can optionally enter a custom ID.')}
-                </p>
-              </div>
-            </Card>
-
-            <Card
-              title={t('set.appearance')}
-              description={t('set.appearanceDesc')}
-              action={
-                <button
-                  onClick={() => togglePanel(true)}
-                  className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-sm font-bold"
-                >
-                  <Palette size={15} /> {t('set.customize')}
-                </button>
-              }
-            />
-
-            <Card title={t('set.shortcuts')}>
-              <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
-                {SHORTCUTS.map(([k, v]) => (
-                  <div key={k} className="flex items-center justify-between gap-3 text-sm">
-                    <span className="text-muted">{v}</span>
-                    <kbd className="flex items-center gap-1 rounded-md bg-surface2/70 px-2 py-0.5 font-mono text-xs text-fg/90">
-                      <Keyboard size={11} className="opacity-60" />
-                      {k}
-                    </kbd>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          </>
-        )}
-
-        {tab === 'accounts' && (
+        {sec === 'account' && (
           <>
             <AccountCard />
             <Card
@@ -903,125 +703,8 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
           </>
         )}
 
-        {tab === 'library' && (
+        {sec === 'sound' && (
           <>
-            <Card
-              title={t('set.local')}
-              description={`${plural(folders.length, 'folder')} • ${plural(trackCount, 'track')}`}
-              action={
-                <div className="flex gap-2">
-                  <button
-                    onClick={rescan}
-                    disabled={scanning || folders.length === 0}
-                    className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold transition hover:bg-surface2 disabled:opacity-40"
-                  >
-                    <RefreshCw size={15} className={scanning ? 'animate-spin' : ''} /> {t('set.rescan')}
-                  </button>
-                  <button
-                    onClick={addFolder}
-                    disabled={scanning}
-                    className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-sm font-bold disabled:opacity-50"
-                  >
-                    <FolderPlus size={15} /> {t('lib.addFolder')}
-                  </button>
-                </div>
-              }
-            >
-              <ScanStatus />
-              {folders.length === 0 ? (
-                <p className="text-sm text-muted">{t('set.noFolders')}</p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {folders.map((f) => (
-                    <li key={f.path} className="group flex items-center gap-3 rounded-xl bg-surface2/40 px-3 py-2.5">
-                      <FolderOpen size={18} className="shrink-0 text-accent" />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium text-fg" title={f.path}>
-                          {f.path}
-                        </div>
-                        <div className="text-xs text-muted">{plural(f.trackCount, 'track')}</div>
-                      </div>
-                      <button
-                        onClick={() => removeFolder(f.path)}
-                        className="grid h-8 w-8 place-items-center rounded-full text-muted opacity-0 transition hover:bg-red-500/15 hover:text-red-400 group-hover:opacity-100"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-
-            <Card
-              title={tx('Офлайн-режим и хранилище', 'Offline mode & storage')}
-              description={
-                tx('{0} • {1}', '{0} • {1}', plural(offlineEntriesCount, 'track'), formatBytes(offlineTotalBytes))
-              }
-              action={
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => navigate({ name: 'downloads' })}
-                    className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold transition hover:bg-surface2"
-                  >
-                    <Download size={15} /> {tx('Скачанное', 'Downloads')}
-                  </button>
-                  <button
-                    disabled={offlineEntriesCount === 0}
-                    onClick={() => {
-                      if (window.confirm(tx('Удалить все скачанные треки?', 'Delete all downloaded tracks?'))) {
-                        void clearOfflineAll()
-                      }
-                    }}
-                    className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold text-fg/80 transition hover:bg-red-500/15 hover:text-red-400 disabled:opacity-40"
-                  >
-                    <Trash2 size={15} /> {tx('Очистить', 'Clear')}
-                  </button>
-                </div>
-              }
-            >
-              <div className="-mx-3">
-                <Toggle
-                  checked={offlineSettings.offlineMode}
-                  onChange={(v) => void setOfflineSettings({ offlineMode: v })}
-                  label={tx('Офлайн-режим', 'Offline mode')}
-                  description={
-                    tx('Блокирует онлайн-запросы: играют только скачанные и локальные файлы', 'Block online requests: play only downloaded & local tracks')
-                  }
-                />
-                <Toggle
-                  checked={offlineSettings.autoDownloadLikes}
-                  onChange={(v) => void setOfflineSettings({ autoDownloadLikes: v })}
-                  label={tx('Автоскачивание лайков', 'Auto-download likes')}
-                  description={
-                    tx('Сохранять новые лайкнутые треки на устройство автоматически', 'Automatically download newly liked tracks')
-                  }
-                />
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="mr-1 text-xs font-semibold text-muted">{tx('Качество:', 'Quality:')}</span>
-                {(
-                  [
-                    ['economy', tx('Эконом (128 kbps)', 'Economy (128 kbps)')],
-                    ['high', tx('Высокое', 'High')]
-                  ] as ['economy' | 'high', string][]
-                ).map(([q, label]) => (
-                  <button
-                    key={q}
-                    onClick={() => void setOfflineSettings({ quality: q })}
-                    className={cx(
-                      'h-8 rounded-full px-4 text-xs font-semibold transition',
-                      offlineSettings.quality === q
-                        ? 'bg-accent/20 text-accent ring-1 ring-accent/50'
-                        : 'bg-surface2/70 text-fg/75 hover:bg-surface2'
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </Card>
-
             <Card
               title={tx('Откуда играет музыка', 'Where music plays from')}
               description={
@@ -1049,7 +732,10 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 ))}
               </div>
             </Card>
-
+            {moreToggle}
+            {more && (
+              <>
+            <BlockedArtists ru={ru} />
             <Card
               title={t('set.engine')}
               description={
@@ -1118,10 +804,363 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
                 {ytdlpErr && <div className="mt-2 text-xs text-red-400">{ytdlpErr}</div>}
               </div>
             </Card>
+              </>
+            )}
           </>
         )}
 
-        {tab === 'updates' && (() => {
+        {sec === 'offline' && (
+          <>
+            <Card
+              title={tx('Офлайн-режим и хранилище', 'Offline mode & storage')}
+              description={
+                tx('{0} • {1}', '{0} • {1}', plural(offlineEntriesCount, 'track'), formatBytes(offlineTotalBytes))
+              }
+              action={
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => navigate({ name: 'downloads' })}
+                    className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold transition hover:bg-surface2"
+                  >
+                    <Download size={15} /> {tx('Скачанное', 'Downloads')}
+                  </button>
+                  <button
+                    disabled={offlineEntriesCount === 0}
+                    onClick={() => {
+                      if (window.confirm(tx('Удалить все скачанные треки?', 'Delete all downloaded tracks?'))) {
+                        void clearOfflineAll()
+                      }
+                    }}
+                    className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold text-fg/80 transition hover:bg-red-500/15 hover:text-red-400 disabled:opacity-40"
+                  >
+                    <Trash2 size={15} /> {tx('Очистить', 'Clear')}
+                  </button>
+                </div>
+              }
+            >
+              <div className="-mx-3">
+                <Toggle
+                  checked={offlineSettings.offlineMode}
+                  onChange={(v) => void setOfflineSettings({ offlineMode: v })}
+                  label={tx('Офлайн-режим', 'Offline mode')}
+                  description={
+                    tx('Блокирует онлайн-запросы: играют только скачанные и локальные файлы', 'Block online requests: play only downloaded & local tracks')
+                  }
+                />
+                <Toggle
+                  checked={offlineSettings.autoDownloadLikes}
+                  onChange={(v) => void setOfflineSettings({ autoDownloadLikes: v })}
+                  label={tx('Автоскачивание лайков', 'Auto-download likes')}
+                  description={
+                    tx('Сохранять новые лайкнутые треки на устройство автоматически', 'Automatically download newly liked tracks')
+                  }
+                />
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="mr-1 text-xs font-semibold text-muted">{tx('Качество:', 'Quality:')}</span>
+                {(
+                  [
+                    ['economy', tx('Эконом (128 kbps)', 'Economy (128 kbps)')],
+                    ['high', tx('Высокое', 'High')]
+                  ] as ['economy' | 'high', string][]
+                ).map(([q, label]) => (
+                  <button
+                    key={q}
+                    onClick={() => void setOfflineSettings({ quality: q })}
+                    className={cx(
+                      'h-8 rounded-full px-4 text-xs font-semibold transition',
+                      offlineSettings.quality === q
+                        ? 'bg-accent/20 text-accent ring-1 ring-accent/50'
+                        : 'bg-surface2/70 text-fg/75 hover:bg-surface2'
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </Card>
+            <Card
+              title={t('set.local')}
+              description={`${plural(folders.length, 'folder')} • ${plural(trackCount, 'track')}`}
+              action={
+                <div className="flex gap-2">
+                  <button
+                    onClick={rescan}
+                    disabled={scanning || folders.length === 0}
+                    className="flex h-9 items-center gap-2 rounded-full bg-surface2/60 px-4 text-sm font-semibold transition hover:bg-surface2 disabled:opacity-40"
+                  >
+                    <RefreshCw size={15} className={scanning ? 'animate-spin' : ''} /> {t('set.rescan')}
+                  </button>
+                  <button
+                    onClick={addFolder}
+                    disabled={scanning}
+                    className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-sm font-bold disabled:opacity-50"
+                  >
+                    <FolderPlus size={15} /> {t('lib.addFolder')}
+                  </button>
+                </div>
+              }
+            >
+              <ScanStatus />
+              {folders.length === 0 ? (
+                <p className="text-sm text-muted">{t('set.noFolders')}</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {folders.map((f) => (
+                    <li key={f.path} className="group flex items-center gap-3 rounded-xl bg-surface2/40 px-3 py-2.5">
+                      <FolderOpen size={18} className="shrink-0 text-accent" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-medium text-fg" title={f.path}>
+                          {f.path}
+                        </div>
+                        <div className="text-xs text-muted">{plural(f.trackCount, 'track')}</div>
+                      </div>
+                      <button
+                        onClick={() => removeFolder(f.path)}
+                        className="grid h-8 w-8 place-items-center rounded-full text-muted opacity-0 transition hover:bg-red-500/15 hover:text-red-400 group-hover:opacity-100"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </>
+        )}
+
+        {sec === 'look' && (
+          <>
+            <Card
+              title={t('set.appearance')}
+              description={t('set.appearanceDesc')}
+              action={
+                <button
+                  onClick={() => togglePanel(true)}
+                  className="accent-btn flex h-9 items-center gap-2 rounded-full px-4 text-sm font-bold"
+                >
+                  <Palette size={15} /> {t('set.customize')}
+                </button>
+              }
+            />
+          </>
+        )}
+
+        {sec === 'lang' && (
+          <>
+            <Card
+              title={t('set.language')}
+              description={t('set.languageDesc')}
+              action={
+                <div className="flex items-center gap-1.5">
+                  <Globe size={16} className="mr-1 text-muted" />
+                  {LANGS.map(({ code, name: label }) => (
+                    <button
+                      key={code}
+                      onClick={() => setLang(code)}
+                      className={cx(
+                        'h-9 rounded-full px-4 text-xs font-bold transition',
+                        lang === code ? 'accent-btn' : 'bg-surface2/60 text-fg/80 hover:bg-surface2'
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              }
+            />
+          </>
+        )}
+
+        {sec === 'notify' && (
+          <>
+            <Card
+              title={tx('Уведомления и звук (ЛС и поддержка)', 'Notifications & Sound')}
+              description={
+                tx('Быстрый фирменный сигнал в стиле Discord при новых сообщениях — можно заменить на свой звук до 3 секунд.', 'Discord-style ping for DMs & support — or upload your own sound (up to 3s).')
+              }
+            >
+              <div className="-mx-3 space-y-1">
+                <Toggle
+                  checked={behavior.desktopNotifications !== false}
+                  onChange={(v) => void updateBehavior({ desktopNotifications: v })}
+                  label={isMac ? tx('Уведомления на Mac', 'Desktop notifications') : tx('Уведомления на ПК (Windows)', 'Desktop notifications')}
+                  description={
+                    tx('Показывать системное уведомление при новом ЛС или ответе поддержки', 'Show OS toast on incoming DMs or support replies')
+                  }
+                />
+                <Toggle
+                  checked={behavior.notificationSound !== false}
+                  onChange={(v) => void updateBehavior({ notificationSound: v })}
+                  label={tx('Звук уведомления', 'Notification sound')}
+                  description={
+                    behavior.customNotificationSoundName
+                      ? tx('Свой звук: {0}', 'Custom: {0}', behavior.customNotificationSoundName)
+                      : tx('Фирменный быстрый пинг SoundHub (в стиле Discord)', 'Built-in SoundHub chime')
+                  }
+                />
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-fg/10 pt-3">
+                <button
+                  onClick={() => playNotificationSound(behavior.customNotificationSound)}
+                  className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-4 text-xs font-bold transition hover:bg-surface2"
+                >
+                  <Volume2 size={14} className="text-accent" />
+                  {tx('Проверить звук', 'Test sound')}
+                </button>
+                <button
+                  onClick={() => soundInputRef.current?.click()}
+                  className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-4 text-xs font-bold transition hover:bg-surface2"
+                >
+                  <Upload size={14} />
+                  {tx('Загрузить свой звук (до 3 сек)', 'Upload custom (max 3s)')}
+                </button>
+                {behavior.customNotificationSound && (
+                  <button
+                    onClick={async () => {
+                      await updateBehavior({
+                        customNotificationSound: null,
+                        customNotificationSoundName: null
+                      })
+                      toast(tx('Возвращён стандартный звук', 'Reset to default ping'), 'info')
+                    }}
+                    className="h-9 rounded-full bg-red-500/15 px-3.5 text-xs font-bold text-red-300 hover:bg-red-500/25"
+                  >
+                    {tx('Сбросить', 'Reset')}
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    void window.soundhub.app.notify({
+                      title: 'SoundHub',
+                      body: tx('Тест уведомления работает!', 'Notification test works!'),
+                      navigate: { name: 'settings', tab: 'general' }
+                    })
+                  }}
+                  className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/50 px-3.5 text-xs font-semibold text-muted transition hover:text-fg"
+                >
+                  <Bell size={13} />
+                  {tx('Тест уведомления', 'Test toast')}
+                </button>
+                <input
+                  ref={soundInputRef}
+                  type="file"
+                  accept="audio/*"
+                  hidden
+                  onChange={(e) => {
+                    void handleUploadCustomSound(e.target.files?.[0])
+                    e.target.value = ''
+                  }}
+                />
+              </div>
+            </Card>
+          </>
+        )}
+
+        {sec === 'privacy' && <PrivacyCard ru={ru} />}
+
+        {sec === 'system' && (
+          <>
+            <Card title={t('set.system')} description={t('set.systemDesc')}>
+              <div className="-mx-3 space-y-1">
+                <Toggle
+                  checked={behavior.closeToTray}
+                  onChange={(v) => void updateBehavior({ closeToTray: v })}
+                  label={t('set.tray')}
+                  description={t('set.trayDesc')}
+                />
+                {!isMac && <Toggle
+                  checked={behavior.globalHotkeys}
+                  onChange={(v) => void updateBehavior({ globalHotkeys: v })}
+                  label={t('set.hotkeys')}
+                  description={t('set.hotkeysDesc')}
+                />}
+              </div>
+            </Card>
+            <Card
+              title="Discord Rich Presence"
+              description={
+                tx('Показывает в твоём профиле Discord текущий трек, исполнителя, обложку и полоску прогресса.', 'Displays your current track, artist, cover art and progress bar in your Discord profile.')
+              }
+              action={
+                <span
+                  className={cx(
+                    'rounded-full px-3 py-1 text-xs font-bold',
+                    discordStatus.connected
+                      ? 'bg-emerald-500/20 text-emerald-400'
+                      : behavior.discordClientId
+                        ? 'bg-amber-500/15 text-amber-300'
+                        : 'bg-surface2/70 text-muted'
+                  )}
+                >
+                  {discordStatus.connected
+                    ? tx('Подключён к Discord', 'Connected')
+                    : behavior.discordClientId
+                      ? tx('Discord не запущен', 'Waiting for Discord')
+                      : tx('Укажи Application ID', 'Set Application ID')}
+                </span>
+              }
+            >
+              <div className="space-y-3">
+                <Toggle
+                  checked={behavior.discordRpc !== false}
+                  onChange={async (v) => {
+                    await updateBehavior({ discordRpc: v })
+                    const st = await window.soundhub.discord.getStatus().catch(() => null)
+                    if (st) setDiscordStatus(st)
+                  }}
+                  label={tx('Включить статус «Слушает SoundHub» в Discord', 'Enable Discord Rich Presence')}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={discordIdDraft}
+                    onChange={(e) => setDiscordIdDraft(e.target.value.replace(/\D/g, '').slice(0, 22))}
+                    placeholder={tx('Discord Application ID (17–20 цифр)', 'Discord Application ID (17–20 digits)')}
+                    className="field h-9 min-w-[240px] flex-1 rounded-xl px-3 font-mono text-xs outline-none focus:ring-2 focus:ring-accent/50"
+                  />
+                  <button
+                    onClick={async () => {
+                      await updateBehavior({ discordClientId: discordIdDraft.trim(), discordRpc: true })
+                      toast(tx('Discord Application ID сохранён!', 'Discord Application ID saved!'), 'success')
+                      setTimeout(() => {
+                        void window.soundhub.discord.getStatus().then(setDiscordStatus).catch(() => undefined)
+                      }, 1200)
+                    }}
+                    className="accent-btn flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-bold"
+                  >
+                    <Save size={13} /> {tx('Сохранить', 'Save')}
+                  </button>
+                  <button
+                    onClick={() =>
+                      void window.soundhub.shell.openExternal('https://discord.com/developers/applications')
+                    }
+                    className="flex h-9 items-center gap-1.5 rounded-full bg-surface2/70 px-3.5 text-xs font-semibold text-fg transition hover:bg-surface2"
+                  >
+                    <ExternalLink size={13} /> {tx('Discord Portal', 'Discord Portal')}
+                  </button>
+                </div>
+                <p className="text-[11px] leading-relaxed text-muted">
+                  {tx('Официальный Discord Application ID SoundHub уже встроен по умолчанию — статус работает сразу из коробки. По желанию можно указать свой ID.', 'The official SoundHub Discord Application ID is built in by default so Rich Presence works out of the box. You can optionally enter a custom ID.')}
+                </p>
+              </div>
+            </Card>
+            <Card title={t('set.shortcuts')}>
+              <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+                {SHORTCUTS.map(([k, v]) => (
+                  <div key={k} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="text-muted">{v}</span>
+                    <kbd className="flex items-center gap-1 rounded-md bg-surface2/70 px-2 py-0.5 font-mono text-xs text-fg/90">
+                      <Keyboard size={11} className="opacity-60" />
+                      {k}
+                    </kbd>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </>
+        )}
+
+        {sec === 'updates' && (() => {
           const highlights = ru
             ? [
                 'Облачная синхронизация лайкнутых треков и плейлистов между ПК и iPhone/Android (через твой аккаунт SoundHub Social в Supabase).',
@@ -1390,7 +1429,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
           )
         })()}
 
-        {tab === 'donate' && (() => {
+        {sec === 'donate' && (() => {
           const activeNet = CRYPTO_NETWORKS.find((n) => n.id === network) ?? CRYPTO_NETWORKS[0]
           return (
             <div className="space-y-5">
@@ -1668,6 +1707,7 @@ export function SettingsView({ initialTab }: { initialTab?: SettingsTab }): JSX.
             </div>
           )
         })()}
+        </div>
       </div>
 
       <p className="pt-8 text-center text-xs text-muted">

@@ -58,7 +58,7 @@ export function DownloadsView(): JSX.Element {
               <WifiOff size={14} className={settings.offlineMode || !networkOnline ? 'text-amber-300' : 'text-accent'} />
               {tx('Офлайн-библиотека', 'Offline library')}
             </div>
-            <h1 className="mt-2 text-5xl font-black leading-tight tracking-tight">
+            <h1 className="mt-2 display text-4xl leading-tight">
               {tx('Скачанное', 'Downloads')}
             </h1>
             <div className="mt-3 text-sm text-fg/80">

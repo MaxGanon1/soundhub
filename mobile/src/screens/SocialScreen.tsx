@@ -1,3 +1,4 @@
+import { DISPLAY } from '../lib/fonts'
 import { referralError } from '../components/ContestPanel'
 import { tx } from '../lib/i18n'
 import { ArrowLeft, Blend, Check, Headphones, KeyRound, Lock, MessageCircle, Play, Reply, Search, Send, Shield, UserPlus, X } from 'lucide-react-native'
@@ -856,7 +857,7 @@ export function SocialScreen(): JSX.Element {
 const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 16, paddingTop: 8 },
   heroHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
-  heading: { fontSize: 28, fontWeight: '900', marginBottom: 12 },
+  heading: { fontSize: 22, fontFamily: DISPLAY, marginBottom: 12 },
   seg: { flexDirection: 'row', gap: 7, marginBottom: 14 },
   segBtn: {
     flex: 1,
@@ -889,7 +890,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     padding: 12,
-    borderRadius: 8,
+    borderRadius: 18,
     borderWidth: 1
   },
   person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },

@@ -95,7 +95,7 @@ export function OnlineAlbumView({ albumId }: { albumId: string }): JSX.Element {
               <Disc3 size={14} className="text-accent" />
               {t('col.album')}
             </div>
-            <h1 className="mt-2 line-clamp-2 break-words text-5xl font-black leading-tight tracking-tight">{album.name}</h1>
+            <h1 className="mt-2 line-clamp-2 break-words display text-4xl leading-tight">{album.name}</h1>
             <div className="mt-3 text-sm text-fg/80">
               <button
                 onClick={() => navigate({ name: 'artist', artistName: album.artist })}

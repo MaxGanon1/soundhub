@@ -1,6 +1,6 @@
 import { tx } from '@renderer/lib/i18n'
 import { useMemo, useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Folder, FolderPlus, Link2, Play, Plus, RefreshCw, Search } from 'lucide-react'
+import { ArrowDownCircle, ChevronDown, ChevronRight, Clock, Folder, FolderPlus, Heart, Link2, Play, Plus, RefreshCw, Search } from 'lucide-react'
 import type { SourceId, Track } from '@shared/types'
 import { CollectionCard } from '@renderer/components/CollectionCard'
 import { SourceIcon } from '@renderer/components/SourceIcon'
@@ -15,6 +15,7 @@ import { useT } from '@renderer/lib/i18n'
 import { SOURCES } from '@renderer/lib/sources'
 import { useImporter } from '@renderer/store/importer'
 import { useLibrary } from '@renderer/store/library'
+import { useOffline } from '@renderer/store/offline'
 import { usePlayer } from '@renderer/store/player'
 import { useSpotify } from '@renderer/store/spotify'
 import { useUI, type LibraryTab } from '@renderer/store/ui'
@@ -40,12 +41,69 @@ function FolderGroup({ name, items }: { name: string; items: Collection[] }): JS
     <section>
       <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex items-center gap-2 py-1 text-lg font-bold text-fg">
         {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-        <Folder size={18} className="text-muted" />
+        <span className="flex">
+          {items.slice(0, 3).map((c, i) => (
+            <Cover key={c.id} src={c.cover} seed={c.name} iconSize={12} className={cx('h-8 w-8 rounded-lg ring-2 ring-canvas', i > 0 && '-ml-3')} />
+          ))}
+        </span>
         {name}
         <span className="text-sm font-semibold text-muted">{items.length}</span>
       </button>
       {open && <div className="mt-2"><Grid items={items} /></div>}
     </section>
+  )
+}
+
+/** Top row: liked songs as a big card, plus the two lists that used to live in the menu. */
+function LibraryHero(): JSX.Element {
+  const { t } = useT()
+  const navigate = useUI((s) => s.navigate)
+  const likedCount = useLibrary((s) => s.likedIds.length)
+  const recentCount = useLibrary((s) => s.recentTracks.length)
+  const downloaded = useOffline((s) => s.entryList.length)
+  const { get } = useCollections()
+  const LINK = 'card flex h-[132px] min-w-[170px] flex-1 flex-col justify-between p-4 text-left transition hover:bg-fg/[0.09]'
+  const ICON = 'grid h-11 w-11 place-items-center rounded-[14px] bg-accent/20 text-accent'
+  return (
+    <div className="flex flex-wrap items-stretch gap-3">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => navigate({ name: 'collection', id: 'liked' })}
+        className="relative flex h-[132px] min-w-[260px] flex-[1.6] cursor-pointer flex-col justify-end overflow-hidden rounded-[20px] bg-gradient-to-br from-[#5b3fd6] via-[#9b4de8] to-[#f06ad0] p-5 text-white transition hover:brightness-110"
+      >
+        <Heart size={20} fill="currentColor" className="absolute right-5 top-5 opacity-50" />
+        <div className="display text-xl">{t('nav.liked')}</div>
+        <div className="mt-0.5 flex items-center justify-between">
+          <span className="text-sm text-white/85">{plural(likedCount, 'track')}</span>
+          <button
+            aria-label={t('nav.liked')}
+            onClick={(e) => {
+              e.stopPropagation()
+              const c = get('liked')
+              if (c?.tracks.length) usePlayer.getState().playQueue(c.tracks, 0, { id: 'liked', name: c.name })
+            }}
+            className="grid h-11 w-11 place-items-center rounded-full bg-white text-black shadow-lg transition hover:scale-105"
+          >
+            <Play size={18} fill="currentColor" className="ml-0.5" />
+          </button>
+        </div>
+      </div>
+      <button onClick={() => navigate({ name: 'recent' })} className={LINK}>
+        <span className={ICON}><Clock size={20} /></span>
+        <span>
+          <span className="block text-[15px] font-bold text-fg">{tx('Недавние', 'Recents')}</span>
+          <span className="text-[13px] text-muted">{plural(recentCount, 'track')}</span>
+        </span>
+      </button>
+      <button onClick={() => navigate({ name: 'downloads' })} className={LINK}>
+        <span className={ICON}><ArrowDownCircle size={20} /></span>
+        <span>
+          <span className="block text-[15px] font-bold text-fg">{tx('Скачанное', 'Downloads')}</span>
+          <span className="text-[13px] text-muted">{plural(downloaded, 'track')}</span>
+        </span>
+      </button>
+    </div>
   )
 }
 
@@ -135,7 +193,7 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
   return (
     <div className="px-6 pb-10 pt-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold tracking-tight">{t('lib.title')}</h1>
+        <h1 className="display text-[26px]">{t('lib.title')}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => navigate({ name: 'collection', id: createPlaylist() })}
@@ -150,18 +208,17 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
       </div>
       <ScanStatus />
 
-      <div className="mt-4 flex flex-wrap items-center gap-x-6 border-b border-fg/10">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         {TABS.map((tb) => (
           <button
             key={tb.id}
             onClick={() => navigate({ name: 'library', tab: tb.id })}
             className={cx(
-              'relative h-12 text-[15px] font-semibold transition',
-              tab === tb.id ? 'text-fg' : 'text-muted hover:text-fg'
+              'h-9 rounded-full px-4 text-[13px] font-semibold transition',
+              tab === tb.id ? 'bg-accent text-accent-fg' : 'bg-surface2/60 text-fg hover:bg-surface2'
             )}
           >
             {tb.label}
-            {tab === tb.id && <span className="slider-fill absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-accent" />}
           </button>
         ))}
         <SourcePills plain className="ml-auto" />
@@ -170,6 +227,7 @@ export function LibraryView({ tab = 'playlists' }: { tab?: LibraryTab }): JSX.El
       <div className="mt-5">
         {tab === 'playlists' ? (
           <div className="space-y-8">
+            <LibraryHero />
             {loose.length > 0 && <Grid items={loose} />}
             {folderNames.map((f) => (
               <FolderGroup key={f} name={f} items={shownPlaylists.filter((p) => p.folder === f)} />
