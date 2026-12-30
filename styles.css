@@ -135,3 +135,6 @@ footer{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;padding-bloc
 }
 .calm *,.calm ::before,.calm ::after{animation:none!important;transition:none!important}.calm{scroll-behavior:auto}
 #mac-guide ol{margin-top:48px}
+
+.refbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 16px;padding:12px var(--pad);background:var(--accent);color:var(--ink);font-weight:700;font-size:16px;text-align:center}
+.refbar button{background:var(--ink);color:var(--text);border-radius:99px;padding:6px 16px;font-size:14px;font-weight:700}

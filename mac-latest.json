@@ -1,30 +1,27 @@
 {
-  "version": "1.10.0",
-  "releaseDate": "2026-12-29",
+  "version": "1.11.0",
+  "releaseDate": "2026-12-30",
   "downloadUrl": "https://soundhubapp.com/#mobile",
   "socialEnabled": true,
-  "arm64Url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.10.0/SoundHub-1.10.0-mac-arm64.dmg",
-  "arm64Sha256": "94ccead7ed6716bc97524dceeb3dea7482f069e7c711b54e230937cc25e4e393",
-  "x64Url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.10.0/SoundHub-1.10.0-mac-x64.dmg",
-  "x64Sha256": "674915e8886f384395231e5e1455ccbf186d2147900d309b740e206636b90902",
+  "arm64Url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.11.0/SoundHub-1.11.0-mac-arm64.dmg",
+  "arm64Sha256": "eae78b9a84ac05d3b2ebd36d71626335d290d3feb5f1d995b6a810dde6e4abbc",
+  "x64Url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.11.0/SoundHub-1.11.0-mac-x64.dmg",
+  "x64Sha256": "1af0dd062be7038fb390eb8b5c8eeeddb164e3e7cd72b7765415c392680b96c7",
   "mac": {
     "arm64": {
-      "url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.10.0/SoundHub-1.10.0-mac-arm64.zip",
-      "sha256": "bdba270d7883e62ba94c9e376ce76771f083cc40b6bdfd8477a2c07fca6bb433",
-      "sizeBytes": 165310237
+      "url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.11.0/SoundHub-1.11.0-mac-arm64.zip",
+      "sha256": "4553175cbb02c214c2530ff7c0d9dc20d465751ed99f0c6a8e51cd1d81d11920",
+      "sizeBytes": 165316261
     },
     "x64": {
-      "url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.10.0/SoundHub-1.10.0-mac-x64.zip",
-      "sha256": "49b4c12c39cc1566eb25710130fd73511f6e5a957b8011fc652d8d27aee323d5",
-      "sizeBytes": 171292468
+      "url": "https://github.com/MaxGanon1/soundhub/releases/download/v1.11.0/SoundHub-1.11.0-mac-x64.zip",
+      "sha256": "1a460e13c3d694c4d682502b4f3256a0b1f0b81d3281ec74b65bdeb9068b35bf",
+      "sizeBytes": 171298484
     }
   },
   "notes": [
-    "Пять языков: добавлены украинский, польский и китайский. Язык выбирается в настройках.",
-    "Папки для плейлистов и автоплейлисты «Топ месяца», «Давно не слушал», «Недавно добавленные».",
-    "В чате можно ответить на конкретное сообщение и поставить реакцию.",
-    "Плейлистом можно поделиться ссылкой: по ней его открывают и сохраняют себе.",
-    "В настройках аккаунта: смена пароля, смена почты и новый код восстановления.",
-    "В статусе Discord под ником виден исполнитель."
+    "Конкурс «Пригласи друга» в маркете: с 1 по 10 января разыгрываем NFT-подарок и 5 мишек в Telegram.",
+    "Реферальная ссылка: друг вписывает твой ник при регистрации, и вы оба получаете по 600 поинтов.",
+    "Mac: надёжнее открывается после самообновления."
   ]
 }
