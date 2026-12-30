@@ -1,14 +1,15 @@
 {
-  "version": "1.10.0",
+  "version": "1.11.0",
   "releaseDate": "2026-12-30",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.10.0/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67637859,
-  "androidSha256": "1661ea06a8d1d08e8e47e57eaa008b09a7049ab6120d67d70fef0ba10d711776",
-  "iosVersion": "1.10.0",
-  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.10.0/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 8427097,
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.11.0/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 67641675,
+  "androidSha256": "084ef0b26a233b34a50914d8513cf188ca99f31b0fd0a493ff3881760ba312d7",
+  "iosVersion": "1.11.0",
+  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.11.0/SoundHub-Mobile-iOS.ipa",
+  "iosSizeBytes": 8432514,
   "notes": [
-    "Конкурс «Пригласи друга» в маркете: с 1 по 10 января разыгрываем NFT-подарок и 5 мишек в Telegram.",
-    "Реферальная ссылка: друг вписывает твой ник при регистрации, и вы оба получаете по 600 поинтов."
+    "Новый дизайн: плавающее меню внизу, карточка «Моя волна» на главной, скруглённые карточки.",
+    "Настройки стали проще: короткое меню разделов, редкие опции убраны под «Дополнительно».",
+    "Плавный переход между треками настраивается ползунком, от 0 до 12 секунд."
   ]
 }
