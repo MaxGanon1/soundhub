@@ -1,18 +1,14 @@
 {
-  "version": "1.9.0",
-  "releaseDate": "2026-12-29",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.9.0/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67629631,
-  "androidSha256": "6718ba795693085d27bdc8476063cd77daf0586904261dc8c9dbaf9e8039d25d",
-  "iosVersion": "1.9.0",
-  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.9.0/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 8414125,
+  "version": "1.10.0",
+  "releaseDate": "2026-12-30",
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.10.0/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 67637859,
+  "androidSha256": "1661ea06a8d1d08e8e47e57eaa008b09a7049ab6120d67d70fef0ba10d711776",
+  "iosVersion": "1.10.0",
+  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.10.0/SoundHub-Mobile-iOS.ipa",
+  "iosSizeBytes": 8427097,
   "notes": [
-    "Пять языков: добавлены украинский, польский и китайский. Язык выбирается в настройках.",
-    "Папки для плейлистов и автоплейлисты «Топ месяца», «Давно не слушал», «Недавно добавленные».",
-    "В чате можно ответить на конкретное сообщение и поставить реакцию.",
-    "Плейлистом можно поделиться ссылкой: по ней его открывают и сохраняют себе.",
-    "В настройках аккаунта: смена пароля, смена почты и новый код восстановления.",
-    "Android: режимы звука в плеере — Slowed + Reverb, Speed up, Bass Boost, Phonk, Vocal, Late Night."
+    "Конкурс «Пригласи друга» в маркете: с 1 по 10 января разыгрываем NFT-подарок и 5 мишек в Telegram.",
+    "Реферальная ссылка: друг вписывает твой ник при регистрации, и вы оба получаете по 600 поинтов."
   ]
 }
