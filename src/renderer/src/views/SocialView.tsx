@@ -1,6 +1,8 @@
 import { referralError } from '@renderer/components/ContestPanel'
 import { localeTag } from '@renderer/lib/i18n'
 import { tx } from '@renderer/lib/i18n'
+import { StreakBadge } from '@renderer/components/StreakBadge'
+import { isStreakMilestone } from '@shared/streak'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   Ban,
@@ -120,6 +122,7 @@ export function SocialView({
 
   const status = useSocial((s) => s.status)
   const friends = useSocial((s) => s.friends)
+  const streaks = useSocial((s) => s.streaks)
   const incoming = useSocial((s) => s.incoming)
   const outgoing = useSocial((s) => s.outgoing)
   const blocked = useSocial((s) => s.blocked)
@@ -795,6 +798,7 @@ export function SocialView({
                           serial={f.profile.equippedGiftSerial}
                           size="xs"
                         />
+                        <StreakBadge streak={streaks[f.profile.id]} />
                       </div>
                       <div className="mt-0.5 truncate text-[13px] text-muted">
                         {last ? previewText(last) : live ? (tx('слушает «{0}»', 'listening to {0}', f.activity?.trackTitle)) : `@${f.profile.username}`}
@@ -848,6 +852,7 @@ export function SocialView({
                           serial={activeFriend.profile.equippedGiftSerial}
                           size="xs"
                         />
+                        <StreakBadge streak={streaks[activeFriend.profile.id]} />
                       </div>
                       <div className="mt-0.5 truncate text-[13px] text-muted">
                         {activeFriend.activity?.isPlaying && activeFriend.activity.trackTitle
@@ -1033,6 +1038,15 @@ export function SocialView({
                       )
                     })
                   )}
+                  {(() => {
+                    const s = activeFriend ? streaks[activeFriend.profile.id] : undefined
+                    if (!s?.todayDone || !isStreakMilestone(s.days)) return null
+                    return (
+                      <div className="py-3 text-center text-xs font-semibold text-muted">
+                        🎉 {tx('Серия: {0} дн. подряд', 'Streak: {0} days in a row', s.days)}
+                      </div>
+                    )
+                  })()}
                   <div ref={chatEndRef} />
                 </div>
 
@@ -1124,6 +1138,19 @@ export function SocialView({
                   size="xs"
                 />
               </div>
+              {(() => {
+                const s = streaks[activeFriend.profile.id]
+                if (!s || s.best < 2) return null
+                return (
+                  <div className="mt-4 w-full rounded-[14px] bg-fg/[0.06] p-3">
+                    <div className="text-lg font-bold tabular-nums text-fg">
+                      {s.days >= 2 ? `${s.todayDone ? '🔥' : '⏳'} ${s.days}` : '—'}
+                    </div>
+                    <div className="text-xs text-muted">{tx('серия с тобой, дней', 'day streak with you')}</div>
+                    <div className="mt-1.5 text-[11px] text-muted">{tx('Рекорд — {0}', 'Best: {0}', s.best)}</div>
+                  </div>
+                )
+              })()}
               {(() => {
                 const live = activeFriend.activity?.isPlaying ? activityToTrack(activeFriend.activity) : null
                 if (!live) return null

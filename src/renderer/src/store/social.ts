@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { FriendStreak } from '@shared/streak'
 import type {
   AppBehaviorSettings,
   ChatMessage,
@@ -62,6 +63,7 @@ export function sharedPayloadToTrack(payload: SharedTrackPayload): Track {
 interface SocialState {
   status: SocialStatus | null
   friends: FriendEntry[]
+  streaks: Record<string, FriendStreak>
   incoming: FriendRequestEntry[]
   outgoing: FriendRequestEntry[]
   blocked: SocialProfile[]
@@ -79,6 +81,7 @@ interface SocialState {
   init: () => Promise<void>
   refreshStatus: () => Promise<SocialStatus>
   refreshFriends: () => Promise<void>
+  refreshStreaks: () => void
   openChat: (peerId: string | null) => Promise<void>
   loadMessages: (peerId: string) => Promise<void>
   loadSupportMessages: () => Promise<void>
@@ -97,6 +100,7 @@ interface SocialState {
 
 let unsubEvents: (() => void) | null = null
 let activityTimer: ReturnType<typeof setTimeout> | null = null
+let streakTimer: ReturnType<typeof setTimeout> | undefined
 let libSyncing = false
 let likesSyncing = false
 let accountLikesBootstrapped = false
@@ -174,6 +178,7 @@ function onSignedOut(): void {
   sharedDeleted.clear()
   useSocial.setState({
     friends: [],
+    streaks: {},
     incoming: [],
     outgoing: [],
     blocked: [],
@@ -225,6 +230,7 @@ function withReaction(all: Record<string, ChatMessage[]>, messageId: string, use
 export const useSocial = create<SocialState>()((set, get) => ({
   status: null,
   friends: [],
+  streaks: {},
   incoming: [],
   outgoing: [],
   blocked: [],
@@ -329,6 +335,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
               unreadByPeer: unread
             }
           })
+          get().refreshStreaks()
           if (ev.message.senderId === myId || get().activePeerId === peerId) markSeen(peerId, ev.message.createdAt)
           if (ev.message.senderId !== myId) {
             const sender = s.friends.find((f) => f.profile.id === peerId)?.profile
@@ -380,6 +387,19 @@ export const useSocial = create<SocialState>()((set, get) => ({
 
   clearSupportUnread: () => set({ unreadSupport: 0 }),
 
+  // A streak changes only when a message is sent or arrives, so one delayed call covers a burst.
+  refreshStreaks: () => {
+    clearTimeout(streakTimer)
+    streakTimer = setTimeout(() => {
+      const st = get().status
+      if (!st?.signedIn || !st.enabled) return
+      window.soundhub.social
+        .getFriendStreaks()
+        .then((list) => set({ streaks: Object.fromEntries(list.map((s) => [s.peerId, s])) }))
+        .catch(() => {})
+    }, 800)
+  },
+
   refreshFriends: async () => {
     const st = get().status
     if (!st?.signedIn || !st.enabled) return
@@ -392,6 +412,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
         outgoing: ov.outgoing,
         blocked: ov.blocked
       })
+      get().refreshStreaks()
     } catch {
       /* ignore temporary network errors */
     } finally {
@@ -435,6 +456,7 @@ export const useSocial = create<SocialState>()((set, get) => ({
         messagesByPeer: { ...st.messagesByPeer, [peerId]: [...prev, msg] }
       }
     })
+    get().refreshStreaks()
     markSeen(peerId, msg.createdAt)
     return msg
   },

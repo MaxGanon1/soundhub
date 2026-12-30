@@ -1,3 +1,4 @@
+import { streakVisible } from '@shared/streak'
 import { tx } from '@renderer/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -148,6 +149,7 @@ export function UserProfileView({
 
   const status = useSocial((s) => s.status)
   const friends = useSocial((s) => s.friends)
+  const streaks = useSocial((s) => s.streaks)
   const incoming = useSocial((s) => s.incoming)
   const outgoing = useSocial((s) => s.outgoing)
   const { setStatus, refreshFriends } = useSocial.getState()
@@ -155,6 +157,7 @@ export function UserProfileView({
 
   const me = status?.profile
   const isSelf = Boolean(me && me.id === userId)
+  const bestStreak = Math.max(0, ...Object.values(streaks).map((x) => x.best))
 
   const [data, setData] = useState<ProfilePageData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -629,7 +632,13 @@ export function UserProfileView({
                 [
                   profile.pointsBalance != null && [profile.pointsBalance.toLocaleString('ru-RU'), tx('Поинты', 'Points')],
                   [String((data.gifts ?? []).length), tx('Подарки', 'Gifts')],
-                  (isSelf || !profile.hideWall) && [String(data.comments.length), tx('Стена', 'Wall')]
+                  (isSelf || !profile.hideWall) && [String(data.comments.length), tx('Стена', 'Wall')],
+                  !isSelf &&
+                    streakVisible(streaks[userId]) && [
+                      `${streaks[userId].todayDone ? '🔥' : '⏳'} ${streaks[userId].days}`,
+                      tx('Серия с тобой', 'Streak with you')
+                    ],
+                  isSelf && bestStreak >= 2 && [`🔥 ${bestStreak}`, tx('Рекорд серии', 'Best streak')]
                 ].filter(Boolean) as [string, string][]
               ).map(([value, label]) => (
                 <div key={label} className="min-w-[92px] rounded-[14px] bg-fg/[0.06] px-4 py-2.5">

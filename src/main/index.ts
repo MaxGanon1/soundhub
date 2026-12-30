@@ -1598,6 +1598,7 @@ function registerIpc(): void {
   ipcMain.handle('social:points-claim', () => social.claimListeningPoints())
   ipcMain.handle('social:market-catalog', () => social.getMarketCatalog())
   ipcMain.handle('social:referral-state', () => social.getReferralState())
+  ipcMain.handle('social:friend-streaks', () => social.getFriendStreaks())
   ipcMain.handle('social:set-inviter', (_e, username: string) => social.setInviter(String(username)))
   ipcMain.handle('social:set-contest-telegram', (_e, tg: string) => social.setContestTelegram(String(tg)))
   ipcMain.handle('social:market-leaderboard', (_e, limit?: number) => social.getPointsLeaderboard(limit))

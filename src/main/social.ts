@@ -1,4 +1,5 @@
 import { mapReferralState, type ReferralState } from '../shared/referral'
+import { mapStreaks, type FriendStreak } from '../shared/streak'
 import type { FriendTaste } from '../shared/friendMix'
 import { cleanSharedPlaylist, cleanSharedTracks, type SharedPlaylist } from '../shared/sharedPlaylist'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
@@ -2313,6 +2314,13 @@ export class SocialService {
       this.emit({ type: 'status-changed', status: await this.getStatus() })
     }
     return cleaned
+  }
+
+  async getFriendStreaks(): Promise<FriendStreak[]> {
+    const { client } = await this.requireAuth()
+    const { data, error } = await client.rpc('get_friend_streaks')
+    if (error) throw new Error(error.message)
+    return mapStreaks(data)
   }
 
   // Referrals and the "invite a friend" contest

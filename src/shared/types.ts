@@ -1006,6 +1006,7 @@ export interface SoundHubApi {
     getMarketCatalog(): Promise<MarketItem[]>
     getPointsLeaderboard(limit?: number): Promise<LeaderboardEntry[]>
     getReferralState(): Promise<import('./referral').ReferralState>
+    getFriendStreaks(): Promise<import('./streak').FriendStreak[]>
     setInviter(username: string): Promise<void>
     setContestTelegram(telegram: string): Promise<void>
     getProfileGifts(userId: string): Promise<ProfileGift[]>
