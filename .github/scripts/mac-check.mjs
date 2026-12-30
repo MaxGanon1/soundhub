@@ -54,7 +54,7 @@ await sleep(4000)
 desk('01-desktop')
 await shot('01-start')
 console.log('version', await ev('return window.soundhub.updater.getVersion()'), 'agent', await ev('return navigator.userAgent'))
-for (const [n, ...names] of [['02-home', 'Главная', 'Home'], ['03-search', 'Поиск', 'Search'], ['04-library', 'Медиатека', 'Your Library', 'Library'], ['05-stats', 'Статистика', 'Stats', 'Statistics'], ['06-friends', 'Друзья и чат', 'Friends'], ['07-market', 'Маркет', 'Market'], ['08-settings', 'Настройки', 'Settings']]) {
+for (const [n, ...names] of [['02-home', 'Главная', 'Home'], ['03-search', 'Поиск', 'Search'], ['04-library', 'Медиатека', 'Your Library', 'Library'], ['05-stats', 'Статистика', 'Stats', 'Statistics'], ['06-friends', 'Друзья', 'Friends'], ['07-market', 'Маркет', 'Market'], ['08-settings', 'Настройки', 'Settings']]) {
   check(n, await click(...names))
   await shot(n)
 }
