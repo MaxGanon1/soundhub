@@ -112,3 +112,23 @@ ${found}`
     console.log('[patch-rntp] MusicModule.kt: getAudioSessionId, setSpeedAndPitch')
   }
 }
+
+// --- Android 12+: crash while the app is off the screen. After Android closes the app it brings the
+// music service back by itself (START_STICKY), the library then asks for the "playing now" status at
+// once, Android refuses it to an app in the background and nobody caught that refusal.
+// Nothing can be played after such a restart anyway (the queue lives in JS), so: no restart, and no crash
+// if the status is refused for any other reason.
+if (fs.existsSync(servicePath)) {
+  let svc = fs.readFileSync(servicePath, 'utf8')
+  if (!svc.includes('soundhub: refused in the background')) {
+    const start = /^( *)startForeground\(EMPTY_NOTIFICATION_ID, notification\)(\r?)$/m
+    const sticky = /startAndStopEmptyNotificationToAvoidANR\(\)(\r?\n\s*)return START_STICKY/
+    // fail the install rather than ship a build that still crashes
+    if (!start.test(svc) || !sticky.test(svc)) throw new Error('[patch-rntp] MusicService.kt: background start lines not found')
+    svc = svc
+      .replace(start, '$1try { startForeground(EMPTY_NOTIFICATION_ID, notification) } catch (e: Exception) { return } // soundhub: refused in the background$2')
+      .replace(sticky, 'startAndStopEmptyNotificationToAvoidANR()$1return START_NOT_STICKY')
+    fs.writeFileSync(servicePath, svc, 'utf8')
+    console.log('[patch-rntp] MusicService.kt: no crash on a background start')
+  }
+}
