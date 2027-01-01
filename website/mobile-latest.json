@@ -1,14 +1,14 @@
 {
-  "version": "1.12.0",
-  "releaseDate": "2026-12-30",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.12.0/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67647595,
-  "androidSha256": "418278bf679ff4e119084d5e0bcd7ecb7c72775d6a997932bf1427d34dd9a627",
-  "iosVersion": "1.12.0",
-  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.12.0/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 8438402,
+  "version": "1.12.1",
+  "releaseDate": "2027-01-01",
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.12.1/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 67647467,
+  "androidSha256": "39661439d622f00ef8c410f8e67ae65c621b2201067d6a689c229bbbf4f2586c",
+  "iosVersion": "1.12.1",
+  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.12.1/SoundHub-Mobile-iOS.ipa",
+  "iosSizeBytes": 8438417,
   "notes": [
-    "Серия дней с другом: огонёк в списке друзей, в переписке и в профиле. Пропустили день — серия сгорает.",
-    "Новый вид медиатеки, маркета и профиля."
+    "Android: музыка в фоне больше не обрывается при смене песни.",
+    "Android: приложение больше не вылетает, пока свёрнуто."
   ]
 }
