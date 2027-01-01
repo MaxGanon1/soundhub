@@ -27,7 +27,7 @@ import { SourceIcon } from './SourceIcon'
 import { Cover, IconButton, Slider } from './ui'
 import { useAudioTime } from '@renderer/hooks/useAudioTime'
 import { cx, fmtTime } from '@renderer/lib/format'
-import { useT } from '@renderer/lib/i18n'
+import { tx, useT } from '@renderer/lib/i18n'
 import { useAudioFx } from '@renderer/store/audioFx'
 import { useLibrary } from '@renderer/store/library'
 import { usePlayer, useCurrentTrack } from '@renderer/store/player'
@@ -163,7 +163,7 @@ export function PlayerBar(): JSX.Element {
             <IconButton onClick={() => next()} disabled={!track || !hasNext} className="h-8 w-8" title={t('player.next')}>
               <SkipForward size={20} fill="currentColor" />
             </IconButton>
-            <IconButton onClick={cycleRepeat} active={repeat !== 'off'} className="relative h-8 w-8" title={`${t('player.repeat')}: ${repeat}`}>
+            <IconButton onClick={cycleRepeat} active={repeat !== 'off'} className="relative h-8 w-8" title={`${t('player.repeat')}: ${repeat === 'off' ? tx('выключен', 'off') : repeat === 'one' ? tx('один трек', 'one track') : tx('все треки', 'all tracks')}`}>
               {repeat === 'one' ? <Repeat1 size={17} /> : <Repeat size={17} />}
               {repeat !== 'off' && <span className="absolute -bottom-0.5 h-1 w-1 rounded-full bg-accent" />}
             </IconButton>
@@ -227,7 +227,7 @@ export function PlayerBar(): JSX.Element {
             onClick={() => toggleFxPanel()}
             active={fxPanelOpen || fxEnabled || crossfadeSec > 0 || sleepActive}
             className="relative h-8 w-8"
-            title="Эквалайзер, Slowed/Reverb, кроссфейд и таймер сна"
+            title={tx('Эквалайзер, Slowed/Reverb, кроссфейд и таймер сна', 'Equalizer, Slowed/Reverb, crossfade and sleep timer')}
           >
             {sleepActive ? <Moon size={16} /> : <SlidersHorizontal size={16} />}
             {(fxEnabled || crossfadeSec > 0 || sleepActive) && (
@@ -244,7 +244,7 @@ export function PlayerBar(): JSX.Element {
           <IconButton
             onClick={() => void window.soundhub.mini.toggle()}
             className="h-8 w-8"
-            title="Мини-плеер поверх всех окон"
+            title={tx('Мини-плеер поверх всех окон', 'Mini player on top of all windows')}
           >
             <PictureInPicture2 size={16} />
           </IconButton>

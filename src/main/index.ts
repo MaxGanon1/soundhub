@@ -1679,6 +1679,8 @@ function registerIpc(): void {
 }
 
 function runSmokeTest(win: BrowserWindow): void {
+  // SOUNDHUB_SMOKE_HOLD=1: no script, no exit — the window stays open for a test driven from outside
+  if (process.env.SOUNDHUB_SMOKE_HOLD === '1') return
   const errors: string[] = []
   win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
     if (level >= 3) errors.push(`${message} (${sourceId}:${line})`)

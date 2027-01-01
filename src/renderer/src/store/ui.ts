@@ -224,5 +224,6 @@ export const useUI = create<UIState>()((set, get) => ({
 export const useView = (): View => useUI((s) => s.history[s.cursor])
 
 export function toast(message: string, kind?: Toast['kind'], action?: Toast['action']): void {
-  useUI.getState().pushToast(message, kind, action)
+  // an error from the main process arrives as "Error invoking remote method 'x': Error: text"; people should see only the text
+  useUI.getState().pushToast(String(message ?? '').replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), kind, action)
 }
