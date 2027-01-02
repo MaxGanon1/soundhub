@@ -41,8 +41,9 @@ export function WaveOrb({ playing, onFail }: { playing: boolean; onFail: () => v
     let avg = 0
     const draw = (now: number): void => {
       const { playing: on, accent: hex } = live.current
-      // the wait sets the pace (resting: half the frames) without waking the page on every frame of a fast monitor
-      timer = window.setTimeout(() => (raf = requestAnimationFrame(draw)), on || e > 0.05 ? 12 : 30)
+      // about 30 frames a second, as on the phone: at 60 the orb alone was half of Home's load.
+      // The wait sets the pace without waking the page on every frame of a fast monitor.
+      timer = window.setTimeout(() => (raf = requestAnimationFrame(draw)), 30)
       const dt = Math.min((now - last) / 1000, 0.1)
       last = now
       e += ((on ? 1 : 0) - e) * Math.min(1, dt * 2.5)
