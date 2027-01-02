@@ -117,6 +117,8 @@ function attachListeners(): void {
   })
 
   TrackPlayer.addEventListener(Event.PlaybackError, (ev) => {
+    // Android refused the "playing now" status; the song itself plays, restarting it would only make it worse
+    if (ev.code === 'android-foreground-service-start-not-allowed') return
     activeCb?.onError(ev.message || 'Playback error')
   })
 }
@@ -157,7 +159,11 @@ async function ensurePlayer(): Promise<void> {
       Capability.SeekTo
     ],
     android: {
-      appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback
+      appKilledPlaybackBehavior: AppKilledPlaybackBehavior.ContinuePlayback,
+      // Between two songs the player is empty while the next link is looked up. The library drops the
+      // "playing now" status after 5 seconds of that, and Android 12+ does not give it back to an app
+      // that is off the screen: the music then dies within a minute. A minute covers a slow network.
+      stopForegroundGracePeriod: 60
     }
   })
   playerReady = true

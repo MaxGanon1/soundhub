@@ -216,8 +216,7 @@ function ensureAudioGraph(): AudioGraph | null {
       prev = node
     }
     prev.connect(bassNode)
-    bassNode.connect(dryGain)
-    bassNode.connect(convolver)
+    bassNode.connect(dryGain) // applyAudioFx feeds the convolver only while reverb is turned up: it is costly
     convolver.connect(wetGain)
     dryGain.connect(fadeGain)
     wetGain.connect(fadeGain)
@@ -242,6 +241,8 @@ export function setBaseAudioVolume(linearGain: number): void {
   baseVolumeGain = Math.max(0, Math.min(1, linearGain))
   audio.volume = baseVolumeGain
 }
+
+let reverbOn = false
 
 export function applyAudioFx(fx: AudioFxSnapshot): void {
   pendingFx = fx
@@ -281,6 +282,11 @@ export function applyAudioFx(fx: AudioFxSnapshot): void {
   })
   g.bassNode.gain.setTargetAtTime(active ? fx.bassBoost : 0, now, 0.04)
   const wet = active ? Math.min(1, Math.max(0, fx.reverb)) : 0
+  if (wet > 0 !== reverbOn) {
+    reverbOn = wet > 0
+    if (reverbOn) g.bassNode.connect(g.convolver)
+    else g.bassNode.disconnect(g.convolver)
+  }
   g.wetGain.gain.setTargetAtTime(wet * 0.72, now, 0.05)
   g.dryGain.gain.setTargetAtTime(1 - wet * 0.25, now, 0.05)
 }

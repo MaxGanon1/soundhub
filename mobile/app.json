@@ -3,7 +3,7 @@
     "name": "SoundHub",
     "slug": "soundhub-mobile",
     "scheme": "soundhub",
-    "version": "1.12.0",
+    "version": "1.12.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -26,7 +26,7 @@
     },
     "android": {
       "package": "com.soundhub.mobile",
-      "versionCode": 23,
+      "versionCode": 25,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#a855f7"

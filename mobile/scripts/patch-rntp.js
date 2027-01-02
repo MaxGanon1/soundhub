@@ -112,3 +112,44 @@ ${found}`
     console.log('[patch-rntp] MusicModule.kt: getAudioSessionId, setSpeedAndPitch')
   }
 }
+
+// --- Android 12+: crash while the app is off the screen. After Android closes the app it brings the
+// music service back by itself (START_STICKY), the library then asks for the "playing now" status at
+// once, Android refuses it to an app in the background and nobody caught that refusal.
+// Nothing can be played after such a restart anyway (the queue lives in JS), so: no restart, and no crash
+// if the status is refused for any other reason.
+if (fs.existsSync(servicePath)) {
+  let svc = fs.readFileSync(servicePath, 'utf8')
+  if (!svc.includes('soundhub: refused in the background')) {
+    const start = /^( *)startForeground\(EMPTY_NOTIFICATION_ID, notification\)(\r?)$/m
+    const sticky = /startAndStopEmptyNotificationToAvoidANR\(\)(\r?\n\s*)return START_STICKY/
+    // fail the install rather than ship a build that still crashes
+    if (!start.test(svc) || !sticky.test(svc)) throw new Error('[patch-rntp] MusicService.kt: background start lines not found')
+    svc = svc
+      .replace(start, '$1try { startForeground(EMPTY_NOTIFICATION_ID, notification) } catch (e: Exception) { return } // soundhub: refused in the background$2')
+      .replace(sticky, 'startAndStopEmptyNotificationToAvoidANR()$1return START_NOT_STICKY')
+    fs.writeFileSync(servicePath, svc, 'utf8')
+    console.log('[patch-rntp] MusicService.kt: no crash on a background start')
+  }
+}
+
+// --- The "playing now" status was dropped in the middle of a song change. The library drops it N seconds
+// after every pause or song end without looking at what happened since: a timer from an old pause fired
+// while the next song was loading, and Android does not give the status back to an app off the screen.
+// Now only the latest timer counts, and any song that starts playing cancels the ones before it:
+// the status goes only after N seconds with nothing playing.
+if (fs.existsSync(servicePath)) {
+  let svc = fs.readFileSync(servicePath, 'utf8')
+  if (!svc.includes('soundhubStopToken')) {
+    const decl = /^( *)var stopForegroundWhenNotOngoing = false(\r?)$/m
+    const flags = /^( *)removeNotificationWhenNotOngoing = stopForegroundWhenNotOngoing && it in REMOVABLE_STATES(\r?)$/m
+    const timer = /scope\.launch \{(\r?\n\s*delay\(stopForegroundGracePeriod\.toLong\(\) \* 1000\)\r?\n\s*)if \(shouldStopForeground\(\)\) \{/
+    if (!decl.test(svc) || !flags.test(svc) || !timer.test(svc)) throw new Error('[patch-rntp] MusicService.kt: foreground timer lines not found')
+    svc = svc
+      .replace(decl, '$1var stopForegroundWhenNotOngoing = false$2\n$1var soundhubStopToken = 0$2')
+      .replace(flags, '$1removeNotificationWhenNotOngoing = stopForegroundWhenNotOngoing && it in REMOVABLE_STATES$2\n$1if (!stopForegroundWhenNotOngoing) soundhubStopToken++$2')
+      .replace(timer, 'val soundhubToken = ++soundhubStopToken; scope.launch {$1if (soundhubToken == soundhubStopToken && shouldStopForeground()) {')
+    fs.writeFileSync(servicePath, svc, 'utf8')
+    console.log('[patch-rntp] MusicService.kt: foreground status is kept through a song change')
+  }
+}

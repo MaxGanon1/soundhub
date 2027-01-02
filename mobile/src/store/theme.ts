@@ -127,7 +127,7 @@ export const useTheme = create<ThemeState>()(
       preferredSource: 'auto',
       autoFallback: true,
       launchEffects: true,
-      snowEffect: true,
+      snowEffect: false,
       waveEffect: true,
       friendNotifications: true,
       notificationSound: true,
@@ -156,7 +156,13 @@ export const useTheme = create<ThemeState>()(
       setLeveling: (leveling) => set({ leveling }),
       setCrossfadeSec: (crossfadeSec) => set({ crossfadeSec })
     }),
-    { name: 'soundhub-mobile-theme', storage: createJSONStorage(() => AsyncStorage) }
+    {
+      name: 'soundhub-mobile-theme',
+      storage: createJSONStorage(() => AsyncStorage),
+      // v1: snow used to be on for everyone and kept every screen redrawing; it is opt-in now
+      version: 1,
+      migrate: (saved) => ({ ...(saved as ThemeState), snowEffect: false })
+    }
   )
 )
 

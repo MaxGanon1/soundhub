@@ -1,15 +1,14 @@
 {
-  "version": "1.11.0",
-  "releaseDate": "2026-12-30",
-  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.11.0/SoundHub-Mobile-Android.apk",
-  "androidSizeBytes": 67641675,
-  "androidSha256": "084ef0b26a233b34a50914d8513cf188ca99f31b0fd0a493ff3881760ba312d7",
-  "iosVersion": "1.11.0",
-  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.11.0/SoundHub-Mobile-iOS.ipa",
-  "iosSizeBytes": 8432514,
+  "version": "1.12.1",
+  "releaseDate": "2027-01-01",
+  "androidUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.12.1/SoundHub-Mobile-Android.apk",
+  "androidSizeBytes": 67647467,
+  "androidSha256": "39661439d622f00ef8c410f8e67ae65c621b2201067d6a689c229bbbf4f2586c",
+  "iosVersion": "1.12.1",
+  "iosUrl": "https://github.com/MaxGanon1/soundhub/releases/download/mobile-v1.12.1/SoundHub-Mobile-iOS.ipa",
+  "iosSizeBytes": 8438417,
   "notes": [
-    "Новый дизайн: плавающее меню внизу, карточка «Моя волна» на главной, скруглённые карточки.",
-    "Настройки стали проще: короткое меню разделов, редкие опции убраны под «Дополнительно».",
-    "Плавный переход между треками настраивается ползунком, от 0 до 12 секунд."
+    "Android: музыка в фоне больше не обрывается при смене песни.",
+    "Android: приложение больше не вылетает, пока свёрнуто."
   ]
 }
