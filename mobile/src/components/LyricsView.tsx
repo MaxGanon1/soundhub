@@ -36,27 +36,39 @@ async function fetchLyricsCached(track: Track): Promise<LyricsResult> {
   return p
 }
 
-/** Index of the line being sung. Re-renders the view when the line changes, not on every frame. */
+/** Index of the line being sung. Re-renders the view when the line changes, not on every frame or position report. */
 function useActiveLine(data: LyricsResult | null, offset: number): number {
-  const position = usePlayer((s) => s.position)
-  const playing = usePlayer((s) => s.playing)
   const [idx, setIdx] = useState(-1)
 
   useEffect(() => {
     const lines = data?.synced ? data.lines : []
-    const at = Date.now()
+    let pos = -1
+    let at = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
     const sync = (): void => {
+      const { position, playing } = usePlayer.getState()
+      if (position !== pos) {
+        pos = position
+        at = Date.now()
+      }
       // the player reports its position a few times a second; the clock fills the gap
-      const adj = position + (playing ? Math.min(0.9, (Date.now() - at) / 1000) : 0) + offset + 0.15
+      const ahead = playing ? (Date.now() - at) / 1000 : 0
+      const adj = pos + Math.min(0.9, ahead) + offset + 0.15
       let i = -1
       while (i + 1 < lines.length && lines[i + 1].time <= adj) i++
       setIdx(i)
+      clearTimeout(timer)
+      // the next line starts before the next report: wake up right on it
+      const wait = i + 1 < lines.length ? (lines[i + 1].time - adj) * 1000 : Infinity
+      if (playing && ahead < 0.9 && wait < 450) timer = setTimeout(sync, wait)
     }
     sync()
-    if (!playing) return
-    const timer = setInterval(sync, 50)
-    return () => clearInterval(timer)
-  }, [data, offset, position, playing])
+    const unsub = usePlayer.subscribe(sync)
+    return () => {
+      unsub()
+      clearTimeout(timer)
+    }
+  }, [data, offset])
 
   return idx
 }
@@ -123,7 +135,8 @@ const LyricLineRow = memo(function LyricLineRow({
   )
 })
 
-export function LyricsView({ track }: { track: Track }): JSX.Element {
+/** Memoised: the full player re-renders on every position report, the lyrics must not. */
+export const LyricsView = memo(function LyricsView({ track }: { track: Track }): JSX.Element {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
   const [data, setData] = useState<LyricsResult | null>(null)
@@ -265,7 +278,7 @@ export function LyricsView({ track }: { track: Track }): JSX.Element {
       )}
     </View>
   )
-}
+})
 
 const styles = StyleSheet.create({
   root: { flex: 1, marginVertical: 6 },
