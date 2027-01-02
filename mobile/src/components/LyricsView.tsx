@@ -1,6 +1,6 @@
 import { tx } from '../lib/i18n'
 import { Minus, Plus, RotateCcw } from 'lucide-react-native'
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react'
+import React, { memo, useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
@@ -36,32 +36,29 @@ async function fetchLyricsCached(track: Track): Promise<LyricsResult> {
   return p
 }
 
-function useSmoothAudioTime(): number {
+/** Index of the line being sung. Re-renders the view when the line changes, not on every frame. */
+function useActiveLine(data: LyricsResult | null, offset: number): number {
   const position = usePlayer((s) => s.position)
   const playing = usePlayer((s) => s.playing)
-  const [smoothTime, setSmoothTime] = useState(position)
-  const anchorPosRef = useRef(position)
-  const anchorAtRef = useRef(Date.now())
+  const [idx, setIdx] = useState(-1)
 
   useEffect(() => {
-    anchorPosRef.current = position
-    anchorAtRef.current = Date.now()
-    setSmoothTime(position)
-  }, [position])
-
-  useEffect(() => {
-    if (!playing) return
-    let raf = 0
-    const tick = (): void => {
-      const elapsed = Math.min(0.9, (Date.now() - anchorAtRef.current) / 1000)
-      setSmoothTime(anchorPosRef.current + elapsed)
-      raf = requestAnimationFrame(tick)
+    const lines = data?.synced ? data.lines : []
+    const at = Date.now()
+    const sync = (): void => {
+      // the player reports its position a few times a second; the clock fills the gap
+      const adj = position + (playing ? Math.min(0.9, (Date.now() - at) / 1000) : 0) + offset + 0.15
+      let i = -1
+      while (i + 1 < lines.length && lines[i + 1].time <= adj) i++
+      setIdx(i)
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [playing])
+    sync()
+    if (!playing) return
+    const timer = setInterval(sync, 50)
+    return () => clearInterval(timer)
+  }, [data, offset, position, playing])
 
-  return smoothTime
+  return idx
 }
 
 interface LineRowProps {
@@ -129,7 +126,6 @@ const LyricLineRow = memo(function LyricLineRow({
 export function LyricsView({ track }: { track: Track }): JSX.Element {
   const c = useColors()
   const ru = useTheme((s) => s.lang) === 'ru'
-  const time = useSmoothAudioTime()
   const [data, setData] = useState<LyricsResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [offset, setOffset] = useState(0)
@@ -154,16 +150,7 @@ export function LyricsView({ track }: { track: Track }): JSX.Element {
     }
   }, [track.id, track.artist, track.title, track.duration])
 
-  const activeIdx = useMemo(() => {
-    if (!data?.synced || !data.lines.length) return -1
-    const adj = time + offset + 0.15
-    let idx = -1
-    for (let i = 0; i < data.lines.length; i++) {
-      if (data.lines[i].time <= adj) idx = i
-      else break
-    }
-    return idx
-  }, [data, time, offset])
+  const activeIdx = useActiveLine(data, offset)
 
   useEffect(() => {
     if (activeIdx < 0) return

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { audio } from '@renderer/lib/audio'
 import { getResumePosition, usePlayer } from '@renderer/store/player'
 
-/** Smooth playback position (rAF while playing, event-driven while paused). */
+/** Playback position: about 8 updates a second while playing (none while the window is out of sight), event-driven while paused. */
 export function useAudioTime(): number {
   const playing = usePlayer((s) => s.playing)
   const index = usePlayer((s) => s.index)
@@ -10,16 +10,13 @@ export function useAudioTime(): number {
 
   useEffect(() => {
     let raf = 0
-    let last = -1
+    let timer = 0
     const read = (): number => (audio.src ? audio.currentTime : getResumePosition())
     const sync = (): void => setT(read())
     const tick = (): void => {
-      const v = read()
-      if (Math.abs(v - last) > 0.05) {
-        last = v
-        setT(v)
-      }
-      raf = requestAnimationFrame(tick)
+      setT(read())
+      // the wait keeps it cheap on fast monitors; asking for a frame pauses it while nobody can see the window
+      timer = window.setTimeout(() => (raf = requestAnimationFrame(tick)), 120)
     }
     if (playing) tick()
     else sync()
@@ -27,6 +24,7 @@ export function useAudioTime(): number {
     audio.addEventListener('timeupdate', sync)
     audio.addEventListener('emptied', sync)
     return () => {
+      clearTimeout(timer)
       cancelAnimationFrame(raf)
       audio.removeEventListener('seeked', sync)
       audio.removeEventListener('timeupdate', sync)

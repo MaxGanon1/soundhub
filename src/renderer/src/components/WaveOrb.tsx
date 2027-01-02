@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { bassLevel } from '@renderer/lib/audio'
 import { useTheme } from '@renderer/store/theme'
+import { useUI } from '@renderer/store/ui'
 import { WAVE_FRAGMENT, WAVE_VERTEX } from '@shared/waveShader'
 
 /** Orb that breathes while resting and follows the bass while playing. Draws nothing while out of sight. */
@@ -32,15 +33,16 @@ export function WaveOrb({ playing, onFail }: { playing: boolean; onFail: () => v
     const u = Object.fromEntries(['r', 't', 'e', 'b', 'c'].map((n) => [n, gl.getUniformLocation(prog, n)]))
 
     let raf = 0
+    let timer = 0
     let last = 0
     let t = Math.random() * 50
     let e = 0
     let b = 0
     let avg = 0
     const draw = (now: number): void => {
-      raf = requestAnimationFrame(draw)
       const { playing: on, accent: hex } = live.current
-      if (now - last < (on || e > 0.05 ? 15 : 32)) return // resting: half the frames
+      // the wait sets the pace (resting: half the frames) without waking the page on every frame of a fast monitor
+      timer = window.setTimeout(() => (raf = requestAnimationFrame(draw)), on || e > 0.05 ? 12 : 30)
       const dt = Math.min((now - last) / 1000, 0.1)
       last = now
       e += ((on ? 1 : 0) - e) * Math.min(1, dt * 2.5)
@@ -66,13 +68,23 @@ export function WaveOrb({ playing, onFail }: { playing: boolean; onFail: () => v
       gl.uniform3f(u.c, c[0], c[1], c[2])
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
-    const seen = new IntersectionObserver(([x]) => {
+    let onScreen = false
+    const run = (): void => {
+      clearTimeout(timer)
       cancelAnimationFrame(raf)
-      if (x.isIntersecting) raf = requestAnimationFrame(draw)
+      if (onScreen && !useUI.getState().fullscreenOpen) raf = requestAnimationFrame(draw)
+    }
+    const seen = new IntersectionObserver(([x]) => {
+      onScreen = x.isIntersecting
+      run()
     })
     seen.observe(cv)
+    // the full-screen player covers it
+    const uncover = useUI.subscribe((s, p) => s.fullscreenOpen !== p.fullscreenOpen && run())
     return () => {
+      uncover()
       seen.disconnect()
+      clearTimeout(timer)
       cancelAnimationFrame(raf)
       // frees the video memory now; the canvas itself survives only in development double-mounts
       if (!cv.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext()

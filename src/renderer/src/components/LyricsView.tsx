@@ -1,5 +1,5 @@
 import { tx } from '@renderer/lib/i18n'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2, Mic2, Minus, Music2, Plus, RotateCcw } from 'lucide-react'
 import type { LyricsResult, Track } from '@shared/types'
 import { audio } from '@renderer/lib/audio'
@@ -26,35 +26,30 @@ function fetchLyrics(track: Track): Promise<LyricsResult> {
   return p
 }
 
-function useSmoothAudioTime(active: boolean): number {
-  const [time, setTime] = useState(() => audio.currentTime || 0)
+/** Index of the line being sung. Re-renders the view when the line changes, not on every frame. */
+function useActiveLine(data: LyricsResult | null, offset: number, playing: boolean): number {
+  const [idx, setIdx] = useState(-1)
 
   useEffect(() => {
-    const sync = (): void => setTime(audio.currentTime || 0)
+    const lines = data?.synced ? data.lines : []
+    const sync = (): void => {
+      const adj = (audio.currentTime || 0) + offset + 0.15
+      let i = -1
+      while (i + 1 < lines.length && lines[i + 1].time <= adj) i++
+      setIdx(i)
+    }
+    sync()
     audio.addEventListener('seeked', sync)
     audio.addEventListener('timeupdate', sync)
-    if (!active) {
-      sync()
-      return () => {
-        audio.removeEventListener('seeked', sync)
-        audio.removeEventListener('timeupdate', sync)
-      }
-    }
-
-    let raf = 0
-    const tick = (): void => {
-      setTime(audio.currentTime || 0)
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
+    const timer = playing ? window.setInterval(sync, 50) : 0
     return () => {
-      cancelAnimationFrame(raf)
+      clearInterval(timer)
       audio.removeEventListener('seeked', sync)
       audio.removeEventListener('timeupdate', sync)
     }
-  }, [active])
+  }, [data, offset, playing])
 
-  return time
+  return idx
 }
 
 export function LyricsView({ track, variant = 'sidebar' , onMissing }: { track: Track; variant?: 'sidebar' | 'fullscreen';
@@ -66,7 +61,6 @@ export function LyricsView({ track, variant = 'sidebar' , onMissing }: { track: 
   const playing = usePlayer((s) => s.playing)
   const smoothMotion = useTheme((s) => s.smoothMotion)
   const lyricsBlur = useTheme((s) => s.lyricsBlur)
-  const time = useSmoothAudioTime(playing)
 
   const [data, setData] = useState<LyricsResult | null>(null)
   const [loading, setLoading] = useState(true)
@@ -91,16 +85,7 @@ export function LyricsView({ track, variant = 'sidebar' , onMissing }: { track: 
     }
   }, [track.id, track.artist, track.title, track.duration])
 
-  const activeIdx = useMemo(() => {
-    if (!data?.synced || !data.lines.length) return -1
-    const adj = time + offset + 0.15
-    let idx = -1
-    for (let i = 0; i < data.lines.length; i++) {
-      if (data.lines[i].time <= adj) idx = i
-      else break
-    }
-    return idx
-  }, [data, time, offset])
+  const activeIdx = useActiveLine(data, offset, playing)
 
   useEffect(() => {
     if (activeIdx < 0 || !activeRef.current || !containerRef.current) return

@@ -85,6 +85,10 @@ const IS_MAC = process.platform === 'darwin'
 
 // --- Smoke-test mode (used to verify that the app builds & renders) -------------------------
 const SMOKE = process.env.SOUNDHUB_SMOKE === '1'
+// A window nobody can see (tray, minimized, fully covered) stops drawing, as in a browser,
+// but its timers and priority stay as they are: playback, crossfade and the sleep timer depend on them.
+app.commandLine.appendSwitch('disable-background-timer-throttling')
+app.commandLine.appendSwitch('disable-renderer-backgrounding')
 if (SMOKE && process.env.SOUNDHUB_USERDATA) app.setPath('userData', process.env.SOUNDHUB_USERDATA)
 
 registerMediaScheme()
@@ -600,8 +604,7 @@ function createWindow(): void {
       preload: path.join(__dirname, '../preload/index.js'),
       sandbox: false,
       contextIsolation: true,
-      nodeIntegration: false,
-      backgroundThrottling: false
+      nodeIntegration: false
     }
   })
 
@@ -669,8 +672,7 @@ function openMiniWindow(): BrowserWindow {
       preload: path.join(__dirname, '../preload/index.js'),
       sandbox: false,
       contextIsolation: true,
-      nodeIntegration: false,
-      backgroundThrottling: false
+      nodeIntegration: false
     }
   })
   miniWindow.setAlwaysOnTop(true, 'floating')
